@@ -1624,6 +1624,7 @@ pub(super) fn MessageRow(
                         size: message.image_metadata.as_ref().and_then(|metadata| metadata.width.zip(metadata.height)),
                         preview: message.image_metadata.as_ref().and_then(|metadata| metadata.preview.clone()),
                         upload_pending: message.image_metadata.as_ref().is_some_and(|metadata| metadata.upload_pending),
+                        sticker: message.image_metadata.as_ref().is_some_and(|metadata| metadata.sticker),
                     }
                 }
                 match state.read().dm_images.get(&message_id).map(|image| image.descriptor.view_once) {
@@ -1654,7 +1655,7 @@ pub(super) fn MessageRow(
                                 let cls = if mine {
                                     "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
                                 } else {
-                                    "border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--border-strong)]"
+                                    "border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:border-[var(--border-strong)]"
                                 };
                                 let emoji = r.emoji.clone();
                                 let count = r.users.len();
@@ -1662,7 +1663,7 @@ pub(super) fn MessageRow(
                                 rsx! {
                                     button {
                                         key: "{r.emoji}",
-                                        class: "dxf-pop relative flex items-center gap-1 px-1.5 min-h-6 py-0.5 rounded-full border text-xs leading-none transition-colors {cls}",
+                                        class: "dxf-pop relative flex items-center gap-1 px-1.5 min-h-6 py-0.5 rounded-lg border text-xs leading-none transition-colors {cls}",
                                         "data-tip": "{who}",
                                         "data-tip-side": "top",
                                         "data-tip-wrap": "true",
@@ -2146,6 +2147,7 @@ fn ChatImage(
     size: Option<(u32, u32)>,
     preview: Option<String>,
     upload_pending: bool,
+    sticker: bool,
 ) -> Element {
     let mut state = use_app_state();
     let resolved = use_memo(use_reactive(
@@ -2176,6 +2178,7 @@ fn ChatImage(
             super::image_attachment::ImageAttachment {
                 source:src,
                 size,
+                framed: !sticker,
                 zoomable: !upload_pending,
                 onclick: move |_| {
 
@@ -2190,9 +2193,11 @@ fn ChatImage(
             }
         } else {
             div {
-                class: "mt-1 rounded-lg border border-[var(--border-strong)] bg-[var(--panel2)] flex items-center justify-center text-[10px] text-[var(--text-dim)]",
+                class: if sticker { "mt-1" } else { "mt-1 rounded-lg border border-[var(--border-strong)] bg-[var(--panel2)] flex items-center justify-center text-[10px] text-[var(--text-dim)]" },
                 style: "{super::image_attachment::frame(size)} overflow: hidden; min-height: 0;",
-                span { class: "dxf-late", {crate::i18n::text("Loading image…", &[])} }
+                if !sticker {
+                    span { class: "dxf-late", {crate::i18n::text("Loading image…", &[])} }
+                }
             }
         }
     }
@@ -2392,7 +2397,7 @@ mod image_tests {
                 });
                 use_context_provider(|| state);
                 *export.borrow_mut() = Some(state);
-                rsx! { ChatImage { address: "media:missing.png".to_owned(), preview: None, upload_pending: false } }
+                rsx! { ChatImage { address: "media:missing.png".to_owned(), preview: None, upload_pending: false, sticker: false } }
             },
             export.clone(),
         );

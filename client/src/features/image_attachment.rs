@@ -19,6 +19,7 @@ pub(super) fn frame(size: Option<(u32, u32)>) -> String {
 pub(super) fn ImageAttachment(
     source: crate::image_assets::ImageSource,
     size: Option<(u32, u32)>,
+    framed: bool,
     zoomable: bool,
     onclick: EventHandler<MouseEvent>,
 ) -> Element {
@@ -33,8 +34,13 @@ pub(super) fn ImageAttachment(
     } else {
         " width: auto; max-width: min(480px, 100%);"
     };
+    let class = if framed {
+        "mt-1 rounded-lg border border-[var(--border-strong)] bg-[var(--panel2)] block hover:border-[var(--accent)] hover:brightness-105 transition-all shadow-sm"
+    } else {
+        "mt-1 block"
+    };
     rsx! {img {
-        class:"mt-1 rounded-lg border border-[var(--border-strong)] bg-[var(--panel2)] block hover:border-[var(--accent)] hover:brightness-105 transition-all shadow-sm",
+        class,
         style: format!("{}{width} object-fit: scale-down;{}", frame(size), if zoomable { " cursor: zoom-in;" } else { " cursor: default;" }),
         src:"{source}",
         alt:crate::i18n::text("attachment",&[]),

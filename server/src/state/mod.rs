@@ -3514,7 +3514,8 @@ impl AppState {
             .then(|| self.media.inline(stored))
             .flatten()
             .ok_or("image is unavailable")?;
-        let metadata = crate::media::image_metadata(&inlined, None);
+        let mut metadata = crate::media::image_metadata(&inlined, None);
+        metadata.sticker = true;
         self.append_message(
             channel_id,
             author,

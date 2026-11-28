@@ -97,6 +97,7 @@ pub(super) fn EncryptedImage(channel_id: Id, message_id: Id) -> Element {
                 super::image_attachment::ImageAttachment {
                     source:src,
                     size: details_width.zip(details_height),
+                    framed: true,
                       zoomable:true,
                     onclick: move |_| {
 

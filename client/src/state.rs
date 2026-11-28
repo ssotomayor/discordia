@@ -3587,6 +3587,7 @@ mod tests {
             height: None,
             preview: Some("media:preview.png".into()),
             upload_pending: true,
+            sticker: false,
         });
         state.insert_message(channel_id, pending);
 
@@ -3598,6 +3599,7 @@ mod tests {
             height: Some(600),
             preview: Some("media:preview.png".into()),
             upload_pending: false,
+            sticker: false,
         });
 
         assert!(state.complete_pending_image(&completed));

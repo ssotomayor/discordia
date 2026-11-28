@@ -33,6 +33,7 @@ pub fn image_metadata(url: &str, original_name: Option<&str>) -> crate::protocol
         height: dimensions.map(|d| d.1),
         preview: None,
         upload_pending: false,
+        sticker: false,
     }
 }
 

@@ -1378,6 +1378,9 @@ pub struct ImageMetadata {
     pub preview: Option<String>,
     #[serde(default)]
     pub upload_pending: bool,
+    /// Set by the server on `SendSticker`; nothing else about the message says so.
+    #[serde(default)]
+    pub sticker: bool,
 }
 
 const fn default_avatar_bytes() -> u64 {

@@ -522,15 +522,13 @@ async fn stickers_require_management_and_can_only_be_sent_in_their_community() {
             .iter()
             .any(|s| s.id == sticker.id)
     );
-    assert!(
-        state
-            .store
-            .history(channel_id, 10, None, None)
-            .await
-            .unwrap()[0]
-            .image
-            .is_some()
-    );
+    let sent = &state
+        .store
+        .history(channel_id, 10, None, None)
+        .await
+        .unwrap()[0];
+    assert!(sent.image.is_some());
+    assert!(sent.image_metadata.as_ref().is_some_and(|m| m.sticker));
     let response = state
         .handle_chat_tool(
             &owner,
