@@ -405,6 +405,9 @@ pub struct AppState {
     pub dm_pane_open: bool,
     /// Android's resume state; on desktop, whether any of our windows has focus.
     pub app_foreground: bool,
+    /// Whether the person is using this computer (`push::desk`); `None` on a
+    /// phone and where the OS does not say.
+    pub at_desk: Option<bool>,
     pub dm_notification_open: Option<Id>,
     /// The DM a notification tap opened. A session's first Ready keeps it
     /// selected instead of the server's default channel (`net::apply_ready`).
@@ -668,6 +671,7 @@ impl AppState {
             dm_mode: false,
             dm_pane_open: false,
             app_foreground: !cfg!(target_os = "android"),
+            at_desk: None,
             dm_notification_open: None,
             dm_opened_by_tap: None,
             catalog: Vec::new(),
@@ -1097,6 +1101,7 @@ impl AppState {
             global_xp: _,
             dm_pane_open: _,
             app_foreground: _,
+            at_desk: _,
             dm_notification_open: _,
             dm_opened_by_tap: _,
             mention_tap: _,
@@ -1856,6 +1861,12 @@ impl AppState {
     /// counts, rings, badges and dismisses alerts all ask it.
     pub fn watched_dm(&self) -> Option<Id> {
         self.dm_in_view().filter(|_| self.app_foreground)
+    }
+
+    /// What keeps this account's phone quiet. Being at the computer is enough:
+    /// with the app hidden or behind a window, its alerts still reach them here.
+    pub fn attending(&self) -> bool {
+        self.at_desk.unwrap_or(self.app_foreground)
     }
 
     /// The watched conversation while it still holds a count, for the effect
@@ -3237,7 +3248,7 @@ mod tests {
                 pending_dm_edits, dm_edit_versions, dm_reactions, pending_dm_deletions, dm_delivery,
                 dm_pending, dm_images, dm_call_history, dm_call, contacts, mutes,
                 dm_choices, nostr_relays_up, dm_older, nostr_names, relay_app_manifests,
-                relay_blocklists, global_xp, dm_pane_open, app_foreground,
+                relay_blocklists, global_xp, dm_pane_open, app_foreground, at_desk,
                 dm_notification_open, dm_opened_by_tap, mention_tap, error_toast, agents_open,
                 composer_focus_request, screen_capture_available,
                 camera_capture_available, available_cameras, available_input_devices,

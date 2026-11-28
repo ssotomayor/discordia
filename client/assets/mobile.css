@@ -130,7 +130,6 @@
 }
 .dxf-platform-mobile .dxf-home-header { background-color: var(--bg); }
 .dxf-platform-mobile :is(.dxf-home-brand, .dxf-workspace-brand) { padding: 0; width: var(--mobile-rail-width); justify-content: center; }
-.dxf-platform-mobile .dxf-home-brand .dxf-wordmark,
 .dxf-platform-mobile .dxf-home-account-details,
 .dxf-platform-mobile .dxf-home-spacer { display: none; }
 .dxf-platform-mobile :is(.dxf-home-logo, .dxf-workspace-logo) { width: 44px; height: 44px; }

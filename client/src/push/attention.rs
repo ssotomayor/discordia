@@ -1,5 +1,6 @@
 //! Whether the server should take this client as watched. It assumes so until
-//! told otherwise, so an unfocused desktop must say it, or the phone stays quiet.
+//! told otherwise, so a desktop nobody is at must say it, or the phone stays quiet.
+//! "Focused" here is `AppState::attending`: at the computer, or focus where that is unknown.
 
 use std::time::Duration;
 
@@ -88,7 +89,7 @@ pub enum Answer {
     Failed,
 }
 
-/// What a desktop in front holds at the push relay so the phone stays quiet for DMs.
+/// What a desktop in use holds at the push relay so the phone stays quiet for DMs.
 /// A DM has no server to tell (`Gate`), so the relay that wakes the phone is told instead.
 #[derive(Debug, Clone)]
 pub struct Lease {

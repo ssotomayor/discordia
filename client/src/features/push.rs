@@ -50,9 +50,22 @@ pub(crate) fn use_device(identity: &Identity, settings: Signal<ClientSettings>) 
     use_effect(move || replace(&sender, relays()));
 }
 
-/// A desktop in front of the account keeps its phone quiet for DMs (`attention::Lease`).
+/// Keeps `AppState::at_desk` to what the OS says; ends at once where it says nothing.
+pub(crate) fn use_desk(mut state: Signal<AppState>) {
+    use_future(move || async move {
+        while let Some(idle) = crate::push::desk::idle() {
+            let (here, next) = crate::push::desk::read(idle);
+            if state.peek().at_desk != Some(here) {
+                state.write().at_desk = Some(here);
+            }
+            tokio::time::sleep(next).await;
+        }
+    });
+}
+
+/// A desktop in use keeps the account's phone quiet for DMs (`attention::Lease`).
 pub(crate) fn use_dm_attention(state: Signal<AppState>, identity: &Identity) {
-    let focused = use_memo(move || state.read().app_foreground);
+    let focused = use_memo(move || state.read().attending());
     let identity = identity.clone();
     let sender = use_hook(move || {
         let (sender, receiver) = watch::channel(*focused.peek());
@@ -121,18 +134,18 @@ pub(crate) fn use_mention_push(state: Signal<AppState>, gateway: GatewayTx, iden
     use_effect(move || replace(&sender, session()));
 }
 
-/// Tells the server whether anyone is looking, so an unfocused desktop lets
-/// the phone ring. Every platform: `app_foreground` covers all our windows.
+/// Tells the server whether anyone is here (`AppState::attending`), so a
+/// desktop nobody is at lets the phone ring.
 pub(crate) fn use_attention(state: Signal<AppState>, gateway: GatewayTx) {
     let inputs = use_memo(move || {
         let s = state.read();
         // A server without push predates the message and answers it with an error.
         let listens = s.server_session() == ServerSession::Live && s.server_info.push.is_some();
-        (listens.then_some(s.readies), s.app_foreground)
+        (listens.then_some(s.readies), s.attending())
     });
     let gate = use_hook(|| {
         Rc::new(RefCell::new(Gate::new(
-            state.peek().app_foreground,
+            state.peek().attending(),
             Instant::now(),
         )))
     });
@@ -524,6 +537,39 @@ mod tests {
         tokio::time::sleep(crate::push::attention::DEBOUNCE * 2).await;
         dom.render_checked();
         assert!(drain(&mut messages).is_empty());
+    }
+
+    #[tokio::test]
+    async fn being_at_the_computer_outranks_focus_either_way() {
+        let (mut dom, mut state, mut messages) = mount(&[]);
+        state.write().server_info.push = Some("https://push.example".into());
+        dom.render_checked();
+        {
+            let mut s = state.write();
+            s.at_desk = Some(true);
+            s.app_foreground = false;
+        }
+        dom.render_checked();
+        tokio::time::sleep(crate::push::attention::DEBOUNCE * 2).await;
+        dom.render_checked();
+        assert!(
+            drain(&mut messages).is_empty(),
+            "hidden or behind a window, they are still here"
+        );
+
+        {
+            let mut s = state.write();
+            s.at_desk = Some(false);
+            s.app_foreground = true;
+        }
+        dom.render_checked();
+        tokio::time::sleep(crate::push::attention::DEBOUNCE * 2).await;
+        dom.render_checked();
+        assert_eq!(
+            drain(&mut messages),
+            vec!["\"set_attention\""],
+            "a window left in front of an empty chair"
+        );
     }
 
     #[tokio::test]

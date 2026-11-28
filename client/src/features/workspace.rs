@@ -752,9 +752,8 @@ pub fn WorkspaceView(
                 div { class: "dxf-workspace-header dxf-drag-region flex items-center gap-2 {mac_titlebar_clear}",
                     onmousedown: move |_| crate::app::start_window_drag(),
                     if !cfg!(target_os = "windows") {
-                        div { class: "dxf-workspace-brand shrink-0 flex items-center gap-2 px-1",
+                        div { class: "dxf-workspace-brand shrink-0 flex items-center px-1",
                             crate::app::DiscordiaLogo { class: "dxf-workspace-logo w-6 h-6" }
-                            span { class: "dxf-display dxf-wordmark text-lg font-bold tracking-tight", {crate::i18n::text("Discordia", &[])} }
                         }
                     }
                     HostBanner {}

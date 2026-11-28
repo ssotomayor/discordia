@@ -230,7 +230,6 @@ html, body, #main { height: 100%; margin: 0; }
 .dxf-workspace-mobile .dxf-workspace-header { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 4px; flex-shrink: 0; min-width: 0; }
 .dxf-workspace-mobile .dxf-workspace-brand { grid-column: 1; grid-row: 1; }
 .dxf-workspace-mobile .dxf-workspace-tools { grid-column: 3; grid-row: 1; margin-left: 0; gap: 0; }
-.dxf-workspace-mobile .dxf-workspace-brand span,
 .dxf-workspace-mobile .dxf-disconnect-label { display: none; }
 .dxf-workspace-mobile .dxf-connection-controls { grid-column: 2; grid-row: 1; width: 100%; max-width: 100%; min-width: 0; flex-wrap: nowrap; }
 .dxf-workspace-mobile .dxf-connection-controls > button:not(.dxf-server-disconnect):not(.dxf-encryption-badge) { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -979,24 +978,30 @@ pub fn App() -> Element {
     use_context_provider(|| crate::i18n::Locale(locale));
     let updates = crate::update::use_updates();
     let quit_window = crate::platform::use_window();
-    let close_to_tray = use_signal(|| false);
+    // macOS keeps a closed app in the Dock, which is also how it comes back and quits.
+    let close_hides = use_signal(|| cfg!(target_os = "macos"));
     let close_window = quit_window.clone();
     use_hook(move || {
         close_window.set_close_behavior(crate::platform::WindowCloseBehaviour::WindowHides)
     });
     let window_id = quit_window.window.id();
+    let reopened = quit_window.clone();
     crate::platform::use_wry_event_handler(move |event, _| {
         use crate::platform::tao::event::{Event, WindowEvent};
-        if let Event::WindowEvent {
-            window_id: id,
-            event: WindowEvent::CloseRequested,
-            ..
-        } = event
-            && *id == window_id
-            && !*close_to_tray.peek()
-        {
-            let quit = exit.peek().quit();
-            exit.set(quit);
+        match event {
+            Event::WindowEvent {
+                window_id: id,
+                event: WindowEvent::CloseRequested,
+                ..
+            } if *id == window_id && !*close_hides.peek() => {
+                let quit = exit.peek().quit();
+                exit.set(quit);
+            }
+            Event::Reopen { .. } => {
+                reopened.set_visible(true);
+                reopened.window.set_focus();
+            }
+            _ => {}
         }
     });
     use_effect(move || {
@@ -1104,8 +1109,8 @@ pub fn App() -> Element {
         });
 
         use_effect(move || {
-            let mut close_to_tray = close_to_tray;
-            close_to_tray.set(
+            let mut close_hides = close_hides;
+            close_hides.set(
                 window_close_behavior(tray_icon.is_some(), tray_quit_available)
                     == WindowCloseBehaviour::WindowHides,
             );

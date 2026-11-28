@@ -158,7 +158,7 @@ candidate after the commit and the `deliver`:
 3. `can_see_channel` (text channels cannot be hidden today; keep the check so a future ACL cannot leak through push — trap 30).
 4. `protocol::mentions_name(content, member.user.username)`.
 5. Profile status is not `dnd`.
-6. No session of the recipient is `attended`. A desktop in the tray or behind another window is unattended, so the phone is pushed; a focused client is not.
+6. No session of the recipient is `attended`. A desktop is attended while its person is at the computer (input within `desk::AWAY_AFTER`), in the tray or behind another window included; where the OS reports no idle time, and on a phone, it is the focused client.
 7. Under the per-recipient rate limit (20 per minute).
 
 Candidates are the registered pubkeys that are members of the guild, not every member.
@@ -269,7 +269,7 @@ Server:
 Client:
 
 - On Ready: if `ServerInfo.push` matches, ensure a handle and key for this origin, send `RegisterPush`. Leaving a server: `UnregisterPush`, `DELETE /v1/handles/{handle}`.
-- `SetAttention` from `app_foreground` (`use_foreground` on desktop, `resumed` on Android), sent on change and after Ready when false.
+- `SetAttention` from `AppState::attending` (`desk::idle` on macOS and Windows, else `app_foreground`: `use_foreground` on desktop, `resumed` on Android), sent on change and after Ready when false.
 - `handle_push` for `t = m`: handle → origin and key from `push.json`, `nip44::decrypt`, filters, notice. Channel `discordia-mention-v1`, tag `discordia-mention:<account>:<origin>:<channel>`, title guild · channel, text "<author> mentioned you".
 - Tap: `discordia://mention/…` → a JNI export beside `onDmNotificationOpened` → the account task selects the guild and channel, connecting to that saved server first if it is not the live session.
 

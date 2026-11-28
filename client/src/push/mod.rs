@@ -6,6 +6,7 @@ pub mod actions;
 mod android;
 pub mod attention;
 pub mod avatars;
+pub mod desk;
 pub mod device;
 pub mod gateway;
 pub mod headless;

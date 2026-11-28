@@ -259,11 +259,8 @@ fn TopBar(
                 onmousedown: move |_| crate::app::start_window_drag(),
                 onclick: move |_| open.set(false),
                 if !cfg!(target_os = "windows") {
-                    div { class: "dxf-home-brand flex items-center gap-2.5 shrink-0",
+                    div { class: "dxf-home-brand flex items-center shrink-0",
                         crate::app::DiscordiaLogo { class: "dxf-home-logo w-6 h-6 shrink-0", compact: cfg!(target_os = "android") }
-                        span { class: "dxf-display dxf-wordmark text-[17px] font-semibold tracking-tight hidden min-[900px]:inline",
-                            {crate::i18n::text("Discordia", &[])}
-                        }
                     }
                 }
                 span {
