@@ -3808,6 +3808,13 @@ pub enum ServerMessage {
     BundleWanted {
         sha256: String,
     },
+    /// To an app's bot: a guild uninstalled it. `remaining` lists the guilds
+    /// here that still have it, so an app serving many hosts knows when to leave.
+    AppUninstalled {
+        guild_id: Id,
+        #[serde(default)]
+        remaining: Vec<Id>,
+    },
     /// Activities whose bundle this host holds, for any member.
     GuildActivities {
         guild_id: Id,

@@ -4113,6 +4113,19 @@ pub(crate) fn announce_uninstall(
     );
     share_instances(&ctx.state, ctx.state.prune_instances());
     share_guild_apps(&ctx.state, guild_id);
+    let remaining = ctx
+        .state
+        .bot_guilds(bot_pubkey)
+        .into_iter()
+        .map(|i| i.guild_id)
+        .collect();
+    ctx.state.deliver(
+        vec![bot_pubkey.to_string()],
+        ServerMessage::AppUninstalled {
+            guild_id,
+            remaining,
+        },
+    );
 }
 
 pub(crate) fn share_guild_apps(state: &crate::state::AppState, guild_id: crate::protocol::Id) {
@@ -4262,7 +4275,8 @@ fn filter_for_bot(
         }
         ServerMessage::ActivityEvent { .. }
         | ServerMessage::CommandResponse { .. }
-        | ServerMessage::BundleWanted { .. } => Some(msg.clone()),
+        | ServerMessage::BundleWanted { .. }
+        | ServerMessage::AppUninstalled { .. } => Some(msg.clone()),
         ServerMessage::Error { .. } => Some(msg.clone()),
         _ => None,
     }

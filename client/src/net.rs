@@ -2035,7 +2035,7 @@ fn apply(
             s.offered_agents = agents;
         }
         // Sent only to an app's bot.
-        ServerMessage::BundleWanted { .. } => {}
+        ServerMessage::BundleWanted { .. } | ServerMessage::AppUninstalled { .. } => {}
         ServerMessage::AppManifestEvent { bot_pubkey, event } => {
             s.app_manifest_events.insert(bot_pubkey, event);
         }

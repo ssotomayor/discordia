@@ -204,6 +204,51 @@ async fn uninstalling_removes_only_an_app() {
 }
 
 #[tokio::test]
+async fn an_uninstall_tells_the_app_which_guilds_here_still_have_it() {
+    let mut w = world().await;
+    let app_id = BotIdentity::generate();
+    installed(&mut w, app_id.pubkey(), vec![]).await;
+    w.owner
+        .send(&ClientMessage::CreateGuild {
+            name: "Second".into(),
+            template: None,
+        })
+        .await
+        .unwrap();
+    let second = loop {
+        if let ServerMessage::GuildJoined { guild, .. } = next_timeout(&mut w.owner).await {
+            break guild.id;
+        }
+    };
+    let first = w.guild_id;
+    w.guild_id = second;
+    installed(&mut w, app_id.pubkey(), vec![]).await;
+    let mut app = Bot::connect(&w.url, &app_id, "App").await.unwrap();
+    while !matches!(next_timeout(&mut app).await, ServerMessage::Ready { .. }) {}
+
+    for (gone, left) in [(first, vec![second]), (second, vec![])] {
+        w.owner
+            .send(&ClientMessage::UninstallBot {
+                guild_id: gone,
+                bot_pubkey: app_id.pubkey().to_string(),
+            })
+            .await
+            .unwrap();
+        loop {
+            if let ServerMessage::AppUninstalled {
+                guild_id,
+                remaining,
+            } = next_timeout(&mut app).await
+            {
+                assert_eq!((guild_id, remaining), (gone, left));
+                break;
+            }
+        }
+    }
+    w.handle.abort();
+}
+
+#[tokio::test]
 async fn edits_and_replies_carry_no_text_to_a_bot_without_the_content_intent() {
     let mut w = world().await;
     let bot_id = BotIdentity::generate();
