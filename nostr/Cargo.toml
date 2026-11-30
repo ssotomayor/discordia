@@ -2,10 +2,11 @@
 name = "discordia-nostr"
 version = "0.1.0"
 edition = "2024"
-description = "Nostr events, NIP-44 and a relay pool, shared by the client and the push relay."
+description = "Nostr events, NIP-44, NIP-59 and a relay pool, shared by the client, the bot SDK and the push relay."
 publish = false
 
 [dependencies]
+discordia-protocol = { workspace = true }
 tokio = { workspace = true, features = ["rt", "macros", "sync", "time", "net"] }
 tokio-tungstenite = { workspace = true }
 futures-util = { workspace = true }

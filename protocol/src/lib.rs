@@ -1756,6 +1756,23 @@ pub fn looks_like_bundle(bytes: &[u8]) -> bool {
     text.get(start..start + 1) == Some(b"<")
 }
 
+/// A tag on the signed manifest event naming a relay the app reads notices on.
+/// A tag rather than a manifest field, so a host never sees or uses it (trap 39).
+pub const APP_RELAY_TAG: &str = "relay";
+pub const MAX_APP_RELAYS: usize = 8;
+/// The rumor kind inside the gift wrap an admin's client sends an app it just
+/// installed. Never published bare, so ephemeral-range is only a label.
+pub const APP_INSTALL_NOTICE_KIND: u32 = 21990;
+
+/// Where an app was installed. It grants nothing and anyone can send one: the
+/// app dials, and stays only if the host's Ready shows an install of its key.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AppInstallNotice {
+    /// What the admin dialed: `quic://key@addrs` or `wss://host[:port]`.
+    pub server: String,
+    pub guild_id: Id,
+}
+
 /// NIP-51's set kind: a curator's named list of app keys a guild may follow.
 pub const APP_BLOCKLIST_KIND: u32 = 30000;
 pub const APP_BLOCKLIST_D: &str = "discordia-app-blocklist";

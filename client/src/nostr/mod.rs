@@ -37,7 +37,6 @@ pub mod metadata;
 pub mod nip02;
 pub mod nip17;
 pub mod nip51;
-pub mod nip59;
 pub mod older;
 pub mod outbox;
 pub mod profile;
@@ -47,7 +46,7 @@ pub mod replies;
 pub mod service;
 pub mod xp;
 
-pub use discordia_nostr::{event, nip44, relay};
+pub use discordia_nostr::{event, nip44, nip59, relay};
 
 /// Every pool takes these, so none keeps a dead socket after an Android resume.
 pub(crate) fn wakeups() -> Option<tokio::sync::watch::Receiver<u64>> {
