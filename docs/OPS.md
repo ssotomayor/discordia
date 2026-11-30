@@ -167,6 +167,36 @@ Verify two identities on different networks, then repeat with relay-only mode.
 Check decline, timeout, hangup, mute/deafen, volume and application exit. Automated
 peer tests use synthesized PCM and real Opus decoding without audio hardware.
 
+## Hosted apps
+
+An app run by its developer serves every server that installs its key
+(`discordia_bot::hosted`, #557). The admin's client tells it where, over
+relays, only after the host confirms the install; the host never dials out
+(trap 39). Run the example: `cargo run -p discordia-bot --example wizards -- --hosted`.
+
+What the app's operator sets (`hosted::Config`):
+
+| Field | Default | What it does |
+|---|---|---|
+| `relays` | `discordia_nostr::relay::DEFAULT_RELAYS` (the client's) | Read install notices and publish the manifest; named as `relay` tags on the manifest so admins send there |
+| `state_file` | — (required) | Servers served, recent refusals, notices acted on; redialed at start |
+| `caps.per_sender` | 8 | Servers one notice sender may add |
+| `caps.pending` | 8 | Notices dialing but unproven, plus deferred ones |
+| `caps.servers` | 64 | Servers in all |
+| `refusal` | 10 min | A server that showed no install is not dialed again; a notice for it meanwhile is deferred to the end, not dropped |
+| `forget_after` | 7 days | A saved server unreachable this long is forgotten |
+| `allow_private` | off | Dial private, loopback, link-local addresses and IP literals; `ws://` still loopback only |
+| `bundle` | none | Activity bundle offered when a host asks for its hash |
+
+The example reads `WIZARDS_RELAYS` (comma-separated) and `WIZARDS_ALLOW_PRIVATE=1`.
+
+| Party | Learns |
+|---|---|
+| Relay | A kind 1059 wrap to the app's key: size, NIP-40 expiration (3 days), a timestamp fuzzed up to 2 days back; the admin's IP when publishing, the app's when subscribing. Not the sender, server or guild |
+| Relay that also watches a server | Could correlate a wrap reaching app X with X connecting to that server seconds later |
+| App | The admin's key, the server address and the guild id |
+| Server | That the app connected, like any member |
+
 ## Published names
 
 | Situation | Rendezvous behavior |
@@ -431,7 +461,7 @@ Debug and release coexist with independent data; debug never offers release inst
 | TLS proxy in front of a community server | **readable** by the proxy's operator | encrypted |
 | Host | readable | readable |
 | LAN friend | encrypted | encrypted |
-| Bots | as a client: QUIC by share string, or `ws://` on loopback and `wss://` through the TLS proxy | — |
+| Bots | as a client: QUIC by share string, or `ws://` on loopback and `wss://` through the TLS proxy; a hosted app is told the address over relays (Hosted apps) | — |
 
 DMs are in none of these rows: they are Nostr gift wraps on relays, and a relay
 learns only that somebody messaged you.

@@ -24,6 +24,7 @@ sha2 = "0.10"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }
+discordia-nostr = { path = "../nostr" }
 discordia-rendezvous = { path = "../rendezvous" }
 tokio-tungstenite = { workspace = true }
 serde_json = { workspace = true }

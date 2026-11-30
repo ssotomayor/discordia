@@ -9,6 +9,7 @@ use tokio_tungstenite::tungstenite::{Error as WsError, Message as WsMessage};
 pub use discordia_protocol as protocol;
 use protocol::{AppManifest, BotCommand, ClientMessage, Id, Invocation, ServerMessage, User};
 
+pub mod hosted;
 mod quic;
 
 type FrameSink = Pin<Box<dyn Sink<WsMessage, Error = WsError> + Send + Sync>>;
@@ -82,6 +83,10 @@ impl BotIdentity {
         &self.pubkey_hex
     }
 
+    pub(crate) fn secret_key(&self) -> SecretKey {
+        self.secret
+    }
+
     pub fn secret_base58(&self) -> String {
         bs58::encode(self.secret.secret_bytes()).into_string()
     }
@@ -98,17 +103,36 @@ impl BotIdentity {
     /// The signed NIP-89 event a guild installs from. Publish it to relays, or
     /// hand it to a host with `Bot::register_manifest`.
     pub fn sign_manifest(&self, manifest: &AppManifest) -> String {
+        self.sign_manifest_with_relays(manifest, &[])
+    }
+
+    /// As `sign_manifest`, naming the relays this app reads install notices on,
+    /// so an admin's client knows where to tell it (`hosted`).
+    pub fn sign_manifest_with_relays(&self, manifest: &AppManifest, relays: &[String]) -> String {
         let content = serde_json::to_string(manifest).expect("manifest serializes");
-        let tags = vec![vec![
+        let mut tags = vec![vec![
             "d".to_string(),
             discordia_protocol::APP_MANIFEST_D.to_string(),
         ]];
+        tags.extend(discordia_nostr::app_notice::relay_tags(relays));
         self.sign_event(
             discordia_protocol::APP_MANIFEST_KIND,
             tags,
             &content,
             now_secs(),
         )
+    }
+
+    /// The gift wrap an admin's client sends an app after installing it, as
+    /// JSON for relays. Send it only once the host confirmed the install.
+    pub fn sign_install_notice(
+        &self,
+        app_pubkey: &str,
+        notice: &protocol::AppInstallNotice,
+    ) -> Result<String> {
+        let event = discordia_nostr::app_notice::wrap(&self.secret, app_pubkey, notice, now_secs())
+            .map_err(BotError::Json)?;
+        serde_json::to_string(&event).map_err(|e| BotError::Json(e.to_string()))
     }
 
     /// A curator's list of app keys guilds may follow (NIP-51 kind 30000).
@@ -230,8 +254,19 @@ impl Bot {
         username: &str,
         bot: bool,
     ) -> Result<Bot> {
-        let (write, mut read, link, origin) = open_socket(url).await?;
+        let (write, read, link, origin) = open_socket(url).await?;
+        Self::handshake(write, read, link, origin, identity, username, bot).await
+    }
 
+    pub(crate) async fn handshake(
+        write: FrameSink,
+        mut read: FrameStream,
+        link: Option<quic::Link>,
+        origin: String,
+        identity: &BotIdentity,
+        username: &str,
+        bot: bool,
+    ) -> Result<Bot> {
         let nonce = loop {
             let frame = read
                 .next()
@@ -283,6 +318,11 @@ impl Bot {
         };
         bot.send(&identify).await?;
         Ok(bot)
+    }
+
+    /// Reading and writing apart, for a loop that waits on both.
+    pub(crate) fn into_parts(self) -> (FrameSink, FrameStream, Option<quic::Link>) {
+        (self.write, self.read, self._quic)
     }
 
     pub async fn next_event(&mut self) -> Option<ServerMessage> {
