@@ -6,7 +6,10 @@ description = "Async client SDK for writing discordia bots (Tier 1 external bots
 
 [dependencies]
 discordia-protocol = { workspace = true }
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util"] }
+# NIP-59, to open the notice that says where an app was installed (`hosted`).
+discordia-nostr = { path = "../nostr" }
+serde = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util", "fs"] }
 tokio-tungstenite = { workspace = true }
 # A host off loopback answers only QUIC, keyed to its share string (trap 15).
 iroh = { workspace = true }

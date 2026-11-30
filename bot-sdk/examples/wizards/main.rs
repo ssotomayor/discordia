@@ -1,9 +1,12 @@
 //! Wizards: a turn-based duel for two or three, installable as an app.
 //!
 //! `cargo run -p discordia-bot --example wizards -- [SERVER_URL]`
+//! `cargo run -p discordia-bot --example wizards -- --hosted [STATE_FILE]`
 //!
 //! SERVER_URL defaults to `ws://127.0.0.1:9000`, a self-host on this machine;
-//! elsewhere pass the host's `quic://…` share string. The key is kept in
+//! elsewhere pass the host's `quic://…` share string. `--hosted` serves every
+//! server whose admin installs the key, told over relays (`WIZARDS_RELAYS`,
+//! comma-separated; `WIZARDS_ALLOW_PRIVATE=1` for a LAN). The key is kept in
 //! `wizards.key` (or `WIZARDS_KEY_FILE`) so every guild pins the same app.
 
 mod game;
@@ -11,6 +14,7 @@ mod game;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+use discordia_bot::hosted::{self, Hosted, Link, Server};
 use discordia_bot::protocol::{
     ActivityCapability, ActivityInstance, ActivityManifest, ActivityRole, AppManifest, Id,
     ServerMessage,
@@ -64,13 +68,39 @@ struct Table {
     turn_started: Instant,
 }
 
+/// Where a table's messages go: the one host, or the host it lives on.
+enum Out<'a> {
+    Bot(&'a mut Bot),
+    Hosted(&'a Link, &'a Server),
+}
+
+impl Out<'_> {
+    async fn send(
+        &mut self,
+        instance_id: Id,
+        to: Option<&str>,
+        data: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        match self {
+            Out::Bot(bot) => bot.activity_send(instance_id, to, data).await?,
+            Out::Hosted(link, server) => link.activity_send(server, instance_id, to, data)?,
+        }
+        Ok(())
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let server = std::env::args()
-        .nth(1)
+    let mut args = std::env::args().skip(1);
+    let first = args.next();
+    let id = identity()?;
+    if first.as_deref() == Some("--hosted") {
+        let state = args.next().unwrap_or_else(|| "wizards-servers.json".into());
+        return serve_hosted(id, state).await;
+    }
+    let server = first
         .or_else(|| std::env::var("SERVER_URL").ok())
         .unwrap_or_else(|| "ws://127.0.0.1:9000".into());
-    let id = identity()?;
     let m = manifest();
     eprintln!("Wizards v{VERSION}");
     eprintln!(
@@ -90,6 +120,99 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
+async fn serve_hosted(id: BotIdentity, state: String) -> Result<(), Box<dyn std::error::Error>> {
+    let mut config = hosted::Config::new("Wizards", state);
+    if let Ok(relays) = std::env::var("WIZARDS_RELAYS") {
+        config.relays = relays
+            .split(',')
+            .map(|r| r.trim().to_string())
+            .filter(|r| !r.is_empty())
+            .collect();
+    }
+    config.allow_private = std::env::var("WIZARDS_ALLOW_PRIVATE").is_ok_and(|v| v == "1");
+    config.bundle = Some(BUNDLE.as_bytes().to_vec());
+    eprintln!(
+        "Wizards v{VERSION}, hosted: install key {} from any server",
+        id.pubkey()
+    );
+    eprintln!("  reading install notices on {}", config.relays.join(", "));
+    let mut app = Hosted::start(id, manifest(), config).await?;
+    let link = app.link();
+    let mut tables: HashMap<Server, HashMap<Id, Table>> = HashMap::new();
+    let mut tick = tokio::time::interval(Duration::from_secs(1));
+    loop {
+        tokio::select! {
+            event = app.next() => match event {
+                None => return Ok(()),
+                Some(hosted::Event::Message { server, message }) => {
+                    let t = tables.entry(server.clone()).or_default();
+                    let mut out = Out::Hosted(&link, &server);
+                    handle(&mut out, t, *message).await?;
+                }
+                Some(hosted::Event::Connected { server, .. }) => eprintln!("serving {server}"),
+                Some(hosted::Event::Forgotten { server, why }) => {
+                    tables.remove(&server);
+                    eprintln!("left {server}: {why:?}");
+                }
+                Some(hosted::Event::Disconnected { server, why }) => eprintln!("lost {server}: {why}"),
+                Some(hosted::Event::Notice { address, outcome, .. }) => eprintln!("notice for {address}: {outcome:?}"),
+            },
+            _ = tick.tick() => {
+                for (server, t) in tables.iter_mut() {
+                    let mut out = Out::Hosted(&link, server);
+                    skip_stalled(&mut out, t).await?;
+                }
+            }
+        }
+    }
+}
+
+async fn handle(
+    out: &mut Out<'_>,
+    tables: &mut HashMap<Id, Table>,
+    message: ServerMessage,
+) -> Result<(), Box<dyn std::error::Error>> {
+    match message {
+        ServerMessage::ActivityInstances {
+            channel_id,
+            instances,
+        } => {
+            for changed in sync(tables, channel_id, instances) {
+                broadcast(out, tables, changed).await?;
+            }
+        }
+        ServerMessage::ActivityEvent {
+            instance_id,
+            from,
+            data,
+        } => {
+            act(out, tables, instance_id, &from, &data).await?;
+        }
+        ServerMessage::Error { message } => eprintln!("host: {message}"),
+        _ => {}
+    }
+    Ok(())
+}
+
+async fn skip_stalled(
+    out: &mut Out<'_>,
+    tables: &mut HashMap<Id, Table>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let stalled: Vec<Id> = tables
+        .iter()
+        .filter(|(_, t)| t.game.phase == Phase::Playing && t.turn_started.elapsed() >= TURN_LIMIT)
+        .map(|(id, _)| *id)
+        .collect();
+    for instance_id in stalled {
+        if let Some(t) = tables.get_mut(&instance_id) {
+            t.game.skip();
+            t.turn_started = Instant::now();
+        }
+        broadcast(out, tables, instance_id).await?;
+    }
+    Ok(())
+}
+
 async fn run(server: &str, id: &BotIdentity) -> Result<(), Box<dyn std::error::Error>> {
     let mut bot = Bot::connect(server, id, "Wizards").await?;
     bot.register_manifest(id, &manifest()).await?;
@@ -100,37 +223,15 @@ async fn run(server: &str, id: &BotIdentity) -> Result<(), Box<dyn std::error::E
         tokio::select! {
             event = bot.next_event() => match event {
                 None => return Ok(()),
-                Some(ServerMessage::ActivityInstances { channel_id, instances }) => {
-                    for changed in sync(&mut tables, channel_id, instances) {
-                        broadcast(&mut bot, &tables, changed).await?;
-                    }
-                }
-                Some(ServerMessage::ActivityEvent { instance_id, from, data }) => {
-                    act(&mut bot, &mut tables, instance_id, &from, &data).await?;
-                }
                 Some(ServerMessage::BundleWanted { sha256 }) => {
                     if manifest().activity.is_some_and(|a| a.sha256 == sha256) {
                         bot.offer_bundle(BUNDLE.as_bytes()).await?;
                         eprintln!("sent the activity to the host");
                     }
                 }
-                Some(ServerMessage::Error { message }) => eprintln!("host: {message}"),
-                Some(_) => {}
+                Some(message) => handle(&mut Out::Bot(&mut bot), &mut tables, message).await?,
             },
-            _ = tick.tick() => {
-                let stalled: Vec<Id> = tables
-                    .iter()
-                    .filter(|(_, t)| t.game.phase == Phase::Playing && t.turn_started.elapsed() >= TURN_LIMIT)
-                    .map(|(id, _)| *id)
-                    .collect();
-                for instance_id in stalled {
-                    if let Some(t) = tables.get_mut(&instance_id) {
-                        t.game.skip();
-                        t.turn_started = Instant::now();
-                    }
-                    broadcast(&mut bot, &tables, instance_id).await?;
-                }
-            }
+            _ = tick.tick() => skip_stalled(&mut Out::Bot(&mut bot), &mut tables).await?,
         }
     }
 }
@@ -178,7 +279,7 @@ fn sync(
 }
 
 async fn act(
-    bot: &mut Bot,
+    out: &mut Out<'_>,
     tables: &mut HashMap<Id, Table>,
     instance_id: Id,
     from: &str,
@@ -204,7 +305,7 @@ async fn act(
         },
         Some("hello") => {
             let state = table.game.state().to_string();
-            bot.activity_send(instance_id, Some(from), &state).await?;
+            out.send(instance_id, Some(from), &state).await?;
             return Ok(());
         }
         _ => return Ok(()),
@@ -212,23 +313,23 @@ async fn act(
     match outcome {
         Ok(()) => {
             table.turn_started = Instant::now();
-            broadcast(bot, tables, instance_id).await
+            broadcast(out, tables, instance_id).await
         }
         Err(message) => {
             let reply = json!({ "t": "error", "message": message }).to_string();
-            bot.activity_send(instance_id, Some(from), &reply).await?;
+            out.send(instance_id, Some(from), &reply).await?;
             Ok(())
         }
     }
 }
 
 async fn broadcast(
-    bot: &mut Bot,
+    out: &mut Out<'_>,
     tables: &HashMap<Id, Table>,
     instance_id: Id,
 ) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(t) = tables.get(&instance_id) {
-        bot.activity_send(instance_id, None, &t.game.state().to_string())
+        out.send(instance_id, None, &t.game.state().to_string())
             .await?;
     }
     Ok(())
