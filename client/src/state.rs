@@ -538,6 +538,8 @@ pub struct AppState {
     pub host_info: Option<HostInfo>,
     pub transport: Transport,
     pub integrations: HashMap<Id, Vec<BotInstall>>,
+    /// Installs whose app hears where it was installed once `integrations` lists them.
+    pub app_notices: Vec<crate::features::app_notices::PendingNotice>,
     /// What the host answered `FetchAppManifest` with, by bot key.
     pub app_manifest_events: HashMap<String, Option<String>>,
     /// Manifest events our relays served, newest per key, with `created_at`.
@@ -767,6 +769,7 @@ impl AppState {
             host_info: None,
             transport: Transport::Loopback,
             integrations: HashMap::new(),
+            app_notices: Vec::new(),
             app_manifest_events: HashMap::new(),
             relay_app_manifests: HashMap::new(),
             guild_activities: HashMap::new(),
@@ -1017,6 +1020,7 @@ impl AppState {
             host_info,
             transport,
             integrations,
+            app_notices,
             app_manifest_events,
             guild_activities,
             activity_instances,
@@ -1220,6 +1224,7 @@ impl AppState {
         *host_info = None;
         *transport = Transport::Loopback;
         integrations.clear();
+        app_notices.clear();
         app_manifest_events.clear();
         guild_activities.clear();
         activity_instances.clear();
@@ -3149,6 +3154,12 @@ mod tests {
                 }) => |v| v.is_none();
                 transport = Transport::Quic => |v| *v == Transport::Loopback;
                 integrations = HashMap::from([(guild, Vec::new())]) => |v| v.is_empty();
+                app_notices = vec![crate::features::app_notices::PendingNotice {
+                    app: "bot".into(),
+                    relays: vec!["wss://relay.example".into()],
+                    notice: crate::protocol::AppInstallNotice { server: "wss://x.org".into(), guild_id: guild },
+                    asked_at: 0,
+                }] => |v| v.is_empty();
                 app_manifest_events = HashMap::from([("bot".to_string(), Some("{}".to_string()))]) => |v| v.is_empty();
                 guild_activities = HashMap::from([(guild, Vec::new())]) => |v| v.is_empty();
                 activity_instances = HashMap::from([(channel, Vec::new())]) => |v| v.is_empty();

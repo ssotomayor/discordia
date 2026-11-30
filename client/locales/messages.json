@@ -2427,5 +2427,7 @@
   "Travel & places": ["Viajes y lugares", "Viagens e lugares", "旅行和地点", "旅行と場所"],
   "Objects": ["Objetos", "Objetos", "物品", "物"],
   "Symbols": ["Símbolos", "Símbolos", "符号", "記号"],
-  "Flags": ["Banderas", "Bandeiras", "旗帜", "旗"]
+  "Flags": ["Banderas", "Bandeiras", "旗帜", "旗"],
+  "This app connects by itself, but this server has no address it could dial.": ["Esta app se conecta sola, pero este servidor no tiene una dirección a la que pueda llamar.", "Este app se conecta sozinho, mas este servidor não tem um endereço que ele possa discar.", "此应用会自行连接，但此服务器没有它可以拨入的地址。", "このアプリは自動で接続しますが、このサーバーには接続先にできるアドレスがありません。"],
+  "No relay took the notice telling the app where it was installed, so it will not connect by itself.": ["Ningún relay aceptó el aviso que le dice a la app dónde se instaló, así que no se conectará sola.", "Nenhum relay aceitou o aviso que diz ao app onde ele foi instalado, então ele não vai se conectar sozinho.", "没有中继接受告知应用其安装位置的通知，因此它不会自行连接。", "アプリにインストール先を知らせる通知をどのリレーも受け付けなかったため、アプリは自動で接続しません。"]
 }
