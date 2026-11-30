@@ -411,7 +411,9 @@ fn InstallForm(guild_id: Id) -> Element {
         let relay = s.relay_app_manifests.get(&key).map(|(_, j)| j.clone());
         let mut best: Option<(AppManifest, String)> = None;
         let mut problem = None;
-        for json in [host.clone().flatten(), relay.clone()]
+        // Relays first, so a tie goes to what the app publishes now: a host's
+        // copy from an older SDK lacks the `relay` tags that tell us where to reach it.
+        for json in [relay.clone(), host.clone().flatten()]
             .into_iter()
             .flatten()
         {
@@ -495,10 +497,18 @@ pub(crate) fn AppConsent(
     on_done: EventHandler<()>,
 ) -> Element {
     let gateway = use_gateway();
-    let state = use_app_state();
+    let mut state = use_app_state();
+    let mode = try_use_context::<crate::state::SessionMode>();
     let blocked = blocked_by(&state.read(), guild_id, &bot_pubkey);
     let privileged = manifest.intents.iter().any(|i| i.is_privileged());
     let npub = npub_of(&bot_pubkey);
+    let address = {
+        let s = state.read();
+        mode.as_ref().and_then(|m| {
+            super::app_notices::dial_address(m, s.host_info.as_ref(), s.resolved_share.as_deref())
+        })
+    };
+    let unreachable = super::app_notices::unreachable(&event, address.as_deref());
     let install = {
         let manifest = manifest.clone();
         move |_| {
@@ -510,6 +520,12 @@ pub(crate) fn AppConsent(
                 intents: manifest.intents.clone(),
                 manifest: Some(event.clone()),
             });
+            let now = chrono::Utc::now().timestamp();
+            if let Some(p) =
+                super::app_notices::pending(&event, &bot_pubkey, guild_id, address.clone(), now)
+            {
+                state.write().app_notices.push(p);
+            }
             on_done.call(());
         }
     };
@@ -553,6 +569,11 @@ pub(crate) fn AppConsent(
                 div { class: "text-[10px] text-[var(--text-dim)]",
                     {crate::i18n::text("Buttons: ", &[])}
                     {manifest.commands.iter().map(|c| c.label.clone()).collect::<Vec<_>>().join(", ")}
+                }
+            }
+            if unreachable {
+                div { class: "text-[11px] text-[var(--warn)]",
+                    {crate::i18n::text("This app connects by itself, but this server has no address it could dial.", &[])}
                 }
             }
             if let Some(agent) = &manifest.agent {

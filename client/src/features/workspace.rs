@@ -448,6 +448,7 @@ pub fn WorkspaceView(
     provide_context(rail);
     super::push::use_mention_push(state, gateway_tx.clone(), params.identity.clone());
     super::push::use_attention(state, gateway_tx.clone());
+    super::app_notices::use_app_notices(state);
     super::push::use_mention_open(
         state,
         gateway_tx.clone(),

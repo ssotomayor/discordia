@@ -127,6 +127,13 @@ pub enum NostrCmd {
     FetchBlocklists {
         authors: Vec<String>,
     },
+    /// Gift-wrap to an app where it was just installed, on the relays its
+    /// manifest names. Sent only after the host listed the install.
+    TellApp {
+        app: String,
+        relays: Vec<String>,
+        notice: crate::protocol::AppInstallNotice,
+    },
 }
 
 /// Handle the UI holds.
@@ -666,6 +673,19 @@ pub fn spawn_nostr(
                                     ..Default::default()
                                 }],
                             );
+                        }
+                    }
+                    Some(NostrCmd::TellApp { app, relays, notice }) => {
+                        match discordia_nostr::app_notice::wrap(&secret, &app, &notice, now()) {
+                            Ok(gift) => {
+                                let delivery = senders.publish(gift, relays);
+                                spawn(async move {
+                                    if delivery.await != super::delivery::Delivery::Accepted {
+                                        state.write().error_toast = Some("No relay took the notice telling the app where it was installed, so it will not connect by itself.".into());
+                                    }
+                                });
+                            }
+                            Err(e) => tracing::warn!(error = %e, "could not wrap the app's install notice"),
                         }
                     }
                     Some(NostrCmd::PublishName(name)) => {
