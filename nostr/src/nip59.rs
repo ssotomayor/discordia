@@ -3,13 +3,13 @@
 
 use secp256k1::SecretKey;
 
-use super::event::{self, Event, Rumor};
-use super::nip44;
+use crate::event::{self, Event, Rumor};
+use crate::nip44;
 
 pub const KIND_SEAL: u16 = 13;
 pub const KIND_GIFT_WRAP: u16 = 1059;
 
-pub(crate) const MAX_BACKDATE: i64 = 2 * 24 * 60 * 60;
+pub const MAX_BACKDATE: i64 = 2 * 24 * 60 * 60;
 
 fn fuzzed(now: i64) -> i64 {
     use rand::Rng;
@@ -104,7 +104,7 @@ fn random_secret() -> SecretKey {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::nostr::event::xonly_hex;
+    use crate::event::xonly_hex;
 
     fn key(seed: u8) -> SecretKey {
         SecretKey::from_slice(&[seed; 32]).expect("valid key")

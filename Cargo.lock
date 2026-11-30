@@ -2573,6 +2573,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "chacha20 0.9.1",
+ "discordia-protocol",
  "futures-util",
  "hex",
  "hkdf",
