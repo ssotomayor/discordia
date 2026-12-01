@@ -76,6 +76,8 @@ unicode-segmentation = "1.13.3"
 nnnoiseless = { version = "0.5.2", default-features = false }
 emojis = "=0.9.1"
 uniffi = { version = "=0.29.5", optional = true }
+# UniFFI names it by path for a foreign trait with async methods.
+async-trait = { version = "=0.1.89", optional = true }
 
 [features]
 default = ["desktop"]
@@ -85,7 +87,7 @@ devtools = ["ui", "dioxus/devtools", "dioxus-desktop?/devtools"]
 mobile = ["ui", "dioxus/mobile"]
 web = ["ui", "dioxus/web"]
 # The UniFFI surface for a native front end (#566); only without `ui`.
-ffi = ["dep:uniffi"]
+ffi = ["dep:uniffi", "dep:async-trait"]
 
 [lib]
 name = "discordia"

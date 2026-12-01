@@ -44,6 +44,8 @@ pub(crate) struct Session {
     requests: mpsc::UnboundedReceiver<Request>,
     owner: Owner,
     _handoff: Binding,
+    #[cfg(target_os = "android")]
+    _calls: crate::call_notifications::GuildBinding,
 }
 
 /// Where leaving goes: `on_disconnect` or `on_switch`.
@@ -119,6 +121,9 @@ impl Session {
             service_task::spawn(crate::media_tokens::renew(state, gateway.clone()));
             (gateway, voice, shutdown, handoff)
         });
+        #[cfg(target_os = "android")]
+        let calls =
+            crate::call_notifications::bind(account.calls(), gateway.clone(), voice.clone());
         Self {
             params,
             state,
@@ -128,6 +133,8 @@ impl Session {
             requests,
             owner,
             _handoff: handoff,
+            #[cfg(target_os = "android")]
+            _calls: calls,
         }
     }
 

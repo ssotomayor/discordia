@@ -44,3 +44,10 @@ pub(crate) fn network_changed() {
     wake_nostr();
     bump(&NETWORK_CHANGES);
 }
+
+/// On the way to `killProcess`: where the app left off is kept, the servers told.
+#[cfg(target_os = "android")]
+pub(crate) fn process_ending(restarting: bool) {
+    crate::left_off::keep(restarting);
+    crate::net::say_goodbye(std::time::Duration::from_millis(400));
+}

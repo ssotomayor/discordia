@@ -2517,6 +2517,7 @@ version = "0.1.0"
 dependencies = [
  "aes-gcm",
  "arboard",
+ "async-trait",
  "axum 0.7.9",
  "base64 0.22.1",
  "bech32",

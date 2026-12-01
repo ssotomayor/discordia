@@ -30,8 +30,7 @@ pub extern "system" fn Java_dev_dioxus_main_MainActivity_onProcessEnding(
     _activity: JObject,
     restarting: jni::sys::jboolean,
 ) {
-    crate::left_off::keep(restarting != 0);
-    crate::net::say_goodbye(Duration::from_millis(400));
+    crate::wakeups::process_ending(restarting != 0);
 }
 
 pub async fn background_app() -> Result<(), String> {
@@ -473,6 +472,32 @@ pub(crate) fn notification_command(method: &'static str, payload: String) {
     }) {
         tracing::warn!(%error, method, "Android notification operation failed");
     }
+}
+
+/// Whose notifications Android shows, and their labels: a push may start a
+/// process with no Rust UI, and Kotlin keeps these for it.
+pub(crate) fn set_notification_account(account: String, labels: String) {
+    crate::platform::wry::prelude::dispatch(move |env, activity, _| {
+        let result = (|| -> Result<(), jni::errors::Error> {
+            let account = env.new_string(account)?;
+            let labels = env.new_string(labels)?;
+            env.call_method(
+                activity,
+                "setDmNotificationAccount",
+                "(Ljava/lang/String;Ljava/lang/String;)V",
+                &[JValue::Object(&account), JValue::Object(&labels)],
+            )?;
+            Ok(())
+        })();
+        if let Err(error) = result {
+            tracing::warn!(%error, "Could not initialize DM notifications");
+        }
+        if env.exception_check().unwrap_or(false) {
+            if let Err(error) = env.exception_clear() {
+                tracing::warn!(%error, "Could not clear notification exception");
+            }
+        }
+    });
 }
 
 /// Android picks what opens it: the app that claims the link, else the browser.

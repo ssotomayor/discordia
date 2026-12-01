@@ -8,8 +8,10 @@ plugins {
 
 val client: File = rootDir.resolve("../client").normalize()
 
-// `tools/build-core.sh` writes the core's Kotlin bindings here and its library to jniLibs; neither is committed.
+// `tools/build-core.sh` writes the core's Kotlin bindings here, its library to jniLibs and WebRTC's
+// Java half to libs; none is committed.
 val coreBindings: File = projectDir.resolve("build/generated/uniffi/kotlin")
+val webrtcJar: File = projectDir.resolve("libs/libwebrtc.jar")
 
 val appVersionCode: Int = providers.gradleProperty("versionCode").orNull?.let { raw ->
     raw.takeIf { Regex("[0-9]+").matches(it) }?.toLongOrNull()?.takeIf { it in 1..2_100_000_000L }?.toInt()
@@ -148,6 +150,16 @@ dependencies {
     implementation(libs.play.services.auth)
     implementation(libs.firebase.messaging)
     implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
+    // The core's JNI natives and WebRTC's Java classes must match the same webrtc-sys build.
+    implementation(files(webrtcJar))
 
     testImplementation(libs.junit)
+}
+
+// Without the jar the APK builds and every voice call fails at run time instead.
+tasks.named("preBuild") {
+    val jar = webrtcJar
+    doFirst {
+        if (!jar.isFile) throw GradleException("Missing $jar: run android-native/tools/build-core.sh first")
+    }
 }

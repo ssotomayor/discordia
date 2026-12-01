@@ -690,7 +690,23 @@ pub(crate) fn set_process_dirs(dirs: Option<Dirs>) {
     *PROCESS_DIRS.write().unwrap_or_else(|e| e.into_inner()) = dirs;
 }
 
+// A test's core moved every other test's files while they ran (`dm_image`), so in
+// tests only the core's threads and its driver see the process's folders.
+#[cfg(all(test, feature = "ffi"))]
+thread_local! {
+    static SEES_PROCESS_DIRS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(all(test, feature = "ffi"))]
+pub(crate) fn see_process_dirs() {
+    SEES_PROCESS_DIRS.with(|sees| sees.set(true));
+}
+
 pub(crate) fn process_dirs() -> Option<Dirs> {
+    #[cfg(all(test, feature = "ffi"))]
+    if !SEES_PROCESS_DIRS.with(std::cell::Cell::get) {
+        return None;
+    }
     PROCESS_DIRS
         .read()
         .unwrap_or_else(|e| e.into_inner())

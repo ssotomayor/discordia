@@ -42,6 +42,8 @@ pub(crate) struct Account {
     nostr: NostrTx,
     bookmarks: Bookmarks,
     handoff: Bridge,
+    #[cfg(target_os = "android")]
+    calls: (uuid::Uuid, crate::call_notifications::Bridge),
     owner: Owner,
     stores: Vec<StoreOwner>,
 }
@@ -84,6 +86,12 @@ impl Account {
                 state.peek().attending(),
             );
             service_task::spawn(crate::push::tap::take(state, identity.pubkey.clone()));
+            #[cfg(target_os = "android")]
+            service_task::spawn(super::android::notifications(
+                state,
+                identity.pubkey.clone(),
+                nostr.clone(),
+            ));
             let watcher = Effects {
                 account: identity.pubkey.clone(),
                 display_name: identity.display_name.clone(),
@@ -104,6 +112,10 @@ impl Account {
                 },
             )
         });
+        #[cfg(target_os = "android")]
+        let calls = service_task::owned_by(owner, || {
+            super::android::call_controls(state, nostr.clone())
+        });
         Self {
             identity,
             push_relay,
@@ -112,6 +124,8 @@ impl Account {
             nostr,
             bookmarks,
             handoff,
+            #[cfg(target_os = "android")]
+            calls,
             owner,
             stores: vec![saved_owner, state_owner, settings_owner],
         }
@@ -145,6 +159,12 @@ impl Account {
         &self.handoff
     }
 
+    /// Where a session binds its guild call for the notification's buttons.
+    #[cfg(target_os = "android")]
+    pub(crate) fn calls(&self) -> &crate::call_notifications::Bridge {
+        &self.calls.1
+    }
+
     pub(crate) fn running_tasks(&self) -> usize {
         service_task::running_owned(self.owner)
     }
@@ -153,6 +173,8 @@ impl Account {
     /// end, and only then the stores they write go. Returns the tasks still alive.
     pub(crate) async fn stop(self) -> usize {
         crate::left_off::end(&self.identity.pubkey);
+        #[cfg(target_os = "android")]
+        crate::call_notifications::stop(self.calls.0);
         service_task::cancel_owned(self.owner);
         let owner = self.owner;
         let gone = async {

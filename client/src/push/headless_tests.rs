@@ -864,3 +864,141 @@ fn fetch_returns_the_event_a_relay_holds_and_nothing_else() {
     );
     assert!(block_on(fetch_event(&"01".repeat(32), &url)).is_err());
 }
+
+/// The native app's cold path (`ffi::handle_push`, `ffi::handle_dm_action`): the
+/// same rules as `push/android.rs`'s natives, reached with the real clock.
+#[cfg(feature = "ffi")]
+mod native_app {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use super::*;
+    use crate::ffi::{AlertKind, ColdContext, ColdVault, DmAction};
+
+    struct Vault {
+        key: Option<String>,
+        asked: AtomicBool,
+    }
+
+    impl ColdVault for Vault {
+        fn passphrase(&self) -> Option<Vec<u8>> {
+            self.asked.store(true, Ordering::SeqCst);
+            self.key.clone().map(String::into_bytes)
+        }
+    }
+
+    fn vault(key: Option<&str>) -> Arc<Vault> {
+        Arc::new(Vault {
+            key: key.map(str::to_string),
+            asked: AtomicBool::new(false),
+        })
+    }
+
+    fn context(dir: &std::path::Path) -> ColdContext {
+        ColdContext {
+            config_dir: dir.display().to_string(),
+            language: "en-US".into(),
+        }
+    }
+
+    /// As FCM hands it over: a flat map of strings.
+    fn fresh_dm(f: &Fixture) -> (HashMap<String, String>, Rumor) {
+        let now = crate::push::unix_now();
+        let rumor = f.chat_from(&f.peer, now - 10);
+        let gift = nip59::wrap(&f.peer, &f.me.pubkey, &rumor, now).unwrap();
+        let data = serde_json::from_str(&f.inline(&gift)).unwrap();
+        (data, rumor)
+    }
+
+    #[test]
+    fn a_push_opens_the_key_lazily_and_alerts_as_the_jni_native_did() {
+        let f = fixture();
+        let (data, rumor) = fresh_dm(&f);
+        let key = vault(Some(&f.passphrase));
+        let alert = crate::ffi::handle_push(context(&f.dir), data.clone(), key.clone())
+            .expect("a clean DM alerts");
+        assert!(key.asked.load(Ordering::SeqCst));
+        assert_eq!(alert.kind, AlertKind::Dm);
+        let dm = alert.dm.expect("a DM's alert");
+        assert_eq!(
+            (dm.message.as_str(), dm.id.as_str()),
+            (BODY, rumor.id.as_str())
+        );
+        assert_eq!(dm.public_text, "New private message");
+        assert_eq!((dm.account, dm.peer), (f.me.pubkey.clone(), f.peer_key()));
+
+        let relative = vault(Some(&f.passphrase));
+        let mut nowhere = context(&f.dir);
+        nowhere.config_dir = "discordia".into();
+        assert!(crate::ffi::handle_push(nowhere, data.clone(), relative.clone()).is_none());
+        assert!(!relative.asked.load(Ordering::SeqCst));
+
+        let missing = vault(None);
+        assert!(crate::ffi::handle_push(context(&f.dir), data, missing.clone()).is_none());
+        assert!(missing.asked.load(Ordering::SeqCst));
+
+        let ping = HashMap::from([("t".to_string(), "ping".to_string())]);
+        let unused = vault(None);
+        let alert = crate::ffi::handle_push(context(&f.dir), ping, unused.clone()).unwrap();
+        assert_eq!(alert.kind, AlertKind::Ping);
+        assert!(
+            !unused.asked.load(Ordering::SeqCst),
+            "a ping never opens the key"
+        );
+    }
+
+    #[test]
+    fn a_notification_button_acts_only_for_this_device_s_account() {
+        let f = fixture();
+        f.settings(|s| {
+            s.dm_accepted = vec![f.peer_key()];
+            // Nothing listens there: no test reaches a public relay (trap 33).
+            s.dm_relays = vec!["ws://127.0.0.1:9".into()];
+        });
+        let dir = f.dir.display().to_string();
+        let action = |account: &str, reply: Option<&str>| DmAction {
+            account: account.to_string(),
+            peer: f.peer_key(),
+            reply: reply.map(str::to_string),
+        };
+        assert!(!crate::ffi::handle_dm_action(
+            dir.clone(),
+            action(&"a".repeat(64), None),
+            vault(None)
+        ));
+        assert!(!crate::ffi::handle_dm_action(
+            "discordia".into(),
+            action(&f.me.pubkey, None),
+            vault(None)
+        ));
+        assert!(crate::ffi::handle_dm_action(
+            dir.clone(),
+            action(&f.me.pubkey, None),
+            vault(None)
+        ));
+        let read =
+            crate::settings::parse(&std::fs::read_to_string(f.dir.join("settings.json")).unwrap())
+                .unwrap();
+        assert!(
+            read.dm_read_at
+                .iter()
+                .any(|(peer, _)| *peer == f.peer_key())
+        );
+
+        let missing = vault(None);
+        assert!(!crate::ffi::handle_dm_action(
+            dir.clone(),
+            action(&f.me.pubkey, Some("on my way")),
+            missing.clone()
+        ));
+        assert!(missing.asked.load(Ordering::SeqCst));
+        let key = vault(Some(&f.passphrase));
+        assert!(crate::ffi::handle_dm_action(
+            dir,
+            action(&f.me.pubkey, Some("on my way")),
+            key.clone()
+        ));
+        assert!(key.asked.load(Ordering::SeqCst));
+    }
+}

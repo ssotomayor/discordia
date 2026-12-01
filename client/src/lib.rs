@@ -29,7 +29,6 @@ mod audio_diag;
 mod audio_queue;
 mod avatar_cache;
 mod bookmarks;
-#[cfg(feature = "ui")]
 #[cfg(any(target_os = "android", test))]
 mod call_notifications;
 mod camera_quality;
@@ -51,8 +50,7 @@ mod text_menu;
 mod devlog;
 #[cfg(any(target_os = "android", target_os = "windows", test))]
 mod dm_alerts;
-#[cfg(feature = "ui")]
-#[cfg(any(target_os = "android", target_os = "windows"))]
+#[cfg(any(target_os = "android", target_os = "windows", test))]
 mod dm_notifications;
 mod dm_standing;
 mod emoji;

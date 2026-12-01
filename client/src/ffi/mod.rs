@@ -1,6 +1,8 @@
 //! The UniFFI surface for a native front end (#566). Every call is posted to the
 //! one core thread and answered from there (trap 44): no `Store` is touched elsewhere.
 
+mod events;
+mod platform;
 mod project;
 #[cfg(test)]
 mod tests;
@@ -23,6 +25,8 @@ use crate::session_effects::Fallback;
 use crate::settings::ClientSettings;
 use crate::state::{AppState, GatewayTx, ServerSession, SessionMode};
 use crate::store::Store;
+pub use events::*;
+pub use platform::*;
 pub use project::*;
 
 /// A burst of writes inside one frame is one `changed()`.
@@ -87,18 +91,6 @@ impl From<uniffi::UnexpectedUniFFICallbackError> for CoreError {
     }
 }
 
-/// What the core asks of the platform; the Kotlin `Platform` grows into this.
-#[uniffi::export(with_foreign)]
-pub trait Platform: Send + Sync {
-    fn config_dir(&self) -> String;
-    fn cache_dir(&self) -> String;
-    fn system_language(&self) -> String;
-    /// Android's vault passphrase as ASCII lowercase hex, `android.rs`'s exactly.
-    /// The front end owns `vault.backend` and makes the Keystore key only while
-    /// nothing is stored (trap 23); elsewhere the core never asks.
-    fn vault_passphrase(&self) -> Result<Vec<u8>, CoreError>;
-}
-
 #[uniffi::export(with_foreign)]
 pub trait Listener: Send + Sync {
     /// State changed; re-pull what is on screen. Called on the core thread, a
@@ -137,7 +129,8 @@ impl Core {
         #[cfg(target_os = "android")]
         {
             crate::android::remember_dirs(dirs.config.clone(), dirs.cache.clone());
-            crate::android::set_host(Some(Arc::new(Host(platform.clone()))));
+            crate::android::set_host(Some(Arc::new(platform::Host(platform.clone()))));
+            platform::register_ports();
         }
         crate::identity::set_process_dirs(Some(dirs));
         crate::i18n::set_system_language(platform.system_language());
@@ -150,11 +143,13 @@ impl Core {
         let thread = std::thread::Builder::new()
             .name("discordia-core".into())
             .spawn(move || {
+                #[cfg(test)]
+                crate::identity::see_process_dirs();
                 // Multi-thread, as under Dioxus desktop: services `tokio::spawn` onto its workers.
-                let runtime = match tokio::runtime::Builder::new_multi_thread()
-                    .enable_all()
-                    .build()
-                {
+                let mut runtime = tokio::runtime::Builder::new_multi_thread();
+                #[cfg(test)]
+                runtime.on_thread_start(crate::identity::see_process_dirs);
+                let runtime = match runtime.enable_all().build() {
                     Ok(runtime) => runtime,
                     Err(error) => {
                         tracing::error!(%error, "core runtime did not start");
@@ -204,7 +199,7 @@ impl Core {
 
     /// The app came to the foreground or left it; a resume wakes the sockets that slept.
     pub fn on_app_visibility(&self, resumed: bool) {
-        app_visibility(resumed);
+        on_app_visibility_changed(resumed);
     }
 
     pub async fn found_identities(&self) -> Answer<Vec<FoundIdentity>> {
@@ -937,35 +932,6 @@ fn release() {
     crate::android::set_host(None);
     crate::identity::set_process_dirs(None);
     ALIVE.store(false, Ordering::SeqCst);
-}
-
-/// `vault_passphrase`'s answer, held to the shape `android.rs` produced.
-fn passphrase_from(platform: &dyn Platform) -> Result<zeroize::Zeroizing<String>, String> {
-    let bytes = zeroize::Zeroizing::new(platform.vault_passphrase().map_err(|e| e.to_string())?);
-    let hex = bytes.len() == 64
-        && bytes
-            .iter()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b));
-    if !hex {
-        return Err("The identity vault returned an invalid passphrase.".into());
-    }
-    Ok(zeroize::Zeroizing::new(
-        String::from_utf8_lossy(&bytes).into_owned(),
-    ))
-}
-
-#[cfg(target_os = "android")]
-struct Host(Arc<dyn Platform>);
-
-#[cfg(target_os = "android")]
-impl crate::android::Host for Host {
-    fn vault_passphrase(&self) -> Result<zeroize::Zeroizing<String>, String> {
-        passphrase_from(&*self.0)
-    }
-
-    fn system_language(&self) -> String {
-        self.0.system_language()
-    }
 }
 
 /// What lives on the core thread.

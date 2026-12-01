@@ -1,10 +1,14 @@
-//! `crate::android` for the native app (#566): no Activity, tao or `ndk_context`.
-//! The front end answers through `ffi::Platform`; media, capture, the updater and
-//! the clipboard are refused until a later step wires them.
+//! `crate::android` for the native app (#566): no Activity and no tao. The
+//! front end answers through `ffi::Platform`; `NativeRuntime.initialize` gives
+//! the process its JVM and application context. Capture is refused until a
+//! later step wires it.
 
+use std::future::Future;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use jni::JNIEnv;
 use jni::objects::JObject;
@@ -14,6 +18,19 @@ pub(crate) use crate::wakeups::{network_changes, nostr_wakeups, note_resume, res
 
 const NOT_YET: &str = "Not available in this build yet.";
 const NO_HOST: &str = "The identity vault cannot be opened before the app has started.";
+const NO_APP: &str = "Not available before the app has started.";
+const MICROPHONE_REQUIRED: &str =
+    "Microphone permission is required. Enable it in Android app settings.";
+/// The classes `android.rs` checks before it starts WebRTC: without them the
+/// first voice call fails in Java rather than here.
+const WEBRTC_CLASSES: [&str; 4] = [
+    "livekit/org/jni_zero/JniZero",
+    "livekit/org/jni_zero/CommonApis",
+    "livekit/org/webrtc/ContextUtils",
+    "livekit/org/webrtc/DefaultVideoEncoderFactory",
+];
+
+pub(crate) type Later<T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send>>;
 
 /// What only the running front end can answer; `ffi::Core` registers it.
 pub(crate) trait Host: Send + Sync {
@@ -21,10 +38,24 @@ pub(crate) trait Host: Send + Sync {
     /// and never makes a key once anything is stored (trap 23).
     fn vault_passphrase(&self) -> Result<Zeroizing<String>, String>;
     fn system_language(&self) -> String;
+    fn microphone_granted(&self) -> Result<bool, String>;
+    fn request_microphone(&self) -> Later<bool>;
+    fn start_call_service(&self, slot: u32) -> Later<bool>;
+    fn stop_call_service(&self, slot: u32) -> Result<(), String>;
+    fn notification_command(&self, method: &str, payload: String) -> Result<(), String>;
+    fn set_notification_account(&self, account: String, labels: String) -> Result<(), String>;
+    fn request_push_token(&self) -> Result<(), String>;
+    fn push_available(&self) -> Result<bool, String>;
+    fn installed_version(&self) -> Result<Option<u64>, String>;
+    fn install_update(&self, path: String, version: u64) -> Later<bool>;
+    fn cancel_update(&self) -> Result<(), String>;
 }
 
 static HOST: parking_lot::RwLock<Option<Arc<dyn Host>>> = parking_lot::RwLock::new(None);
 static DIRS: OnceLock<(PathBuf, PathBuf)> = OnceLock::new();
+static PERMISSION_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// WebRTC's Java side, started once by `NativeRuntime.initialize`.
+static WEBRTC: OnceLock<Result<(), String>> = OnceLock::new();
 
 pub(crate) fn set_host(host: Option<Arc<dyn Host>>) {
     *HOST.write() = host;
@@ -32,6 +63,61 @@ pub(crate) fn set_host(host: Option<Arc<dyn Host>>) {
 
 fn host() -> Option<Arc<dyn Host>> {
     HOST.read().clone()
+}
+
+/// From `DiscordiaApp.onCreate` on the main thread, before any core: cpal, the
+/// DNS reader and netdev find the JVM and the application through `ndk_context`.
+/// FindClass here sees the app's classes, which WebRTC's class loader needs.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_discordia_app_platform_NativeRuntime_initialize(
+    mut env: JNIEnv<'_>,
+    _runtime: JObject<'_>,
+    context: JObject<'_>,
+) -> jni::sys::jboolean {
+    let ready = WEBRTC.get_or_init(|| initialize(&mut env, &context));
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+    match ready {
+        Ok(()) => jni::sys::JNI_TRUE,
+        Err(_) => jni::sys::JNI_FALSE,
+    }
+}
+
+fn initialize(env: &mut JNIEnv<'_>, context: &JObject<'_>) -> Result<(), String> {
+    let application = env
+        .call_method(
+            context,
+            "getApplicationContext",
+            "()Landroid/content/Context;",
+            &[],
+        )
+        .and_then(|value| value.l())
+        .map_err(system_error)?;
+    let application = env.new_global_ref(application).map_err(system_error)?;
+    let vm = env
+        .get_java_vm()
+        .map_err(system_error)?
+        .get_java_vm_pointer();
+    let context = application.as_obj().as_raw();
+    // Both keep the reference for the life of the process.
+    std::mem::forget(application);
+    // SAFETY: the VM and a global reference that is never deleted; this runs once per process.
+    unsafe { ndk_context::initialize_android_context(vm.cast(), context.cast()) };
+    for name in WEBRTC_CLASSES {
+        if env.find_class(name).is_err() {
+            let _ = env.exception_clear();
+            return Err(format!("{name} is not in the APK"));
+        }
+    }
+    // SAFETY: as above; WebRTC's FindClass needs this application Java frame.
+    let ready =
+        unsafe { webrtc_sys::android::ffi::init_android_context(vm.cast(), context as usize) };
+    if ready {
+        Ok(())
+    } else {
+        Err("WebRTC did not take the application context".into())
+    }
 }
 
 /// Android's folders never move, so the first core's stay valid after it stops.
@@ -93,31 +179,118 @@ pub(crate) async fn on_ui<T: Send + 'static>(
 }
 
 pub async fn ensure_media_ready() -> Result<(), String> {
-    Err(NOT_YET.into())
+    static LOGGED: std::sync::Once = std::sync::Once::new();
+    match WEBRTC.get() {
+        Some(Ok(())) => Ok(()),
+        Some(Err(error)) => {
+            LOGGED.call_once(|| tracing::error!(%error, "Android WebRTC initialization failed"));
+            Err("Android voice initialization failed.".into())
+        }
+        None => Err("Android voice is not initialized yet.".into()),
+    }
 }
 
 pub fn check_voice_ready() -> Result<(), String> {
-    Err(NOT_YET.into())
+    match WEBRTC.get() {
+        Some(Ok(())) => Ok(()),
+        _ => Err("Android voice is not initialized yet.".into()),
+    }
 }
 
 pub fn check_microphone_permission() -> Result<(), String> {
-    Err(NOT_YET.into())
+    if host().ok_or(NO_APP)?.microphone_granted()? {
+        Ok(())
+    } else {
+        Err(MICROPHONE_REQUIRED.into())
+    }
 }
 
 pub async fn prepare_camera() -> Result<(), String> {
     Err(NOT_YET.into())
 }
 
+/// Asked for on use, as `android.rs` does: a refusal keeps nobody from chatting.
 pub async fn prepare_voice() -> Result<(), String> {
-    Err(NOT_YET.into())
+    ensure_media_ready().await?;
+    let _guard = PERMISSION_LOCK.lock().await;
+    if check_microphone_permission().is_ok() {
+        return Ok(());
+    }
+    let asked = host().ok_or(NO_APP)?.request_microphone();
+    let granted = tokio::time::timeout(Duration::from_secs(60), asked)
+        .await
+        .map_err(|_| "Microphone permission request timed out.".to_string())??;
+    if granted {
+        check_microphone_permission()
+    } else {
+        Err(MICROPHONE_REQUIRED.into())
+    }
 }
 
-pub struct BackgroundCall {}
+/// The call foreground service, held for the microphone while this lives.
+pub struct BackgroundCall {
+    slot: u32,
+}
 
 impl BackgroundCall {
     pub async fn start() -> Result<Self, String> {
-        Err(NOT_YET.into())
+        let host = host().ok_or(NO_APP)?;
+        let guard = Self { slot: next_slot() };
+        let started =
+            tokio::time::timeout(Duration::from_secs(10), host.start_call_service(guard.slot))
+                .await
+                .map_err(|_| "Android call foreground service timed out.".to_string())??;
+        if !started {
+            return Err("Android could not keep this call active in the background. Open the app and try again.".into());
+        }
+        crate::call_notifications::wake();
+        Ok(guard)
     }
+}
+
+impl Drop for BackgroundCall {
+    fn drop(&mut self) {
+        crate::call_notifications::wake();
+        let stopped = host()
+            .ok_or_else(|| NO_APP.to_string())
+            .and_then(|host| host.stop_call_service(self.slot));
+        if let Err(error) = stopped {
+            tracing::warn!(%error, "Android call foreground service cleanup failed");
+        }
+    }
+}
+
+pub(crate) fn notification_command(method: &'static str, payload: String) {
+    let done = host()
+        .ok_or_else(|| NO_APP.to_string())
+        .and_then(|host| host.notification_command(method, payload));
+    if let Err(error) = done {
+        tracing::warn!(%error, method, "Android notification operation failed");
+    }
+}
+
+pub(crate) fn set_notification_account(account: String, labels: String) {
+    let done = host()
+        .ok_or_else(|| NO_APP.to_string())
+        .and_then(|host| host.set_notification_account(account, labels));
+    if let Err(error) = done {
+        tracing::warn!(%error, "Could not initialize DM notifications");
+    }
+}
+
+/// The front end reports the stored token and the notification switch through
+/// `on_push_platform` before this returns, then fetches a fresh token.
+pub(crate) fn request_push_token() -> Result<(), String> {
+    host().ok_or(NO_APP)?.request_push_token()
+}
+
+/// False in a build without the `FIREBASE_*` values: Firebase never started.
+pub(crate) fn push_available() -> bool {
+    host().is_some_and(|host| host.push_available().unwrap_or(false))
+}
+
+fn system_error(error: jni::errors::Error) -> String {
+    format!("Android system call failed: {error}")
 }
 
 pub fn playback_capture_supported() -> bool {
@@ -128,13 +301,33 @@ pub fn read_clipboard_image() -> Result<Vec<u8>, String> {
     Err(NOT_YET.into())
 }
 
-/// `None` is a build the updater leaves alone, as a debug Dioxus build reports.
+/// `None` is a build the updater leaves alone: debug, or another package.
 pub fn update_version() -> Result<Option<u64>, String> {
-    Ok(None)
+    match host() {
+        Some(host) => host.installed_version(),
+        None => Ok(None),
+    }
 }
 
-pub async fn install_update(_path: &std::path::Path, _version: u64) -> Result<bool, String> {
-    Err(NOT_YET.into())
+pub async fn install_update(path: &std::path::Path, version: u64) -> Result<bool, String> {
+    let path = path
+        .to_str()
+        .ok_or("Invalid Android update path.")?
+        .to_owned();
+    let host = host().ok_or("Android update installation is unavailable.")?;
+    struct Cancel(Arc<dyn Host>);
+    impl Drop for Cancel {
+        fn drop(&mut self) {
+            if let Err(error) = self.0.cancel_update() {
+                tracing::debug!(%error, "Android update cancel failed");
+            }
+        }
+    }
+    let installing = host.install_update(path, version);
+    let _cancel = Cancel(host);
+    tokio::time::timeout(Duration::from_secs(15 * 60), installing)
+        .await
+        .map_err(|_| "Android installer did not respond. You can try again.".to_owned())?
 }
 
 pub fn display_size() -> Result<(u32, u32), String> {

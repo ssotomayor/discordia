@@ -83,11 +83,9 @@ class MainActivity : ComponentActivity(), ActivityHost {
     override fun onResume() {
         super.onResume()
         app.platform.onResume(this)
-        app.core.onAppVisibility(true)
     }
 
     override fun onPause() {
-        app.core.onAppVisibility(false)
         app.platform.onPause(this)
         super.onPause()
     }

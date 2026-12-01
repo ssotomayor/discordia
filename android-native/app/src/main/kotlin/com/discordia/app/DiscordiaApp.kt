@@ -2,12 +2,13 @@ package com.discordia.app
 
 import android.app.Application
 import com.discordia.app.core.Core
-import com.discordia.app.core.NoopPlatformEvents
 import com.discordia.app.core.PlatformEvents
 import com.discordia.app.core.RealCore
 import com.discordia.app.i18n.CatalogLoader
 import com.discordia.app.platform.AndroidPlatform
+import com.discordia.app.platform.CoreEvents
 import com.discordia.app.platform.CorePlatform
+import com.discordia.app.platform.NativeRuntime
 import com.discordia.app.platform.NetworkMonitor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +22,7 @@ import kotlinx.coroutines.SupervisorJob
 class DiscordiaApp : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    @Volatile var events: PlatformEvents = NoopPlatformEvents
+    @Volatile var events: PlatformEvents = CoreEvents
 
     lateinit var platform: AndroidPlatform
         private set
@@ -39,6 +40,7 @@ class DiscordiaApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        NativeRuntime.start(this)
         platform = AndroidPlatform(this, scope) { events }
     }
 }

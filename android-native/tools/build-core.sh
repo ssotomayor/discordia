@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the Rust core for the native app (#566): libdiscordia.so without the Dioxus UI, its
-# Kotlin bindings read from that same library, and the copies Gradle packages.
+# Kotlin bindings read from that same library, WebRTC's Java jar, and the copies Gradle packages.
 #
 #   android-native/tools/build-core.sh [--debug] [--target aarch64-linux-android]
 #
@@ -52,6 +52,9 @@ bindings="$app/build/generated/uniffi/kotlin"
 mkdir -p "$bindings"
 cargo run -q -p uniffi-bindgen -- generate --library "$library" --language kotlin --out-dir "$bindings" --no-format
 
+# WebRTC's Java half, which the core starts at launch (`NativeRuntime`) and calls into for every call.
+python3 "$root/android-native/tools/webrtc_jar.py" "$root/target/$target/$profile/build" "$app/libs/libwebrtc.jar"
+
 jni="$app/src/main/jniLibs/$abi"
 mkdir -p "$jni"
 cp "$library" "$jni/libdiscordia.so"
@@ -68,4 +71,4 @@ for needed in $("$bin/llvm-readelf" -d "$library" | sed -n 's/.*(NEEDED).*\[\(.*
     exit 1
   fi
 done
-echo "build-core: $jni/libdiscordia.so and $bindings"
+echo "build-core: $jni/libdiscordia.so, $app/libs/libwebrtc.jar and $bindings"
