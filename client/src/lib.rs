@@ -14,7 +14,10 @@ mod activity_bundle;
 mod activity_window;
 mod agc;
 mod agents;
-#[cfg(target_os = "android")]
+#[cfg(all(target_os = "android", feature = "ui"))]
+mod android;
+#[cfg(all(target_os = "android", not(feature = "ui")))]
+#[path = "android_native.rs"]
 mod android;
 #[cfg(feature = "ui")]
 mod app;
@@ -147,6 +150,8 @@ mod voice_cmd;
 mod voice_handoff;
 mod voice_record;
 mod voice_session;
+#[cfg(any(target_os = "android", feature = "ffi"))]
+mod wakeups;
 #[cfg(feature = "ui")]
 #[cfg(target_os = "windows")]
 mod webview2;

@@ -327,3 +327,31 @@ mod tests {
         assert!(safe_name(&format!("{}.p/g", "a".repeat(64))).is_none());
     }
 }
+
+/// Named so `:fi` can offer 🔥. Names follow the usual shortcode set.
+#[rustfmt::skip]
+/// Every emoji in Unicode 14 and earlier, in CLDR order, as `(glyph, name)`:
+/// later ones draw as empty boxes on Android 12L and macOS 12, which we support.
+pub(crate) static EMOJIS: std::sync::LazyLock<Vec<(&'static str, &'static str)>> =
+    std::sync::LazyLock::new(|| EMOJI_TABLE.iter().map(|(e, n, _)| (*e, *n)).collect());
+
+pub(crate) static EMOJI_TABLE: std::sync::LazyLock<
+    Vec<(&'static str, &'static str, emojis::Group)>,
+> = std::sync::LazyLock::new(|| {
+    let mut seen = std::collections::HashSet::new();
+    emojis::iter()
+        .filter(|e| e.unicode_version() <= emojis::UnicodeVersion::new(14, 0))
+        .filter_map(|e| {
+            // A name is a list key and a search term, so it must be unique.
+            let name = e
+                .shortcodes()
+                .find(|c| {
+                    c.len() >= 2
+                        && c.chars()
+                            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+                })
+                .or(e.shortcode())?;
+            seen.insert(name).then_some((e.as_str(), name, e.group()))
+        })
+        .collect()
+});

@@ -149,6 +149,7 @@ pub struct ReplyPreview {
     pub message_id: String,
     pub author_pubkey: String,
     pub author_name: String,
+    pub author_color: String,
     pub excerpt: String,
 }
 
@@ -157,6 +158,44 @@ pub struct Reaction {
     pub emoji: String,
     pub count: u32,
     pub mine: bool,
+    /// The other reactors' resolved names, at most `REACTORS_NAMED`, for the label.
+    pub others: Vec<String>,
+}
+
+/// `LevelTier`, drawn as its emoji beside the name.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Rank {
+    pub name: String,
+    pub emoji: String,
+}
+
+/// `nostr::delivery::Delivery`: an outgoing DM's relay state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Delivery {
+    Pending,
+    Accepted,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct CustomEmoji {
+    pub shortcode: String,
+    /// The picture's `media:` sentinel.
+    pub media: String,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct UnicodeEmoji {
+    pub glyph: String,
+    pub name: String,
+}
+
+/// Someone `@` can complete to: `username` is what a mention spells.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MentionCandidate {
+    pub pubkey: String,
+    pub username: String,
+    pub display_name: String,
 }
 
 /// A picture or a file: never bytes, only its `media:` sentinel (trap 3).
@@ -168,6 +207,9 @@ pub struct MediaItem {
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub image: bool,
+    pub upload_pending: bool,
+    pub sticker: bool,
+    pub expires_at_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -188,15 +230,31 @@ pub struct MessageRow {
     pub author_name: String,
     pub author_color: String,
     pub created_at_ms: i64,
+    pub edited_at_ms: Option<i64>,
+    /// As sent, invite link and all: what Copy copies and an edit starts from.
+    pub text: String,
     pub content: Vec<FlatNode>,
     pub roots: u32,
+    pub markdown: bool,
+    /// Only emoji, few enough to draw large (`emoji::jumbo`).
+    pub jumbo: bool,
+    /// Names here with a space that this message mentions (`spaced_mentions`).
+    pub spaced_mentions: Vec<String>,
+    pub mentions_me: bool,
+    pub bot: bool,
+    pub rank: Option<Rank>,
+    /// What a reply to this row quotes (`reply_excerpt`).
+    pub reply_excerpt: String,
     pub reply: Option<ReplyPreview>,
     pub reactions: Vec<Reaction>,
     pub media: Vec<MediaItem>,
+    /// A voice invite's end: the row goes then.
+    pub expires_at_ms: Option<i64>,
     pub edited: bool,
     pub pinned: bool,
-    pub pending: bool,
-    pub failed: bool,
+    pub delivery: Option<Delivery>,
+    /// An edit sent and not yet confirmed (`pending_edits`).
+    pub edit_pending: bool,
     pub mine: bool,
     pub can_edit: bool,
     pub can_delete: bool,
@@ -208,13 +266,24 @@ pub struct ChatWindow {
     pub channel_id: String,
     pub channel_name: String,
     pub topic: Option<String>,
+    pub is_dm: bool,
+    /// `channel_unread` holds it: viewing it should mark it read.
+    pub unread: bool,
     pub loading: bool,
     pub has_older: bool,
     pub can_send: bool,
     pub typing: Vec<String>,
     pub unread_from: Option<String>,
     pub rows: Vec<MessageRow>,
+    /// The four the message menu offers, a guild emoji as `:code:` (`quick_reactions`).
+    pub quick_reactions: Vec<String>,
+    /// The guild's emoji; a DM's saved ones are not projected yet.
+    pub custom_emoji: Vec<CustomEmoji>,
+    pub gifs: bool,
+    pub stickers: bool,
 }
+
+const REACTORS_NAMED: usize = 12;
 
 pub(crate) fn found_identity(found: &crate::identity::FoundIdentity) -> FoundIdentity {
     FoundIdentity {
@@ -450,7 +519,11 @@ pub(crate) fn message_row(s: &AppState, m: &crate::protocol::Message) -> Message
     let (content, roots) = flatten(&markup_parse::parse(&shown, markdown));
     let powers = crate::chat_view::row_powers(s, m, guild_id);
     let me = s.self_user.as_ref().map(|u| u.pubkey.as_str());
-    let delivery = s.dm_delivery.get(&m.id).copied();
+    let extra = s.dm_emoji.get(&m.id);
+    let jumbo = crate::emoji::jumbo(&shown, |code| {
+        guild_id.is_some_and(|g| s.emoji_image(g, code).is_some())
+            || extra.is_some_and(|e| e.iter().any(|(c, url)| c == code && !url.is_empty()))
+    });
     let mut media = Vec::new();
     if let Some(image) = &m.image {
         let meta = m.image_metadata.as_ref();
@@ -461,6 +534,9 @@ pub(crate) fn message_row(s: &AppState, m: &crate::protocol::Message) -> Message
             width: meta.and_then(|x| x.width),
             height: meta.and_then(|x| x.height),
             image: true,
+            upload_pending: meta.is_some_and(|x| x.upload_pending),
+            sticker: meta.is_some_and(|x| x.sticker),
+            expires_at_ms: None,
         });
     }
     if let Some(file) = &m.attachment {
@@ -471,6 +547,9 @@ pub(crate) fn message_row(s: &AppState, m: &crate::protocol::Message) -> Message
             width: None,
             height: None,
             image: false,
+            upload_pending: false,
+            sticker: false,
+            expires_at_ms: file.expires_ms,
         });
     }
     MessageRow {
@@ -489,12 +568,34 @@ pub(crate) fn message_row(s: &AppState, m: &crate::protocol::Message) -> Message
         author_name: s.display_name_or(&m.author.pubkey, &m.author.username),
         author_color: crate::chat_view::name_color(s, guild_id, &m.author.pubkey),
         created_at_ms: m.created_at.timestamp_millis(),
+        edited_at_ms: m.edited_at.map(|at| at.timestamp_millis()),
+        text: m.content.clone(),
         content,
         roots,
+        markdown,
+        jumbo,
+        spaced_mentions: crate::chat_view::spaced_mentions(s, &shown, m.channel_id),
+        mentions_me: s
+            .self_user
+            .as_ref()
+            .is_some_and(|u| crate::protocol::mentions_name(&m.content, &u.username)),
+        bot: guild_id.is_some_and(|g| {
+            s.members
+                .iter()
+                .any(|x| x.guild_id == g && x.user.pubkey == m.author.pubkey && x.bot)
+        }),
+        rank: guild_id
+            .and_then(|g| crate::chat_view::rank_of(s, g, &m.author.pubkey))
+            .map(|tier| Rank {
+                name: tier.name,
+                emoji: tier.emoji,
+            }),
+        reply_excerpt: crate::chat_view::reply_excerpt(&shown, m.image.is_some()),
         reply: crate::chat_view::shown_quote(m).map(|q| ReplyPreview {
             message_id: q.message_id.to_string(),
             author_pubkey: q.author_pubkey.clone(),
             author_name: s.display_name_or(&q.author_pubkey, &q.author_username),
+            author_color: crate::chat_view::name_color(s, guild_id, &q.author_pubkey),
             excerpt: q.excerpt.clone(),
         }),
         reactions: m
@@ -504,15 +605,26 @@ pub(crate) fn message_row(s: &AppState, m: &crate::protocol::Message) -> Message
                 emoji: r.emoji.clone(),
                 count: r.users.len() as u32,
                 mine: me.is_some_and(|pk| r.users.iter().any(|u| u == pk)),
+                others: r
+                    .users
+                    .iter()
+                    .filter(|u| Some(u.as_str()) != me)
+                    .take(REACTORS_NAMED)
+                    .map(|u| s.display_name(u))
+                    .collect(),
             })
             .collect(),
         media,
+        expires_at_ms: crate::features::voice_invite_link::message_expiry(m)
+            .map(|at| at.saturating_mul(1000)),
         edited: m.edited_at.is_some(),
         pinned: m.pinned,
-        pending: delivery == Some(crate::nostr::delivery::Delivery::Pending)
-            || s.pending_edits.contains(&m.id)
-            || m.image_metadata.as_ref().is_some_and(|x| x.upload_pending),
-        failed: delivery == Some(crate::nostr::delivery::Delivery::Failed),
+        delivery: s.dm_delivery.get(&m.id).map(|d| match d {
+            crate::nostr::delivery::Delivery::Pending => Delivery::Pending,
+            crate::nostr::delivery::Delivery::Accepted => Delivery::Accepted,
+            crate::nostr::delivery::Delivery::Failed => Delivery::Failed,
+        }),
+        edit_pending: s.pending_edits.contains(&m.id),
         mine: powers.mine,
         can_edit: powers.can_edit,
         can_delete: powers.can_delete,
@@ -520,13 +632,21 @@ pub(crate) fn message_row(s: &AppState, m: &crate::protocol::Message) -> Message
     }
 }
 
-pub(crate) fn chat_window(s: &AppState, channel_id: Id, me: Option<&str>) -> ChatWindow {
+pub(crate) fn chat_window(
+    s: &AppState,
+    settings: &crate::settings::ClientSettings,
+    channel_id: Id,
+    me: Option<&str>,
+) -> ChatWindow {
     let dm = s.dm_of(channel_id);
     let channel = s.channels.iter().find(|c| c.id == channel_id);
     let held = s
         .messages
         .get(&channel_id)
         .map(Vec::as_slice)
+        .unwrap_or_default();
+    let customs = crate::chat_view::guild_of(s, channel_id)
+        .map(|g| s.emojis_of(g))
         .unwrap_or_default();
     let mark = s
         .unread_from
@@ -540,6 +660,8 @@ pub(crate) fn chat_window(s: &AppState, channel_id: Id, me: Option<&str>) -> Cha
             (None, None) => String::new(),
         },
         topic: channel.and_then(|c| c.topic.clone()),
+        is_dm: dm.is_some(),
+        unread: s.channel_unread.contains(&channel_id),
         loading: crate::chat_view::history_loading(s, channel_id, dm.is_some(), false),
         has_older: if dm.is_some() {
             !s.dm_older.exhausted
@@ -552,7 +674,58 @@ pub(crate) fn chat_window(s: &AppState, channel_id: Id, me: Option<&str>) -> Cha
         typing: s.typers_in(channel_id),
         unread_from: crate::chat_view::first_unread(held, mark, me).map(|id| id.to_string()),
         rows: held.iter().map(|m| message_row(s, m)).collect(),
+        quick_reactions: crate::chat_view::quick_reactions(&settings.recent_emoji, customs, |_| {
+            String::new()
+        })
+        .into_iter()
+        .map(|(emoji, _)| emoji)
+        .collect(),
+        custom_emoji: customs
+            .iter()
+            .map(|e| CustomEmoji {
+                shortcode: e.shortcode.clone(),
+                media: e.image.clone(),
+            })
+            .collect(),
+        gifs: crate::giphy::available(),
+        stickers: dm.is_none() && s.server_chat_tools,
     }
+}
+
+pub(crate) fn unicode_emoji() -> Vec<UnicodeEmoji> {
+    crate::emoji::EMOJIS
+        .iter()
+        .map(|(glyph, name)| UnicodeEmoji {
+            glyph: (*glyph).to_string(),
+            name: (*name).to_string(),
+        })
+        .collect()
+}
+
+/// The guild's members, or a DM's two people; the composer ranks them.
+pub(crate) fn mention_candidates(s: &AppState, channel_id: Id) -> Vec<MentionCandidate> {
+    let candidate = |pubkey: &str, username: &str| MentionCandidate {
+        pubkey: pubkey.to_string(),
+        username: username.to_string(),
+        display_name: s.display_name_or(pubkey, username),
+    };
+    if let Some(dm) = s.dm_of(channel_id) {
+        let other = s.display_name(&dm.other_pubkey);
+        return s
+            .self_user
+            .iter()
+            .map(|u| candidate(&u.pubkey, &u.username))
+            .chain(std::iter::once(candidate(&dm.other_pubkey, &other)))
+            .collect();
+    }
+    let Some(guild_id) = crate::chat_view::guild_of(s, channel_id) else {
+        return Vec::new();
+    };
+    s.members
+        .iter()
+        .filter(|m| m.guild_id == guild_id)
+        .map(|m| candidate(&m.user.pubkey, &m.user.username))
+        .collect()
 }
 
 #[cfg(test)]
@@ -669,13 +842,100 @@ mod tests {
         let mark = older.created_at.timestamp_millis();
         s.messages.insert(channel, vec![older, newer.clone()]);
         s.unread_from = Some((channel, mark));
-        let window = chat_window(&s, channel, Some(&me));
+        let window = chat_window(&s, &Default::default(), channel, Some(&me));
         assert_eq!(window.channel_name, "general");
         assert_eq!(window.topic.as_deref(), Some("hello"));
         assert_eq!(window.unread_from, Some(newer.id.to_string()));
         assert_eq!(window.rows.len(), 2);
         assert!(!window.can_send, "not Ready yet");
         assert!(!window.has_older);
+    }
+
+    fn member(s: &mut AppState, channel: Id, pubkey: &str, username: &str, bot: bool) {
+        let guild = crate::chat_view::guild_of(s, channel).unwrap();
+        s.members.push(
+            serde_json::from_value(serde_json::json!({
+                "user": {"pubkey": pubkey, "username": username},
+                "guild_id": guild, "online": true, "bot": bot,
+            }))
+            .unwrap(),
+        );
+    }
+
+    #[test]
+    fn a_row_carries_what_the_chat_page_draws_besides_its_markup() {
+        let (me, bot) = ("cd".repeat(32), "ef".repeat(32));
+        let (mut s, channel) = with_channel(false);
+        s.self_user =
+            serde_json::from_value(serde_json::json!({"pubkey": me, "username": "Ana Maria"}))
+                .unwrap();
+        member(&mut s, channel, &me, "Ana Maria", false);
+        member(&mut s, channel, &bot, "helper", true);
+        let mut m = Message {
+            channel_id: channel,
+            ..message(&bot, "hey   @Ana Maria\n\nhow are you")
+        };
+        m.reactions = vec![crate::protocol::Reaction {
+            emoji: "👍".into(),
+            users: vec![me.clone(), bot.clone()],
+        }];
+        s.pending_edits.insert(m.id);
+        let row = message_row(&s, &m);
+        assert_eq!(row.text, m.content);
+        assert_eq!(row.reply_excerpt, "hey @Ana Maria how are you");
+        assert!(row.mentions_me && row.bot && row.edit_pending);
+        assert_eq!(row.spaced_mentions, ["Ana Maria"]);
+        assert_eq!(row.reactions[0].others, ["helper"]);
+        assert_eq!(
+            (row.delivery, row.edited_at_ms, row.rank),
+            (None, None, None)
+        );
+        assert!(!row.jumbo && !row.markdown);
+        assert!(
+            message_row(
+                &s,
+                &Message {
+                    channel_id: channel,
+                    ..message(&me, "🔥")
+                }
+            )
+            .jumbo
+        );
+    }
+
+    #[test]
+    fn a_window_offers_the_default_reactions_and_the_guild_as_mention_candidates() {
+        let (me, other) = ("cd".repeat(32), "ef".repeat(32));
+        let (mut s, channel) = with_channel(false);
+        member(&mut s, channel, &me, "ana", false);
+        member(&mut s, channel, &other, "bruno", false);
+        let settings = crate::settings::ClientSettings {
+            recent_emoji: vec!["🚀".into()],
+            ..Default::default()
+        };
+        let window = chat_window(&s, &settings, channel, Some(&me));
+        assert_eq!(
+            window.quick_reactions,
+            [
+                "🚀",
+                crate::chat_view::QUICK_REACTIONS[0],
+                crate::chat_view::QUICK_REACTIONS[1],
+                crate::chat_view::QUICK_REACTIONS[2]
+            ]
+        );
+        assert!(!window.is_dm && !window.unread && window.custom_emoji.is_empty());
+        let names: Vec<_> = mention_candidates(&s, channel)
+            .into_iter()
+            .map(|c| c.username)
+            .collect();
+        assert_eq!(names, ["ana", "bruno"]);
+        assert!(mention_candidates(&s, Id::new_v4()).is_empty());
+        let emoji = unicode_emoji();
+        assert!(
+            emoji
+                .iter()
+                .any(|e| e.glyph == "👍" && e.name == "thumbsup")
+        );
     }
 
     #[test]

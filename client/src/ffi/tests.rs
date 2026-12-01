@@ -25,6 +25,9 @@ impl Platform for Host {
     fn system_language(&self) -> String {
         "en-US".into()
     }
+    fn vault_passphrase(&self) -> Result<Vec<u8>, CoreError> {
+        Err("no vault in a test host".into())
+    }
 }
 
 #[derive(Default)]
@@ -224,7 +227,7 @@ fn a_front_end_signs_in_connects_and_chats_through_the_exported_core() {
         },
         |window| {
             row(&window, &sent.id)
-                .filter(|r| r.edited && !r.pending && text_of(r) == "edited now")
+                .filter(|r| r.edited && !r.edit_pending && text_of(r) == "edited now")
                 .map(|_| ())
         },
     );
@@ -298,4 +301,53 @@ fn a_second_core_waits_for_the_first_to_shut_down() {
     let again = Front::start();
     assert!(again.call(again.core.active_identity()).is_none());
     again.core.shutdown();
+}
+
+struct Vault(Result<Vec<u8>, String>);
+
+impl Platform for Vault {
+    fn config_dir(&self) -> String {
+        String::new()
+    }
+    fn cache_dir(&self) -> String {
+        String::new()
+    }
+    fn system_language(&self) -> String {
+        String::new()
+    }
+    fn vault_passphrase(&self) -> Result<Vec<u8>, CoreError> {
+        self.0.clone().map_err(CoreError::from)
+    }
+}
+
+#[test]
+fn a_vault_passphrase_is_taken_only_as_android_made_it() {
+    let hex = "0123456789abcdef".repeat(4);
+    let taken = passphrase_from(&Vault(Ok(hex.clone().into_bytes()))).unwrap();
+    assert_eq!(taken.as_str(), hex);
+    for bad in [hex.to_uppercase(), hex[1..].to_string(), String::new()] {
+        assert!(passphrase_from(&Vault(Ok(bad.into_bytes()))).is_err());
+    }
+    let missing = passphrase_from(&Vault(Err("The Android Keystore key is missing.".into())));
+    assert_eq!(missing.unwrap_err(), "The Android Keystore key is missing.");
+}
+
+// No core here: one sets the process's folders, which other tests in this binary read.
+#[test]
+fn the_platform_wakes_the_sockets_as_the_jni_natives_did() {
+    let (mut network, mut nostr, resumes) = (
+        crate::wakeups::network_changes(),
+        crate::wakeups::nostr_wakeups(),
+        crate::wakeups::resumes(),
+    );
+    crate::wakeups::network_changed();
+    assert!(network.has_changed().unwrap() && nostr.has_changed().unwrap());
+    assert!(!resumes.has_changed().unwrap());
+    network.mark_unchanged();
+    nostr.mark_unchanged();
+    app_visibility(false);
+    assert!(!nostr.has_changed().unwrap() && !resumes.has_changed().unwrap());
+    app_visibility(true);
+    assert!(resumes.has_changed().unwrap() && nostr.has_changed().unwrap());
+    assert!(!network.has_changed().unwrap());
 }

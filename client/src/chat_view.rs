@@ -1,9 +1,11 @@
 //! What the chat decides about a conversation and its rows, apart from drawing them.
 
-use crate::protocol::{ClientMessage, Id, Message, Permission, ReplyRef};
+use crate::protocol::{ClientMessage, GuildEmoji, Id, Message, Permission, ReplyRef};
 use crate::state::{AppState, ConnectionStatus};
 
 pub(crate) const PAGE_SIZE: usize = 50;
+
+pub(crate) const QUICK_REACTIONS: &[&str] = &["👍", "❤️", "😂", "🎉", "🔥", "👀", "🙏", "✅"];
 
 /// What a guild send is refused with while the gateway is away.
 pub(crate) const RECONNECTING: &str = "The server is reconnecting. Your draft has been kept.";
@@ -156,5 +158,139 @@ pub(crate) fn edit_in_guild(
         channel_id,
         message_id,
         content: text,
+    }
+}
+
+/// What a reply to a row quotes: its words on one line, cut to `REPLY_EXCERPT_CHARS`.
+pub(crate) fn reply_excerpt(display_content: &str, has_image: bool) -> String {
+    let flat = display_content
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if flat.is_empty() && has_image {
+        "[image]".to_string()
+    } else if flat.chars().count() > crate::protocol::REPLY_EXCERPT_CHARS {
+        let cut: String = flat
+            .chars()
+            .take(crate::protocol::REPLY_EXCERPT_CHARS)
+            .collect();
+        format!("{cut}…")
+    } else {
+        flat
+    }
+}
+
+/// Names a mention in `content` could spell with a space, which only knowing
+/// the people here can tell apart from a mention followed by a word.
+pub(crate) fn spaced_mentions(
+    s: &crate::state::AppState,
+    content: &str,
+    channel_id: Id,
+) -> Vec<String> {
+    let lower = content.to_lowercase();
+    if !lower.contains('@') {
+        return Vec::new();
+    }
+    let mut names: Vec<String> = match s.channels.iter().find(|c| c.id == channel_id) {
+        Some(ch) => s
+            .members
+            .iter()
+            .filter(|m| m.guild_id == ch.guild_id)
+            .map(|m| m.user.username.clone())
+            .collect(),
+        None => s
+            .members
+            .iter()
+            .map(|m| m.user.username.clone())
+            .chain(
+                s.dm_of(channel_id)
+                    .map(|dm| s.display_name(&dm.other_pubkey)),
+            )
+            .collect(),
+    };
+    names.extend(s.self_user.as_ref().map(|u| u.username.clone()));
+    names.retain(|n| {
+        n.contains(char::is_whitespace) && lower.contains(&format!("@{}", n.to_lowercase()))
+    });
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// The four reactions a message's menu offers: the latest this conversation
+/// accepts, topped up from `QUICK_REACTIONS`. Each is the emoji and its picture, if any.
+pub(crate) fn quick_reactions(
+    recent: &[String],
+    customs: &[GuildEmoji],
+    url: impl Fn(&GuildEmoji) -> String,
+) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::with_capacity(4);
+    for e in recent {
+        let picked = match e.strip_prefix(':').and_then(|e| e.strip_suffix(':')) {
+            Some(code) => customs
+                .iter()
+                .find(|g| g.shortcode == code)
+                .map(|g| (e.clone(), url(g))),
+            None => crate::emoji::EMOJIS
+                .iter()
+                .any(|(u, _)| u == e)
+                .then(|| (e.clone(), String::new())),
+        };
+        out.extend(picked);
+        if out.len() == 4 {
+            return out;
+        }
+    }
+    for e in QUICK_REACTIONS {
+        if out.len() == 4 {
+            break;
+        }
+        if !out.iter().any(|(o, _)| o == e) {
+            out.push((e.to_string(), String::new()));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn custom(code: &str) -> GuildEmoji {
+        GuildEmoji {
+            id: uuid::Uuid::new_v4(),
+            guild_id: uuid::Uuid::new_v4(),
+            shortcode: code.into(),
+            image: format!("{code}.png"),
+            added_by: String::new(),
+            created_ms: 0,
+        }
+    }
+
+    #[test]
+    fn quick_reactions_are_the_latest_usable_then_the_defaults() {
+        let url = |e: &GuildEmoji| format!("blob:{}", e.shortcode);
+        let recent = [
+            "🚀".to_string(),
+            ":lp:".to_string(),
+            ":elsewhere:".to_string(),
+            QUICK_REACTIONS[1].to_string(),
+        ];
+        assert_eq!(
+            quick_reactions(&recent, &[custom("lp")], url),
+            [
+                ("🚀".to_string(), String::new()),
+                (":lp:".to_string(), "blob:lp".to_string()),
+                (QUICK_REACTIONS[1].to_string(), String::new()),
+                (QUICK_REACTIONS[0].to_string(), String::new()),
+            ]
+        );
+        // A DM reacts in unicode only, so its pictures fall to the defaults.
+        let dm = quick_reactions(&recent, &[], url);
+        assert_eq!(dm.len(), 4);
+        assert!(
+            dm.iter()
+                .all(|(e, image)| !e.starts_with(':') && image.is_empty())
+        );
     }
 }

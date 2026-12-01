@@ -152,7 +152,7 @@ mod voice_drift;
 mod voice_endpoints;
 #[cfg(feature = "ui")]
 mod voice_invite;
-mod voice_invite_link;
+pub(crate) mod voice_invite_link;
 pub(crate) use voice_invite_link::{is_expired_message, parse_voice_invite, strip_voice_invite};
 #[cfg(feature = "ui")]
 pub mod voice_menu;

@@ -21,24 +21,7 @@ static MEDIA_READY: AtomicBool = AtomicBool::new(false);
 static MEDIA_INIT: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
 static PERMISSION_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static DOCUMENT_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-static NETWORK_CHANGES: OnceLock<tokio::sync::watch::Sender<u64>> = OnceLock::new();
-static NOSTR_WAKEUPS: OnceLock<tokio::sync::watch::Sender<u64>> = OnceLock::new();
-static RESUMES: OnceLock<tokio::sync::watch::Sender<u64>> = OnceLock::new();
-
-fn resume_sender() -> &'static tokio::sync::watch::Sender<u64> {
-    RESUMES.get_or_init(|| tokio::sync::watch::channel(0).0)
-}
-
-/// The Activity coming back to the foreground, which is when a session that
-/// slept is first looked at again.
-pub(crate) fn resumes() -> tokio::sync::watch::Receiver<u64> {
-    resume_sender().subscribe()
-}
-
-pub(crate) fn note_resume() {
-    resume_sender().send_modify(|revision| *revision = revision.wrapping_add(1));
-    wake_nostr();
-}
+pub(crate) use crate::wakeups::{network_changes, nostr_wakeups, note_resume, resumes};
 
 /// Kotlin calls this on its way to `killProcess`, from the UI thread.
 #[unsafe(no_mangle)]
@@ -49,24 +32,6 @@ pub extern "system" fn Java_dev_dioxus_main_MainActivity_onProcessEnding(
 ) {
     crate::left_off::keep(restarting != 0);
     crate::net::say_goodbye(Duration::from_millis(400));
-}
-
-pub(crate) fn nostr_wakeups() -> tokio::sync::watch::Receiver<u64> {
-    NOSTR_WAKEUPS
-        .get_or_init(|| tokio::sync::watch::channel(0).0)
-        .subscribe()
-}
-
-pub(crate) fn wake_nostr() {
-    NOSTR_WAKEUPS
-        .get_or_init(|| tokio::sync::watch::channel(0).0)
-        .send_modify(|revision| *revision = revision.wrapping_add(1));
-}
-
-pub fn network_changes() -> tokio::sync::watch::Receiver<u64> {
-    NETWORK_CHANGES
-        .get_or_init(|| tokio::sync::watch::channel(0).0)
-        .subscribe()
 }
 
 pub async fn background_app() -> Result<(), String> {
@@ -83,10 +48,7 @@ pub extern "system" fn Java_dev_dioxus_main_MainActivity_onNetworkChanged(
     _env: JNIEnv,
     _activity: JObject,
 ) {
-    wake_nostr();
-    NETWORK_CHANGES
-        .get_or_init(|| tokio::sync::watch::channel(0).0)
-        .send_modify(|revision| *revision = revision.wrapping_add(1));
+    crate::wakeups::network_changed();
 }
 
 /// One native capturer per slot; the slot is echoed back with every frame, so a
@@ -154,6 +116,11 @@ fn capture_fatal(slot: u32) -> Option<tokio::sync::mpsc::UnboundedSender<String>
         .as_ref()
         .and_then(|sinks| sinks.get(&slot))
         .map(|entry| entry.fatal.clone())
+}
+
+/// Posted to the Activity's UI thread and never waited on.
+pub(crate) fn dispatch(action: impl FnOnce(&mut JNIEnv<'_>, &JObject<'_>) + Send + 'static) {
+    crate::platform::wry::prelude::dispatch(move |env, activity, _| action(env, activity));
 }
 
 pub(crate) async fn on_ui<T: Send + 'static>(

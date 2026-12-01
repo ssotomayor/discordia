@@ -78,12 +78,24 @@ impl From<&str> for CoreError {
 
 type Answer<T> = Result<T, CoreError>;
 
+impl From<uniffi::UnexpectedUniFFICallbackError> for CoreError {
+    fn from(error: uniffi::UnexpectedUniFFICallbackError) -> Self {
+        Self::Failed {
+            detail: error.reason,
+        }
+    }
+}
+
 /// What the core asks of the platform; the Kotlin `Platform` grows into this.
 #[uniffi::export(with_foreign)]
 pub trait Platform: Send + Sync {
     fn config_dir(&self) -> String;
     fn cache_dir(&self) -> String;
     fn system_language(&self) -> String;
+    /// Android's vault passphrase as ASCII lowercase hex, `android.rs`'s exactly.
+    /// The front end owns `vault.backend` and makes the Keystore key only while
+    /// nothing is stored (trap 23); elsewhere the core never asks.
+    fn vault_passphrase(&self) -> Result<Vec<u8>, CoreError>;
 }
 
 #[uniffi::export(with_foreign)]
@@ -117,11 +129,22 @@ impl Core {
         if ALIVE.swap(true, Ordering::SeqCst) {
             return Err(ONE_CORE.into());
         }
-        crate::identity::set_process_dirs(Some(crate::identity::Dirs {
+        let dirs = crate::identity::Dirs {
             config: platform.config_dir().into(),
             cache: platform.cache_dir().into(),
-        }));
+        };
+        #[cfg(target_os = "android")]
+        {
+            crate::android::remember_dirs(dirs.config.clone(), dirs.cache.clone());
+            crate::android::set_host(Some(Arc::new(Host(platform.clone()))));
+        }
+        crate::identity::set_process_dirs(Some(dirs));
         crate::i18n::set_system_language(platform.system_language());
+        #[cfg(target_os = "android")]
+        {
+            static LOGGING: std::sync::Once = std::sync::Once::new();
+            LOGGING.call_once(crate::init_logging);
+        }
         let (jobs, mut queue) = mpsc::unbounded_channel::<Job>();
         let thread = std::thread::Builder::new()
             .name("discordia-core".into())
@@ -171,6 +194,16 @@ impl Core {
             let _ = thread.join();
             release();
         }
+    }
+
+    /// Android's default network changed: every socket looks again (`onNetworkChanged`).
+    pub fn on_network_changed(&self) {
+        crate::wakeups::network_changed();
+    }
+
+    /// The app came to the foreground or left it; a resume wakes the sockets that slept.
+    pub fn on_app_visibility(&self, resumed: bool) {
+        app_visibility(resumed);
     }
 
     pub async fn found_identities(&self) -> Answer<Vec<FoundIdentity>> {
@@ -428,9 +461,42 @@ impl Core {
     pub async fn chat_window(&self, channel_id: String) -> Answer<ChatWindow> {
         let channel = id(&channel_id)?;
         self.run(move |inner| async move {
-            let state = inner.state()?;
+            let (state, settings) = (inner.state()?, inner.settings()?);
             let me = inner.pubkey();
-            Ok(project::chat_window(&state.read(), channel, me.as_deref()))
+            let settings = settings.read();
+            Ok(project::chat_window(
+                &state.read(),
+                &settings,
+                channel,
+                me.as_deref(),
+            ))
+        })
+        .await
+    }
+
+    /// Everyone `@` may complete to in the conversation, unranked.
+    pub async fn mention_candidates(&self, channel_id: String) -> Answer<Vec<MentionCandidate>> {
+        let channel = id(&channel_id)?;
+        self.read(Vec::new(), move |s, _| {
+            project::mention_candidates(s, channel)
+        })
+        .await
+    }
+
+    /// The built-in emoji with their shortcode names, in the picker's order.
+    pub async fn unicode_emoji(&self) -> Answer<Vec<UnicodeEmoji>> {
+        Ok(project::unicode_emoji())
+    }
+
+    /// Puts a picked emoji first in the recent list `quick_reactions` reads, saved at once.
+    pub async fn note_emoji_used(&self, emoji: String) -> Answer<()> {
+        self.run(move |inner| async move {
+            let mut settings = inner.settings()?;
+            let mut next = settings.peek().clone();
+            next.note_emoji_used(&emoji);
+            *settings.write() = next.clone();
+            crate::settings::save(&next);
+            Ok(())
         })
         .await
     }
@@ -579,6 +645,25 @@ impl Core {
         .await
     }
 
+    /// Sends again a DM the relays did not accept.
+    pub async fn retry(&self, message_id: String) -> Answer<()> {
+        let message = id(&message_id)?;
+        self.run(move |inner| async move {
+            let (channel, ()) = inner.held(message, |_| ())?;
+            if inner.state()?.peek().dm_of(channel).is_none() {
+                return Ok(());
+            }
+            inner
+                .account()?
+                .nostr()
+                .send(crate::nostr::service::NostrCmd::Retry {
+                    message_id: message,
+                });
+            Ok(())
+        })
+        .await
+    }
+
     pub async fn pin(&self, message_id: String, on: bool) -> Answer<()> {
         let message = id(&message_id)?;
         self.run(move |inner| async move {
@@ -700,9 +785,46 @@ impl Drop for Core {
     }
 }
 
+fn app_visibility(resumed: bool) {
+    if resumed {
+        crate::wakeups::note_resume();
+    }
+}
+
 fn release() {
+    #[cfg(target_os = "android")]
+    crate::android::set_host(None);
     crate::identity::set_process_dirs(None);
     ALIVE.store(false, Ordering::SeqCst);
+}
+
+/// `vault_passphrase`'s answer, held to the shape `android.rs` produced.
+fn passphrase_from(platform: &dyn Platform) -> Result<zeroize::Zeroizing<String>, String> {
+    let bytes = zeroize::Zeroizing::new(platform.vault_passphrase().map_err(|e| e.to_string())?);
+    let hex = bytes.len() == 64
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b));
+    if !hex {
+        return Err("The identity vault returned an invalid passphrase.".into());
+    }
+    Ok(zeroize::Zeroizing::new(
+        String::from_utf8_lossy(&bytes).into_owned(),
+    ))
+}
+
+#[cfg(target_os = "android")]
+struct Host(Arc<dyn Platform>);
+
+#[cfg(target_os = "android")]
+impl crate::android::Host for Host {
+    fn vault_passphrase(&self) -> Result<zeroize::Zeroizing<String>, String> {
+        passphrase_from(&*self.0)
+    }
+
+    fn system_language(&self) -> String {
+        self.0.system_language()
+    }
 }
 
 /// What lives on the core thread.

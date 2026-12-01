@@ -79,7 +79,7 @@ impl Drop for AndroidCapture {
                 *sink = None;
             }
         }
-        crate::platform::wry::prelude::dispatch(move |env, activity, _| {
+        crate::android::dispatch(move |env, activity| {
             if let Err(error) = env.call_method(
                 activity,
                 "stopPlaybackAudioSlot",
@@ -92,6 +92,7 @@ impl Drop for AndroidCapture {
     }
 }
 
+#[cfg(feature = "ui")]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_dioxus_main_MainActivity_onPlaybackAudio(
     env: JNIEnv<'_>,
@@ -139,6 +140,7 @@ pub extern "system" fn Java_dev_dioxus_main_MainActivity_onPlaybackAudio(
     }
 }
 
+#[cfg(feature = "ui")]
 fn report_error(slot: u32, message: String) {
     let fatal = SINK
         .lock()
@@ -152,6 +154,7 @@ fn report_error(slot: u32, message: String) {
     }
 }
 
+#[cfg(feature = "ui")]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_dioxus_main_MainActivity_onPlaybackAudioError(
     mut env: JNIEnv<'_>,

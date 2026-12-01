@@ -3,17 +3,16 @@ use dioxus::prelude::*;
 use dioxus_grid_layout::NoDrag;
 use serde_json::Value;
 
-use crate::chat_view::{PAGE_SIZE, composer_locked, rank_of, shown_quote};
+use crate::chat_view::{
+    PAGE_SIZE, composer_locked, quick_reactions, rank_of, reply_excerpt, shown_quote,
+    spaced_mentions,
+};
 use crate::identity::discriminator;
 use crate::protocol::{ClientMessage, GuildEmoji, Id, Message};
 use crate::state::{use_app_state, use_gateway};
 
-/// Named so `:fi` can offer 🔥. Names follow the usual shortcode set.
-#[rustfmt::skip]
-/// Every emoji in Unicode 14 and earlier, in CLDR order, as `(glyph, name)`:
-/// later ones draw as empty boxes on Android 12L and macOS 12, which we support.
-pub(crate) static EMOJIS: std::sync::LazyLock<Vec<(&'static str, &'static str)>> =
-    std::sync::LazyLock::new(|| EMOJI_TABLE.iter().map(|(e, n, _)| (*e, *n)).collect());
+use crate::emoji::EMOJI_TABLE;
+pub(crate) use crate::emoji::EMOJIS;
 
 /// Where each CLDR group starts and ends in `EMOJIS`.
 static EMOJI_GROUPS: std::sync::LazyLock<Vec<(emojis::Group, std::ops::Range<usize>)>> =
@@ -26,26 +25,6 @@ static EMOJI_GROUPS: std::sync::LazyLock<Vec<(emojis::Group, std::ops::Range<usi
             }
         }
         out
-    });
-
-static EMOJI_TABLE: std::sync::LazyLock<Vec<(&'static str, &'static str, emojis::Group)>> =
-    std::sync::LazyLock::new(|| {
-        let mut seen = std::collections::HashSet::new();
-        emojis::iter()
-            .filter(|e| e.unicode_version() <= emojis::UnicodeVersion::new(14, 0))
-            .filter_map(|e| {
-                // A name is a list key and a search term, so it must be unique.
-                let name = e
-                    .shortcodes()
-                    .find(|c| {
-                        c.len() >= 2
-                            && c.chars()
-                                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
-                    })
-                    .or(e.shortcode())?;
-                seen.insert(name).then_some((e.as_str(), name, e.group()))
-            })
-            .collect()
     });
 
 fn emoji_group_label(group: emojis::Group) -> &'static str {
@@ -117,8 +96,6 @@ const EMOJI_JUMP_JS: &str = r#"
   go();
 })
 "#;
-
-const QUICK_REACTIONS: &[&str] = &["👍", "❤️", "😂", "🎉", "🔥", "👀", "🙏", "✅"];
 
 const GROUP_WINDOW_SECS: i64 = 300;
 
@@ -1058,39 +1035,6 @@ fn day_label(day: chrono::NaiveDate) -> String {
     }
 }
 
-/// Names a mention in `content` could spell with a space, which only knowing
-/// the people here can tell apart from a mention followed by a word.
-fn spaced_mentions(s: &crate::state::AppState, content: &str, channel_id: Id) -> Vec<String> {
-    let lower = content.to_lowercase();
-    if !lower.contains('@') {
-        return Vec::new();
-    }
-    let mut names: Vec<String> = match s.channels.iter().find(|c| c.id == channel_id) {
-        Some(ch) => s
-            .members
-            .iter()
-            .filter(|m| m.guild_id == ch.guild_id)
-            .map(|m| m.user.username.clone())
-            .collect(),
-        None => s
-            .members
-            .iter()
-            .map(|m| m.user.username.clone())
-            .chain(
-                s.dm_of(channel_id)
-                    .map(|dm| s.display_name(&dm.other_pubkey)),
-            )
-            .collect(),
-    };
-    names.extend(s.self_user.as_ref().map(|u| u.username.clone()));
-    names.retain(|n| {
-        n.contains(char::is_whitespace) && lower.contains(&format!("@{}", n.to_lowercase()))
-    });
-    names.sort();
-    names.dedup();
-    names
-}
-
 fn typing_label(typers: &[String]) -> Option<String> {
     match typers.len() {
         0 => None,
@@ -1202,23 +1146,7 @@ pub(super) fn MessageRow(
     let author_name = state
         .read()
         .display_name_or(&message.author.pubkey, &message.author.username);
-    let content_for_reply = {
-        let flat = display_content
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ");
-        if flat.is_empty() && message.image.is_some() {
-            "[image]".to_string()
-        } else if flat.chars().count() > crate::protocol::REPLY_EXCERPT_CHARS {
-            let cut: String = flat
-                .chars()
-                .take(crate::protocol::REPLY_EXCERPT_CHARS)
-                .collect();
-            format!("{cut}…")
-        } else {
-            flat
-        }
-    };
+    let content_for_reply = reply_excerpt(&display_content, message.image.is_some());
     let quoted = shown_quote(&message).cloned();
 
     let guild_id = crate::chat_view::guild_of(&state.read(), channel_id);
@@ -2962,41 +2890,6 @@ fn note_emoji_used(mut settings: Signal<crate::settings::ClientSettings>, emoji:
     crate::settings::save(&next);
 }
 
-/// The four reactions a message's menu offers: the latest this conversation
-/// accepts, topped up from `QUICK_REACTIONS`. Each is the emoji and its picture, if any.
-fn quick_reactions(
-    recent: &[String],
-    customs: &[GuildEmoji],
-    url: impl Fn(&GuildEmoji) -> String,
-) -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> = Vec::with_capacity(4);
-    for e in recent {
-        let picked = match e.strip_prefix(':').and_then(|e| e.strip_suffix(':')) {
-            Some(code) => customs
-                .iter()
-                .find(|g| g.shortcode == code)
-                .map(|g| (e.clone(), url(g))),
-            None => EMOJIS
-                .iter()
-                .any(|(u, _)| u == e)
-                .then(|| (e.clone(), String::new())),
-        };
-        out.extend(picked);
-        if out.len() == 4 {
-            return out;
-        }
-    }
-    for e in QUICK_REACTIONS {
-        if out.len() == 4 {
-            break;
-        }
-        if !out.iter().any(|(o, _)| o == e) {
-            out.push((e.to_string(), String::new()));
-        }
-    }
-    out
-}
-
 /// The recent picks this conversation can still send, with their titles: a
 /// picture from another guild has no place here.
 fn recent_picks(
@@ -4542,33 +4435,6 @@ mod composer_tests {
                 ),
                 (ComposerPick::Unicode(unicode), format!(":{name}:")),
             ]
-        );
-    }
-
-    #[test]
-    fn quick_reactions_are_the_latest_usable_then_the_defaults() {
-        let url = |e: &GuildEmoji| format!("blob:{}", e.shortcode);
-        let recent = [
-            "🚀".to_string(),
-            ":lp:".to_string(),
-            ":elsewhere:".to_string(),
-            QUICK_REACTIONS[1].to_string(),
-        ];
-        assert_eq!(
-            quick_reactions(&recent, &[custom("lp")], url),
-            [
-                ("🚀".to_string(), String::new()),
-                (":lp:".to_string(), "blob:lp".to_string()),
-                (QUICK_REACTIONS[1].to_string(), String::new()),
-                (QUICK_REACTIONS[0].to_string(), String::new()),
-            ]
-        );
-        // A DM reacts in unicode only, so its pictures fall to the defaults.
-        let dm = quick_reactions(&recent, &[], url);
-        assert_eq!(dm.len(), 4);
-        assert!(
-            dm.iter()
-                .all(|(e, image)| !e.starts_with(':') && image.is_empty())
         );
     }
 
