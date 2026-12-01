@@ -14,6 +14,28 @@ val appVersionCode: Int = providers.gradleProperty("versionCode").orNull?.let { 
 } ?: 1
 val appVersionName: String = providers.gradleProperty("versionName").orNull?.takeIf { it.isNotBlank() } ?: "0.1.0-dev"
 
+fun setting(name: String): String =
+    (providers.environmentVariable(name).orNull ?: providers.gradleProperty(name).orNull)?.trim().orEmpty()
+
+// Firebase finds these by resource name, which the google-services plugin would write from a JSON
+// file we do not ship. Without all four Firebase stays uninitialised and push reports unavailable.
+fun firebase(appId: String): Map<String, String>? {
+    val values = linkedMapOf(
+        "google_app_id" to setting(appId),
+        "google_api_key" to setting("FIREBASE_API_KEY"),
+        "gcm_defaultSenderId" to setting("FIREBASE_SENDER_ID"),
+        "project_id" to setting("FIREBASE_PROJECT_ID"),
+    )
+    if (values.values.any { it.isEmpty() }) return null
+    values.forEach { (name, value) ->
+        if (!Regex("[A-Za-z0-9:._-]+").matches(value)) throw GradleException("Invalid Firebase value for $name")
+    }
+    return values
+}
+val firebaseRelease = firebase("FIREBASE_APP_ID")
+// Google matches an app by package and app id; `.debug` under the release id would get no token.
+val firebaseDebug = firebase("FIREBASE_APP_ID_DEBUG") ?: firebaseRelease?.let { mapOf("google_app_id" to "") }
+
 android {
     namespace = "com.discordia.app"
     compileSdk = 35
@@ -29,9 +51,11 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            firebaseDebug?.forEach { (name, value) -> resValue("string", name, value) }
         }
         release {
             isMinifyEnabled = false
+            firebaseRelease?.forEach { (name, value) -> resValue("string", name, value) }
         }
     }
 
@@ -56,6 +80,11 @@ android {
         getByName("test") {
             resources.srcDirs(client.resolve("locales"))
         }
+    }
+
+    testOptions {
+        // The vault test reaches `Os.chmod`, whose stub would otherwise throw.
+        unitTests.isReturnDefaultValues = true
     }
 
     lint {
@@ -108,6 +137,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.play.services.auth)
+    implementation(libs.firebase.messaging)
 
     testImplementation(libs.junit)
 }

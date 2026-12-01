@@ -35,5 +35,22 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".platform.CallService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|camera|mediaProjection" />
+        <service
+            android:name=".platform.PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name=".platform.DmActionReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".platform.UpdateStatusReceiver"
+            android:exported="false" />
     </application>
 </manifest>
