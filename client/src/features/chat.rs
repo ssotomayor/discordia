@@ -3,6 +3,7 @@ use dioxus::prelude::*;
 use dioxus_grid_layout::NoDrag;
 use serde_json::Value;
 
+use crate::chat_view::{PAGE_SIZE, composer_locked, rank_of, shown_quote};
 use crate::identity::discriminator;
 use crate::protocol::{ClientMessage, GuildEmoji, Id, Message};
 use crate::state::{use_app_state, use_gateway};
@@ -691,21 +692,11 @@ pub fn ChatView() -> Element {
         .map(Vec::as_slice)
         .unwrap_or_default();
     let loading = selected_channel.is_some_and(|cid| {
-        !is_dm
-            && messages.is_empty()
-            && !history.history_loaded.contains(&cid)
-            && stalled() != Some(cid)
+        crate::chat_view::history_loading(&history, cid, is_dm, stalled() == Some(cid))
     });
     let pages = page_states.read();
     let me = Some(use_context::<crate::identity::Identity>().pubkey);
-    let first_unread = unread_from().and_then(|mark| {
-        messages
-            .iter()
-            .find(|m| {
-                m.created_at.timestamp_millis() > mark && Some(&m.author.pubkey) != me.as_ref()
-            })
-            .map(|m| m.id)
-    });
+    let first_unread = crate::chat_view::first_unread(messages, unread_from(), me.as_deref());
     let dm_older = history.dm_older;
     let drawn_from = if is_dm {
         let at = |id: Id| messages.iter().position(|m| m.id == id);
@@ -837,24 +828,18 @@ pub fn ChatView() -> Element {
                                         }
                                     }
                                 }
-                            } else if !is_dm && messages.len() >= PAGE_SIZE {
+                            } else if crate::chat_view::has_older_page(is_dm, messages.len()) {
                                 if let (Some(channel_id), Some(oldest)) =
                                     (selected_channel, messages.first())
                                 {
                                     {
-                                        let before_ms = oldest.created_at.timestamp_millis();
+                                        let older = crate::chat_view::older_page(channel_id, oldest);
                                         let gw = gateway.clone();
                                         rsx! {
                                             div { class: "flex justify-center pb-3",
                                                 button {
                                                     class: "text-[11px] uppercase tracking-wider text-[var(--text-muted)] border border-[var(--border)] rounded px-3 py-1 hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors",
-                                                    onclick: move |_| {
-                                                        gw.send(ClientMessage::FetchMessages {
-                                                            channel_id,
-                                                            limit: PAGE_SIZE as u32,
-                                                            before_ms: Some(before_ms),
-                                                        });
-                                                    },
+                                                    onclick: move |_| gw.send(older.clone()),
                                                     {crate::i18n::text("Load earlier messages", &[])}
                                                 }
                                             }
@@ -997,8 +982,6 @@ fn follow_bottom() {
     let _ = document::eval("window.__dxfChatScrollFollow && window.__dxfChatScrollFollow();");
 }
 
-const PAGE_SIZE: usize = 50;
-
 /// How far back a DM is drawn: everything once someone fetched from the relays,
 /// else from the page holding the message revealed down to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1046,25 +1029,6 @@ const JUMP_JS: &str = r#"function (page, row) {
   };
   step();
 }"#;
-
-fn composer_locked(s: &crate::state::AppState, channel_id: Id) -> bool {
-    s.channels
-        .iter()
-        .find(|c| c.id == channel_id)
-        .filter(|c| c.read_only)
-        .map(|c| {
-            !(s.can(c.guild_id, crate::protocol::Permission::ManageMessages)
-                || s.can(c.guild_id, crate::protocol::Permission::ManageChannels))
-        })
-        .unwrap_or(false)
-}
-
-fn shown_quote(message: &Message) -> Option<&crate::protocol::ReplyRef> {
-    message
-        .reply_to
-        .as_ref()
-        .filter(|q| !crate::nostr::replies::waiting(q))
-}
 
 /// A reply always heads its own group: the connector to the quote starts at its avatar.
 fn groups_with(prev: &Message, cur: &Message) -> bool {
@@ -1257,12 +1221,7 @@ pub(super) fn MessageRow(
     };
     let quoted = shown_quote(&message).cloned();
 
-    let guild_id = state
-        .read()
-        .channels
-        .iter()
-        .find(|c| c.id == channel_id)
-        .map(|c| c.guild_id);
+    let guild_id = crate::chat_view::guild_of(&state.read(), channel_id);
     let reaction_gateway = gateway.clone();
     let reaction_nostr = nostr.clone();
     let settings = use_context::<Signal<crate::settings::ClientSettings>>();
@@ -1320,29 +1279,17 @@ pub(super) fn MessageRow(
         .as_ref()
         .and_then(|r| r.color.clone())
         .unwrap_or_else(|| crate::identity::signature_accent(&message.author.pubkey));
-    let quoted_color = quoted.as_ref().map(|q| {
-        guild_id
-            .and_then(|gid| rank_of(&state.read(), gid, &q.author_pubkey))
-            .and_then(|r| r.color)
-            .unwrap_or_else(|| crate::identity::signature_accent(&q.author_pubkey))
-    });
+    let quoted_color = quoted
+        .as_ref()
+        .map(|q| crate::chat_view::name_color(&state.read(), guild_id, &q.author_pubkey));
     let replied_at = message.created_at.timestamp_millis();
-    let can_pin = state.read().server_chat_tools
-        && guild_id.is_some_and(|gid| {
-            state
-                .read()
-                .can(gid, crate::protocol::Permission::ManageMessages)
-        });
+    let crate::chat_view::RowPowers {
+        can_pin,
+        can_delete,
+        can_edit,
+        ..
+    } = crate::chat_view::row_powers(&state.read(), &message, guild_id);
     let pinned = message.pinned;
-    let is_author = self_pubkey.as_deref() == Some(message.author.pubkey.as_str());
-    let can_delete = is_author
-        || guild_id.is_some_and(|gid| {
-            state
-                .read()
-                .can(gid, crate::protocol::Permission::ManageMessages)
-        });
-    let can_edit =
-        is_author && message.poll.is_none() && !state.read().dm_images.contains_key(&message_id);
     let bookmarks = try_consume_context::<crate::bookmarks::Bookmarks>();
     let bookmark_key = crate::bookmarks::Conversation::of(&state.read(), channel_id);
     let bookmarked = bookmarks
@@ -1366,23 +1313,20 @@ pub(super) fn MessageRow(
         let nostr = nostr.clone();
         use_callback(move |_: ()| {
             let Some(draft) = editing() else { return };
-            let text = draft.trim().to_string();
-            if text == original.trim() {
-                editing.set(None);
+            let Some(text) = crate::chat_view::edited_text(&original, &draft, has_media) else {
+                if draft.trim() == original.trim() {
+                    editing.set(None);
+                }
                 return;
-            }
-            if text.is_empty() && !has_media {
-                return;
-            }
+            };
             if guild_id.is_some() {
-                state
-                    .write()
-                    .edit_locally(channel_id, message_id, text.clone());
-                gateway.send(ClientMessage::EditMessage {
+                let edit = crate::chat_view::edit_in_guild(
+                    &mut state.write(),
                     channel_id,
                     message_id,
-                    content: text,
-                });
+                    text,
+                );
+                gateway.send(edit);
             } else {
                 let emoji = {
                     let s = state.read();
@@ -3484,24 +3428,6 @@ fn uploads_needed(
     out
 }
 
-/// The rank an author has reached here. Their name wears its colour and its
-/// emoji follows the name; the key's own colour is for everyone unranked.
-fn rank_of(
-    s: &crate::state::AppState,
-    guild_id: Id,
-    pubkey: &str,
-) -> Option<crate::protocol::LevelTier> {
-    let rules = s.leveling_of(guild_id);
-    let member = s
-        .members
-        .iter()
-        .find(|m| m.guild_id == guild_id && m.user.pubkey == pubkey)?;
-    rules
-        .enabled
-        .then(|| rules.tier_at(member.xp).cloned())
-        .flatten()
-}
-
 /// What a held message draws its emoji with: the blob url once there is one,
 /// else the local picture, whatever its size — it is never sent.
 fn preview_emoji(
@@ -3962,9 +3888,8 @@ fn Composer(
             });
             return finish();
         } else {
-            if state.peek().status != crate::state::ConnectionStatus::Ready {
-                state.write().error_toast =
-                    Some("The server is reconnecting. Your draft has been kept.".into());
+            if !crate::chat_view::server_takes_messages(&state.peek()) {
+                state.write().error_toast = Some(crate::chat_view::RECONNECTING.into());
                 return false;
             }
             // The draft stays until the server takes the file: a refusal
@@ -4052,14 +3977,9 @@ fn Composer(
                 });
                 return false;
             }
-            gateway_submit.send(ClientMessage::SendMessage {
-                image_name,
-                channel_id,
-                content,
-                image: None,
-                image_preview: None,
-                reply_to,
-            });
+            gateway_submit.send(crate::chat_view::text_message(
+                channel_id, content, reply_to,
+            ));
         }
         finish()
     };
@@ -4108,10 +4028,7 @@ fn Composer(
     let gateway_typing = gateway.clone();
     let notify_typing = move || {
         let now = std::time::Instant::now();
-        let send = match *last_typing.peek() {
-            Some(t) => now.duration_since(t).as_secs() >= 2,
-            None => true,
-        };
+        let send = crate::chat_view::typing_due(*last_typing.peek(), now);
         if send {
             last_typing.set(Some(now));
             gateway_typing.send(ClientMessage::Typing { channel_id });

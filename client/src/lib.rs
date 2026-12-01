@@ -32,6 +32,7 @@ mod call_notifications;
 mod camera_quality;
 mod channel_selection;
 mod chat_image;
+mod chat_view;
 #[cfg(feature = "ui")]
 mod clipboard;
 mod connection_routes;
@@ -53,6 +54,14 @@ mod dm_notifications;
 mod dm_standing;
 mod emoji;
 mod features;
+#[cfg(feature = "ffi")]
+pub mod ffi;
+#[cfg(all(feature = "ffi", feature = "ui"))]
+compile_error!(
+    "`ffi` is for a native front end: build it with --no-default-features --features ffi"
+);
+#[cfg(feature = "ffi")]
+uniffi::setup_scaffolding!();
 #[doc(hidden)]
 #[cfg(feature = "ui")]
 pub use app::livekit_bundle_js;
@@ -72,6 +81,7 @@ mod host;
 mod i18n;
 mod identity;
 mod identity_backup;
+mod identity_flow;
 #[cfg(feature = "ui")]
 mod image_assets;
 #[cfg(feature = "ui")]
@@ -111,6 +121,7 @@ mod rendezvous;
 mod route_reporting;
 mod service_task;
 mod session;
+mod session_effects;
 mod settings;
 mod sfu_tunnel;
 #[cfg(feature = "ui")]

@@ -1,8 +1,8 @@
 #[cfg(feature = "ui")]
 use dioxus::prelude::*;
 
-use crate::protocol::{ChannelKind, Id};
-use crate::state::AppState;
+use crate::protocol::{ChannelKind, ClientMessage, Id};
+use crate::state::{AppState, GatewayTx};
 use crate::store::Store;
 
 pub(crate) use crate::settings::RememberedTextChannel;
@@ -79,6 +79,73 @@ pub(crate) fn persist(
         next.last_text_channels = selections;
         settings.set(next.clone());
         crate::settings::save_soon(&next);
+    }
+}
+
+/// A guild picked on the rail: where it opens, if it has a text channel.
+pub(crate) fn pick_guild(s: &mut AppState, guild_id: Id) -> Option<Id> {
+    remember_current(s);
+    s.dm_mode = false;
+    s.selected_guild = Some(guild_id);
+    s.selected_channel = None;
+    s.default_channel_of(guild_id)
+}
+
+/// As a click on the guild and then the channel would: the channel when it is a
+/// text channel of that guild, else the guild's default.
+pub(crate) fn mention_target(s: &mut AppState, guild: Id, channel: Id) -> Option<Id> {
+    if !s.guilds.iter().any(|g| g.id == guild) {
+        return None;
+    }
+    remember_current(s);
+    s.dm_mode = false;
+    s.selected_guild = Some(guild);
+    s.selected_channel = None;
+    let text = s
+        .channels
+        .iter()
+        .any(|c| c.id == channel && c.guild_id == guild && c.kind == ChannelKind::Text);
+    if text {
+        Some(channel)
+    } else {
+        s.default_channel_of(guild)
+    }
+}
+
+pub(crate) fn open_text_channel(state: &mut Store<AppState>, gateway: &GatewayTx, channel_id: Id) {
+    let needs_fetch = {
+        let mut s = state.write();
+        s.selected_channel = Some(channel_id);
+        s.dm_mode = false;
+        remember_current(&mut s);
+        s.request_composer_focus(channel_id);
+        s.mark_channel_read(channel_id);
+        !s.history_loaded.contains(&channel_id)
+    };
+    if needs_fetch {
+        gateway.send(ClientMessage::FetchMessages {
+            channel_id,
+            limit: 50,
+            before_ms: None,
+        });
+    }
+}
+
+pub(crate) fn open_dm(state: &mut Store<AppState>, gateway: &GatewayTx, channel_id: Id) {
+    let needs_fetch = {
+        let mut s = state.write();
+        s.dm_mode = true;
+        s.selected_channel = Some(channel_id);
+        s.request_composer_focus(channel_id);
+        s.mark_dm_read(channel_id);
+        !s.messages.contains_key(&channel_id)
+    };
+    if needs_fetch {
+        gateway.send(ClientMessage::FetchMessages {
+            channel_id,
+            limit: 50,
+            before_ms: None,
+        });
     }
 }
 

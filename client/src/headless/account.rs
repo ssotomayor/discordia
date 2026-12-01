@@ -36,6 +36,7 @@ impl Config {
 
 pub(crate) struct Account {
     identity: Identity,
+    push_relay: Option<RelayClient>,
     settings: Store<ClientSettings>,
     state: Store<AppState>,
     nostr: NostrTx,
@@ -54,6 +55,7 @@ impl Account {
         let (saved, saved_owner) = Store::new(bookmarks::State::default());
         let owner = Owner::new();
         let handoff = Bridge::default();
+        let push_relay = config.push_relay.clone();
         let (nostr, bookmarks) = service_task::owned_by(owner, || {
             effects::note_saved_profile(state, identity.pubkey.clone());
             let (commands, receiver) = mpsc::unbounded_channel();
@@ -104,6 +106,7 @@ impl Account {
         });
         Self {
             identity,
+            push_relay,
             settings,
             state,
             nostr,
@@ -112,6 +115,14 @@ impl Account {
             owner,
             stores: vec![saved_owner, state_owner, settings_owner],
         }
+    }
+
+    pub(crate) fn identity(&self) -> &Identity {
+        &self.identity
+    }
+
+    pub(crate) fn push_relay(&self) -> Option<RelayClient> {
+        self.push_relay.clone()
     }
 
     pub(crate) fn state(&self) -> Store<AppState> {
@@ -159,7 +170,7 @@ impl Account {
 }
 
 /// `use_memo` without a scope: a value passes only when it differs from the last.
-struct Memo<T>(Option<T>);
+pub(super) struct Memo<T>(Option<T>);
 
 impl<T> Default for Memo<T> {
     fn default() -> Self {
@@ -168,7 +179,7 @@ impl<T> Default for Memo<T> {
 }
 
 impl<T: PartialEq + Clone> Memo<T> {
-    fn changed(&mut self, next: T) -> Option<T> {
+    pub(super) fn changed(&mut self, next: T) -> Option<T> {
         if self.0.as_ref() == Some(&next) {
             return None;
         }

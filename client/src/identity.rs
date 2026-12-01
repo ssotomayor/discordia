@@ -666,12 +666,43 @@ fn to_bech32(hrp: &str, data: &[u8]) -> String {
     bech32::encode::<Bech32>(hrp, data).expect("bech32 encode")
 }
 
+/// Folders named for the whole process by a native front end (#566), or for one
+/// test thread; either wins over the platform's own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Dirs {
+    pub config: PathBuf,
+    pub cache: PathBuf,
+}
+
+static PROCESS_DIRS: std::sync::RwLock<Option<Dirs>> = std::sync::RwLock::new(None);
+
 // Thread-local and not the env var, because `DISCORDIA_CONFIG_DIR` is
 // process-global and another test in this binary sets and clears it.
 #[cfg(test)]
 thread_local! {
-    pub(crate) static TEST_CONFIG_DIR: std::cell::RefCell<Option<PathBuf>> =
+    pub(crate) static TEST_CONFIG_DIR: std::cell::RefCell<Option<Dirs>> =
         const { std::cell::RefCell::new(None) };
+}
+
+/// `None` gives the folders back to the platform.
+#[cfg(feature = "ffi")]
+pub(crate) fn set_process_dirs(dirs: Option<Dirs>) {
+    *PROCESS_DIRS.write().unwrap_or_else(|e| e.into_inner()) = dirs;
+}
+
+pub(crate) fn process_dirs() -> Option<Dirs> {
+    PROCESS_DIRS
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
+
+fn overridden() -> Option<Dirs> {
+    #[cfg(test)]
+    if let Some(dirs) = TEST_CONFIG_DIR.with(|d| d.borrow().clone()) {
+        return Some(dirs);
+    }
+    process_dirs()
 }
 
 #[cfg(test)]
@@ -680,14 +711,18 @@ pub(crate) fn test_config_dir() -> PathBuf {
         .join("../target")
         .join(format!("test-config-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&root).unwrap();
-    TEST_CONFIG_DIR.with(|dir| *dir.borrow_mut() = Some(root.clone()));
+    TEST_CONFIG_DIR.with(|dir| {
+        *dir.borrow_mut() = Some(Dirs {
+            config: root.clone(),
+            cache: root.clone(),
+        })
+    });
     root
 }
 
 pub fn config_dir() -> PathBuf {
-    #[cfg(test)]
-    if let Some(dir) = TEST_CONFIG_DIR.with(|d| d.borrow().clone()) {
-        return dir;
+    if let Some(dirs) = overridden() {
+        return dirs.config;
     }
     #[cfg(target_os = "android")]
     {
@@ -705,9 +740,8 @@ pub fn config_dir() -> PathBuf {
 }
 
 pub fn cache_dir() -> PathBuf {
-    #[cfg(test)]
-    if let Some(dir) = TEST_CONFIG_DIR.with(|d| d.borrow().clone()) {
-        return dir;
+    if let Some(dirs) = overridden() {
+        return dirs.cache;
     }
     #[cfg(target_os = "android")]
     {
@@ -1016,7 +1050,12 @@ mod store_tests {
             std::env::temp_dir().join(format!("discordia-identity-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("sandbox");
-        TEST_CONFIG_DIR.with(|d| *d.borrow_mut() = Some(dir.clone()));
+        TEST_CONFIG_DIR.with(|d| {
+            *d.borrow_mut() = Some(Dirs {
+                config: dir.clone(),
+                cache: dir.clone(),
+            })
+        });
         dir
     }
 

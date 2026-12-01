@@ -235,14 +235,10 @@ pub fn GuildsSidebar() -> Element {
                                     let gateway = gateway.clone();
                                     move |gid: Id| {
                                         let before = state.peek().selected_channel;
-                                        let target = {
-                                            let mut s = state.write();
-                                            crate::channel_selection::remember_current(&mut s);
-                                            s.dm_mode = false;
-                                            s.selected_guild = Some(gid);
-                                            s.selected_channel = None;
-                                            s.default_channel_of(gid)
-                                        };
+                                        let target = crate::channel_selection::pick_guild(
+                                            &mut state.write(),
+                                            gid,
+                                        );
                                         let Some(cid) = target else { return };
                                         // On a phone a guild is picked to see its channels, not its chat.
                                         match try_consume_context::<super::workspace::RailPick>() {

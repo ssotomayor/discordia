@@ -3,12 +3,10 @@ use std::collections::HashMap;
 use dioxus::prelude::*;
 use futures_util::StreamExt;
 
-use crate::known_servers::{self, KnownGuild, KnownServer};
+use crate::known_servers::{self, KnownServer};
 use crate::net::Reach;
 use crate::protocol::Id;
-use crate::state::{
-    AppState, ConnectionStatus, ServerSession, SessionMode, SessionParams, use_app_state,
-};
+use crate::state::{AppState, ConnectionStatus, SessionMode, SessionParams, use_app_state};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Probe {
@@ -179,38 +177,12 @@ pub fn use_server_rail(params: &SessionParams, state: Signal<AppState>) -> Serve
         }
     });
 
-    // Only a Ready session says what the server's guilds are.
-    let seen = use_memo(move || {
-        let s = state.read();
-        (s.server_session() == ServerSession::Live).then(|| {
-            s.guilds
-                .iter()
-                .map(|g| KnownGuild {
-                    id: g.id,
-                    name: g.name.clone(),
-                    icon: g.icon.clone(),
-                    icon_image: g.icon_image.clone(),
-                })
-                .collect::<Vec<_>>()
-        })
-    });
+    let seen = use_memo(move || crate::session_effects::seen_guilds(&state.read()));
     let named = use_memo(move || state.read().server_info.name.clone());
     use_effect(move || {
         let Some(guilds) = seen() else { return };
         let mut list = known.write();
-        known_servers::upsert(&mut list, mode.clone(), Some(guilds));
-        if let Some(server) = list
-            .iter_mut()
-            .find(|s| s.key() == known_servers::server_key(&mode))
-        {
-            if let Some(name) = named() {
-                server.name = Some(name);
-            }
-            if let Some(origin) = origin() {
-                server.origin = Some(origin);
-            }
-        }
-        known_servers::save(&list);
+        crate::session_effects::remember_live_server(&mut list, &mode, guilds, named(), origin());
     });
 
     rail

@@ -19,13 +19,13 @@ struct RouteReport {
 }
 
 #[derive(Clone, PartialEq)]
-struct Snapshot {
+pub(crate) struct Snapshot {
     report: RouteReport,
     peers: BTreeSet<String>,
 }
 
 impl Snapshot {
-    fn from_state(state: &AppState) -> Option<Self> {
+    pub(crate) fn from_state(state: &AppState) -> Option<Self> {
         if state.server_session() != ServerSession::Live {
             return None;
         }
@@ -59,12 +59,12 @@ impl Snapshot {
 }
 
 #[derive(Default)]
-struct Reporter {
+pub(crate) struct Reporter {
     previous: Option<Snapshot>,
 }
 
 impl Reporter {
-    fn update(&mut self, next: Option<Snapshot>) -> Option<ClientMessage> {
+    pub(crate) fn update(&mut self, next: Option<Snapshot>) -> Option<ClientMessage> {
         let changed = next.as_ref().is_some_and(|next| {
             self.previous.as_ref().is_none_or(|previous| {
                 next.report != previous.report || !next.peers.is_subset(&previous.peers)

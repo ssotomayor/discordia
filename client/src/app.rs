@@ -2,7 +2,7 @@ use dioxus::prelude::*;
 
 use crate::features::{account::AccountView, identity_setup::IdentitySetupView};
 use crate::identity::Identity;
-use crate::session::{self, SavedSession};
+use crate::session;
 use crate::state::{SessionMode, SessionParams};
 use url::Url;
 
@@ -1237,11 +1237,7 @@ pub fn App() -> Element {
                         last_session: last_session.read().clone(),
                         on_connect: move |params: SessionParams| {
                             error.set(None);
-                            let saved = SavedSession {
-                                mode: params.mode.clone(),
-                                live: true,
-                            };
-                            let _ = session::save(&saved);
+                            let _ = session::begin(&params.mode);
                             session.set(Some(params));
                         },
                         on_rename: move |new_name: String| {

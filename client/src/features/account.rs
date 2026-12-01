@@ -2,7 +2,6 @@ use dioxus::prelude::*;
 
 use crate::account_state::initial_state;
 use crate::identity::Identity;
-use crate::protocol::Id;
 use crate::session::SavedSession;
 use crate::settings::ClientSettings;
 use crate::state::{AppState, ServerSession, SessionParams};
@@ -220,32 +219,21 @@ pub fn AccountView(
                     params: params.clone(),
                     display_name: identity.display_name.clone(),
                     on_disconnect: move |reason: String| {
-                        let got_in = fallback
-                            .peek()
-                            .as_ref()
-                            .is_some_and(|back| state.peek().readies != back.readies);
-                        state.write().clear_server_session();
-                        if let Some(back) = undo_switch(fallback.take(), got_in, &reason) {
-                            let why = reason.split("\n\n").next().unwrap_or(&reason).trim().to_string();
-                            let mut s = state.write();
-                            s.open_guild_on_ready = back.guild;
-                            s.error_toast = Some(format!("Couldn't get into {}: {why}. You're back where you were.", back.target));
-                            drop(s);
-                            on_connect.call(back.params);
+                        let back = crate::session_effects::session_ended(state, fallback.take(), &reason);
+                        if let Some(params) = back {
+                            on_connect.call(params);
                             return;
                         }
-                        state.write().mention_tap = None;
                         on_disconnect.call(reason);
                     },
                     on_switch: move |target: super::server_rail::Switch| {
-                        let here = state.peek().selected_guild;
-                        fallback.set(Some(Fallback {
-                            params: params.clone(),
-                            guild: here,
-                            target: target.server.label(),
-                            readies: state.peek().readies,
-                        }));
-                        state.write().prepare_server_switch(target.guild, target.voice_invite);
+                        fallback.set(Some(crate::session_effects::begin_switch(
+                            state,
+                            &params,
+                            &target.server,
+                            target.guild,
+                            target.voice_invite,
+                        )));
                         on_connect.call(SessionParams {
                             mode: target.server.mode,
                             identity: params.identity.clone(),
@@ -269,21 +257,9 @@ pub fn AccountView(
     }
 }
 
-/// Where a switch from the server rail came from, to go back to if the
-/// server it went to never lets this client in.
-struct Fallback {
-    params: SessionParams,
-    guild: Option<Id>,
-    target: String,
-    /// `AppState::readies` at the switch: only a Ready after it says the new server let us in.
-    readies: u64,
-}
-
-/// Only a server that never let this client in is undone. An empty reason is
-/// a leave someone asked for, which goes home like any other.
-fn undo_switch<T>(back: Option<T>, got_in: bool, reason: &str) -> Option<T> {
-    back.filter(|_| !got_in && !reason.is_empty())
-}
+use crate::session_effects::Fallback;
+#[cfg(test)]
+use crate::session_effects::undo_switch;
 
 #[cfg(test)]
 mod tests {

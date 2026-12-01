@@ -193,8 +193,7 @@ fn leave_step(current: Option<Leaving>, request: LeaveRequest, hosting: bool) ->
     }
 }
 
-/// A cap on the teardown, so a wedged webview or SFU cannot trap the session.
-const LEAVE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+use crate::session_effects::LEAVE_TIMEOUT;
 
 /// Closes the webview's LiveKit room — camera, screen share and the E2EE
 /// worker with it — and answers when it is really gone rather than when the
@@ -405,29 +404,21 @@ pub fn WorkspaceView(
     let mut sent_presence = use_signal(|| None::<bool>);
     use_effect(move || {
         let visible = settings.read().show_mobile_presence;
-        if state.peek().show_mobile_presence != visible {
-            state.write().show_mobile_presence = visible;
-        }
-        if state.read().server_session() != ServerSession::Live {
-            sent_presence.set(None);
-        } else if cfg!(any(target_os = "android", target_os = "ios"))
-            && state.read().server_mobile_presence_updates
-            && *sent_presence.peek() != Some(visible)
+        let sent = *sent_presence.peek();
+        if let Some(sent) =
+            crate::session_effects::sync_mobile_presence(state, visible, sent, &presence_gateway)
         {
-            presence_gateway.send(ClientMessage::SetMobilePresence { mobile: visible });
-            sent_presence.set(Some(visible));
+            sent_presence.set(sent);
         }
     });
     let name_gateway = gateway_tx.clone();
     let mut sent_name = use_signal(|| None::<String>);
     use_effect(use_reactive((&display_name,), move |(name,)| {
-        if state.read().server_session() != ServerSession::Live {
-            sent_name.set(None);
-        } else if sent_name.peek().as_ref() != Some(&name) {
-            name_gateway.send(ClientMessage::UpdateUsername {
-                username: name.clone(),
-            });
-            sent_name.set(Some(name));
+        let sent = sent_name.peek().clone();
+        if let Some(sent) =
+            crate::session_effects::sync_username(state, &name, sent.as_deref(), &name_gateway)
+        {
+            sent_name.set(sent);
         }
     }));
     crate::route_reporting::use_route_reports(state, gateway_tx.clone());
@@ -467,11 +458,7 @@ pub fn WorkspaceView(
             return;
         }
         profile_sent_at.set(at);
-        if let Some(local) = crate::profile::load(&profile_owner.peek()) {
-            let snapshot = state.peek();
-            profile_gateway
-                .send(local.set_profile_message(snapshot.profile_of(&profile_owner.peek())));
-        }
+        crate::session_effects::send_synced_profile(state, &profile_owner.peek(), &profile_gateway);
     });
     let streams_visible = use_memo(move || state.read().screen_viewing.inline().next().is_some());
 
@@ -618,27 +605,7 @@ pub fn WorkspaceView(
         workspace_accent_style(guild_accent_to_apply(s.dm_mode, keep_mine, guild_accent))
     };
 
-    use_future(move || async move {
-        let mut state = state;
-        loop {
-            tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
-            let now = std::time::Instant::now();
-            let stale = {
-                let s = state.read();
-                s.typing.values().any(|set| {
-                    set.values()
-                        .any(|(_, t)| now.duration_since(*t).as_secs() >= 5)
-                })
-            };
-            if stale {
-                let mut s = state.write();
-                for set in s.typing.values_mut() {
-                    set.retain(|_, (_, t)| now.duration_since(*t).as_secs() < 5);
-                }
-                s.typing.retain(|_, set| !set.is_empty());
-            }
-        }
-    });
+    use_future(move || crate::session_effects::expire_typing(state));
 
     let mac_top_pad = if cfg!(target_os = "macos") {
         "pt-5"

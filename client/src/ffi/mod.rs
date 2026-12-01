@@ -1,0 +1,942 @@
+//! The UniFFI surface for a native front end (#566). Every call is posted to the
+//! one core thread and answered from there (trap 44): no `Store` is touched elsewhere.
+
+mod project;
+#[cfg(test)]
+mod tests;
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::future::Future;
+use std::rc::{Rc, Weak};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use tokio::sync::{mpsc, oneshot};
+
+use crate::headless::account::{Account, Config};
+use crate::headless::session::{Request, Session as Live, Then};
+use crate::identity::Identity as Key;
+use crate::protocol::{ClientMessage, Id};
+use crate::session_effects::Fallback;
+use crate::settings::ClientSettings;
+use crate::state::{AppState, GatewayTx, ServerSession, SessionMode};
+use crate::store::Store;
+pub use project::*;
+
+/// A burst of writes inside one frame is one `changed()`.
+const QUIET: Duration = Duration::from_millis(16);
+const MEDIA_PATIENCE: Duration = Duration::from_secs(20);
+
+const ONE_CORE: &str = "Another core is running in this process.";
+const STOPPED: &str = "The core has stopped.";
+const NO_ACCOUNT: &str = "No account is signed in.";
+const NO_SESSION: &str = "Not connected to a server.";
+const NO_DRAFT: &str = "That key is no longer waiting to be saved.";
+const NAME_MISSING: &str = "Give it a name.";
+const UNKNOWN_SERVER: &str = "That server is not in your list.";
+const NOT_HERE: &str = "That message is no longer here.";
+const BAD_ID: &str = "That id is not valid.";
+const DM_NOT_YET: &str = "Direct messages are not available here yet.";
+
+#[cfg(test)]
+static TASKS_AT_STOP: Mutex<Option<usize>> = Mutex::new(None);
+
+/// Folders and language are the process's (`identity::set_process_dirs`, `i18n`).
+static ALIVE: AtomicBool = AtomicBool::new(false);
+
+#[derive(Debug, uniffi::Error)]
+pub enum CoreError {
+    /// The client's English message; the front end translates it as the UI does (`i18n::message`).
+    Failed { detail: String },
+}
+
+impl std::fmt::Display for CoreError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Failed { detail } => f.write_str(detail),
+        }
+    }
+}
+
+impl std::error::Error for CoreError {}
+
+impl From<String> for CoreError {
+    fn from(detail: String) -> Self {
+        Self::Failed { detail }
+    }
+}
+
+impl From<&str> for CoreError {
+    fn from(detail: &str) -> Self {
+        Self::Failed {
+            detail: detail.to_string(),
+        }
+    }
+}
+
+type Answer<T> = Result<T, CoreError>;
+
+/// What the core asks of the platform; the Kotlin `Platform` grows into this.
+#[uniffi::export(with_foreign)]
+pub trait Platform: Send + Sync {
+    fn config_dir(&self) -> String;
+    fn cache_dir(&self) -> String;
+    fn system_language(&self) -> String;
+}
+
+#[uniffi::export(with_foreign)]
+pub trait Listener: Send + Sync {
+    /// State changed; re-pull what is on screen. Called on the core thread, a
+    /// burst coalesced into one call: the front end hops threads itself.
+    fn changed(&self);
+}
+
+type Job = Box<dyn FnOnce(Rc<Inner>) + Send>;
+
+#[derive(uniffi::Object)]
+pub struct Core {
+    jobs: Mutex<Option<mpsc::UnboundedSender<Job>>>,
+    thread: Mutex<Option<std::thread::JoinHandle<()>>>,
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn id(raw: &str) -> Answer<Id> {
+    raw.parse().map_err(|_| BAD_ID.into())
+}
+
+#[uniffi::export]
+impl Core {
+    /// One per process: the folders and the language it sets are the process's.
+    #[uniffi::constructor]
+    pub fn new(platform: Arc<dyn Platform>, listener: Arc<dyn Listener>) -> Answer<Arc<Self>> {
+        if ALIVE.swap(true, Ordering::SeqCst) {
+            return Err(ONE_CORE.into());
+        }
+        crate::identity::set_process_dirs(Some(crate::identity::Dirs {
+            config: platform.config_dir().into(),
+            cache: platform.cache_dir().into(),
+        }));
+        crate::i18n::set_system_language(platform.system_language());
+        let (jobs, mut queue) = mpsc::unbounded_channel::<Job>();
+        let thread = std::thread::Builder::new()
+            .name("discordia-core".into())
+            .spawn(move || {
+                // Multi-thread, as under Dioxus desktop: services `tokio::spawn` onto its workers.
+                let runtime = match tokio::runtime::Builder::new_multi_thread()
+                    .enable_all()
+                    .build()
+                {
+                    Ok(runtime) => runtime,
+                    Err(error) => {
+                        tracing::error!(%error, "core runtime did not start");
+                        return;
+                    }
+                };
+                tokio::task::LocalSet::new().block_on(&runtime, async move {
+                    let inner = Rc::new(Inner::new(listener));
+                    while let Some(job) = queue.recv().await {
+                        job(inner.clone());
+                    }
+                    inner.stop().await;
+                    #[cfg(test)]
+                    {
+                        *locked(&TASKS_AT_STOP) = Some(crate::service_task::running());
+                    }
+                });
+            });
+        let thread = match thread {
+            Ok(thread) => thread,
+            Err(error) => {
+                release();
+                return Err(format!("core thread: {error}").into());
+            }
+        };
+        Ok(Arc::new(Self {
+            jobs: Mutex::new(Some(jobs)),
+            thread: Mutex::new(Some(thread)),
+        }))
+    }
+
+    /// Leaves the session, stops the account and joins the core thread.
+    /// Blocks until that is done: call it off the UI thread.
+    pub fn shutdown(&self) {
+        drop(locked(&self.jobs).take());
+        let thread = locked(&self.thread).take();
+        if let Some(thread) = thread {
+            let _ = thread.join();
+            release();
+        }
+    }
+
+    pub async fn found_identities(&self) -> Answer<Vec<FoundIdentity>> {
+        self.run(|_| async move {
+            Ok(crate::identity::detected()
+                .iter()
+                .map(project::found_identity)
+                .collect())
+        })
+        .await
+    }
+
+    /// The signed-in key; before sign-in, the one this device last used.
+    pub async fn active_identity(&self) -> Answer<Option<Identity>> {
+        self.run(|inner| async move {
+            if let Some(account) = inner.account.borrow().as_ref() {
+                return Ok(Some(project::identity(account.identity())));
+            }
+            Ok(Key::load()?.as_ref().map(project::identity))
+        })
+        .await
+    }
+
+    pub async fn draft_identity(&self) -> Answer<IdentityDraft> {
+        self.run(|inner| async move {
+            let key = crate::identity_flow::draft()?;
+            let draft = project::draft(&key);
+            inner.drafts.borrow_mut().insert(key.pubkey.clone(), key);
+            Ok(draft)
+        })
+        .await
+    }
+
+    pub async fn confirm_identity(&self, draft: IdentityDraft, display_name: String) -> Answer<()> {
+        self.run(move |inner| async move {
+            let name = crate::identity_flow::chosen_name(&display_name).ok_or(NAME_MISSING)?;
+            let key = inner
+                .drafts
+                .borrow_mut()
+                .remove(&draft.pubkey)
+                .ok_or(NO_DRAFT)?;
+            let key = crate::identity_flow::confirm(key, name)?;
+            inner.sign_in(key).await;
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn restore_from_phrase(&self, phrase: String, display_name: String) -> Answer<()> {
+        self.run(move |inner| async move {
+            crate::identity_flow::chosen_name(&display_name).ok_or(NAME_MISSING)?;
+            let key = crate::identity_flow::restore_from_phrase(&phrase, &display_name)?;
+            inner.sign_in(key).await;
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn import_private_key(&self, key: String, display_name: String) -> Answer<()> {
+        self.run(move |inner| async move {
+            crate::identity_flow::chosen_name(&display_name).ok_or(NAME_MISSING)?;
+            let key = crate::identity_flow::import_private_key(&key, &display_name)?;
+            inner.sign_in(key).await;
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn sign_in(&self, pubkey: String) -> Answer<()> {
+        self.run(move |inner| async move {
+            let key = Key::sign_in(&pubkey)?;
+            inner.sign_in(key).await;
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn sign_out(&self) -> Answer<()> {
+        self.run(|inner| async move {
+            inner.sign_out().await;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Takes the key off this device; signs it out first when it is the one signed in.
+    pub async fn forget(&self, pubkey: String) -> Answer<()> {
+        self.run(move |inner| async move {
+            let signed_in = inner
+                .account
+                .borrow()
+                .as_ref()
+                .is_some_and(|a| a.identity().pubkey == pubkey);
+            if signed_in {
+                inner.sign_out().await;
+            }
+            crate::identity::forget(&pubkey)?;
+            inner.listener.changed();
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn language(&self) -> Answer<String> {
+        self.run(|inner| async move {
+            let language = match inner.account.borrow().as_ref() {
+                Some(account) => account.settings().peek().language,
+                None => crate::settings::load_or_default().language,
+            };
+            Ok(language.value().to_string())
+        })
+        .await
+    }
+
+    /// `system`, or a tag the language selector offers (`en`, `es`, `pt-BR`, `zh-CN`, `ja`).
+    pub async fn set_language(&self, code: String) -> Answer<()> {
+        self.run(move |inner| async move {
+            let language = crate::i18n::Language::from_value(&code);
+            let settings = inner.account.borrow().as_ref().map(Account::settings);
+            match settings {
+                Some(settings) => crate::i18n::choose(settings, language),
+                None => {
+                    let (settings, _owner) = Store::new(crate::settings::load_or_default());
+                    crate::i18n::choose(settings, language);
+                    crate::i18n::set_current(language);
+                }
+            }
+            inner.listener.changed();
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn relays(&self) -> Answer<RelayCount> {
+        self.read(RelayCount { up: 0, total: 0 }, |s, settings| {
+            project::relays(s, &crate::nostr::dm_relays(settings))
+        })
+        .await
+    }
+
+    /// The toast the desktop shows (`AppState::error_toast`), until `dismiss_error`.
+    pub async fn error(&self) -> Answer<Option<String>> {
+        self.read(None, |s, _| s.error_toast.clone()).await
+    }
+
+    pub async fn dismiss_error(&self) -> Answer<()> {
+        self.run(|inner| async move {
+            let mut state = inner.state()?;
+            if state.peek().error_toast.is_some() {
+                state.write().error_toast = None;
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn known_servers(&self) -> Answer<Vec<KnownServer>> {
+        self.run(|_| async move {
+            Ok(crate::known_servers::load()
+                .iter()
+                .map(project::known_server)
+                .collect())
+        })
+        .await
+    }
+
+    /// Non-null from a connect until the session is left.
+    pub async fn session(&self) -> Answer<Option<Session>> {
+        self.run(|inner| async move {
+            let mode = inner
+                .session
+                .borrow()
+                .as_ref()
+                .map(|live| live.params().mode.clone());
+            let (Some(mode), Ok(state)) = (mode, inner.state()) else {
+                return Ok(None);
+            };
+            let known = crate::known_servers::load();
+            Ok(Some(project::session(&state.read(), &mode, &known)))
+        })
+        .await
+    }
+
+    pub async fn connection(&self) -> Answer<ConnectionStatus> {
+        self.read(ConnectionStatus::Disconnected, |s, _| project::status(s))
+            .await
+    }
+
+    /// A saved server by `KnownServer::key`; from inside a session, as the server rail switches.
+    pub async fn connect(&self, server_key: String) -> Answer<()> {
+        self.run(move |inner| async move {
+            let server = crate::known_servers::load()
+                .into_iter()
+                .find(|s| s.key() == server_key)
+                .ok_or(UNKNOWN_SERVER)?;
+            inner.switch(server, None).await
+        })
+        .await
+    }
+
+    pub async fn join_by_code(&self, code: String) -> Answer<()> {
+        self.run(move |inner| async move {
+            let typed = code.trim().to_string();
+            let rendezvous = inner.settings()?.peek().rendezvous_servers.clone();
+            let mode = match crate::session_effects::only_rendezvous(&rendezvous) {
+                Some(r) => crate::session_effects::code_mode(r, typed),
+                None => crate::session_effects::find_code_mode(&rendezvous, typed).await?,
+            };
+            inner.connect_from_home(mode).await
+        })
+        .await
+    }
+
+    pub async fn connect_address(&self, address: String) -> Answer<()> {
+        self.run(move |inner| async move {
+            let mode = crate::session_effects::remote_mode(&address);
+            inner.connect_from_home(mode).await
+        })
+        .await
+    }
+
+    pub async fn disconnect(&self) -> Answer<()> {
+        self.run(|inner| async move {
+            inner.go_home(String::new()).await;
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn guilds(&self) -> Answer<Vec<Guild>> {
+        self.read(Vec::new(), |s, _| project::guilds(s)).await
+    }
+
+    pub async fn channels(&self, guild_id: String) -> Answer<Vec<Channel>> {
+        let guild = id(&guild_id)?;
+        self.read(Vec::new(), move |s, _| project::channels(s, guild))
+            .await
+    }
+
+    pub async fn members(&self, guild_id: String) -> Answer<Vec<Member>> {
+        let guild = id(&guild_id)?;
+        self.read(Vec::new(), move |s, _| project::members(s, guild))
+            .await
+    }
+
+    pub async fn selection(&self) -> Answer<Selection> {
+        let none = Selection {
+            dm_mode: false,
+            guild_id: None,
+            channel_id: None,
+        };
+        self.read(none, |s, _| project::selection(s)).await
+    }
+
+    pub async fn chat_window(&self, channel_id: String) -> Answer<ChatWindow> {
+        let channel = id(&channel_id)?;
+        self.run(move |inner| async move {
+            let state = inner.state()?;
+            let me = inner.pubkey();
+            Ok(project::chat_window(&state.read(), channel, me.as_deref()))
+        })
+        .await
+    }
+
+    /// Picks the guild and opens its default channel, which it returns.
+    pub async fn select_guild(&self, guild_id: String) -> Answer<Option<String>> {
+        let guild = id(&guild_id)?;
+        self.run(move |inner| async move {
+            let (mut state, gateway) = (inner.state()?, inner.gateway()?);
+            let target = crate::channel_selection::pick_guild(&mut state.write(), guild);
+            if let Some(channel) = target {
+                crate::channel_selection::open_text_channel(&mut state, &gateway, channel);
+            }
+            Ok(target.map(|c| c.to_string()))
+        })
+        .await
+    }
+
+    pub async fn select_channel(&self, channel_id: String) -> Answer<()> {
+        let channel = id(&channel_id)?;
+        self.run(move |inner| async move {
+            let (mut state, gateway) = (inner.state()?, inner.gateway()?);
+            if state.peek().dm_of(channel).is_some() {
+                crate::channel_selection::open_dm(&mut state, &gateway, channel);
+            } else {
+                crate::channel_selection::open_text_channel(&mut state, &gateway, channel);
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn load_older(&self, channel_id: String) -> Answer<()> {
+        let channel = id(&channel_id)?;
+        self.run(move |inner| async move {
+            let state = inner.state()?;
+            if state.peek().dm_of(channel).is_some() {
+                inner
+                    .account()?
+                    .nostr()
+                    .send(crate::nostr::service::NostrCmd::LoadEarlier {
+                        channel_id: channel,
+                    });
+                return Ok(());
+            }
+            let gateway = inner.gateway()?;
+            let page = {
+                let s = state.peek();
+                let held = s
+                    .messages
+                    .get(&channel)
+                    .map(Vec::as_slice)
+                    .unwrap_or_default();
+                held.first()
+                    .filter(|_| crate::chat_view::has_older_page(false, held.len()))
+                    .map(|oldest| crate::chat_view::older_page(channel, oldest))
+            };
+            if let Some(page) = page {
+                gateway.send(page);
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn send_message(
+        &self,
+        channel_id: String,
+        text: String,
+        reply_to: Option<String>,
+    ) -> Answer<()> {
+        let channel = id(&channel_id)?;
+        let reply_to = reply_to.as_deref().map(id).transpose()?;
+        self.run(move |inner| async move {
+            let content = text.trim().to_string();
+            if content.is_empty() {
+                return Ok(());
+            }
+            let (state, gateway) = inner.guild_channel(channel)?;
+            if !crate::chat_view::server_takes_messages(&state.peek()) {
+                return Err(crate::chat_view::RECONNECTING.into());
+            }
+            gateway.send(crate::chat_view::text_message(channel, content, reply_to));
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn edit_message(&self, message_id: String, text: String) -> Answer<()> {
+        let message = id(&message_id)?;
+        self.run(move |inner| async move {
+            let (channel, (original, has_media)) = inner.held(message, |m| {
+                (
+                    m.content.clone(),
+                    m.image.is_some() || m.attachment.is_some(),
+                )
+            })?;
+            let (mut state, gateway) = inner.guild_channel(channel)?;
+            let has_media = has_media || state.peek().dm_images.contains_key(&message);
+            if let Some(text) = crate::chat_view::edited_text(&original, &text, has_media) {
+                let edit =
+                    crate::chat_view::edit_in_guild(&mut state.write(), channel, message, text);
+                gateway.send(edit);
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn delete_message(&self, message_id: String) -> Answer<()> {
+        let message = id(&message_id)?;
+        self.run(move |inner| async move {
+            let (channel, ()) = inner.held(message, |_| ())?;
+            let state = inner.state()?;
+            if crate::chat_view::guild_of(&state.peek(), channel).is_some() {
+                inner.gateway()?.send(ClientMessage::DeleteMessage {
+                    channel_id: channel,
+                    message_id: message,
+                });
+            } else {
+                inner
+                    .account()?
+                    .nostr()
+                    .send(crate::nostr::service::NostrCmd::Delete {
+                        channel_id: channel,
+                        message_id: message,
+                    });
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn react(&self, message_id: String, emoji: String) -> Answer<()> {
+        let message = id(&message_id)?;
+        self.run(move |inner| async move {
+            let (channel, ()) = inner.held(message, |_| ())?;
+            let (_, gateway) = inner.guild_channel(channel)?;
+            gateway.send(ClientMessage::React {
+                channel_id: channel,
+                message_id: message,
+                emoji,
+            });
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn pin(&self, message_id: String, on: bool) -> Answer<()> {
+        let message = id(&message_id)?;
+        self.run(move |inner| async move {
+            let (channel, ()) = inner.held(message, |_| ())?;
+            let (_, gateway) = inner.guild_channel(channel)?;
+            gateway.send(ClientMessage::PinMessage {
+                channel_id: channel,
+                message_id: message,
+                pinned: on,
+            });
+            Ok(())
+        })
+        .await
+    }
+
+    /// At most one mark every two seconds per channel, however often it is called.
+    pub async fn set_typing(&self, channel_id: String) -> Answer<()> {
+        let channel = id(&channel_id)?;
+        self.run(move |inner| async move {
+            let (_, gateway) = inner.guild_channel(channel)?;
+            let now = std::time::Instant::now();
+            let last = inner.typing.borrow().get(&channel).copied();
+            if crate::chat_view::typing_due(last, now) {
+                inner.typing.borrow_mut().insert(channel, now);
+                gateway.send(ClientMessage::Typing {
+                    channel_id: channel,
+                });
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn mark_read(&self, channel_id: String) -> Answer<()> {
+        let channel = id(&channel_id)?;
+        self.run(move |inner| async move {
+            let mut state = inner.state()?;
+            if state.peek().dm_of(channel).is_some() {
+                state.write().mark_dm_read(channel);
+            } else {
+                state.write().mark_channel_read(channel);
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// A `media:` sentinel's bytes, from the cache or fetched through the session;
+    /// `None` when it cannot be had in time.
+    pub async fn media(&self, sentinel: String) -> Answer<Option<Vec<u8>>> {
+        self.run(move |inner| async move {
+            let address = sentinel
+                .strip_prefix("media:")
+                .unwrap_or(&sentinel)
+                .to_string();
+            let state = inner.state()?;
+            let mut changes = state.changes();
+            let deadline = tokio::time::Instant::now() + MEDIA_PATIENCE;
+            loop {
+                let held = state.read().emoji_images.get(&address).cloned();
+                if let Some(data) = held {
+                    return Ok(crate::chat_image::data_url_bytes(&data).ok());
+                }
+                if inner.session.borrow().is_none() {
+                    return Ok(None);
+                }
+                match tokio::time::timeout_at(deadline, changes.changed()).await {
+                    Ok(Ok(())) => {}
+                    _ => return Ok(None),
+                }
+            }
+        })
+        .await
+    }
+}
+
+impl Core {
+    async fn run<R, F, Fut>(&self, work: F) -> Answer<R>
+    where
+        R: Send + 'static,
+        F: FnOnce(Rc<Inner>) -> Fut + Send + 'static,
+        Fut: Future<Output = Answer<R>> + 'static,
+    {
+        let (answer, answered) = oneshot::channel();
+        let job: Job = Box::new(move |inner| {
+            tokio::task::spawn_local(async move {
+                let _ = answer.send(work(inner).await);
+            });
+        });
+        let posted = locked(&self.jobs)
+            .as_ref()
+            .is_some_and(|jobs| jobs.send(job).is_ok());
+        if !posted {
+            return Err(STOPPED.into());
+        }
+        answered.await.unwrap_or_else(|_| Err(STOPPED.into()))
+    }
+
+    /// A read with no account answers `empty`.
+    async fn read<R, F>(&self, empty: R, project: F) -> Answer<R>
+    where
+        R: Send + 'static,
+        F: FnOnce(&AppState, &ClientSettings) -> R + Send + 'static,
+    {
+        self.run(move |inner| async move {
+            let (Ok(state), Ok(settings)) = (inner.state(), inner.settings()) else {
+                return Ok(empty);
+            };
+            let settings = settings.read();
+            Ok(project(&state.read(), &settings))
+        })
+        .await
+    }
+}
+
+impl Drop for Core {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+fn release() {
+    crate::identity::set_process_dirs(None);
+    ALIVE.store(false, Ordering::SeqCst);
+}
+
+/// What lives on the core thread.
+struct Inner {
+    listener: Arc<dyn Listener>,
+    drafts: RefCell<HashMap<String, Key>>,
+    account: RefCell<Option<Account>>,
+    session: RefCell<Option<Live>>,
+    /// Bumped whenever a session is taken out, so a stale one's report is ignored.
+    generation: Cell<u64>,
+    fallback: RefCell<Option<Fallback>>,
+    typing: RefCell<HashMap<Id, std::time::Instant>>,
+    notifier: RefCell<Option<tokio::task::JoinHandle<()>>>,
+}
+
+impl Inner {
+    fn new(listener: Arc<dyn Listener>) -> Self {
+        Self {
+            listener,
+            drafts: RefCell::default(),
+            account: RefCell::default(),
+            session: RefCell::default(),
+            generation: Cell::new(0),
+            fallback: RefCell::default(),
+            typing: RefCell::default(),
+            notifier: RefCell::default(),
+        }
+    }
+
+    fn account(&self) -> Answer<std::cell::Ref<'_, Account>> {
+        std::cell::Ref::filter_map(self.account.borrow(), Option::as_ref)
+            .map_err(|_| NO_ACCOUNT.into())
+    }
+
+    fn state(&self) -> Answer<Store<AppState>> {
+        Ok(self.account()?.state())
+    }
+
+    fn settings(&self) -> Answer<Store<ClientSettings>> {
+        Ok(self.account()?.settings())
+    }
+
+    fn pubkey(&self) -> Option<String> {
+        self.account().ok().map(|a| a.identity().pubkey.clone())
+    }
+
+    fn gateway(&self) -> Answer<GatewayTx> {
+        self.session
+            .borrow()
+            .as_ref()
+            .map(|live| live.gateway().clone())
+            .ok_or_else(|| NO_SESSION.into())
+    }
+
+    /// A guild channel's store and gateway; a DM is refused, since it never touches the gateway (trap 7).
+    fn guild_channel(&self, channel: Id) -> Answer<(Store<AppState>, GatewayTx)> {
+        let state = self.state()?;
+        if state.peek().dm_of(channel).is_some() {
+            return Err(DM_NOT_YET.into());
+        }
+        Ok((state, self.gateway()?))
+    }
+
+    /// The channel a held message is in, with what `pick` reads of it.
+    fn held<T>(
+        &self,
+        message: Id,
+        pick: impl FnOnce(&crate::protocol::Message) -> T,
+    ) -> Answer<(Id, T)> {
+        let state = self.state()?;
+        let s = state.peek();
+        let found = s.messages.iter().find_map(|(channel, held)| {
+            held.iter().find(|m| m.id == message).map(|m| (*channel, m))
+        });
+        found
+            .map(|(channel, m)| (channel, pick(m)))
+            .ok_or_else(|| NOT_HERE.into())
+    }
+
+    /// As `App` mounting `AccountView` for a key: another account goes first.
+    async fn sign_in(self: &Rc<Self>, key: Key) {
+        if self.pubkey().as_deref() == Some(key.pubkey.as_str()) {
+            return;
+        }
+        self.stop_account().await;
+        let account = Account::start(key, Config::load());
+        self.notify_on(account.state(), account.settings());
+        *self.account.borrow_mut() = Some(account);
+        self.listener.changed();
+    }
+
+    /// As `App`'s sign-out: the key stays, the device forgets who was here.
+    async fn sign_out(self: &Rc<Self>) {
+        let key = self.account().ok().map(|a| a.identity().clone());
+        self.stop_account().await;
+        if let Some(key) = key {
+            crate::push::device::retire();
+            tokio::task::spawn_local(async move {
+                crate::push::device::sign_out(&crate::identity::config_dir(), &key).await;
+            });
+        }
+        let _ = crate::identity::sign_out();
+        let _ = crate::session::clear();
+        crate::left_off::clear();
+        self.listener.changed();
+    }
+
+    async fn stop_account(self: &Rc<Self>) {
+        self.go_home(String::new()).await;
+        if let Some(notifier) = self.notifier.borrow_mut().take() {
+            notifier.abort();
+        }
+        let account = self.account.borrow_mut().take();
+        if let Some(account) = account {
+            let left = account.stop().await;
+            if left > 0 {
+                tracing::warn!(left, "account tasks outlived the account");
+            }
+        }
+    }
+
+    async fn stop(self: &Rc<Self>) {
+        self.stop_account().await;
+    }
+
+    /// One `changed()` per quiet frame, whatever wrote: the gateway, the Nostr
+    /// service, an effect or a command.
+    fn notify_on(self: &Rc<Self>, state: Store<AppState>, settings: Store<ClientSettings>) {
+        let (mut written, mut saved) = (state.changes(), settings.changes());
+        let inner: Weak<Self> = Rc::downgrade(self);
+        let task = tokio::task::spawn_local(async move {
+            loop {
+                let woke = tokio::select! {
+                    changed = written.changed() => changed,
+                    changed = saved.changed() => changed,
+                };
+                if woke.is_err() {
+                    break;
+                }
+                tokio::time::sleep(QUIET).await;
+                written.borrow_and_update();
+                saved.borrow_and_update();
+                let Some(inner) = inner.upgrade() else { break };
+                // Disarmed once the new server lets us in, as `AccountView` does.
+                if state.peek().server_session() == ServerSession::Live {
+                    inner.fallback.borrow_mut().take();
+                }
+                inner.listener.changed();
+            }
+        });
+        if let Some(old) = self.notifier.borrow_mut().replace(task) {
+            old.abort();
+        }
+    }
+
+    fn take_session(&self) -> Option<Live> {
+        self.generation.set(self.generation.get().wrapping_add(1));
+        self.typing.borrow_mut().clear();
+        self.session.borrow_mut().take()
+    }
+
+    fn start_session(self: &Rc<Self>, mode: SessionMode) -> Answer<()> {
+        let mut live = Live::start(&*self.account()?, mode);
+        let requests = live.take_requests();
+        *self.session.borrow_mut() = Some(live);
+        self.supervise(requests, self.generation.get());
+        self.listener.changed();
+        Ok(())
+    }
+
+    /// What only the session's owner can do for it: go home when it is lost, or switch.
+    fn supervise(self: &Rc<Self>, mut requests: mpsc::UnboundedReceiver<Request>, generation: u64) {
+        let inner: Weak<Self> = Rc::downgrade(self);
+        tokio::task::spawn_local(async move {
+            while let Some(request) = requests.recv().await {
+                let Some(inner) = inner.upgrade() else { break };
+                if inner.generation.get() != generation {
+                    break;
+                }
+                let done = match request {
+                    Request::Lost(reason) => {
+                        inner.go_home(reason).await;
+                        Ok(())
+                    }
+                    Request::Switch { server, guild } => inner.switch(server, guild).await,
+                };
+                if let Err(error) = done {
+                    tracing::warn!(%error, "session request failed");
+                }
+            }
+        });
+    }
+
+    /// Home, or back where a switch came from when the new server never let us in.
+    async fn go_home(self: &Rc<Self>, reason: String) {
+        let Some(live) = self.take_session() else {
+            return;
+        };
+        let fallback = self.fallback.borrow_mut().take().map(Box::new);
+        let left = live.leave(Then::Home { fallback, reason }).await;
+        if left.tasks > 0 {
+            tracing::warn!(left = left.tasks, "session tasks outlived the session");
+        }
+        if let Some(back) = left.back
+            && let Err(error) = self.start_session(back.mode)
+        {
+            tracing::warn!(%error, "could not go back to the previous server");
+        }
+        self.listener.changed();
+    }
+
+    /// From Home a plain connect; from a session, the server rail's switch.
+    async fn switch(
+        self: &Rc<Self>,
+        server: crate::known_servers::KnownServer,
+        guild: Option<Id>,
+    ) -> Answer<()> {
+        let state = self.state()?;
+        let Some(live) = self.take_session() else {
+            return self.start_session(server.mode);
+        };
+        let from = live.params().clone();
+        let left = live.leave(Then::Switch).await;
+        if left.tasks > 0 {
+            tracing::warn!(left = left.tasks, "session tasks outlived the session");
+        }
+        let back = crate::session_effects::begin_switch(state, &from, &server, guild, None);
+        *self.fallback.borrow_mut() = Some(back);
+        self.start_session(server.mode)
+    }
+
+    /// The home screen's connect form: there is no session to switch from there.
+    async fn connect_from_home(self: &Rc<Self>, mode: SessionMode) -> Answer<()> {
+        self.go_home(String::new()).await;
+        self.start_session(mode)
+    }
+}

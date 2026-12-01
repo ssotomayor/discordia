@@ -2222,44 +2222,13 @@ pub(crate) fn select_text_channel(
 }
 
 /// `select_text_channel` without turning a phone to the chat page.
-pub(crate) fn open_text_channel(state: &mut Signal<AppState>, gateway: &GatewayTx, channel_id: Id) {
-    let needs_fetch = {
-        let mut s = state.write();
-        s.selected_channel = Some(channel_id);
-        s.dm_mode = false;
-        crate::channel_selection::remember_current(&mut s);
-        s.request_composer_focus(channel_id);
-        s.mark_channel_read(channel_id);
-        !s.history_loaded.contains(&channel_id)
-    };
-    if needs_fetch {
-        gateway.send(ClientMessage::FetchMessages {
-            channel_id,
-            limit: 50,
-            before_ms: None,
-        });
-    }
-}
+pub(crate) use crate::channel_selection::open_text_channel;
 
 fn select_dm(state: &mut Signal<AppState>, gateway: &GatewayTx, channel_id: Id) {
     if let Some(mut tab) = try_consume_context::<Signal<super::workspace::MobileTab>>() {
         tab.set(super::workspace::MobileTab::Chat);
     }
-    let needs_fetch = {
-        let mut s = state.write();
-        s.dm_mode = true;
-        s.selected_channel = Some(channel_id);
-        s.request_composer_focus(channel_id);
-        s.mark_dm_read(channel_id);
-        !s.messages.contains_key(&channel_id)
-    };
-    if needs_fetch {
-        gateway.send(ClientMessage::FetchMessages {
-            channel_id,
-            limit: 50,
-            before_ms: None,
-        });
-    }
+    crate::channel_selection::open_dm(state, gateway, channel_id);
 }
 
 #[cfg(test)]

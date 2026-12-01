@@ -5,14 +5,16 @@ use dioxus::prelude::*;
 
 use crate::host::HostInfo;
 use crate::nostr::event::Event;
-use crate::nostr::service::{NostrCmd, NostrTx};
+use crate::nostr::service::NostrTx;
 use crate::protocol::{AppInstallNotice, Id};
 use crate::state::{AppState, SessionMode};
 
-/// The host answers an install at once; one it refused leaves nothing behind.
-const WAIT_SECS: i64 = 60;
-
 pub use super::pending_notice::PendingNotice;
+use super::pending_notice::send_due;
+#[cfg(test)]
+use super::pending_notice::take_confirmed;
+#[cfg(test)]
+use super::pending_notice::{WAIT_SECS, due};
 
 /// What an app on another machine could dial: a keyed share string with an
 /// address, or `wss://`. Never a join code, `ws://` or loopback.
@@ -66,55 +68,11 @@ pub fn unreachable(manifest_event: &str, address: Option<&str>) -> bool {
             .is_ok_and(|e| !discordia_nostr::app_notice::relays_of(&e).is_empty())
 }
 
-fn listed(
-    integrations: &std::collections::HashMap<Id, Vec<crate::protocol::BotInstall>>,
-    p: &PendingNotice,
-) -> bool {
-    integrations
-        .get(&p.notice.guild_id)
-        .is_some_and(|bots| bots.iter().any(|b| b.bot_pubkey == p.app))
-}
-
-/// Read-only, so the effect writes, and wakes itself, only when there is work.
-fn due(s: &AppState, now: i64) -> bool {
-    s.app_notices
-        .iter()
-        .any(|p| listed(&s.integrations, p) || now - p.asked_at >= WAIT_SECS)
-}
-
-/// Those the host now lists, removed; the stale dropped.
-pub fn take_confirmed(s: &mut AppState, now: i64) -> Vec<PendingNotice> {
-    let mut out = Vec::new();
-    let integrations = &s.integrations;
-    s.app_notices.retain(|p| {
-        if listed(integrations, p) {
-            out.push(p.clone());
-            return false;
-        }
-        now - p.asked_at < WAIT_SECS
-    });
-    out
-}
-
 /// Mounted for the whole server session, so closing Integrations right after
 /// Install still sends it.
-pub fn use_app_notices(mut state: Signal<AppState>) {
+pub fn use_app_notices(state: Signal<AppState>) {
     let nostr = try_use_context::<NostrTx>();
-    use_effect(move || {
-        let now = chrono::Utc::now().timestamp();
-        if !due(&state.read(), now) {
-            return;
-        }
-        let ready = take_confirmed(&mut state.write(), now);
-        let Some(nostr) = &nostr else { return };
-        for p in ready {
-            nostr.send(NostrCmd::TellApp {
-                app: p.app,
-                relays: p.relays,
-                notice: p.notice,
-            });
-        }
-    });
+    use_effect(move || send_due(state, nostr.as_ref()));
 }
 
 #[cfg(test)]

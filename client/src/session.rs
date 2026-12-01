@@ -47,6 +47,14 @@ pub fn resumes(saved: &SavedSession, mobile: bool) -> bool {
     mobile && saved.live && !matches!(saved.mode, SessionMode::SelfHost { .. })
 }
 
+/// A connect is remembered as live until the session is left (trap 41).
+pub fn begin(mode: &SessionMode) -> Result<(), String> {
+    save(&SavedSession {
+        mode: mode.clone(),
+        live: true,
+    })
+}
+
 pub fn set_live(live: bool) -> Result<(), String> {
     let Some(mut saved) = load()? else {
         return Ok(());

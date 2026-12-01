@@ -189,6 +189,15 @@ pub(crate) fn web(url: &str) -> Option<String> {
     (url.starts_with("https://") || url.starts_with("http://")).then(|| url.to_string())
 }
 
+/// A channel with `markdown` reads its messages as CommonMark; every other one inline.
+pub fn parse(content: &str, markdown: bool) -> Vec<Node> {
+    if markdown {
+        self::markdown(content)
+    } else {
+        inline(content)
+    }
+}
+
 /// CommonMark with strikethrough. HTML stays text and images become links: nothing
 /// a message says is run, and nothing loads from a host the reader did not pick.
 pub fn markdown(src: &str) -> Vec<Node> {

@@ -111,7 +111,7 @@ pub fn IdentitySetupView(notice: Option<String>, on_done: EventHandler<Identity>
                                 blurb: crate::i18n::text("Generate a fresh Nostr keypair. You'll get a 12-word recovery phrase to save.", &[]),
                                 onclick: move |_| {
                                     error.set(None);
-                                    match Identity::create(default_name()) {
+                                    match crate::identity_flow::draft() {
                                         Ok(id) => {
                                             display_name.set(id.display_name.clone());
                                             draft_identity.set(Some(id));
@@ -199,15 +199,12 @@ pub fn IdentitySetupView(notice: Option<String>, on_done: EventHandler<Identity>
                                     class: PRIMARY_BUTTON,
                                     disabled: display_name().trim().is_empty(),
                                     onclick: move |_| {
-                                        let name = display_name().trim().to_string();
-                                        if name.is_empty() { return; }
-                                        let Some(mut id) = draft_identity().clone() else { return };
-                                        id.display_name = name;
-                                        if let Err(e) = id.save() {
-                                            error.set(Some(format!("save failed: {e}")));
-                                            return;
+                                        let Some(name) = crate::identity_flow::chosen_name(&display_name()) else { return };
+                                        let Some(id) = draft_identity().clone() else { return };
+                                        match crate::identity_flow::confirm(id, name) {
+                                            Ok(id) => on_done.call(id),
+                                            Err(e) => error.set(Some(e)),
                                         }
-                                        on_done.call(id);
                                     },
                                     {crate::i18n::text("I've saved my phrase — continue", &[])}
                                 }
@@ -245,16 +242,8 @@ pub fn IdentitySetupView(notice: Option<String>, on_done: EventHandler<Identity>
                                 class: PRIMARY_BUTTON,
                                 disabled: display_name().trim().is_empty() || restore_phrase().trim().is_empty(),
                                 onclick: move |_| {
-                                    let name = display_name().trim().to_string();
-                                    let phrase = restore_phrase().trim().to_string();
-                                    match Identity::restore_from_phrase(&phrase, &name) {
-                                        Ok(id) => {
-                                            if let Err(e) = id.save() {
-                                                error.set(Some(format!("save failed: {e}")));
-                                                return;
-                                            }
-                                            on_done.call(id);
-                                        }
+                                    match crate::identity_flow::restore_from_phrase(&restore_phrase(), &display_name()) {
+                                        Ok(id) => on_done.call(id),
                                         Err(e) => error.set(Some(e)),
                                     }
                                 },
@@ -308,16 +297,8 @@ pub fn IdentitySetupView(notice: Option<String>, on_done: EventHandler<Identity>
                                 class: PRIMARY_BUTTON,
                                 disabled: display_name().trim().is_empty() || private_key_input().trim().is_empty(),
                                 onclick: move |_| {
-                                    let name = display_name().trim().to_string();
-                                    let key = private_key_input().trim().to_string();
-                                    match Identity::restore_from_private_key(&key, &name) {
-                                        Ok(id) => {
-                                            if let Err(e) = id.save() {
-                                                error.set(Some(format!("save failed: {e}")));
-                                                return;
-                                            }
-                                            on_done.call(id);
-                                        }
+                                    match crate::identity_flow::import_private_key(&private_key_input(), &display_name()) {
+                                        Ok(id) => on_done.call(id),
                                         Err(e) => error.set(Some(e)),
                                     }
                                 },
@@ -492,14 +473,6 @@ fn BackButton(onclick: EventHandler<()>) -> Element {
             {crate::i18n::text("← back", &[])}
         }
     }
-}
-
-fn default_name() -> String {
-    use rand::RngCore;
-    let mut bytes = [0u8; 2];
-    rand::rngs::OsRng.fill_bytes(&mut bytes);
-    let suffix = format!("{:02x}{:02x}", bytes[0], bytes[1]);
-    format!("user-{suffix}")
 }
 
 fn dot_mask(s: &str) -> String {

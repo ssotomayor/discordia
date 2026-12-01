@@ -1,7 +1,7 @@
 use dioxus::prelude::*;
 
 use super::markup_parse::web;
-pub use super::markup_parse::{Node, inline, markdown, plain};
+pub use super::markup_parse::{Node, plain};
 use crate::protocol::Id;
 
 #[component]
@@ -14,13 +14,7 @@ pub fn Markup(
 ) -> Element {
     let nodes = use_memo(use_reactive(
         (&content, &markdown),
-        |(content, markdown)| {
-            if markdown {
-                self::markdown(&content)
-            } else {
-                inline(&content)
-            }
-        },
+        |(content, markdown)| super::markup_parse::parse(&content, markdown),
     ));
     if markdown {
         rsx! {

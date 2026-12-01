@@ -114,9 +114,7 @@ pub fn ConnectForm(
         let params = match mode() {
             Mode::Join => match join_by(&server_url(), &code(), &rendezvous_for_submit) {
                 JoinBy::Url => SessionParams {
-                    mode: SessionMode::Remote {
-                        server_url: server_url().trim().to_string(),
-                    },
+                    mode: crate::session_effects::remote_mode(&server_url()),
                     identity: identity_for_submit.clone(),
                 },
                 JoinBy::Code => {
@@ -124,9 +122,8 @@ pub fn ConnectForm(
                     let known = picked()
                         .filter(|(_, c)| *c == typed)
                         .map(|(r, _)| r)
-                        .or_else(|| match rendezvous_for_submit.as_slice() {
-                            [only] => Some(only.clone()),
-                            _ => None,
+                        .or_else(|| {
+                            crate::session_effects::only_rendezvous(&rendezvous_for_submit)
                         });
                     match known {
                         Some(r) => by_code(r, typed, identity_for_submit.clone()),
@@ -135,13 +132,12 @@ pub fn ConnectForm(
                             let identity = identity_for_submit.clone();
                             looking_up.set(true);
                             spawn(async move {
-                                let found = crate::net::find_code(&all, &typed).await;
+                                let found =
+                                    crate::session_effects::find_code_mode(&all, typed).await;
                                 looking_up.set(false);
                                 match found {
-                                    Some(r) => on_connect.call(by_code(r, typed, identity)),
-                                    None => lookup_error.set(Some(format!(
-                                        "No rendezvous in your list knows \u{201c}{typed}\u{201d}. Check the code, or add the rendezvous your friend publishes on."
-                                    ))),
+                                    Ok(mode) => on_connect.call(SessionParams { mode, identity }),
+                                    Err(why) => lookup_error.set(Some(why)),
                                 }
                             });
                             return;
@@ -508,10 +504,7 @@ pub fn ConnectForm(
 
 fn by_code(rendezvous_url: String, code: String, identity: Identity) -> SessionParams {
     SessionParams {
-        mode: SessionMode::ByCode {
-            rendezvous_url,
-            code,
-        },
+        mode: crate::session_effects::code_mode(rendezvous_url, code),
         identity,
     }
 }

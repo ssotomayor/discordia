@@ -369,3 +369,67 @@ fn stopping_an_account_ends_every_task_it_started() {
         );
     });
 }
+
+#[test]
+fn a_session_reaches_ready_is_remembered_and_leaves_no_task_behind() {
+    use super::session::{Session, Then};
+    use crate::state::{ServerSession, SessionMode};
+    tokio::task::LocalSet::new().block_on(&runtime(), async {
+        crate::identity::test_config_dir();
+        let url = relay::start().await;
+        let (server_url, _server) = crate::headless_tests::start_server().await;
+        let account = Account::start(Identity::create("Visitor").unwrap(), config(&url));
+        let mode = SessionMode::Remote {
+            server_url: server_url.clone(),
+        };
+        let session = Session::start(&account, mode.clone());
+        assert_eq!(
+            crate::session::load().unwrap().map(|s| (s.mode, s.live)),
+            Some((mode.clone(), true))
+        );
+        let guild = until(
+            account.state(),
+            "Ready",
+            |s| {
+                (s.server_session() == ServerSession::Live)
+                    .then(|| s.guilds.first().map(|g| g.id))
+                    .flatten()
+            },
+            |s| format!("status {:?}, toast {:?}", s.status, s.error_toast),
+        )
+        .await;
+        let known = crate::known_servers::server_key(&mode);
+        let mut changes = account.state().changes();
+        let saved = async {
+            loop {
+                if crate::known_servers::load()
+                    .iter()
+                    .any(|k| k.key() == known && k.guilds.iter().any(|g| g.id == guild))
+                {
+                    break;
+                }
+                changes.changed().await.unwrap();
+            }
+        };
+        tokio::time::timeout(PATIENCE, saved)
+            .await
+            .expect("the server was never saved with its guilds");
+        assert!(session.running_tasks() >= 2);
+
+        let left = session
+            .leave(Then::Home {
+                fallback: None,
+                reason: String::new(),
+            })
+            .await;
+        assert_eq!(left.tasks, 0, "tasks outlived the session");
+        assert!(left.back.is_none());
+        assert_eq!(
+            account.state().read().server_session(),
+            ServerSession::Absent
+        );
+        assert!(account.state().read().guilds.is_empty());
+        assert_eq!(crate::session::load().unwrap().map(|s| s.live), Some(false));
+        assert_eq!(account.stop().await, 0);
+    });
+}
