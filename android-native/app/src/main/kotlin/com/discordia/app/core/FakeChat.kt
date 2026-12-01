@@ -414,7 +414,7 @@ internal class FakeChat(
         const val MINUTE = 60_000L
         const val DAY = 86_400_000L
         const val READ_ONLY = "clips"
-        const val BOT_KEY = "0b07" + "00".repeat(30)
+        val BOT_KEY = "0b07" + "00".repeat(30)
 
         /** `QUICK_REACTIONS`. */
         val QUICK = listOf("👍", "❤️", "😂", "🎉", "🔥", "👀", "🙏", "✅")
