@@ -1,12 +1,10 @@
 use dioxus::prelude::*;
 
 use crate::host::HostInfo;
-use crate::protocol::{ClientMessage, GuildVisibility, Id, Permission};
-use crate::state::{AppState, SessionMode, use_app_state, use_gateway};
+use crate::protocol::{ClientMessage, GuildVisibility, Id};
+use crate::state::{SessionMode, use_app_state, use_gateway};
 
-pub fn can_invite(state: &AppState, guild_id: Id) -> bool {
-    state.can(guild_id, Permission::CreateInvite) || state.can(guild_id, Permission::ManageGuild)
-}
+pub use crate::rail::can_invite;
 
 /// What a friend types into "Add a server" to reach this one, best first. A
 /// loopback URL only works on the machine that dialled it, so it is never offered.

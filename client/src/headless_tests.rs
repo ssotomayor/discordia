@@ -14,10 +14,17 @@ use crate::store::{Store, StoreOwner};
 const PATIENCE: Duration = Duration::from_secs(20);
 
 pub(crate) async fn start_server() -> (String, discordia_server::ServerHandle) {
+    start_server_with(Default::default()).await
+}
+
+/// `operators` own the server's system guild.
+pub(crate) async fn start_server_with(
+    operators: std::collections::HashSet<String>,
+) -> (String, discordia_server::ServerHandle) {
     let dir = std::env::temp_dir().join(format!("discordia-headless-{}", uuid::Uuid::new_v4()));
     let cfg = discordia_server::ServerConfig {
         livekit: discordia_server::livekit::LiveKitConfig::from_env(&dir),
-        operators: Default::default(),
+        operators,
         identities: Default::default(),
         launch: Default::default(),
         data_dir: dir,

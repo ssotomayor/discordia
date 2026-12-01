@@ -6,6 +6,9 @@ use image::{ImageDecoder, ImageEncoder, ImageReader};
 
 pub const MAX_BYTES: usize = crate::protocol::MAX_IMAGE_BYTES;
 pub const MAX_DM_BYTES: usize = 10 * 1024 * 1024;
+/// What the crop editor accepts before it crops: an avatar's, and a banner's or sticker's.
+pub(crate) const MAX_AVATAR_INPUT_BYTES: usize = 8_000_000;
+pub(crate) const MAX_BANNER_INPUT_BYTES: usize = 10_000_000;
 const MAX_PIXELS: u64 = 16_000_000;
 const TOO_LARGE: &str = "Image too large (max 2 MiB / 2,097,152 bytes).";
 
@@ -305,6 +308,13 @@ impl std::io::Write for BoundedBytes {
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
     }
+}
+
+/// What a base64 data URL decodes to.
+pub(crate) fn data_url_len(url: &str) -> usize {
+    let payload = url.split_once(',').map_or("", |(_, payload)| payload);
+    let padding = payload.bytes().rev().take_while(|b| *b == b'=').count();
+    (payload.len() / 4 * 3).saturating_sub(padding)
 }
 
 pub(crate) fn data_url(mime: &str, bytes: &[u8]) -> String {

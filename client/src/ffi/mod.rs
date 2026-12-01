@@ -1,9 +1,12 @@
 //! The UniFFI surface for a native front end (#566). Every call is posted to the
 //! one core thread and answered from there (trap 44): no `Store` is touched elsewhere.
 
+mod dms;
+mod media;
 mod project;
 #[cfg(test)]
 mod tests;
+mod workspace;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -38,7 +41,6 @@ const NAME_MISSING: &str = "Give it a name.";
 const UNKNOWN_SERVER: &str = "That server is not in your list.";
 const NOT_HERE: &str = "That message is no longer here.";
 const BAD_ID: &str = "That id is not valid.";
-const DM_NOT_YET: &str = "Direct messages are not available here yet.";
 const NO_SOUND: &str = "That sound is not in this voice channel's guild.";
 
 #[cfg(test)]
@@ -188,9 +190,13 @@ impl Core {
     pub async fn active_identity(&self) -> Answer<Option<Identity>> {
         self.run(|inner| async move {
             if let Some(account) = inner.account.borrow().as_ref() {
-                return Ok(Some(project::identity(account.identity())));
+                let state = account.state();
+                let s = state.read();
+                return Ok(Some(project::identity(account.identity(), Some(&s))));
             }
-            Ok(Key::load()?.as_ref().map(project::identity))
+            Ok(Key::load()?
+                .as_ref()
+                .map(|key| project::identity(key, None)))
         })
         .await
     }
@@ -401,8 +407,12 @@ impl Core {
         .await
     }
 
+    /// In rail order: the saved order, then the ones I own.
     pub async fn guilds(&self) -> Answer<Vec<Guild>> {
-        self.read(Vec::new(), |s, _| project::guilds(s)).await
+        self.read(Vec::new(), |s, settings| {
+            project::guilds(s, &settings.guild_order, chrono::Utc::now())
+        })
+        .await
     }
 
     pub async fn channels(&self, guild_id: String) -> Answer<Vec<Channel>> {
@@ -411,6 +421,7 @@ impl Core {
             .await
     }
 
+    /// Any guild's, in the member list's order.
     pub async fn members(&self, guild_id: String) -> Answer<Vec<Member>> {
         let guild = id(&guild_id)?;
         self.read(Vec::new(), move |s, _| project::members(s, guild))
@@ -429,9 +440,20 @@ impl Core {
     pub async fn chat_window(&self, channel_id: String) -> Answer<ChatWindow> {
         let channel = id(&channel_id)?;
         self.run(move |inner| async move {
-            let state = inner.state()?;
-            let me = inner.pubkey();
-            Ok(project::chat_window(&state.read(), channel, me.as_deref()))
+            let account = inner.account()?;
+            let me = account.identity().pubkey.clone();
+            let (state, settings) = (account.state(), account.settings());
+            let saved = account.bookmarks().state;
+            let cx = project::RowContext {
+                bookmarks: Some(&saved.read()),
+            };
+            Ok(project::chat_window(
+                &state.read(),
+                &settings.read(),
+                channel,
+                Some(&me),
+                &cx,
+            ))
         })
         .await
     }
@@ -453,7 +475,7 @@ impl Core {
     pub async fn select_channel(&self, channel_id: String) -> Answer<()> {
         let channel = id(&channel_id)?;
         self.run(move |inner| async move {
-            let (mut state, gateway) = (inner.state()?, inner.gateway()?);
+            let (mut state, gateway) = (inner.state()?, inner.gateway_or_home());
             if state.peek().dm_of(channel).is_some() {
                 crate::channel_selection::open_dm(&mut state, &gateway, channel);
             } else {
@@ -510,7 +532,15 @@ impl Core {
             if content.is_empty() {
                 return Ok(());
             }
-            let (state, gateway) = inner.guild_channel(channel)?;
+            let peer = inner
+                .state()?
+                .peek()
+                .dm_of(channel)
+                .map(|d| d.other_pubkey.clone());
+            if let Some(peer) = peer {
+                return inner.send_dm(channel, peer, content, reply_to);
+            }
+            let (state, gateway) = (inner.state()?, inner.gateway()?);
             if !crate::chat_view::server_takes_messages(&state.peek()) {
                 return Err(crate::chat_view::RECONNECTING.into());
             }
@@ -529,12 +559,19 @@ impl Core {
                     m.image.is_some() || m.attachment.is_some(),
                 )
             })?;
-            let (mut state, gateway) = inner.guild_channel(channel)?;
+            let mut state = inner.state()?;
             let has_media = has_media || state.peek().dm_images.contains_key(&message);
-            if let Some(text) = crate::chat_view::edited_text(&original, &text, has_media) {
+            let Some(text) = crate::chat_view::edited_text(&original, &text, has_media) else {
+                return Ok(());
+            };
+            if crate::chat_view::guild_of(&state.peek(), channel).is_some() {
+                let gateway = inner.gateway()?;
                 let edit =
                     crate::chat_view::edit_in_guild(&mut state.write(), channel, message, text);
                 gateway.send(edit);
+            } else {
+                let edit = crate::compose::dm_edit(&state.read(), channel, message, text);
+                inner.account()?.nostr().send(edit);
             }
             Ok(())
         })
@@ -569,7 +606,22 @@ impl Core {
         let message = id(&message_id)?;
         self.run(move |inner| async move {
             let (channel, ()) = inner.held(message, |_| ())?;
-            let (_, gateway) = inner.guild_channel(channel)?;
+            let account = inner.account()?;
+            if account.state().peek().dm_of(channel).is_some() {
+                account.owned(|| {
+                    crate::compose::react_in_dm(
+                        account.state(),
+                        account.settings(),
+                        account.nostr().clone(),
+                        Some(account.identity().secret_key()),
+                        channel,
+                        message,
+                        emoji,
+                    )
+                });
+                return Ok(());
+            }
+            let gateway = inner.gateway()?;
             gateway.send(ClientMessage::React {
                 channel_id: channel,
                 message_id: message,
@@ -584,7 +636,9 @@ impl Core {
         let message = id(&message_id)?;
         self.run(move |inner| async move {
             let (channel, ()) = inner.held(message, |_| ())?;
-            let (_, gateway) = inner.guild_channel(channel)?;
+            let Some(gateway) = inner.guild_gateway(channel)? else {
+                return Ok(());
+            };
             gateway.send(ClientMessage::PinMessage {
                 channel_id: channel,
                 message_id: message,
@@ -599,7 +653,9 @@ impl Core {
     pub async fn set_typing(&self, channel_id: String) -> Answer<()> {
         let channel = id(&channel_id)?;
         self.run(move |inner| async move {
-            let (_, gateway) = inner.guild_channel(channel)?;
+            let Some(gateway) = inner.guild_gateway(channel)? else {
+                return Ok(());
+            };
             let now = std::time::Instant::now();
             let last = inner.typing.borrow().get(&channel).copied();
             if crate::chat_view::typing_due(last, now) {
@@ -634,8 +690,10 @@ impl Core {
 
     pub async fn voice_occupants(&self, channel_id: String) -> Answer<Vec<VoiceOccupant>> {
         let channel = id(&channel_id)?;
-        self.read(Vec::new(), move |s, _| project::voice_occupants(s, channel))
-            .await
+        self.read(Vec::new(), move |s, _| {
+            project::voice_occupants(s, channel, std::time::Instant::now())
+        })
+        .await
     }
 
     pub async fn join_voice(&self, channel_id: String) -> Answer<()> {
@@ -744,34 +802,6 @@ impl Core {
     pub async fn end_call(&self) -> Answer<()> {
         self.call(crate::features::dm_call_actor::Action::End).await
     }
-
-    /// A `media:` sentinel's bytes, from the cache or fetched through the session;
-    /// `None` when it cannot be had in time.
-    pub async fn media(&self, sentinel: String) -> Answer<Option<Vec<u8>>> {
-        self.run(move |inner| async move {
-            let address = sentinel
-                .strip_prefix("media:")
-                .unwrap_or(&sentinel)
-                .to_string();
-            let state = inner.state()?;
-            let mut changes = state.changes();
-            let deadline = tokio::time::Instant::now() + MEDIA_PATIENCE;
-            loop {
-                let held = state.read().emoji_images.get(&address).cloned();
-                if let Some(data) = held {
-                    return Ok(crate::chat_image::data_url_bytes(&data).ok());
-                }
-                if inner.session.borrow().is_none() {
-                    return Ok(None);
-                }
-                match tokio::time::timeout_at(deadline, changes.changed()).await {
-                    Ok(Ok(())) => {}
-                    _ => return Ok(None),
-                }
-            }
-        })
-        .await
-    }
 }
 
 impl Core {
@@ -859,6 +889,10 @@ struct Inner {
     last_sound: Cell<Option<std::time::Instant>>,
     call_since: Cell<project::CallSince>,
     notifier: RefCell<Option<tokio::task::JoinHandle<()>>>,
+    /// The rail's: each other server's probe, and a switch underway.
+    probes: RefCell<HashMap<String, crate::rail::Probe>>,
+    switch: RefCell<Option<crate::rail::Switch>>,
+    attachments: media::Drafts,
 }
 
 impl Inner {
@@ -874,6 +908,9 @@ impl Inner {
             last_sound: Cell::new(None),
             call_since: Cell::new(None),
             notifier: RefCell::default(),
+            probes: RefCell::default(),
+            switch: RefCell::default(),
+            attachments: media::Drafts::default(),
         }
     }
 
@@ -910,13 +947,51 @@ impl Inner {
             .ok_or_else(|| NO_SESSION.into())
     }
 
-    /// A guild channel's store and gateway; a DM is refused, since it never touches the gateway (trap 7).
-    fn guild_channel(&self, channel: Id) -> Answer<(Store<AppState>, GatewayTx)> {
-        let state = self.state()?;
-        if state.peek().dm_of(channel).is_some() {
-            return Err(DM_NOT_YET.into());
+    /// A guild channel's gateway; `None` for a DM, which never touches it (trap 7).
+    fn guild_gateway(&self, channel: Id) -> Answer<Option<GatewayTx>> {
+        if self.state()?.peek().dm_of(channel).is_some() {
+            return Ok(None);
         }
-        Ok((state, self.gateway()?))
+        self.gateway().map(Some)
+    }
+
+    /// At Home every panel's gateway is one nobody reads, as `HomeView` provides.
+    fn gateway_or_home(&self) -> GatewayTx {
+        self.gateway()
+            .unwrap_or_else(|_| GatewayTx(mpsc::unbounded_channel().0))
+    }
+
+    /// The composer's DM send; what it refuses keeps the draft.
+    fn send_dm(
+        &self,
+        channel: Id,
+        peer: String,
+        content: String,
+        reply_to: Option<Id>,
+    ) -> Answer<()> {
+        let account = self.account()?;
+        let state = account.state();
+        if !crate::compose::dm_has_room(&state.peek()) {
+            return Err(crate::compose::DM_OUTBOX_FULL.into());
+        }
+        let reply_event = reply_to.and_then(|id| state.peek().nostr_event_ids.get(&id).cloned());
+        let sent = account.owned(|| {
+            crate::compose::send_text_dm(
+                state,
+                account.settings(),
+                account.nostr(),
+                account.identity().secret_key(),
+                channel,
+                peer,
+                content,
+                reply_event,
+            )
+        });
+        if sent {
+            return Ok(());
+        }
+        let toast = state.peek().error_toast.clone();
+        Err(toast.unwrap_or_else(|| STOPPED.to_string()).into())
     }
 
     /// The channel a held message is in, with what `pick` reads of it.
@@ -942,7 +1017,11 @@ impl Inner {
         }
         self.stop_account().await;
         let account = Account::start(key, Config::load());
-        self.notify_on(account.state(), account.settings());
+        self.notify_on(
+            account.state(),
+            account.settings(),
+            account.bookmarks().state,
+        );
         *self.account.borrow_mut() = Some(account);
         self.listener.changed();
     }
@@ -952,10 +1031,7 @@ impl Inner {
         let key = self.account().ok().map(|a| a.identity().clone());
         self.stop_account().await;
         if let Some(key) = key {
-            crate::push::device::retire();
-            tokio::task::spawn_local(async move {
-                crate::push::device::sign_out(&crate::identity::config_dir(), &key).await;
-            });
+            crate::push::sign_out(key);
         }
         let _ = crate::identity::sign_out();
         let _ = crate::session::clear();
@@ -983,14 +1059,21 @@ impl Inner {
 
     /// One `changed()` per quiet frame, whatever wrote: the gateway, the Nostr
     /// service, an effect or a command.
-    fn notify_on(self: &Rc<Self>, state: Store<AppState>, settings: Store<ClientSettings>) {
+    fn notify_on(
+        self: &Rc<Self>,
+        state: Store<AppState>,
+        settings: Store<ClientSettings>,
+        bookmarks: Store<crate::bookmarks::State>,
+    ) {
         let (mut written, mut saved) = (state.changes(), settings.changes());
+        let mut marked = bookmarks.changes();
         let inner: Weak<Self> = Rc::downgrade(self);
         let task = tokio::task::spawn_local(async move {
             loop {
                 let woke = tokio::select! {
                     changed = written.changed() => changed,
                     changed = saved.changed() => changed,
+                    changed = marked.changed() => changed,
                 };
                 if woke.is_err() {
                     break;
@@ -998,6 +1081,7 @@ impl Inner {
                 tokio::time::sleep(QUIET).await;
                 written.borrow_and_update();
                 saved.borrow_and_update();
+                marked.borrow_and_update();
                 let Some(inner) = inner.upgrade() else { break };
                 // Disarmed once the new server lets us in, as `AccountView` does.
                 if state.peek().server_session() == ServerSession::Live {
@@ -1020,14 +1104,18 @@ impl Inner {
     fn take_session(&self) -> Option<Live> {
         self.generation.set(self.generation.get().wrapping_add(1));
         self.typing.borrow_mut().clear();
+        self.switch.borrow_mut().take();
+        self.probes.borrow_mut().clear();
         self.session.borrow_mut().take()
     }
 
     fn start_session(self: &Rc<Self>, mode: SessionMode) -> Answer<()> {
+        let here = crate::known_servers::server_key(&mode);
         let mut live = Live::start(&*self.account()?, mode);
         let requests = live.take_requests();
         *self.session.borrow_mut() = Some(live);
         self.supervise(requests, self.generation.get());
+        self.probe_known(&here);
         self.listener.changed();
         Ok(())
     }

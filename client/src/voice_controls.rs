@@ -101,3 +101,18 @@ pub(crate) fn play(
         }
     });
 }
+
+/// How long a played sound's chip shows beside who played it.
+pub(crate) const CHIP_SHOWN_FOR: Duration = Duration::from_secs(3);
+
+/// The soundboard button: a click closes the board only from its sounds, not its volume.
+pub(crate) fn toggle_soundboard(s: &mut AppState) {
+    s.soundboard_open = !(s.soundboard_open && !s.soundboard_adjusting);
+    s.soundboard_adjusting = false;
+}
+
+pub(crate) fn toggle_camera_watch(s: &mut AppState, pubkey: &str) {
+    if !s.cameras_watching.remove(pubkey) {
+        s.cameras_watching.insert(pubkey.to_string());
+    }
+}

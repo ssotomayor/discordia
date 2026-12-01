@@ -7,7 +7,7 @@ use crate::protocol::{Channel, ChannelKind, ClientMessage, Id, Permission};
 use crate::state::{AppState, ServerSession, SessionMode, use_app_state, use_gateway};
 
 pub(crate) use super::voice_invite_link::{
-    INVITE_LIFETIME_SECS, VoiceInviteInfo, is_expired_message, message_expiry, parse_voice_invite,
+    INVITE_LIFETIME_SECS, VoiceInviteInfo, is_expired_message, parse_voice_invite,
     strip_voice_invite,
 };
 

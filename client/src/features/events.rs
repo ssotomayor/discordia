@@ -11,7 +11,7 @@ use crate::state::{use_app_state, use_gateway};
 #[derive(Clone, Copy)]
 pub struct EventsTarget(pub Signal<Option<Id>>);
 
-const LIVE_NAME_CHARS: usize = 24;
+use crate::rail::{LIVE_NAME_CHARS, shortened};
 const FIELD: &str = "w-full bg-[var(--panel2)] border border-[var(--edge-strong)] rounded-[10px] px-3 py-2 text-[12.5px] text-[var(--text)] focus:outline-none focus:border-[var(--accent)] transition-colors";
 const SECONDARY: &str = "shrink-0 rounded-lg px-3 py-1 text-xs text-[var(--text-muted)] border border-[var(--border)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors";
 
@@ -51,14 +51,6 @@ fn use_clock() -> DateTime<Utc> {
     });
     let _ = tick();
     Utc::now()
-}
-
-fn shortened(text: &str, chars: usize) -> String {
-    if text.chars().count() <= chars {
-        return text.to_string();
-    }
-    let cut: String = text.chars().take(chars.saturating_sub(1)).collect();
-    format!("{}…", cut.trim_end())
 }
 
 fn local(at: DateTime<Utc>, format: &str) -> String {

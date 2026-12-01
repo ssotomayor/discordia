@@ -202,17 +202,7 @@ pub(crate) const STOP_WEBVIEW_MEDIA_JS: &str = r#"
 })();
 "#;
 
-// The nearer workspace override must yield to the app's personal theme outside guilds.
-fn guild_accent_to_apply(
-    dm_mode: bool,
-    keep_my_accent: bool,
-    guild_accent: Option<String>,
-) -> Option<String> {
-    if dm_mode || keep_my_accent {
-        return None;
-    }
-    guild_accent
-}
+use crate::rail::guild_accent_to_apply;
 
 fn workspace_accent_style(accent: Option<String>) -> String {
     accent
@@ -1031,18 +1021,7 @@ fn VoiceSpeakingBridge() -> Element {
     rsx! { Fragment {} }
 }
 
-pub(crate) fn others_connected(s: &crate::state::AppState) -> usize {
-    let me = s.self_user.as_ref().map(|u| u.pubkey.as_str());
-    let mut online: Vec<&str> = s
-        .members
-        .iter()
-        .filter(|m| m.online && Some(m.user.pubkey.as_str()) != me)
-        .map(|m| m.user.pubkey.as_str())
-        .collect();
-    online.sort_unstable();
-    online.dedup();
-    online.len()
-}
+pub(crate) use crate::rail::others_connected;
 
 /// What stopping the host actually costs, said before it happens.
 ///

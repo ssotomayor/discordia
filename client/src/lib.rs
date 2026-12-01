@@ -30,11 +30,13 @@ mod bookmarks;
 #[cfg(any(target_os = "android", test))]
 mod call_notifications;
 mod camera_quality;
+mod channel_admin;
 mod channel_selection;
 mod chat_image;
 mod chat_view;
 #[cfg(feature = "ui")]
 mod clipboard;
+mod compose;
 mod connection_routes;
 mod denoise;
 mod e2ee;
@@ -89,6 +91,7 @@ mod image_edit;
 mod keyvault;
 mod known_servers;
 mod left_off;
+mod leveling;
 #[cfg(test)]
 #[path = "../../vendor/livekit/src/rtc_engine/start_bitrate.rs"]
 mod livekit_start_bitrate_tests;
@@ -99,6 +102,7 @@ mod local_share;
 mod media_cache;
 mod media_tokens;
 mod mediakey;
+mod member_list;
 mod mention_tap;
 mod native_sounds;
 mod net;
@@ -112,6 +116,7 @@ mod protocol;
 pub mod push;
 mod push_relay;
 mod quic;
+mod rail;
 mod rawmic;
 #[cfg(feature = "ui")]
 #[cfg(test)]

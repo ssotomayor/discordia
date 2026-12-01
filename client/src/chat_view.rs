@@ -158,3 +158,161 @@ pub(crate) fn edit_in_guild(
         content: text,
     }
 }
+
+/// Names a mention in `content` could spell with a space, which only knowing
+/// the people here can tell apart from a mention followed by a word.
+pub(crate) fn spaced_mentions(s: &AppState, content: &str, channel_id: Id) -> Vec<String> {
+    let lower = content.to_lowercase();
+    if !lower.contains('@') {
+        return Vec::new();
+    }
+    let mut names: Vec<String> = match s.channels.iter().find(|c| c.id == channel_id) {
+        Some(ch) => s
+            .members
+            .iter()
+            .filter(|m| m.guild_id == ch.guild_id)
+            .map(|m| m.user.username.clone())
+            .collect(),
+        None => s
+            .members
+            .iter()
+            .map(|m| m.user.username.clone())
+            .chain(
+                s.dm_of(channel_id)
+                    .map(|dm| s.display_name(&dm.other_pubkey)),
+            )
+            .collect(),
+    };
+    names.extend(s.self_user.as_ref().map(|u| u.username.clone()));
+    names.retain(|n| {
+        n.contains(char::is_whitespace) && lower.contains(&format!("@{}", n.to_lowercase()))
+    });
+    names.sort();
+    names.dedup();
+    names
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DeliveryMark {
+    None,
+    Clock,
+    Check,
+    Failed,
+}
+
+/// What an outgoing DM shows of its delivery: the mark at the row's end, and whether its
+/// text is dimmed. A phone dims in place of the clock and the check; a failure always shows.
+pub(crate) fn delivery_look(
+    delivery: Option<crate::nostr::delivery::Delivery>,
+    phone: bool,
+) -> (DeliveryMark, bool) {
+    use crate::nostr::delivery::Delivery;
+    match (delivery, phone) {
+        (None, _) | (Some(Delivery::Accepted), true) => (DeliveryMark::None, false),
+        (Some(Delivery::Pending), true) => (DeliveryMark::None, true),
+        (Some(Delivery::Pending), false) => (DeliveryMark::Clock, false),
+        (Some(Delivery::Accepted), false) => (DeliveryMark::Check, false),
+        (Some(Delivery::Failed), _) => (DeliveryMark::Failed, false),
+    }
+}
+
+/// The words a reply to this row quotes: one line, cut at the server's length.
+pub(crate) fn reply_excerpt(display_content: &str, has_image: bool) -> String {
+    let flat = display_content
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if flat.is_empty() && has_image {
+        "[image]".to_string()
+    } else if flat.chars().count() > crate::protocol::REPLY_EXCERPT_CHARS {
+        let cut: String = flat
+            .chars()
+            .take(crate::protocol::REPLY_EXCERPT_CHARS)
+            .collect();
+        format!("{cut}…")
+    } else {
+        flat
+    }
+}
+
+/// Whether I reacted, and up to twelve others' names, resolved now (trap 8).
+pub(crate) fn reactor_names(
+    s: &AppState,
+    users: &[String],
+    me: Option<&str>,
+) -> (bool, Vec<String>) {
+    const SHOWN: usize = 12;
+    let you = me.is_some_and(|me| users.iter().any(|u| u == me));
+    let others = users.iter().filter(|u| Some(u.as_str()) != me);
+    let names = others
+        .take(SHOWN.saturating_sub(usize::from(you)))
+        .map(|u| s.display_name(u))
+        .collect();
+    (you, names)
+}
+
+/// Only emoji, few enough to draw large: a custom one counts when this
+/// conversation can draw it.
+pub(crate) fn jumbo(s: &AppState, content: &str, channel_id: Id, message_id: Id) -> bool {
+    let guild_id = guild_of(s, channel_id);
+    let extra = s.dm_emoji.get(&message_id);
+    crate::emoji::jumbo(content, |code| {
+        guild_id.is_some_and(|g| s.emoji_image(g, code).is_some())
+            || extra.is_some_and(|extra| extra.iter().any(|(c, url)| c == code && !url.is_empty()))
+    })
+}
+
+pub(crate) fn mentions_me(s: &AppState, content: &str) -> bool {
+    s.self_user
+        .as_ref()
+        .is_some_and(|u| crate::protocol::mentions_name(content, &u.username))
+}
+
+/// What a chat draws of a picture: its inline preview, else the server's bounded
+/// one (`preview-v2`) when it keeps them, else the blob.
+pub(crate) fn chat_picture(
+    s: &AppState,
+    address: &str,
+    inline_preview: Option<&str>,
+) -> Option<std::sync::Arc<String>> {
+    if let Some(preview) = inline_preview {
+        s.media_src_shared(preview)
+    } else if s.server_image_previews {
+        match address.strip_prefix("media:") {
+            Some(name) => s.emoji_images.get_shared(&format!("preview-v2:{name}")),
+            None => s.media_src_shared(address),
+        }
+    } else {
+        s.media_src_shared(address)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_phone_dims_what_a_wider_screen_marks_and_a_failure_always_shows() {
+        use crate::nostr::delivery::Delivery;
+        for (delivery, phone, expected) in [
+            (None, false, (DeliveryMark::None, false)),
+            (None, true, (DeliveryMark::None, false)),
+            (Some(Delivery::Pending), false, (DeliveryMark::Clock, false)),
+            (Some(Delivery::Pending), true, (DeliveryMark::None, true)),
+            (
+                Some(Delivery::Accepted),
+                false,
+                (DeliveryMark::Check, false),
+            ),
+            (Some(Delivery::Accepted), true, (DeliveryMark::None, false)),
+            (Some(Delivery::Failed), false, (DeliveryMark::Failed, false)),
+            (Some(Delivery::Failed), true, (DeliveryMark::Failed, false)),
+        ] {
+            assert_eq!(
+                delivery_look(delivery, phone),
+                expected,
+                "{delivery:?} phone={phone}"
+            );
+        }
+    }
+}

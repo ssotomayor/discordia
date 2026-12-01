@@ -47,14 +47,7 @@ pub(crate) fn use_dm_attention(state: Signal<AppState>, identity: &Identity) {
     use_effect(move || replace(&sender, focused()));
 }
 
-/// Called with the outgoing identity before it is dropped; the call outlives
-/// the account's view, which unmounts as the sign-out lands.
-pub(crate) fn sign_out(identity: Identity) {
-    crate::push::device::retire();
-    dioxus::core::spawn_forever(async move {
-        crate::push::device::sign_out(&crate::identity::config_dir(), &identity).await;
-    });
-}
+pub(crate) use crate::push::sign_out;
 
 /// A saved server taken off the rail: its handle is revoked at the relay and
 /// dropped from `push.json`, so that server can no longer wake this phone.

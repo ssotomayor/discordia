@@ -24,6 +24,15 @@ pub(crate) fn replace<T: PartialEq>(sender: &tokio::sync::watch::Sender<T>, next
     });
 }
 
+/// Called with the outgoing identity before it is dropped; the call outlives
+/// the account's view, which unmounts as the sign-out lands.
+pub(crate) fn sign_out(identity: crate::identity::Identity) {
+    device::retire();
+    crate::service_task::spawn_forever(async move {
+        device::sign_out(&crate::identity::config_dir(), &identity).await;
+    });
+}
+
 pub(crate) fn relay() -> Option<registration::RelayClient> {
     registration::RelayClient::from_env()
         .inspect_err(|error| tracing::warn!(%error, "push: no usable relay; push stays off"))

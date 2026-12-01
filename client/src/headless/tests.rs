@@ -15,7 +15,7 @@ const PATIENCE: Duration = Duration::from_secs(30);
 /// a `REQ` then `EOSE`, and forwards new events to every matching subscription.
 /// It refuses inbox lists: `Routes` keeps only `wss://` ones, so a loopback list would
 /// route a DM nowhere, where none sends it to the sender's own relays.
-mod relay {
+pub(crate) mod relay {
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
 
@@ -26,7 +26,7 @@ mod relay {
 
     type Events = Arc<Mutex<Vec<Value>>>;
 
-    pub(super) async fn start() -> String {
+    pub(crate) async fn start() -> String {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("ws://{}", listener.local_addr().unwrap());
         let events = Events::default();
@@ -143,7 +143,7 @@ mod relay {
     }
 }
 
-fn config(relay: &str) -> Config {
+pub(crate) fn config(relay: &str) -> Config {
     Config {
         settings: ClientSettings {
             dm_relays: vec![relay.to_string()],

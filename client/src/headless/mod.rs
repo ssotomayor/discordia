@@ -3,4 +3,4 @@
 pub(crate) mod account;
 pub(crate) mod session;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

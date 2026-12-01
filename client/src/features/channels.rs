@@ -9,58 +9,9 @@ use crate::protocol::{
 use crate::state::DmInfo;
 use crate::state::{AppState, GatewayTx, VoicePhase, use_app_state, use_gateway};
 
-/// `guild` is **every** channel in the guild, in draw order.
-fn reorder_positions(guild: &[Channel], moved: Id, target: Id) -> Vec<(Id, u32)> {
-    if moved == target {
-        return Vec::new();
-    }
-    let (Some(from), Some(to)) = (
-        guild.iter().position(|c| c.id == moved),
-        guild.iter().position(|c| c.id == target),
-    ) else {
-        return Vec::new();
-    };
-
-    let mut order: Vec<&Channel> = guild.iter().collect();
-    let dragged = order.remove(from);
-    order.insert(to, dragged);
-
-    let (lo, hi) = (from.min(to), from.max(to));
-    let mut slots: Vec<u32> = guild[lo..=hi].iter().map(|c| c.position).collect();
-    slots.sort_unstable();
-    let guard = &guild[lo.saturating_sub(1)..(hi + 2).min(guild.len())];
-    let mut window: Vec<u32> = guard.iter().map(|c| c.position).collect();
-    window.sort_unstable();
-    if window.windows(2).all(|w| w[0] != w[1]) {
-        return order[lo..=hi]
-            .iter()
-            .zip(slots)
-            .filter(|(c, slot)| c.position != *slot)
-            .map(|(c, slot)| (c.id, slot))
-            .collect();
-    }
-
-    order
-        .iter()
-        .enumerate()
-        .filter(|(i, c)| c.position != *i as u32)
-        .map(|(i, c)| (c.id, i as u32))
-        .collect()
-}
-
-fn send_reorder(gw: &GatewayTx, group: &[Channel], moved: Id, target: Id) {
-    let positions = reorder_positions(group, moved, target);
-    if positions.is_empty() {
-        return;
-    }
-    let Some(guild_id) = group.first().map(|c| c.guild_id) else {
-        return;
-    };
-    gw.send(ClientMessage::ReorderChannels {
-        guild_id,
-        positions,
-    });
-}
+#[cfg(test)]
+use crate::channel_admin::reorder_positions;
+use crate::channel_admin::send_reorder;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Edge {
@@ -625,15 +576,8 @@ fn CreateChannelForm(guild_id: Id, on_done: EventHandler<()>) -> Element {
     let style = use_signal(DividerStyle::default);
 
     let mut submit = move || {
-        let n = name().trim().to_string();
-        if !n.is_empty() {
-            gateway.send(ClientMessage::CreateChannel {
-                divider: style(),
-                guild_id,
-                name: n,
-                kind: kind(),
-                topic: None,
-            });
+        if let Some(create) = crate::channel_admin::create(guild_id, &name(), kind(), style()) {
+            gateway.send(create);
         }
         name.set(String::new());
         on_done.call(());
@@ -730,7 +674,7 @@ fn ChannelMenuPopover(
 ) -> Element {
     let gateway = use_gateway();
     let mut state = use_app_state();
-    let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
+    let settings = use_context::<Signal<crate::settings::ClientSettings>>();
     let ch = menu.channel.clone();
     let at = guild_order.iter().position(|c| c.id == ch.id);
     let move_up = at.filter(|i| *i > 0).map(|i| guild_order[i - 1].id);
@@ -773,12 +717,7 @@ fn ChannelMenuPopover(
                                     button {
                                         class: "w-full text-left px-3 py-1.5 rounded text-[var(--text)] hover:bg-white/[0.04] transition-colors",
                                         onclick: move |_| {
-                                            let now = !muted;
-                                            state.write().set_channel_muted(cid, now);
-                                            let mut next = settings.read().clone();
-                                            next.set_muted_channel(cid, now);
-                                            settings.set(next.clone());
-                                            crate::settings::save(&next);
+                                            crate::state::set_dm_muted(state, settings, cid, !muted);
                                             on_close.call(());
                                         },
                                         if muted { {crate::i18n::text("Unmute channel", &[])} } else { {crate::i18n::text("Mute channel", &[])} }
@@ -845,16 +784,7 @@ fn ChannelMenuPopover(
                                     button {
                                         class: "w-full text-left px-3 py-1.5 rounded text-[var(--text)] hover:bg-white/[0.04] transition-colors",
                                         onclick: move |_| {
-                                            gw_ro.send(ClientMessage::UpdateChannel {
-                                                divider: None,
-                                                channel_id: ch_ro.id,
-                                                name: ch_ro.name.clone(),
-                                                topic: ch_ro.topic.clone(),
-                                                read_only: !ch_ro.read_only,
-                                                position: ch_ro.position,
-                                                slowmode_secs: ch_ro.slowmode_secs,
-                                                markdown: None,
-                                            });
+                                            gw_ro.send(crate::channel_admin::read_only(&ch_ro, !ch_ro.read_only));
                                             on_close.call(());
                                         },
                                         if ch.read_only { {crate::i18n::text("🔓 Make writable", &[])} } else { {crate::i18n::text("🔒 Make read-only", &[])} }
@@ -867,16 +797,7 @@ fn ChannelMenuPopover(
                                                 class: "w-full text-left px-3 py-1.5 rounded text-[var(--text)] hover:bg-white/[0.04] transition-colors",
                                                 title: crate::i18n::text("Headings, lists, quotes, code and links render in this channel; bold, italic and underline work everywhere", &[]),
                                                 onclick: move |_| {
-                                                    gw_md.send(ClientMessage::UpdateChannel {
-                                                        divider: None,
-                                                        channel_id: ch_md.id,
-                                                        name: ch_md.name.clone(),
-                                                        topic: ch_md.topic.clone(),
-                                                        read_only: ch_md.read_only,
-                                                        position: ch_md.position,
-                                                        slowmode_secs: ch_md.slowmode_secs,
-                                                        markdown: Some(!ch_md.markdown),
-                                                    });
+                                                    gw_md.send(crate::channel_admin::markdown(&ch_md, !ch_md.markdown));
                                                     on_close.call(());
                                                 },
                                                 if ch.markdown { {crate::i18n::text("Turn off markdown", &[])} } else { {crate::i18n::text("Allow markdown", &[])} }
@@ -899,19 +820,8 @@ fn ChannelMenuPopover(
                             form {
                                 class: "px-2 py-1.5 flex flex-col gap-1.5 min-w-52",
                                 onsubmit: move |_| {
-                                    let n = name().trim().to_string();
-                                    if !n.is_empty() {
-                                        let t = topic().trim().to_string();
-                                        gw.send(ClientMessage::UpdateChannel {
-                                            divider: ch2.kind.is_divider().then_some(style()),
-                                            channel_id: ch2.id,
-                                            name: n,
-                                            topic: if t.is_empty() { None } else { Some(t) },
-                                            read_only: ch2.read_only,
-                                            position: ch2.position,
-                                            slowmode_secs: ch2.slowmode_secs,
-                                            markdown: None,
-                                        });
+                                    if let Some(edit) = crate::channel_admin::edit(&ch2, &name(), &topic(), style()) {
+                                        gw.send(edit);
                                     }
                                     on_close.call(());
                                 },
@@ -1868,10 +1778,7 @@ fn VoiceOccupant(
                             if !can_watch_camera {
                                 return;
                             }
-                            let mut s = state.write();
-                            if !s.cameras_watching.remove(&pk_camera) {
-                                s.cameras_watching.insert(pk_camera.clone());
-                            }
+                            crate::voice_controls::toggle_camera_watch(&mut state.write(), &pk_camera);
                         },
                         dangerous_inner_html: crate::features::icons::CAMERA,
                     }
@@ -2135,8 +2042,7 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
                                 let inside = e.element_coordinates();
                                 let mut s = state.write();
                                 s.soundboard_anchor = (at.x, at.y - inside.y);
-                                s.soundboard_open = !(s.soundboard_open && !s.soundboard_adjusting);
-                                s.soundboard_adjusting = false;
+                                crate::voice_controls::toggle_soundboard(&mut s);
                             },
                             oncontextmenu: move |e: MouseEvent| {
                                 e.prevent_default();
