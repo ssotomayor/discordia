@@ -64,7 +64,8 @@ cargo fmt --all
 
 Add `--features devtools` to client builds for Dioxus hot reload and developer
 tools. Normal builds retain application logging and the Diagnostics panel.
-Desktop dependency patches are recorded in `vendor/dioxus-desktop/PATCHES.md`.
+Desktop dependency patches are recorded in `vendor/dioxus-desktop/PATCHES.md`,
+and tao's Android fix in `vendor/tao/PATCHES.md`.
 The shared image policy and progressive viewer are described in
 [docs/UNIFIED_IMAGE_POLICY.md](docs/UNIFIED_IMAGE_POLICY.md).
 
