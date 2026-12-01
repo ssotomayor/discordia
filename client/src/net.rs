@@ -1726,7 +1726,7 @@ fn apply_ready(
     }
 }
 
-fn apply(
+pub(crate) fn apply(
     state: &mut Store<AppState>,
     msg: ServerMessage,
     tx: &UnboundedSender<ClientMessage>,
@@ -2444,7 +2444,7 @@ fn apply(
                 s.voice.channel_id(),
                 s.voice.joining_channel_id(),
             ) {
-                crate::ports::sound("peer-join");
+                crate::native_sounds::play("peer-join");
             }
             if is_self {
                 crate::dlog!(

@@ -285,6 +285,80 @@ pub struct ChatWindow {
 
 const REACTORS_NAMED: usize = 12;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum VoicePhase {
+    Idle,
+    Connecting,
+    Connected,
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Health {
+    Excellent,
+    Good,
+    Poor,
+    Lost,
+}
+
+/// My side of a voice channel call: the voice bar.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Voice {
+    pub channel_id: Option<String>,
+    /// A join sent and not yet answered; may differ from `channel_id` during a move.
+    pub joining_channel_id: Option<String>,
+    pub channel_name: Option<String>,
+    pub guild_name: Option<String>,
+    pub phase: VoicePhase,
+    pub muted: bool,
+    pub deafened: bool,
+    pub speaking: bool,
+    pub occupants: u32,
+    pub ping_ms: Option<u32>,
+    pub health: Option<Health>,
+    pub bitrate_kbps: u32,
+    /// The call's failure, else the microphone's, in the client's English.
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct VoiceOccupant {
+    pub pubkey: String,
+    pub name: String,
+    pub is_self: bool,
+    pub speaking: bool,
+    pub muted: bool,
+    pub deafened: bool,
+    pub camera: bool,
+    pub streaming: bool,
+    pub mobile: bool,
+    /// Only for someone in my own call.
+    pub health: Option<Health>,
+    pub volume: u32,
+    pub locally_muted: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum CallPhase {
+    Incoming,
+    Switching,
+    Ringing,
+    Connecting,
+    Connected,
+    Reconnecting,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct DmCall {
+    pub call_id: String,
+    pub peer: String,
+    pub peer_name: String,
+    pub phase: CallPhase,
+    /// Unix milliseconds the call first connected.
+    pub since: Option<i64>,
+    pub microphone_error: Option<String>,
+}
+
 pub(crate) fn found_identity(found: &crate::identity::FoundIdentity) -> FoundIdentity {
     FoundIdentity {
         pubkey: found.pubkey.clone(),
@@ -728,6 +802,128 @@ pub(crate) fn mention_candidates(s: &AppState, channel_id: Id) -> Vec<MentionCan
         .collect()
 }
 
+fn health(h: crate::state::ConnectionHealth) -> Health {
+    match h {
+        crate::state::ConnectionHealth::Excellent => Health::Excellent,
+        crate::state::ConnectionHealth::Good => Health::Good,
+        crate::state::ConnectionHealth::Poor => Health::Poor,
+        crate::state::ConnectionHealth::Lost => Health::Lost,
+    }
+}
+
+pub(crate) fn voice(s: &AppState) -> Voice {
+    let channel = s.voice.channel_id();
+    let held = channel.and_then(|cid| s.channels.iter().find(|c| c.id == cid));
+    let me = s.self_user.as_ref().map(|u| u.pubkey.as_str());
+    let connected = s.connected_voice_channel().is_some();
+    Voice {
+        channel_id: channel.map(|c| c.to_string()),
+        joining_channel_id: s.voice.joining_channel_id().map(|c| c.to_string()),
+        channel_name: held.map(|c| c.name.clone()),
+        guild_name: held
+            .and_then(|c| s.guilds.iter().find(|g| g.id == c.guild_id))
+            .map(|g| g.name.clone()),
+        phase: match s.voice.phase() {
+            crate::state::VoicePhase::Idle => VoicePhase::Idle,
+            crate::state::VoicePhase::Connecting => VoicePhase::Connecting,
+            crate::state::VoicePhase::Connected => VoicePhase::Connected,
+            crate::state::VoicePhase::Error => VoicePhase::Error,
+        },
+        muted: s.voice.muted(),
+        deafened: s.voice.deafened(),
+        speaking: s.voice.speaking,
+        occupants: channel.map_or(0, |cid| {
+            s.voice_states
+                .iter()
+                .filter(|v| v.channel_id == Some(cid))
+                .count() as u32
+        }),
+        ping_ms: s.voice_ping_ms,
+        health: me
+            .and_then(|me| s.voice_quality.get(me).copied())
+            .filter(|_| connected)
+            .map(health),
+        bitrate_kbps: s.voice_bitrate_kbps,
+        error: s.voice.error().map(str::to_string),
+    }
+}
+
+/// Who is in a voice channel. Only a channel the server let us see is held, and
+/// only its viewers are sent who is in it (trap 30), so an unknown one is empty.
+pub(crate) fn voice_occupants(s: &AppState, channel_id: Id) -> Vec<VoiceOccupant> {
+    let Some(channel) = s.channels.iter().find(|c| c.id == channel_id) else {
+        return Vec::new();
+    };
+    let me = s.self_user.as_ref().map(|u| u.pubkey.as_str());
+    let same_channel = s.connected_voice_channel() == Some(channel_id);
+    let sharers = s.screen_shares.get(&channel_id);
+    s.voice_states
+        .iter()
+        .filter(|v| v.channel_id == Some(channel_id))
+        .map(|v| VoiceOccupant {
+            pubkey: v.user_pubkey.clone(),
+            name: s.display_name(&v.user_pubkey),
+            is_self: me == Some(v.user_pubkey.as_str()),
+            speaking: v.speaking,
+            muted: v.muted,
+            deafened: v.deafened,
+            camera: v.camera_on,
+            streaming: sharers.is_some_and(|list| list.contains(&v.user_pubkey)),
+            mobile: s.members.iter().any(|m| {
+                m.guild_id == channel.guild_id && m.user.pubkey == v.user_pubkey && m.mobile
+            }),
+            health: s
+                .voice_quality
+                .get(&v.user_pubkey)
+                .copied()
+                .filter(|_| same_channel)
+                .map(health),
+            volume: s.user_volumes.get(&v.user_pubkey).copied().unwrap_or(100),
+            locally_muted: s.user_muted.contains(&v.user_pubkey),
+        })
+        .collect()
+}
+
+pub(crate) type CallSince = Option<(uuid::Uuid, i64)>;
+
+/// When the call on screen first connected, carried from the last look.
+pub(crate) fn call_since(
+    last: CallSince,
+    view: Option<&crate::features::dm_call_view::CallView>,
+    now_ms: i64,
+) -> CallSince {
+    let view = view?;
+    match last {
+        Some((id, at)) if id == view.call_id => Some((id, at)),
+        _ if view.phase == crate::features::dm_call_view::Phase::Connected => {
+            Some((view.call_id, now_ms))
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn dm_call(s: &AppState, since: CallSince) -> Option<DmCall> {
+    use crate::features::dm_call_view::Phase;
+    let call = s.dm_call.as_ref()?;
+    Some(DmCall {
+        call_id: call.call_id.to_string(),
+        peer: call.peer.clone(),
+        peer_name: s.display_name(&call.peer),
+        phase: match call.phase {
+            Phase::Incoming => CallPhase::Incoming,
+            Phase::Switching => CallPhase::Switching,
+            Phase::Ringing => CallPhase::Ringing,
+            Phase::Connecting => CallPhase::Connecting,
+            Phase::Connected => CallPhase::Connected,
+            Phase::Reconnecting => CallPhase::Reconnecting,
+        },
+        since: since
+            .filter(|(id, _)| *id == call.call_id)
+            .map(|(_, at)| at),
+        microphone_error: call.microphone_error.clone(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -963,5 +1159,141 @@ mod tests {
                 ("b".to_string(), ChannelKind::Text)
             ]
         );
+    }
+
+    fn voice_state(pubkey: &str, guild: Id, channel: Id) -> crate::protocol::VoiceState {
+        crate::protocol::VoiceState {
+            user_pubkey: pubkey.to_string(),
+            guild_id: guild,
+            channel_id: Some(channel),
+            muted: true,
+            deafened: false,
+            speaking: true,
+            camera_on: true,
+            screen_sharing: false,
+            screen_watching: Vec::new(),
+            camera_watching: Vec::new(),
+        }
+    }
+
+    fn in_voice() -> (AppState, Id, Id) {
+        let (mut s, text) = with_channel(false);
+        let guild = s.channels[0].guild_id;
+        let voice: crate::protocol::Channel = serde_json::from_value(serde_json::json!({
+            "id": Id::new_v4(),
+            "guild_id": guild,
+            "name": "Lounge",
+            "kind": "voice",
+            "position": 1,
+        }))
+        .unwrap();
+        let channel = voice.id;
+        s.channels.push(voice);
+        let _ = text;
+        s.self_user = Some(crate::protocol::User {
+            pubkey: "me".into(),
+            username: "me".into(),
+        });
+        s.voice_states = vec![
+            voice_state("me", guild, channel),
+            voice_state("peer", guild, channel),
+        ];
+        (s, guild, channel)
+    }
+
+    #[test]
+    fn my_voice_bar_says_where_i_am_and_how_it_goes() {
+        let idle = voice(&AppState::empty());
+        assert_eq!(idle.phase, VoicePhase::Idle);
+        assert!(idle.channel_id.is_none() && idle.error.is_none());
+
+        let (mut s, _, channel) = in_voice();
+        s.voice.force(crate::state::CallState::Connected(channel));
+        s.voice_ping_ms = Some(42);
+        s.voice_quality
+            .insert("me".into(), crate::state::ConnectionHealth::Poor);
+        let bar = voice(&s);
+        assert_eq!(bar.channel_id, Some(channel.to_string()));
+        assert_eq!(bar.channel_name.as_deref(), Some("Lounge"));
+        assert_eq!(bar.phase, VoicePhase::Connected);
+        assert_eq!((bar.occupants, bar.ping_ms), (2, Some(42)));
+        assert_eq!(bar.health, Some(Health::Poor));
+
+        s.voice
+            .force(crate::state::CallState::Failed("no SFU".into()));
+        let failed = voice(&s);
+        assert_eq!(failed.phase, VoicePhase::Error);
+        assert_eq!(failed.error.as_deref(), Some("no SFU"));
+        assert_eq!(
+            failed.health, None,
+            "a call we are not in has no health of ours"
+        );
+    }
+
+    #[test]
+    fn occupants_are_only_of_a_channel_we_hold_and_health_only_of_our_own_call() {
+        let (mut s, guild, channel) = in_voice();
+        assert!(voice_occupants(&s, Id::new_v4()).is_empty(), "trap 30");
+        s.screen_shares.insert(channel, vec!["peer".into()]);
+        s.user_volumes.insert("peer".into(), 150);
+        s.voice_quality
+            .insert("peer".into(), crate::state::ConnectionHealth::Good);
+        s.members.push(
+            serde_json::from_value(serde_json::json!({
+                "guild_id": guild,
+                "user": {"pubkey": "peer", "username": "Pat"},
+                "online": true,
+                "mobile": true,
+            }))
+            .unwrap(),
+        );
+        let list = voice_occupants(&s, channel);
+        assert_eq!(list.len(), 2);
+        let peer = list.iter().find(|o| o.pubkey == "peer").unwrap();
+        assert_eq!(peer.name, "Pat");
+        assert!(!peer.is_self && peer.streaming && peer.mobile && peer.camera);
+        assert!(peer.muted && peer.speaking && !peer.deafened);
+        assert_eq!((peer.volume, peer.health), (150, None));
+        assert!(
+            list.iter()
+                .any(|o| o.pubkey == "me" && o.is_self && !o.streaming)
+        );
+
+        s.voice.force(crate::state::CallState::Connected(channel));
+        let list = voice_occupants(&s, channel);
+        let peer = list.iter().find(|o| o.pubkey == "peer").unwrap();
+        assert_eq!(peer.health, Some(Health::Good));
+    }
+
+    #[test]
+    fn a_call_is_timed_from_when_it_first_connected() {
+        use crate::features::dm_call_view::{CallView, Phase};
+        let id = uuid::Uuid::new_v4();
+        let view = |phase| CallView {
+            call_id: id,
+            peer: "peer".into(),
+            phase,
+            microphone_error: None,
+        };
+        assert_eq!(call_since(None, Some(&view(Phase::Ringing)), 10), None);
+        let since = call_since(None, Some(&view(Phase::Connected)), 20);
+        assert_eq!(since, Some((id, 20)));
+        assert_eq!(
+            call_since(since, Some(&view(Phase::Reconnecting)), 30),
+            since
+        );
+        assert_eq!(call_since(since, None, 40), None);
+        let other = CallView {
+            call_id: uuid::Uuid::new_v4(),
+            ..view(Phase::Ringing)
+        };
+        assert_eq!(call_since(since, Some(&other), 50), None);
+
+        let mut s = AppState::empty();
+        assert!(dm_call(&s, since).is_none());
+        s.dm_call = Some(view(Phase::Connected));
+        let call = dm_call(&s, since).unwrap();
+        assert_eq!((call.phase, call.since), (CallPhase::Connected, Some(20)));
+        assert_eq!(call.peer, "peer");
     }
 }

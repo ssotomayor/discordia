@@ -103,7 +103,6 @@ mod media_cache;
 mod media_tokens;
 mod mediakey;
 mod mention_tap;
-#[cfg(feature = "ui")]
 mod native_sounds;
 mod net;
 mod nostr;
@@ -130,7 +129,6 @@ mod sfu_tunnel;
 #[cfg(feature = "ui")]
 #[cfg(target_os = "windows")]
 mod single_instance;
-#[cfg(feature = "ui")]
 mod sound_decode;
 mod sound_policy;
 mod state;
@@ -147,6 +145,7 @@ mod ui_size;
 mod update;
 mod version;
 mod voice_cmd;
+mod voice_controls;
 mod voice_handoff;
 mod voice_record;
 mod voice_session;
@@ -476,7 +475,6 @@ fn register_ports() {
                 let _ = dioxus::document::eval(js);
             }
         },
-        sound: features::sounds::sfx,
         activity: features::activities::inbound,
         stop_webview_media: || {
             Box::pin(async {
@@ -487,7 +485,6 @@ fn register_ports() {
                     .map_err(|_| "Could not stop the voice channel media.".to_string())
             })
         },
-        call_audio: features::voice::direct::start_call_audio,
         #[cfg(any(target_os = "android", target_os = "windows"))]
         dm_notification: dm_notifications::show,
     });

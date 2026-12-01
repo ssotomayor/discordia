@@ -351,3 +351,108 @@ fn the_platform_wakes_the_sockets_as_the_jni_natives_did() {
     assert!(resumes.has_changed().unwrap() && nostr.has_changed().unwrap());
     assert!(!network.has_changed().unwrap());
 }
+
+#[test]
+fn mute_and_deafen_reach_the_server_and_come_back_through_the_exported_core() {
+    let _one = locked(&ONE_AT_A_TIME);
+    let front = Front::start();
+    crate::settings::save(&ClientSettings {
+        dm_relays: vec!["ws://127.0.0.1:9".into()],
+        language: crate::i18n::Language::English,
+        ..Default::default()
+    });
+    let draft = front.call(front.core.draft_identity());
+    front.call(front.core.confirm_identity(draft.clone(), "Vic".into()));
+    let (url, _server) = front
+        .runtime
+        .block_on(crate::headless_tests::start_server());
+    front.call(front.core.connect_address(url));
+    let guild = front.until(
+        "a guild after Ready",
+        |core| async move { core.guilds().await },
+        |guilds| guilds.into_iter().next(),
+    );
+    let channel = front
+        .call(front.core.channels(guild.id.clone()))
+        .into_iter()
+        .find(|c| c.kind == ChannelKind::Voice)
+        .expect("the guild's voice channel");
+    assert_eq!(front.call(front.core.voice()).phase, VoicePhase::Idle);
+    assert!(
+        front
+            .call(front.core.voice_occupants(channel.id.clone()))
+            .is_empty()
+    );
+
+    front.call(front.core.join_voice(channel.id.clone()));
+    let occupant = |muted: bool, deafened: bool| {
+        let pubkey = draft.pubkey.clone();
+        move |list: Vec<VoiceOccupant>| {
+            list.into_iter()
+                .find(|o| o.pubkey == pubkey && o.muted == muted && o.deafened == deafened)
+        }
+    };
+    let seated = front.until(
+        "the server to seat us",
+        |core| {
+            let channel = channel.id.clone();
+            async move { core.voice_occupants(channel).await }
+        },
+        occupant(false, false),
+    );
+    assert!(seated.is_self);
+    assert_eq!(seated.name, "Vic");
+    assert_eq!(
+        front.call(front.core.voice()).channel_id.as_deref(),
+        Some(channel.id.as_str())
+    );
+
+    front.call(front.core.set_muted(true));
+    let mine = front.call(front.core.voice());
+    assert!(mine.muted && !mine.deafened);
+    front.until(
+        "the server's echo of the mute",
+        |core| {
+            let channel = channel.id.clone();
+            async move { core.voice_occupants(channel).await }
+        },
+        occupant(true, false),
+    );
+    front.call(front.core.set_deafened(true));
+    front.until(
+        "the server's echo of the deafen",
+        |core| {
+            let channel = channel.id.clone();
+            async move { core.voice_occupants(channel).await }
+        },
+        occupant(true, true),
+    );
+    front.call(front.core.set_deafened(false));
+    let mine = front.call(front.core.voice());
+    assert!(
+        mine.muted && !mine.deafened,
+        "undeafening restores the mute it found"
+    );
+    front.call(front.core.set_muted(false));
+    front.until(
+        "both off at the server",
+        |core| {
+            let channel = channel.id.clone();
+            async move { core.voice_occupants(channel).await }
+        },
+        occupant(false, false),
+    );
+
+    front.call(front.core.leave_voice());
+    front.until(
+        "the channel to empty",
+        |core| {
+            let channel = channel.id.clone();
+            async move { core.voice_occupants(channel).await }
+        },
+        |list| list.is_empty().then_some(()),
+    );
+    assert!(front.call(front.core.dm_call()).is_none());
+    front.core.shutdown();
+    assert_eq!(*locked(&TASKS_AT_STOP), Some(0), "tasks outlived the core");
+}

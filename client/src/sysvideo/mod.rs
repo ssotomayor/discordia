@@ -382,10 +382,9 @@ mod resolution_tests {
         assert_eq!(super::fit_resolution(801, 601, settings), (800, 600));
     }
 
-    #[cfg(feature = "ui")]
     #[test]
     fn mobile_capture_rotates_its_budget_with_the_display() {
-        let settings = crate::features::screenshare::native_settings("720");
+        let settings = crate::features::screen_capture::native_settings("720");
         for (width, height, expected) in [
             (1080, 2400, (576, 1280)),
             (2400, 1080, (1280, 576)),

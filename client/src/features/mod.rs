@@ -107,7 +107,7 @@ pub mod profiles;
 pub(crate) mod push;
 #[cfg(feature = "ui")]
 pub mod roles;
-#[cfg(feature = "ui")]
+pub(crate) mod screen_capture;
 mod screen_stats;
 #[cfg(feature = "ui")]
 pub mod screenshare;
@@ -144,7 +144,6 @@ pub mod topology;
 mod ui_update_bench;
 #[cfg(feature = "ui")]
 mod video_lifecycle;
-#[cfg(feature = "ui")]
 pub mod voice;
 #[cfg(feature = "ui")]
 mod voice_drag;

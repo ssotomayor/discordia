@@ -39,6 +39,7 @@ const UNKNOWN_SERVER: &str = "That server is not in your list.";
 const NOT_HERE: &str = "That message is no longer here.";
 const BAD_ID: &str = "That id is not valid.";
 const DM_NOT_YET: &str = "Direct messages are not available here yet.";
+const NO_SOUND: &str = "That sound is not in this voice channel's guild.";
 
 #[cfg(test)]
 static TASKS_AT_STOP: Mutex<Option<usize>> = Mutex::new(None);
@@ -711,6 +712,124 @@ impl Core {
         .await
     }
 
+    pub async fn voice(&self) -> Answer<Voice> {
+        self.read(project::voice(&AppState::empty()), |s, _| project::voice(s))
+            .await
+    }
+
+    pub async fn voice_occupants(&self, channel_id: String) -> Answer<Vec<VoiceOccupant>> {
+        let channel = id(&channel_id)?;
+        self.read(Vec::new(), move |s, _| project::voice_occupants(s, channel))
+            .await
+    }
+
+    pub async fn join_voice(&self, channel_id: String) -> Answer<()> {
+        let channel = id(&channel_id)?;
+        self.run(move |inner| async move {
+            let (state, gateway) = (inner.state()?, inner.gateway()?);
+            crate::voice_controls::join(state, &gateway, channel);
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn leave_voice(&self) -> Answer<()> {
+        self.run(|inner| async move {
+            let (gateway, voice) = inner.route()?;
+            crate::voice_controls::leave(&gateway, &voice);
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn set_muted(&self, muted: bool) -> Answer<()> {
+        self.mute(crate::state::MuteChange::SetMuted(muted)).await
+    }
+
+    pub async fn set_deafened(&self, deafened: bool) -> Answer<()> {
+        self.mute(crate::state::MuteChange::SetDeafened(deafened))
+            .await
+    }
+
+    /// 0 to 200 percent, for this device only.
+    pub async fn set_user_volume(&self, pubkey: String, pct: u32) -> Answer<()> {
+        let pct = pct.min(200);
+        self.run(move |inner| async move {
+            let mut state = inner.state()?;
+            match inner.route() {
+                Ok((_, voice)) => {
+                    crate::voice_controls::set_user_volume(state, &voice, &pubkey, pct)
+                }
+                // A DM call's audio reads the volumes itself, as its panel's slider relies on.
+                Err(_) => {
+                    state.write().user_volumes.insert(pubkey, pct);
+                }
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// A sound of the guild whose voice channel I am in, as the soundboard plays it.
+    pub async fn play_sound(&self, sound_id: String) -> Answer<()> {
+        let sound_id = id(&sound_id)?;
+        self.run(move |inner| async move {
+            let mut state = inner.state()?;
+            let (gateway, voice) = inner.route()?;
+            let sound = {
+                let s = state.peek();
+                if let Some(why) = crate::voice_controls::sound_blocked(&s) {
+                    return Err(why.into());
+                }
+                s.voice_guild()
+                    .and_then(|guild| s.sounds_of(guild).iter().find(|x| x.id == sound_id))
+                    .cloned()
+                    .ok_or(NO_SOUND)?
+            };
+            if crate::voice_controls::cooling(inner.last_sound.get()) {
+                return Ok(());
+            }
+            if crate::voice_controls::blob_of(&state.peek(), &sound).is_none() {
+                crate::net::resolve_media(&mut state.write(), &gateway.0);
+                return Err("Loading…".into());
+            }
+            inner.last_sound.set(Some(std::time::Instant::now()));
+            crate::voice_controls::play(state, gateway, voice, sound);
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn dm_call(&self) -> Answer<Option<DmCall>> {
+        self.run(|inner| async move {
+            let Ok(state) = inner.state() else {
+                return Ok(None);
+            };
+            let s = state.read();
+            Ok(project::dm_call(&s, inner.call_since.get()))
+        })
+        .await
+    }
+
+    pub async fn start_call(&self, peer: String) -> Answer<()> {
+        self.call(crate::features::dm_call_actor::Action::Start(peer))
+            .await
+    }
+
+    pub async fn accept_call(&self) -> Answer<()> {
+        self.call(crate::features::dm_call_actor::Action::Accept)
+            .await
+    }
+
+    /// Declining is ending a call that never started, as the call panel's button does.
+    pub async fn decline_call(&self) -> Answer<()> {
+        self.call(crate::features::dm_call_actor::Action::End).await
+    }
+
+    pub async fn end_call(&self) -> Answer<()> {
+        self.call(crate::features::dm_call_actor::Action::End).await
+    }
+
     /// A `media:` sentinel's bytes, from the cache or fetched through the session;
     /// `None` when it cannot be had in time.
     pub async fn media(&self, sentinel: String) -> Answer<Option<Vec<u8>>> {
@@ -741,6 +860,28 @@ impl Core {
 }
 
 impl Core {
+    /// A session's bar sends its followup; a DM call's panel has no gateway to tell.
+    async fn mute(&self, change: crate::state::MuteChange) -> Answer<()> {
+        self.run(move |inner| async move {
+            let state = inner.state()?;
+            let route = inner.route().ok();
+            crate::voice_controls::change_mute(state, change, route.as_ref().map(|(g, v)| (g, v)));
+            Ok(())
+        })
+        .await
+    }
+
+    async fn call(&self, action: crate::features::dm_call_actor::Action) -> Answer<()> {
+        self.run(move |inner| async move {
+            inner
+                .account()?
+                .nostr()
+                .send(crate::nostr::service::NostrCmd::Call(action));
+            Ok(())
+        })
+        .await
+    }
+
     async fn run<R, F, Fut>(&self, work: F) -> Answer<R>
     where
         R: Send + 'static,
@@ -837,6 +978,8 @@ struct Inner {
     generation: Cell<u64>,
     fallback: RefCell<Option<Fallback>>,
     typing: RefCell<HashMap<Id, std::time::Instant>>,
+    last_sound: Cell<Option<std::time::Instant>>,
+    call_since: Cell<project::CallSince>,
     notifier: RefCell<Option<tokio::task::JoinHandle<()>>>,
 }
 
@@ -850,6 +993,8 @@ impl Inner {
             generation: Cell::new(0),
             fallback: RefCell::default(),
             typing: RefCell::default(),
+            last_sound: Cell::new(None),
+            call_since: Cell::new(None),
             notifier: RefCell::default(),
         }
     }
@@ -876,6 +1021,14 @@ impl Inner {
             .borrow()
             .as_ref()
             .map(|live| live.gateway().clone())
+            .ok_or_else(|| NO_SESSION.into())
+    }
+
+    fn route(&self) -> Answer<(GatewayTx, crate::voice_cmd::VoiceTx)> {
+        self.session
+            .borrow()
+            .as_ref()
+            .map(|live| (live.gateway().clone(), live.voice().clone()))
             .ok_or_else(|| NO_SESSION.into())
     }
 
@@ -972,6 +1125,12 @@ impl Inner {
                 if state.peek().server_session() == ServerSession::Live {
                     inner.fallback.borrow_mut().take();
                 }
+                let since = project::call_since(
+                    inner.call_since.get(),
+                    state.peek().dm_call.as_ref(),
+                    chrono::Utc::now().timestamp_millis(),
+                );
+                inner.call_since.set(since);
                 inner.listener.changed();
             }
         });

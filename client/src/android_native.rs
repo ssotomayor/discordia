@@ -154,6 +154,10 @@ pub async fn start_screen_share(
     Err(NOT_YET.into())
 }
 
+pub async fn screen_capture_pressure() -> Result<u8, String> {
+    Err(NOT_YET.into())
+}
+
 pub async fn resize_screen_share(
     _slot: u32,
     _settings: crate::sysvideo::Settings,

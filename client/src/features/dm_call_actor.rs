@@ -2,7 +2,6 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use libwebrtc::{
-    audio_track::RtcAudioTrack,
     media_stream_track::MediaStreamTrack,
     peer_connection::{
         AnswerOptions, IceGatheringState, OfferOptions, PeerConnection, PeerConnectionState,
@@ -81,17 +80,9 @@ impl Drop for Session {
     }
 }
 
-/// The call's microphone and playback: the voice engine's, reached through `ports::call_audio`.
-pub(crate) trait CallAudio {
-    fn track(&self) -> RtcAudioTrack;
-    fn microphone_error(&self) -> Option<String>;
-    fn receive(&mut self, track: RtcAudioTrack, peer: String);
-    fn update(&mut self, state: Store<AppState>);
-}
-
 struct Media {
     connection: PeerConnection,
-    audio: Option<Box<dyn CallAudio>>,
+    audio: Option<super::voice::direct::Audio>,
 }
 
 impl Drop for Media {
@@ -371,7 +362,7 @@ impl Actor {
                 .media
                 .as_ref()
                 .and_then(|media| media.audio.as_ref())
-                .and_then(|audio| audio.microphone_error()),
+                .and_then(|audio| audio.microphone_error.clone()),
         });
     }
 
@@ -588,14 +579,14 @@ impl Actor {
         let connection = factory
             .create_peer_connection(ice_configuration()?)
             .map_err(|e| e.to_string())?;
-        let audio = match crate::ports::call_audio(&factory, self.state) {
+        let audio = match super::voice::direct::Audio::start(&factory, self.state) {
             Ok(audio) => audio,
             Err(error) => {
                 connection.close();
                 return Err(error);
             }
         };
-        if let Err(error) = connection.add_track(audio.track().into(), &["dm-voice"]) {
+        if let Err(error) = connection.add_track(audio.track.clone().into(), &["dm-voice"]) {
             connection.close();
             return Err(error.to_string());
         }
@@ -691,14 +682,14 @@ impl Actor {
             && let Some(media) = &mut s.media
             && let Some(audio) = &mut media.audio
         {
-            let previous_error = audio.microphone_error();
+            let previous_error = audio.microphone_error.clone();
             audio.update(self.state);
             if let Err(error) =
                 sync_voice_bitrate(&media.connection, self.state.peek().voice_bitrate_kbps)
             {
                 tracing::debug!(%error, "DM voice bitrate update will retry");
             }
-            if previous_error != audio.microphone_error() {
+            if previous_error != audio.microphone_error {
                 self.update_view();
             }
         }

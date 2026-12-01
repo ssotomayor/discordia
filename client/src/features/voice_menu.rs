@@ -66,6 +66,7 @@ fn VoiceMenuPopover(menu: VoiceMenu) -> Element {
         (volume, muted, disconnect_in, track_stats, health, ping_ms)
     };
 
+    let voice_slider = voice.clone();
     let apply = {
         let pubkey = pubkey.clone();
         move || {
@@ -76,7 +77,6 @@ fn VoiceMenuPopover(menu: VoiceMenu) -> Element {
             });
         }
     };
-    let apply_slider = apply.clone();
     let pk_slider = pubkey.clone();
     let pk_mute = pubkey.clone();
     let pk_profile = pubkey.clone();
@@ -161,8 +161,7 @@ fn VoiceMenuPopover(menu: VoiceMenu) -> Element {
                         aria_label: crate::i18n::text("Volume for you", &[]),
                         oninput: move |e| {
                             let val: u32 = e.value().parse().unwrap_or(100).clamp(0, 200);
-                            state.write().user_volumes.insert(pk_slider.clone(), val);
-                            apply_slider();
+                            crate::voice_controls::set_user_volume(state, &voice_slider, &pk_slider, val);
                         },
                     }
                     span { class: "text-[10px] text-[var(--text-dim)] w-9 text-right shrink-0", "{volume}%" }
