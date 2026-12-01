@@ -1,7 +1,9 @@
 """Finds the WebRTC Java jar webrtc-sys built beside its native library, as
-scripts/build-android.py does for the Dioxus APK, and checks the same classes.
+scripts/build-android.py does for the Dioxus APK, and checks the same classes;
+with --apk, checks that a built APK's DEX carries them.
 
     python3 android-native/tools/webrtc_jar.py <cargo build dir> <destination jar>
+    python3 android-native/tools/webrtc_jar.py --apk <apk>
 """
 import hashlib
 import importlib.util
@@ -13,11 +15,27 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def required_classes():
+def build_android():
     spec = importlib.util.spec_from_file_location("build_android", ROOT / "scripts" / "build-android.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.REQUIRED_WEBRTC_CLASSES
+    return module
+
+
+def required_classes():
+    return build_android().REQUIRED_WEBRTC_CLASSES
+
+
+def verify_apk(apk):
+    dioxus = build_android()
+    classes = set()
+    with zipfile.ZipFile(apk) as archive:
+        for name in archive.namelist():
+            if name.endswith(".dex"):
+                classes.update(dioxus.dex_classes(archive.read(name)))
+    missing = [name for name in dioxus.REQUIRED_WEBRTC_CLASSES if ("L" + name.removesuffix(".class") + ";").encode() not in classes]
+    if missing:
+        raise SystemExit(f"webrtc_jar: {apk} is missing {missing}")
 
 
 def matching_jar(build):
@@ -42,6 +60,9 @@ def matching_jar(build):
 
 
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--apk":
+        verify_apk(Path(sys.argv[2]))
+        return
     if len(sys.argv) != 3:
         raise SystemExit(__doc__)
     build, destination = Path(sys.argv[1]), Path(sys.argv[2])
