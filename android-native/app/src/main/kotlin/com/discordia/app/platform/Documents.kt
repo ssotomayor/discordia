@@ -1,0 +1,107 @@
+package com.discordia.app.platform
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
+import com.discordia.app.core.PlatformError
+import com.discordia.app.core.PlatformException
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
+
+object DocumentRules {
+    // The core reads a picked file whole; a bound here keeps a huge pick from filling the cache.
+    const val MAX_BYTES = 32 * 1024 * 1024
+    const val FALLBACK_NAME = "attachment"
+
+    fun safeName(displayName: String?): String {
+        val name = (displayName ?: FALLBACK_NAME).substringAfterLast('/').substringAfterLast('\\')
+            .filter { it >= ' ' && it != '\u007f' }.take(200)
+        return name.takeUnless { it.isBlank() || it == "." || it == ".." } ?: FALLBACK_NAME
+    }
+
+    fun saveTitle(name: String): String = name.substringAfterLast('/').substringAfterLast('\\')
+
+    fun copyBounded(input: InputStream, output: OutputStream, limit: Int = MAX_BYTES) {
+        val buffer = ByteArray(8192)
+        var total = 0L
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= limit) { "Selected file exceeds 32 MiB" }
+            output.write(buffer, 0, count)
+        }
+    }
+}
+
+class Documents(private val context: Context, private val bridge: ActivityBridge) {
+    private val lock = Mutex()
+
+    suspend fun pick(extensions: List<String>): String? = exclusive {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        val types = extensions.mapNotNull { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.lowercase()) }.distinct()
+        if (types.isNotEmpty()) intent.putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
+        val answer = bridge.startForResult(intent)
+        val uri = answer.data?.data
+        if (answer.resultCode != Activity.RESULT_OK || uri == null) return@exclusive null
+        var directory: File? = null
+        try {
+            withContext(Dispatchers.IO) {
+                require(uri.scheme == "content") { "Unsupported document provider" }
+                val resolver = context.contentResolver
+                val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                    if (it.moveToFirst()) it.getString(0) else null
+                }
+                val folder = File(context.cacheDir, "document-${UUID.randomUUID()}").apply { check(mkdir()) }
+                directory = folder
+                val file = File(folder, DocumentRules.safeName(displayName))
+                resolver.openInputStream(uri)?.use { input ->
+                    file.outputStream().use { output -> DocumentRules.copyBounded(input, output) }
+                } ?: error("Selected file unavailable")
+                file.absolutePath
+            }
+        } catch (error: Throwable) {
+            directory?.deleteRecursively()
+            throw failure(error)
+        }
+    }
+
+    suspend fun save(name: String, bytes: ByteArray): Boolean = exclusive {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/octet-stream")
+            .putExtra(Intent.EXTRA_TITLE, DocumentRules.saveTitle(name))
+        val answer = bridge.startForResult(intent)
+        val uri = answer.data?.data
+        if (answer.resultCode != Activity.RESULT_OK || uri == null) return@exclusive false
+        try {
+            withContext(Dispatchers.IO) {
+                require(uri.scheme == "content") { "Unsupported document provider" }
+                context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } ?: error("Destination unavailable")
+            }
+        } catch (error: Throwable) {
+            throw failure(error)
+        }
+        true
+    }
+
+    private suspend fun <T> exclusive(work: suspend () -> T): T {
+        if (!lock.tryLock()) throw PlatformException(PlatformError.Busy, "A document request is already open.")
+        try {
+            return work()
+        } finally {
+            lock.unlock()
+        }
+    }
+
+    private fun failure(error: Throwable): Throwable = when (error) {
+        is PlatformException, is kotlinx.coroutines.CancellationException -> error
+        else -> PlatformException(PlatformError.Failed, error.message ?: "Document operation failed")
+    }
+}

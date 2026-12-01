@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- client/android/res is shared with the Dioxus build; below API 27 the platform ignores this item. -->
+    <issue id="NewApi">
+        <ignore regexp="windowLightNavigationBar" />
+    </issue>
+</lint>
