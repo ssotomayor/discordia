@@ -29,6 +29,7 @@ fn export_android_webrtc() -> std::io::Result<()> {
     if exports.trim().is_empty() {
         return Err(std::io::Error::other("WebRTC JNI exports are empty"));
     }
+    let mut global = String::from("{\n  global:\n");
     for symbol in exports.lines() {
         if !symbol.starts_with("Java_livekit_org_webrtc_")
             || !symbol
@@ -40,6 +41,19 @@ fn export_android_webrtc() -> std::io::Result<()> {
         // Java resolves these by name; Rust references cannot retain or export them.
         println!("cargo::rustc-link-arg=-Wl,--undefined={symbol}");
         println!("cargo::rustc-link-arg=-Wl,--export-dynamic-symbol={symbol}");
+        global.push_str(&format!("    {symbol};\n"));
+    }
+    // The native app's core is a cdylib, whose rustc version script hides every
+    // symbol it did not name; lld lets a second script's exact names win.
+    if std::env::var_os("CARGO_FEATURE_FFI").is_some() {
+        global.push_str("};\n");
+        let out = std::env::var("OUT_DIR").map_err(std::io::Error::other)?;
+        let script = std::path::Path::new(&out).join("webrtc-jni.map");
+        std::fs::write(&script, global)?;
+        println!(
+            "cargo::rustc-link-arg=-Wl,--version-script={}",
+            script.display()
+        );
     }
     Ok(())
 }
