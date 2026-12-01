@@ -48,7 +48,8 @@ class EmojiPickerLogicTest {
         assertEquals(listOf("recent", "custom", "g0", "g1", "g2"), content.sections.map { it.key })
         assertEquals(listOf("recent", "custom", "g0", "g1", "g2"), content.rail.map { it.key })
         assertEquals(SectionKind.Custom, content.sections[1].kind)
-        assertNull(content.first)
+        // As in `EmojiPicker`: with nothing typed, Enter still picks the first of the guild's own.
+        assertEquals(Suggestion.Custom("party", "media:p"), content.first)
         assertFalse(content.nothing)
     }
 
