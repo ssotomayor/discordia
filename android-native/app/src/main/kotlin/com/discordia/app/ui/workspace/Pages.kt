@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,18 +42,12 @@ import com.discordia.app.model.Channel
 import com.discordia.app.model.ChannelKind
 import com.discordia.app.model.Guild
 import com.discordia.app.model.Member
-import com.discordia.app.model.Message
-import com.discordia.app.model.MessageWindow
 import com.discordia.app.theme.DisplayFamily
 import com.discordia.app.theme.DisplayTracking
 import com.discordia.app.theme.Ember
 import com.discordia.app.ui.components.AvatarPlaceholder
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.components.TouchTarget
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /** `channels.rs` `ChannelsColumn` for a guild; the DM list replaces it in DM mode. */
 @Composable
@@ -164,115 +156,6 @@ private fun ChannelRow(channel: Channel, selected: Boolean, onClick: () -> Unit)
                     modifier = Modifier.padding(start = 8.dp),
                 )
             }
-        }
-    }
-}
-
-/** The Chat page: the open channel's history, read-only for now. */
-@Composable
-fun ChatPane(channel: Channel?, window: MessageWindow, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
-    Column(modifier.fillMaxSize().background(colors.bg)) {
-        MediaSeam()
-        if (channel == null) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(t("Pick a conversation"), color = colors.textDim, fontSize = 13.sp)
-            }
-        } else {
-            ChannelHeader(channel)
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                when {
-                    window.channelId != channel.id -> Unit
-                    window.loading -> Centered(t("Loading messages…"))
-                    window.messages.isEmpty() -> Centered(t("No messages yet."))
-                    else -> key(channel.id) { MessageList(window.messages) }
-                }
-            }
-            ComposerSeam()
-        }
-    }
-}
-
-@Composable
-private fun ChannelHeader(channel: Channel) {
-    val colors = Ember.colors
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("#", color = colors.textDim, fontSize = 16.sp)
-        Text(
-            channel.name,
-            color = colors.text,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 15.sp,
-            maxLines = 1,
-            modifier = Modifier.padding(start = 6.dp).semantics { heading() },
-        )
-        channel.topic?.let {
-            Text(
-                it,
-                color = colors.textDim,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 10.dp),
-            )
-        }
-    }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
-}
-
-/** Camera and screen previews above the chat (`MobileMedia`) come with the voice phase. */
-@Composable
-private fun MediaSeam() {
-}
-
-/** The composer comes with the chat phase: emoji chips and mentions make it its own piece of work. */
-@Composable
-private fun ComposerSeam() {
-}
-
-@Composable
-private fun Centered(text: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text, color = Ember.colors.textDim, fontSize = 13.sp)
-    }
-}
-
-@Composable
-private fun MessageList(messages: List<Message>) {
-    val newestFirst = remember(messages) { messages.asReversed() }
-    val time = remember { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault()) }
-    LazyColumn(
-        state = rememberLazyListState(),
-        reverseLayout = true,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(vertical = 8.dp),
-    ) {
-        items(newestFirst, key = { it.id }) { message -> MessageRow(message, time.format(Instant.ofEpochMilli(message.createdAtMillis))) }
-    }
-}
-
-@Composable
-private fun MessageRow(message: Message, time: String) {
-    val colors = Ember.colors
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-        AvatarPlaceholder(message.authorName, size = 36.dp, fontSize = 14f)
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    message.authorName,
-                    color = colors.text,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Text(time, color = colors.textDim, fontSize = 10.sp, modifier = Modifier.padding(start = 8.dp))
-            }
-            Text(message.text, color = colors.text, fontSize = 14.sp, lineHeight = 20.sp)
         }
     }
 }

@@ -2,6 +2,7 @@ package com.discordia.app.core
 
 import com.discordia.app.i18n.Language
 import com.discordia.app.model.Channel
+import com.discordia.app.model.ChatWindow
 import com.discordia.app.model.ConnectionStatus
 import com.discordia.app.model.FoundIdentity
 import com.discordia.app.model.Guild
@@ -9,10 +10,11 @@ import com.discordia.app.model.Identity
 import com.discordia.app.model.IdentityDraft
 import com.discordia.app.model.KnownServer
 import com.discordia.app.model.Member
-import com.discordia.app.model.MessageWindow
+import com.discordia.app.model.MentionCandidate
 import com.discordia.app.model.RelayCount
 import com.discordia.app.model.Selection
 import com.discordia.app.model.Session
+import com.discordia.app.model.UnicodeEmoji
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -49,9 +51,36 @@ interface Core {
     val channels: StateFlow<List<Channel>>
     val members: StateFlow<List<Member>>
     val selection: StateFlow<Selection>
-    val messages: StateFlow<MessageWindow>
 
     /** Selects the guild and its default channel, returning that channel. */
     fun selectGuild(guildId: String): String?
     fun selectChannel(channelId: String)
+
+    /** The selected conversation; null with none selected. */
+    val chat: StateFlow<ChatWindow?>
+    fun loadOlder(channelId: String)
+
+    /** A failure keeps the draft, and carries the toast `submit` would show. */
+    fun send(channelId: String, text: String, replyTo: String?): Result<Unit>
+    fun edit(channelId: String, messageId: String, text: String)
+    fun delete(channelId: String, messageId: String)
+
+    /** Toggles my [emoji] on the message, as `ClientMessage::React` does. */
+    fun react(channelId: String, messageId: String, emoji: String)
+    fun pin(channelId: String, messageId: String, pinned: Boolean)
+    fun toggleBookmark(channelId: String, messageId: String)
+
+    /** `NostrCmd::Retry` for a DM the relays did not accept. */
+    fun retry(messageId: String)
+    fun setTyping(channelId: String)
+    fun markRead(channelId: String)
+
+    /** Puts a picked emoji first in the recent list `quick_reactions` reads. */
+    fun noteEmojiUsed(emoji: String)
+
+    /** Everyone `@` may complete to here, unranked: the guild's members, or a DM's two people. */
+    fun mentionCandidates(channelId: String): List<MentionCandidate>
+
+    /** The built-in emoji with their shortcode names, in the `emojis` crate's order. */
+    fun unicodeEmoji(): List<UnicodeEmoji>
 }

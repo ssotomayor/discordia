@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -54,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.discordia.app.i18n.t
 import com.discordia.app.model.ChannelKind
 import com.discordia.app.model.ConnectionStatus
@@ -63,6 +65,8 @@ import com.discordia.app.nav.BackEntry
 import com.discordia.app.nav.BackPriority
 import com.discordia.app.theme.Ember
 import com.discordia.app.ui.AppViewModel
+import com.discordia.app.ui.chat.ChatPane
+import com.discordia.app.ui.chat.ChatViewModel
 import com.discordia.app.ui.components.DxIcons
 
 private val NAV_HEIGHT = 56.dp
@@ -75,13 +79,13 @@ private val NAV_HEIGHT = 56.dp
 @Composable
 fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Unit) {
     val colors = Ember.colors
+    val chat: ChatViewModel = viewModel(factory = AppViewModel.Factory)
     val status by vm.connection.collectAsStateWithLifecycle()
     val known by vm.knownServers.collectAsStateWithLifecycle()
     val guilds by vm.guilds.collectAsStateWithLifecycle()
     val channels by vm.channels.collectAsStateWithLifecycle()
     val members by vm.members.collectAsStateWithLifecycle()
     val selection by vm.selection.collectAsStateWithLifecycle()
-    val window by vm.messages.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableIntStateOf(MobileTab.Channels.ordinal) }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
@@ -112,7 +116,8 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
             .background(colors.bg)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
-        Column(Modifier.fillMaxSize()) {
+        // The resized WebView kept the bar above the keyboard, with the composer on top of it.
+        Column(Modifier.fillMaxSize().imePadding()) {
             HorizontalPager(
                 state = pager,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -153,11 +158,7 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    MobileTab.Chat -> ChatPane(
-                        channel = channels.firstOrNull { it.id == selection.channelId },
-                        window = window,
-                        modifier = pageModifier,
-                    )
+                    MobileTab.Chat -> ChatPane(chat, modifier = pageModifier)
                     MobileTab.Members -> if (showMembers) {
                         MembersPane(members, onBackToChat = { tab = MobileTab.Chat.ordinal }, modifier = pageModifier)
                     } else {

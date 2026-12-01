@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.discordia.app.DiscordiaApp
 import com.discordia.app.core.Core
 import com.discordia.app.i18n.Language
+import com.discordia.app.ui.chat.ChatViewModel
 import com.discordia.app.ui.identity.IdentitySetupViewModel
 
 /** The session-wide reads and commands; screens with state of their own have their own model. */
@@ -22,7 +23,6 @@ class AppViewModel(val core: Core) : ViewModel() {
     val channels = core.channels
     val members = core.members
     val selection = core.selection
-    val messages = core.messages
 
     fun setLanguage(language: Language) = core.setLanguage(language)
     fun connect(serverKey: String) = core.connect(serverKey)
@@ -36,6 +36,10 @@ class AppViewModel(val core: Core) : ViewModel() {
             initializer { AppViewModel((this[APPLICATION_KEY] as DiscordiaApp).core) }
             initializer {
                 IdentitySetupViewModel((this[APPLICATION_KEY] as DiscordiaApp).core, createSavedStateHandle())
+            }
+            initializer {
+                val app = this[APPLICATION_KEY] as DiscordiaApp
+                ChatViewModel(app.core, app.platform, createSavedStateHandle())
             }
         }
     }

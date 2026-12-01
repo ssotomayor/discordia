@@ -67,21 +67,6 @@ data class Member(
     val bot: Boolean,
 )
 
-/** A read-only message row: markdown and everything else comes with the chat phase. */
-@Immutable
-data class Message(
-    val id: String,
-    val channelId: String,
-    val authorPubkey: String,
-    val authorName: String,
-    val createdAtMillis: Long,
-    val text: String,
-)
-
 /** The selected conversation: `(dm_mode, selected_channel)` in `mobile_workspace.rs`. */
 @Immutable
 data class Selection(val dmMode: Boolean, val guildId: String?, val channelId: String?)
-
-/** The open channel's history window. */
-@Immutable
-data class MessageWindow(val channelId: String?, val loading: Boolean, val messages: List<Message>)

@@ -3,6 +3,7 @@ package com.discordia.app.core
 import com.discordia.app.i18n.Language
 import com.discordia.app.model.Channel
 import com.discordia.app.model.ChannelKind
+import com.discordia.app.model.ChatWindow
 import com.discordia.app.model.ConnectionStatus
 import com.discordia.app.model.FoundIdentity
 import com.discordia.app.model.Guild
@@ -11,11 +12,11 @@ import com.discordia.app.model.IdentityDraft
 import com.discordia.app.model.KnownGuild
 import com.discordia.app.model.KnownServer
 import com.discordia.app.model.Member
-import com.discordia.app.model.Message
-import com.discordia.app.model.MessageWindow
+import com.discordia.app.model.MentionCandidate
 import com.discordia.app.model.RelayCount
 import com.discordia.app.model.Selection
 import com.discordia.app.model.Session
+import com.discordia.app.model.UnicodeEmoji
 import java.security.MessageDigest
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
@@ -122,12 +123,16 @@ class FakeCore(private val scope: CoroutineScope) : Core {
     private val selectionFlow = MutableStateFlow(Selection(dmMode = false, guildId = null, channelId = null))
     override val selection: StateFlow<Selection> = selectionFlow.asStateFlow()
 
-    private val messagesFlow = MutableStateFlow(MessageWindow(channelId = null, loading = false, messages = emptyList()))
-    override val messages: StateFlow<MessageWindow> = messagesFlow.asStateFlow()
+    private val fakeChat = FakeChat(
+        scope,
+        PEOPLE.map { it.pubkey to it.name },
+        me = { activeFlow.value?.let { it.pubkey to it.displayName } },
+        operator = { sessionFlow.value?.isOperator == true },
+    )
+    override val chat: StateFlow<ChatWindow?> = fakeChat.window
 
     private val remembered = mutableMapOf<String, String>()
     private var sessionJob: Job? = null
-    private var historyJob: Job? = null
 
     override fun connect(serverKey: String) {
         val server = knownFlow.value.firstOrNull { it.key == serverKey } ?: return
@@ -158,14 +163,13 @@ class FakeCore(private val scope: CoroutineScope) : Core {
 
     private fun leave() {
         sessionJob?.cancel()
-        historyJob?.cancel()
+        fakeChat.close()
         sessionFlow.value = null
         connectionFlow.value = ConnectionStatus.Disconnected
         guildsFlow.value = emptyList()
         channelsFlow.value = emptyList()
         membersFlow.value = emptyList()
         selectionFlow.value = Selection(dmMode = false, guildId = null, channelId = null)
-        messagesFlow.value = MessageWindow(channelId = null, loading = false, messages = emptyList())
     }
 
     override fun selectGuild(guildId: String): String? {
@@ -184,29 +188,25 @@ class FakeCore(private val scope: CoroutineScope) : Core {
         val channel = channelsFlow.value.firstOrNull { it.id == channelId } ?: return
         remembered[channel.guildId] = channelId
         selectionFlow.value = Selection(dmMode = false, guildId = channel.guildId, channelId = channelId)
-        historyJob?.cancel()
-        messagesFlow.value = MessageWindow(channelId, loading = true, messages = emptyList())
-        historyJob = scope.launch {
-            delay(SHORT)
-            messagesFlow.value = MessageWindow(channelId, loading = false, messages = history(channel))
-        }
+        fakeChat.open(channel)
     }
 
-    private fun history(channel: Channel): List<Message> {
-        val now = System.currentTimeMillis()
-        val seed = channel.id.hashCode()
-        return List(LINES.size) { index ->
-            val person = PEOPLE[Math.floorMod(seed + index * 7, PEOPLE.size)]
-            Message(
-                id = "${channel.id}-$index",
-                channelId = channel.id,
-                authorPubkey = person.pubkey,
-                authorName = person.name,
-                createdAtMillis = now - (LINES.size - index) * 7 * 60_000L,
-                text = LINES[Math.floorMod(seed + index, LINES.size)],
-            )
-        }
-    }
+    override fun loadOlder(channelId: String) = fakeChat.loadOlder(channelId)
+    override fun send(channelId: String, text: String, replyTo: String?): Result<Unit> = fakeChat.send(channelId, text, replyTo)
+    override fun edit(channelId: String, messageId: String, text: String) = fakeChat.edit(channelId, messageId, text)
+    override fun delete(channelId: String, messageId: String) = fakeChat.delete(channelId, messageId)
+    override fun react(channelId: String, messageId: String, emoji: String) = fakeChat.react(channelId, messageId, emoji)
+    override fun pin(channelId: String, messageId: String, pinned: Boolean) = fakeChat.pin(channelId, messageId, pinned)
+    override fun toggleBookmark(channelId: String, messageId: String) = fakeChat.toggleBookmark(channelId, messageId)
+    override fun retry(messageId: String) = fakeChat.retry(messageId)
+    override fun setTyping(channelId: String) = Unit
+    override fun markRead(channelId: String) = fakeChat.markRead(channelId)
+    override fun noteEmojiUsed(emoji: String) = fakeChat.noteEmojiUsed(emoji)
+
+    override fun mentionCandidates(channelId: String): List<MentionCandidate> =
+        fakeChat.mentionCandidates(membersFlow.value.map { it.pubkey to it.name })
+
+    override fun unicodeEmoji(): List<UnicodeEmoji> = FakeChat.UNICODE
 
     private class Person(val name: String, val pubkey: String, val npub: String)
 
@@ -234,24 +234,6 @@ class FakeCore(private val scope: CoroutineScope) : Core {
             Person("hana", "7d8bd56a85793c057682d29b0df11faf5c7996150fc1ba3d17bfe2aaf3607611", "npub10k9a26590y7q2a5z62dsmugl4aw8n9s4plqm50ghhl324umqwcgs2ldx9j"),
             Person("ines", "fd713cb6c75a5a4f7273067832936dd8c2446b6bcb892e13ae9f057e98d95c4f", "npub1l4cnedk8tfdy7unnqeur9ymdmrpyg6mtewyjuyawnuzhaxxet38sq4gvjn"),
             Person("jun", "f001bc6721ba44f66c5be44d25bc77934065cb64844534a5ef57ad3167dfa1e6", "npub17qqmceephfz0vmzmu3xjt0rhjdqxtjmys3znff0027knze7l58nq0p66v0"),
-        )
-
-        val LINES = listOf(
-            "anyone up for a round tonight?",
-            "I can join after nine",
-            "pushed the new map, tell me if the spawn feels unfair",
-            "the spawn feels unfair",
-            "fair",
-            "who has the link to last week's notes?",
-            "pinned it in the other channel",
-            "voice is back, the router was the problem all along",
-            "brb, making tea",
-            "that patch fixed the echo for me",
-            "can we move the meetup to Saturday?",
-            "Saturday works",
-            "same",
-            "I'll bring the projector",
-            "good night everyone",
         )
 
         val WORDS = listOf(

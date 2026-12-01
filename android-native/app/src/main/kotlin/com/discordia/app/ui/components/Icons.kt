@@ -82,8 +82,34 @@ object DxIcons {
 
     /** `UNPLUG_ICON_SVG` in `workspace.rs`. */
     val Unplug = stroke("unplug", "M18.36 6.64a9 9 0 1 1-12.73 0", "M12 2L12 12")
+    val Plus = stroke("plus", "M12 5L12 19", "M5 12L19 12")
+    val Smile = stroke(
+        "smile",
+        "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0",
+        "M8 14s1.5 2 4 2 4-2 4-2",
+        "M9 9L9.01 9",
+        "M15 9L15.01 9",
+    )
+    val Send = stroke("send", "m22 2-7 20-4-9-9-4Z", "M22 2 11 13", width = 1.8f)
+    val Sticker = stroke(
+        "sticker",
+        "M15.5 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V8.5z",
+        "M14 3v4a2 2 0 0 0 2 2h4",
+        "M8 13h.01",
+        "M16 13h.01",
+        "M10 16s.8 1 2 1c1.3 0 2-1 2-1",
+    )
 
-    private fun stroke(name: String, vararg paths: String): ImageVector =
+    /** `GIF` without its `<text>`, which a vector cannot hold: the caller draws the letters. */
+    val GifFrame = stroke("gif", "M5 5h14a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-14a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3Z")
+    val Clock = stroke("clock", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M12 7L12 12L15 14", width = 2.5f)
+    val File = stroke(
+        "file",
+        "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z",
+        "M14 2L14 8L20 8",
+    )
+
+    private fun stroke(name: String, vararg paths: String, width: Float = 2f): ImageVector =
         ImageVector.Builder(
             name = name,
             defaultWidth = 24.dp,
@@ -95,7 +121,7 @@ object DxIcons {
                 addPath(
                     pathData = addPathNodes(path),
                     stroke = SolidColor(Color.Black),
-                    strokeLineWidth = 2f,
+                    strokeLineWidth = width,
                     strokeLineCap = StrokeCap.Round,
                     strokeLineJoin = StrokeJoin.Round,
                 )
