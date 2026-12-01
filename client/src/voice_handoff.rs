@@ -16,7 +16,8 @@ struct Route {
     voice: VoiceTx,
 }
 
-struct Binding {
+/// Holds the route for as long as the session that made it lives.
+pub(crate) struct Binding {
     bridge: Bridge,
     id: Uuid,
 }
@@ -45,14 +46,19 @@ pub(crate) fn use_bridge() -> Bridge {
 #[cfg(feature = "ui")]
 pub(crate) fn use_route(gateway: GatewayTx, voice: VoiceTx) {
     let bridge = dioxus::prelude::use_context::<Bridge>();
-    dioxus::prelude::use_hook(move || {
-        let id = Uuid::new_v4();
-        bridge.0.replace(Some(Route { id, gateway, voice }));
-        Rc::new(Binding { bridge, id })
-    });
+    dioxus::prelude::use_hook(move || Rc::new(bridge.bind(gateway, voice)));
 }
 
 impl Bridge {
+    pub(crate) fn bind(&self, gateway: GatewayTx, voice: VoiceTx) -> Binding {
+        let id = Uuid::new_v4();
+        self.0.replace(Some(Route { id, gateway, voice }));
+        Binding {
+            bridge: self.clone(),
+            id,
+        }
+    }
+
     pub async fn leave(&self, state: Store<AppState>) -> Result<(), String> {
         self.leave_with(state, crate::ports::stop_webview_media())
             .await

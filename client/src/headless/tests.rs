@@ -433,3 +433,307 @@ fn a_session_reaches_ready_is_remembered_and_leaves_no_task_behind() {
         assert_eq!(account.stop().await, 0);
     });
 }
+
+fn voice_channel_of(s: &AppState) -> Option<(crate::protocol::Id, crate::protocol::Id)> {
+    let guild = s.guilds.first()?.id;
+    s.channels
+        .iter()
+        .find(|c| c.guild_id == guild && c.kind == crate::protocol::ChannelKind::Voice)
+        .map(|c| (guild, c.id))
+}
+
+#[test]
+fn a_session_joins_voice_through_its_own_voice_service_and_leaves_no_task_behind() {
+    use super::session::{Session, Then};
+    use crate::state::{ServerSession, SessionMode, VoicePhase};
+    tokio::task::LocalSet::new().block_on(&runtime(), async {
+        crate::identity::test_config_dir();
+        let url = relay::start().await;
+        let (server_url, _server) = crate::headless_tests::start_server().await;
+        let account = Account::start(Identity::create("Caller").unwrap(), config(&url));
+        let session = Session::start(&account, SessionMode::Remote { server_url });
+        let (_, channel) = until(
+            account.state(),
+            "Ready with a voice channel",
+            |s| {
+                (s.server_session() == ServerSession::Live)
+                    .then(|| voice_channel_of(s))
+                    .flatten()
+            },
+            |s| format!("status {:?}, toast {:?}", s.status, s.error_toast),
+        )
+        .await;
+
+        crate::voice_controls::join(account.state(), session.gateway(), channel);
+        until(
+            account.state(),
+            "the server to put us in the channel",
+            |s| (s.server_voice_channel() == Some(channel)).then_some(()),
+            |s| format!("voice {:?}", s.voice.call()),
+        )
+        .await;
+        // No SFU listens here: the service's connect fails as the voice bar shows it.
+        let error = until(
+            account.state(),
+            "the voice service to give up on the SFU",
+            |s| {
+                (s.voice.phase() == VoicePhase::Error)
+                    .then(|| s.voice.error().map(str::to_string))
+                    .flatten()
+            },
+            |s| format!("voice {:?}, toast {:?}", s.voice.call(), s.error_toast),
+        )
+        .await;
+        assert!(
+            error.starts_with("all voice endpoints failed")
+                && error.contains("/sfu")
+                && error.contains("the voice server is not answering"),
+            "{error}"
+        );
+
+        let left = session
+            .leave(Then::Home {
+                fallback: None,
+                reason: String::new(),
+            })
+            .await;
+        assert_eq!(left.tasks, 0, "tasks outlived the session");
+        assert_eq!(account.state().read().voice.phase(), VoicePhase::Idle);
+        assert_eq!(account.stop().await, 0);
+    });
+}
+
+mod media {
+    use std::time::Duration;
+
+    use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
+
+    use crate::identity::Identity;
+    use crate::protocol::{ClientMessage, Id, ServerMessage, User, VoiceState};
+    use crate::state::{AppState, CallState, ConnectionStatus, GatewayTx};
+    use crate::store::{Store, StoreOwner};
+
+    fn key(seed: u8) -> Identity {
+        Identity::restore_from_private_key(hex::encode([seed; 32]), format!("id{seed}")).unwrap()
+    }
+
+    fn in_call(pubkey: &str, guild: Id, channel: Id) -> VoiceState {
+        VoiceState {
+            user_pubkey: pubkey.to_string(),
+            guild_id: guild,
+            channel_id: Some(channel),
+            muted: false,
+            deafened: false,
+            speaking: false,
+            camera_on: false,
+            screen_sharing: false,
+            screen_watching: Vec::new(),
+            camera_watching: Vec::new(),
+        }
+    }
+
+    struct Member {
+        key: Identity,
+        state: Store<AppState>,
+        _owner: StoreOwner,
+        gateway: GatewayTx,
+        sent: UnboundedReceiver<ClientMessage>,
+    }
+
+    impl Member {
+        fn new(key: Identity, everyone: &[VoiceState], channel: Id) -> Self {
+            let mut s = AppState::empty();
+            s.self_user = Some(User {
+                pubkey: key.pubkey.clone(),
+                username: key.display_name.clone(),
+            });
+            s.identity = Some(key.clone());
+            s.voice_states = everyone.to_vec();
+            s.voice.force(CallState::Connected(channel));
+            s.status = ConnectionStatus::Ready;
+            let (state, owner) = Store::new(s);
+            let (tx, sent) = unbounded_channel();
+            Self {
+                key,
+                state,
+                _owner: owner,
+                gateway: GatewayTx(tx),
+                sent,
+            }
+        }
+
+        /// `MediaKeyBridge`'s effects, as a state change reruns them.
+        fn effects(&self) {
+            crate::mediakey::rekey_if_pending(self.state, &self.gateway);
+            let roster = crate::mediakey::roster(&self.state.read());
+            crate::mediakey::distribute(self.state, roster, &self.gateway);
+        }
+
+        fn held(&self, channel: Id) -> Option<crate::mediakey::Held> {
+            self.state.read().media_key.held_for(channel)
+        }
+    }
+
+    /// What the server relays of one member's sends to the other.
+    fn relay(from: &mut Member, to: &mut Member) -> usize {
+        let (voice, _native) = unbounded_channel();
+        let mut relayed = 0;
+        while let Ok(message) = from.sent.try_recv() {
+            let ClientMessage::ShareMediaKey {
+                channel_id,
+                to: recipient,
+                epoch,
+                blob,
+            } = message
+            else {
+                continue;
+            };
+            assert_eq!(recipient, to.key.pubkey);
+            let tx = to.gateway.0.clone();
+            crate::net::apply(
+                &mut to.state,
+                ServerMessage::MediaKey {
+                    channel_id,
+                    from: from.key.pubkey.clone(),
+                    epoch,
+                    blob,
+                },
+                &tx,
+                &voice,
+            );
+            relayed += 1;
+        }
+        relayed
+    }
+
+    #[test]
+    fn two_members_who_both_made_a_key_settle_on_the_one_that_ranks_first() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .start_paused(true)
+            .build()
+            .unwrap();
+        tokio::task::LocalSet::new().block_on(&runtime, async {
+            let (guild, channel) = (Id::new_v4(), Id::new_v4());
+            let (ana, ben) = (key(31), key(32));
+            let everyone = [
+                in_call(&ana.pubkey, guild, channel),
+                in_call(&ben.pubkey, guild, channel),
+            ];
+            let mut a = Member::new(ana, &everyone, channel);
+            let mut b = Member::new(ben, &everyone, channel);
+            a.effects();
+            b.effects();
+            assert!(a.held(channel).is_none() && b.held(channel).is_none());
+            // Neither hears from the other within the wait, so each makes one.
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            let (first_a, first_b) = (a.held(channel).unwrap(), b.held(channel).unwrap());
+            assert_ne!(first_a, first_b);
+            for _ in 0..8 {
+                let moved = relay(&mut a, &mut b) + relay(&mut b, &mut a);
+                a.effects();
+                b.effects();
+                if moved == 0 {
+                    break;
+                }
+            }
+            let winner = if crate::mediakey::beats(first_a, first_b) {
+                first_a
+            } else {
+                first_b
+            };
+            assert_eq!(a.held(channel), Some(winner));
+            assert_eq!(b.held(channel), Some(winner));
+        });
+    }
+
+    #[test]
+    fn speaking_is_told_to_the_server_once_per_change() {
+        let (tx, mut sent) = unbounded_channel();
+        let gateway = GatewayTx(tx);
+        let mut speaking = crate::session_effects::Speaking::default();
+        for now in [false, true, true, false, false] {
+            speaking.update(now, &gateway);
+        }
+        let told: Vec<bool> = std::iter::from_fn(|| sent.try_recv().ok())
+            .map(|m| match m {
+                ClientMessage::SetSpeaking { speaking } => speaking,
+                other => panic!("unexpected {other:?}"),
+            })
+            .collect();
+        assert_eq!(told, [true, false]);
+    }
+
+    #[test]
+    fn the_share_rooms_go_to_the_voice_service_once_per_change() {
+        use crate::voice_cmd::{VoiceCmd, VoiceTx};
+        let (mut state, _state_owner) = Store::new(AppState::empty());
+        let (settings, _settings_owner) = Store::new(crate::settings::ClientSettings::default());
+        let (tx, mut commands) = unbounded_channel();
+        let voice = VoiceTx(tx);
+        let drain = |commands: &mut UnboundedReceiver<VoiceCmd>| {
+            std::iter::from_fn(|| commands.try_recv().ok())
+                .map(|c| match c {
+                    VoiceCmd::SetScreenAudio { room } => format!("audio {room:?}"),
+                    VoiceCmd::SetSystemAudio { enabled, .. } => format!("system {enabled}"),
+                    VoiceCmd::SetScreenVideo { room, .. } => format!("video {room:?}"),
+                    _ => "other".into(),
+                })
+                .collect::<Vec<_>>()
+        };
+
+        let first = crate::features::screen_capture::reconcile(state, settings, None, &voice);
+        assert!(first.is_some());
+        assert_eq!(
+            drain(&mut commands),
+            ["audio None", "system false", "video None"]
+        );
+        let again =
+            crate::features::screen_capture::reconcile(state, settings, first.as_ref(), &voice);
+        assert!(again.is_none(), "nothing changed, so nothing is sent");
+        assert!(drain(&mut commands).is_empty());
+
+        let channel = Id::new_v4();
+        let room = ("wss://sfu".to_string(), "token".to_string());
+        {
+            let mut s = state.write();
+            s.self_user = Some(User {
+                pubkey: "me".into(),
+                username: "me".into(),
+            });
+            s.voice.force(CallState::Connected(channel));
+            s.screen_shares.insert(channel, vec!["peer".into()]);
+            s.screen_audio_token = Some(room.clone());
+        }
+        let watching =
+            crate::features::screen_capture::reconcile(state, settings, first.as_ref(), &voice);
+        assert_eq!(
+            watching.as_ref().and_then(|w| w.1.clone()),
+            Some(room.clone())
+        );
+        assert_eq!(drain(&mut commands)[0], format!("audio {:?}", Some(room)));
+    }
+
+    #[test]
+    fn a_share_is_announced_once_and_its_end_once() {
+        let (tx, mut sent) = unbounded_channel();
+        let gateway = GatewayTx(tx);
+        let channel = Id::new_v4();
+        let mut announced = None;
+        for sharing in [
+            (true, Some(channel)),
+            (true, Some(channel)),
+            (false, Some(channel)),
+        ] {
+            announced = crate::features::screen_capture::announce(announced, sharing, &gateway);
+        }
+        let told: Vec<bool> = std::iter::from_fn(|| sent.try_recv().ok())
+            .map(|m| match m {
+                ClientMessage::SetScreenShare { sharing, .. } => sharing,
+                other => panic!("unexpected {other:?}"),
+            })
+            .collect();
+        assert_eq!(told, [true, false]);
+        assert!(announced.is_none());
+    }
+}

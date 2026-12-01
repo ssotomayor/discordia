@@ -1,4 +1,5 @@
 use super::*;
+#[cfg(feature = "ui")]
 use crate::render_check::Checked;
 use livekit::webrtc::stats::{InboundRtpStats, OutboundRtpStats, RemoteInboundRtpStats};
 
@@ -145,9 +146,11 @@ fn displayed_loss_requires_valid_feedback_for_the_current_microphone() {
     assert_eq!(reported_microphone_loss(&stats[..1]), None);
 }
 
+#[cfg(feature = "ui")]
 #[tokio::test]
 #[ignore = "starts the bundled SFU; checks Opus FEC is negotiated and a new ceiling applies live"]
 async fn a_live_sender_negotiates_fec_and_takes_a_new_ceiling_without_reconnecting() {
+    use dioxus::prelude::*;
     use futures_util::StreamExt;
     use livekit::webrtc::audio_stream::native::NativeAudioStream;
     use livekit_api::access_token::{AccessToken, VideoGrants};

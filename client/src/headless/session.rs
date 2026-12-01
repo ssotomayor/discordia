@@ -1,11 +1,14 @@
-//! A server session, as `WorkspaceView` runs it, without Dioxus. Voice is not here
-//! yet: the gateway's voice commands go nowhere, and leaving stops no media.
+//! A server session, as `WorkspaceView` runs it, without Dioxus: the gateway, the
+//! voice service and the logic effects, and `Leaving` with its media teardown.
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use tokio::sync::{mpsc, watch};
 
 use super::account::{Account, Memo};
+use crate::features::screen_capture::{self, ScreenBridgeState};
+use crate::features::voice::{StreamPlaybackControls, start_voice_service};
 use crate::known_servers::KnownServer;
 use crate::net::{GatewayShutdown, spawn_gateway};
 use crate::nostr::service::NostrTx;
@@ -15,6 +18,8 @@ use crate::session_effects as effects;
 use crate::settings::ClientSettings;
 use crate::state::{AppState, GatewayTx, SessionMode, SessionParams};
 use crate::store::Store;
+use crate::voice_cmd::{VoiceCmd, VoiceTx};
+use crate::voice_handoff::Binding;
 
 const STOP_PATIENCE: Duration = Duration::from_secs(5);
 
@@ -34,9 +39,11 @@ pub(crate) struct Session {
     params: SessionParams,
     state: Store<AppState>,
     gateway: GatewayTx,
+    voice: VoiceTx,
     shutdown: GatewayShutdown,
     requests: mpsc::UnboundedReceiver<Request>,
     owner: Owner,
+    _handoff: Binding,
 }
 
 /// Where leaving goes: `on_disconnect` or `on_switch`.
@@ -69,14 +76,15 @@ impl Session {
         let state = account.state();
         let owner = Owner::new();
         let (requests_tx, requests) = mpsc::unbounded_channel();
-        let (gateway, shutdown) = service_task::owned_by(owner, || {
-            // No voice engine here: its commands are dropped with the receiver.
-            let (voice_tx, _) = mpsc::unbounded_channel();
+        let (gateway, voice, shutdown, handoff) = service_task::owned_by(owner, || {
+            let (voice_tx, playback) = start_voice_service(state);
             let lost = requests_tx.clone();
             let (gateway, shutdown) =
-                spawn_gateway(params.clone(), state, voice_tx, move |reason| {
+                spawn_gateway(params.clone(), state, voice_tx.clone(), move |reason| {
                     let _ = lost.send(Request::Lost(reason));
                 });
+            let voice = VoiceTx(voice_tx);
+            let handoff = account.handoff().bind(gateway.clone(), voice.clone());
             let watcher = Effects {
                 params: params.clone(),
                 state,
@@ -96,18 +104,30 @@ impl Session {
                 sent_name: None,
                 profile_sent_at: state.peek().profile_synced_at,
                 memos: Memos::default(),
+                media: Media {
+                    voice: voice.clone(),
+                    playback,
+                    sounds: effects::VoiceSounds::new(&state.peek()),
+                    speaking: effects::Speaking::default(),
+                    gains: (Vec::new(), None),
+                    announced: None,
+                    share: None,
+                },
             };
             service_task::spawn(watcher.run(state.changes(), account.settings().changes()));
             service_task::spawn(effects::expire_typing(state));
-            (gateway, shutdown)
+            service_task::spawn(crate::media_tokens::renew(state, gateway.clone()));
+            (gateway, voice, shutdown, handoff)
         });
         Self {
             params,
             state,
             gateway,
+            voice,
             shutdown,
             requests,
             owner,
+            _handoff: handoff,
         }
     }
 
@@ -119,6 +139,10 @@ impl Session {
         &self.gateway
     }
 
+    pub(crate) fn voice(&self) -> &VoiceTx {
+        &self.voice
+    }
+
     /// What the session asks of its owner; taken once.
     pub(crate) fn take_requests(&mut self) -> mpsc::UnboundedReceiver<Request> {
         std::mem::replace(&mut self.requests, mpsc::unbounded_channel().1)
@@ -128,10 +152,11 @@ impl Session {
         service_task::running_owned(self.owner)
     }
 
-    /// The non-media half of `Leaving` (trap 17), then what `on_disconnect` does
-    /// to the account, then the session's tasks end as its view would unmount.
+    /// `Leaving` (trap 17), then what `on_disconnect` does to the account, then
+    /// the session's tasks end as its view would unmount.
     pub(crate) async fn leave(self, then: Then) -> Left {
         self.gateway.send(ClientMessage::LeaveVoice);
+        effects::stop_media(&self.voice, crate::ports::stop_webview_media()).await;
         if tokio::time::timeout(effects::LEAVE_TIMEOUT, self.shutdown.close())
             .await
             .is_err()
@@ -173,6 +198,20 @@ struct Memos {
     attention: Memo<effects::AttentionInputs>,
     mention: Memo<Option<effects::MentionInputs>>,
     profile: Memo<i64>,
+    polling: Memo<bool>,
+    watching: Memo<HashSet<String>>,
+    sharing: Memo<(bool, Option<Id>)>,
+}
+
+/// What `WorkspaceView`'s media children hold between their effects' runs.
+struct Media {
+    voice: VoiceTx,
+    playback: StreamPlaybackControls,
+    sounds: effects::VoiceSounds,
+    speaking: effects::Speaking,
+    gains: (Vec<(String, f32)>, Option<u64>),
+    announced: Option<Id>,
+    share: Option<ScreenBridgeState>,
 }
 
 /// The effects `WorkspaceView` mounts that are logic, in its order, one pass per wake.
@@ -191,6 +230,7 @@ struct Effects {
     sent_name: Option<String>,
     profile_sent_at: i64,
     memos: Memos,
+    media: Media,
 }
 
 impl Effects {
@@ -298,5 +338,69 @@ impl Effects {
             self.profile_sent_at = at;
             effects::send_synced_profile(state, &self.params.identity.pubkey, &self.gateway);
         }
+        self.media_pass();
+    }
+
+    /// `VoiceSounds`, `VoiceSpeakingBridge`, `ScreenShareBridge` and `MediaKeyBridge`, in mount order.
+    fn media_pass(&mut self) {
+        let (state, settings) = (self.state, self.settings);
+        let (memos, media) = (&mut self.memos, &mut self.media);
+        let sounds = &mut media.sounds;
+        let phase = state.read().voice.phase();
+        sounds.phase(phase);
+        let viewing = state.read().screen_viewing.sharers();
+        sounds.viewing(viewing);
+        let cameras = effects::active_camera_watches(&state.read());
+        sounds.camera_viewing(cameras);
+        let report = effects::camera_watch_report(&state.read());
+        sounds.camera_report(report, &self.gateway);
+        let status = state.read().status;
+        sounds.status(status);
+        let sharing = state.read().screen_share.is_live();
+        sounds.sharing(sharing);
+        {
+            let s = state.read();
+            let me = s.self_user.as_ref().map(|u| u.pubkey.clone());
+            sounds.peers(s.voice.channel_id(), &s.voice_states, me.as_deref());
+            sounds.sharers(s.voice.channel_id(), &s.screen_shares, me.as_deref());
+        }
+        let speaking = state.read().voice.speaking;
+        media.speaking.update(speaking, &self.gateway);
+
+        // The voice bar sends this on every state change; the command is idempotent.
+        let polling = crate::voice_controls::stats_polling(&state.read());
+        if let VoiceCmd::SetStatsPolling { enabled } = polling
+            && memos.polling.changed(enabled).is_some()
+        {
+            media.voice.send(polling);
+        }
+
+        let watching = state.read().screen_viewing.sharers();
+        let watched = memos.watching.changed(watching.clone());
+        if watched.is_some() {
+            media.voice.send(VoiceCmd::SyncStreamWatches);
+        }
+        if let Some((desired, epoch)) =
+            screen_capture::stream_gains(state, &media.gains.0, media.gains.1)
+        {
+            screen_capture::apply_stream_gains(&watching, &desired, &media.playback, &media.voice);
+            media.gains = (desired, Some(epoch));
+        }
+        let sharing = {
+            let s = state.read();
+            (s.screen_share.is_live(), s.voice.channel_id())
+        };
+        if let Some(sharing) = memos.sharing.changed(sharing) {
+            media.announced = screen_capture::announce(media.announced, sharing, &self.gateway);
+        }
+        if let Some(sent) =
+            screen_capture::reconcile(state, settings, media.share.as_ref(), &media.voice)
+        {
+            media.share = Some(sent);
+        }
+
+        crate::mediakey::rekey_if_pending(state, &self.gateway);
+        let roster = crate::mediakey::roster(&state.read());
+        crate::mediakey::distribute(state, roster, &self.gateway);
     }
 }

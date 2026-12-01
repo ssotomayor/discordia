@@ -1,16 +1,19 @@
 //! The bodies of `WorkspaceView`'s effects that are logic, shared with `headless::session`.
 
 use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use tokio::time::Instant;
 
 use crate::known_servers::{KnownGuild, KnownServer};
-use crate::protocol::{ClientMessage, Id};
+use crate::protocol::{ClientMessage, Id, VoiceState};
 use crate::push::attention::{Gate, Poll};
 use crate::push::tap::{Here, PendingTap, Route};
 use crate::service_task::Task;
-use crate::state::{AppState, GatewayTx, ServerSession, SessionMode, SessionParams};
+use crate::state::{
+    AppState, ConnectionStatus, GatewayTx, ServerSession, SessionMode, SessionParams, VoicePhase,
+};
 use crate::store::{Store, prelude::*};
 
 /// A cap on the teardown, so a wedged webview or SFU cannot trap the session.
@@ -362,4 +365,242 @@ pub(crate) async fn find_code_mode(
             "No rendezvous in your list knows \u{201c}{typed}\u{201d}. Check the code, or add the rendezvous your friend publishes on."
         )),
     }
+}
+
+/// Stops this session's media before the gateway closes (trap 17): the native
+/// rooms through the voice service, the webview's through `webview`.
+pub(crate) async fn stop_media(voice: &crate::voice_cmd::VoiceTx, webview: crate::ports::Stopped) {
+    let (done_tx, done_rx) = tokio::sync::oneshot::channel();
+    voice.send(crate::voice_cmd::VoiceCmd::Disconnect {
+        done: Some(done_tx),
+    });
+    let teardown = async move {
+        let _ = webview.await;
+        let _ = done_rx.await;
+    };
+    if tokio::time::timeout(LEAVE_TIMEOUT, teardown).await.is_err() {
+        eprintln!("[discordia] media teardown timed out; leaving anyway");
+    }
+}
+
+/// The last speaking flag the server was told.
+#[derive(Default)]
+pub(crate) struct Speaking(bool);
+
+impl Speaking {
+    pub(crate) fn update(&mut self, now: bool, gateway: &GatewayTx) {
+        if now != self.0 {
+            self.0 = now;
+            gateway.send(ClientMessage::SetSpeaking { speaking: now });
+        }
+    }
+}
+
+pub(crate) fn active_camera_watches(state: &AppState) -> BTreeSet<String> {
+    let Some(channel) = state.voice.channel_id() else {
+        return BTreeSet::new();
+    };
+    state
+        .cameras_watching
+        .iter()
+        .filter(|pubkey| {
+            state.voice_states.iter().any(|voice| {
+                voice.user_pubkey == **pubkey
+                    && voice.camera_on
+                    && voice.channel_id == Some(channel)
+            })
+        })
+        .cloned()
+        .collect()
+}
+
+pub(crate) type CameraWatchReport = (bool, u64, Option<Id>, Vec<String>);
+
+pub(crate) fn camera_watch_report(s: &AppState) -> CameraWatchReport {
+    (
+        s.server_session() == ServerSession::Live && s.voice.phase() == VoicePhase::Connected,
+        s.voice_session_epoch,
+        s.voice.channel_id(),
+        active_camera_watches(s).into_iter().collect::<Vec<_>>(),
+    )
+}
+
+fn others_in(
+    channel: Option<Id>,
+    me: Option<&str>,
+    among: impl Fn(Id) -> Vec<String>,
+) -> Vec<String> {
+    match (channel, me) {
+        (Some(cid), Some(me)) => among(cid).into_iter().filter(|p| p != me).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The call's sounds and the camera watches the server is told, each step
+/// acting only on a change since the last one it saw.
+pub(crate) struct VoiceSounds {
+    phase: VoicePhase,
+    viewing: HashSet<String>,
+    camera_viewing: BTreeSet<String>,
+    camera_report: Option<(u64, Id, Vec<String>)>,
+    status: ConnectionStatus,
+    sharing: bool,
+    peers: (Option<Id>, Vec<String>),
+    sharers: (Option<Id>, Vec<String>),
+}
+
+impl VoiceSounds {
+    pub(crate) fn new(s: &AppState) -> Self {
+        Self {
+            phase: VoicePhase::Idle,
+            viewing: s.screen_viewing.sharers(),
+            camera_viewing: active_camera_watches(s),
+            camera_report: None,
+            status: ConnectionStatus::Connecting,
+            sharing: false,
+            peers: (None, Vec::new()),
+            sharers: (None, Vec::new()),
+        }
+    }
+
+    pub(crate) fn phase(&mut self, now: VoicePhase) {
+        let prev = self.phase;
+        if now == prev {
+            return;
+        }
+        self.phase = now;
+        match now {
+            VoicePhase::Connected => sfx("connect"),
+            VoicePhase::Idle | VoicePhase::Error
+                if matches!(prev, VoicePhase::Connected | VoicePhase::Connecting) =>
+            {
+                sfx("disconnect")
+            }
+            _ => {}
+        }
+    }
+
+    pub(crate) fn viewing(&mut self, now: HashSet<String>) {
+        if now == self.viewing {
+            return;
+        }
+        let started = now.iter().any(|pk| !self.viewing.contains(pk));
+        let stopped = self.viewing.iter().any(|pk| !now.contains(pk));
+        self.viewing = now;
+        if started {
+            sfx("watch-start");
+        } else if stopped {
+            sfx("watch-stop");
+        }
+    }
+
+    pub(crate) fn camera_viewing(&mut self, now: BTreeSet<String>) {
+        if now == self.camera_viewing {
+            return;
+        }
+        let started = now.iter().any(|pk| !self.camera_viewing.contains(pk));
+        let stopped = self.camera_viewing.iter().any(|pk| !now.contains(pk));
+        self.camera_viewing = now;
+        if started {
+            sfx("camera-watch-start");
+        }
+        if stopped {
+            sfx("camera-watch-stop");
+        }
+    }
+
+    pub(crate) fn camera_report(
+        &mut self,
+        (ready, epoch, channel, cameras): CameraWatchReport,
+        gateway: &GatewayTx,
+    ) {
+        if !ready {
+            self.camera_report = None;
+            return;
+        }
+        let Some(channel) = channel else {
+            self.camera_report = None;
+            return;
+        };
+        let next = (epoch, channel, cameras);
+        if self.camera_report.as_ref() == Some(&next) {
+            return;
+        }
+        gateway.send(ClientMessage::SetCameraWatching {
+            cameras: next.2.clone(),
+        });
+        self.camera_report = Some(next);
+    }
+
+    pub(crate) fn status(&mut self, now: ConnectionStatus) {
+        let prev = self.status;
+        if now == prev {
+            return;
+        }
+        self.status = now;
+        match (prev, now) {
+            (ConnectionStatus::Connecting, ConnectionStatus::Ready) => sfx("connect"),
+            (_, ConnectionStatus::Disconnected) => sfx("server-disconnect"),
+            _ => {}
+        }
+    }
+
+    pub(crate) fn sharing(&mut self, now: bool) {
+        if now == self.sharing {
+            return;
+        }
+        self.sharing = now;
+        if now {
+            sfx("stream-start");
+        } else {
+            sfx("stream-stop");
+        }
+    }
+
+    pub(crate) fn peers(&mut self, channel: Option<Id>, states: &[VoiceState], me: Option<&str>) {
+        let peers = others_in(channel, me, |cid| {
+            states
+                .iter()
+                .filter(|v| v.channel_id == Some(cid))
+                .map(|v| v.user_pubkey.clone())
+                .collect()
+        });
+        if channel != self.peers.0 {
+            self.peers = (channel, peers);
+            return;
+        }
+        if self.peers.1.iter().any(|p| !peers.contains(p)) {
+            sfx("peer-leave");
+        }
+        self.peers.1 = peers;
+    }
+
+    pub(crate) fn sharers(
+        &mut self,
+        channel: Option<Id>,
+        shares: &HashMap<Id, Vec<String>>,
+        me: Option<&str>,
+    ) {
+        let sharers = others_in(channel, me, |cid| {
+            shares.get(&cid).cloned().unwrap_or_default()
+        });
+        if channel != self.sharers.0 {
+            self.sharers = (channel, sharers);
+            return;
+        }
+        let prev = &self.sharers.1;
+        let started = sharers.iter().any(|p| !prev.contains(p));
+        let stopped = prev.iter().any(|p| !sharers.contains(p));
+        if started {
+            sfx("peer-stream-start");
+        }
+        if stopped {
+            sfx("peer-stream-stop");
+        }
+        self.sharers.1 = sharers;
+    }
+}
+
+fn sfx(name: &str) {
+    crate::native_sounds::play(name);
 }

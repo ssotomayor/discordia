@@ -12,7 +12,7 @@ struct MicrophoneTest {
 
 impl MicrophoneTest {
     async fn start(
-        state: Signal<AppState>,
+        state: Store<AppState>,
         requested: impl Fn() -> bool,
     ) -> Result<Option<Self>, String> {
         #[cfg(target_os = "android")]
@@ -118,8 +118,10 @@ fn in_call(state: &AppState) -> bool {
     ) || state.dm_call.is_some()
 }
 
+#[cfg(feature = "ui")]
 #[path = "voice_mic_setup.rs"]
 mod setup;
+#[cfg(feature = "ui")]
 pub use setup::MicrophoneTestPanel;
 
 async fn monitor_loop(

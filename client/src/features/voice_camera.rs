@@ -14,8 +14,8 @@ impl CameraPublisher {
     pub async fn connect(
         room: Arc<Room>,
         key: Option<String>,
-        mut state: Signal<AppState>,
-        mut settings: Signal<crate::settings::ClientSettings>,
+        mut state: Store<AppState>,
+        mut settings: Store<crate::settings::ClientSettings>,
         gateway: crate::state::GatewayTx,
     ) -> Result<Self, String> {
         let epoch = state.read().voice_session_epoch;
@@ -74,7 +74,7 @@ impl CameraPublisher {
         if let Some(message) = started.server() {
             gateway.send(message);
         }
-        let fatal_task = dioxus::prelude::spawn(async move {
+        let fatal_task = crate::service_task::spawn(async move {
             if let Some(e) = fatal_rx.recv().await {
                 let mut s = state.write();
                 if s.voice_session_epoch == epoch && s.camera.is_on() {
@@ -253,7 +253,7 @@ mod tests {
             )
             .await
             .unwrap();
-        let mut settings = crate::features::screenshare::native_settings("smooth");
+        let mut settings = crate::features::screen_capture::native_settings("smooth");
         settings.width = 640;
         settings.height = 360;
         settings.fps = 30;

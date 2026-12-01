@@ -7,15 +7,13 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use dioxus::prelude::*;
 
-use crate::features::voice::{VoiceCmd, VoiceTx, use_voice_tx};
+use crate::features::voice::{VoiceCmd, use_voice_tx};
 use crate::protocol::{
     ClientMessage, GuildSound, Id, MAX_SOUND_BYTES, MAX_SOUND_NAME_LEN, MAX_SOUND_SECS,
     MAX_SOUNDS_PER_GUILD, Permission,
 };
-use crate::state::{AppState, GatewayTx, VoicePhase, use_app_state, use_gateway};
+use crate::state::{AppState, use_app_state, use_gateway};
 
-/// Under the gateway's limit of ten notices per ten seconds.
-const PLAY_COOLDOWN: Duration = Duration::from_millis(1000);
 /// Under the gateway's thirty writes per ten seconds, with room for the
 /// person's other commands.
 const UPLOAD_SPACING: Duration = Duration::from_millis(400);
@@ -70,15 +68,7 @@ fn SoundboardPopover(guild_id: Id) -> Element {
     });
     let can_manage = state.read().can(guild_id, Permission::ManageGuild);
     let adjusting = state.read().soundboard_adjusting;
-    let deafened = state.read().voice.deafened();
-    let connected = state.read().voice.phase() == VoicePhase::Connected;
-    let blocked = if !connected {
-        Some("Waiting for voice to connect…")
-    } else if deafened {
-        Some("You're deafened")
-    } else {
-        None
-    };
+    let blocked = crate::voice_controls::sound_blocked(&state.read());
 
     // Opens above the button when there is room, since the voice bar sits low.
     let (x, y) = state.read().soundboard_anchor;
@@ -198,8 +188,8 @@ fn SoundboardPopover(guild_id: Id) -> Element {
                                         let id = sound.id;
                                         let favorite = settings.read().soundboard_favorites.contains(&id);
                                         let favorite_label = format!("{}: {}", crate::i18n::text(if favorite { "Remove sound from favorites" } else { "Add sound to favorites" }, &[]), sound.name);
-                                        let ready = blob_of(&state.read(), &sound).is_some();
-                                        let cooling = last_play().is_some_and(|t| t.elapsed() < PLAY_COOLDOWN);
+                                        let ready = crate::voice_controls::blob_of(&state.read(), &sound).is_some();
+                                        let cooling = crate::voice_controls::cooling(last_play());
                                         let gw = gateway.clone();
                                         let v = voice.clone();
                                         let title = match blocked {
@@ -216,11 +206,11 @@ fn SoundboardPopover(guild_id: Id) -> Element {
                                                     title: "{title}",
                                                     aria_label: "{sound.name}",
                                                     onclick: move |_| {
-                                                        if last_play().is_some_and(|t| t.elapsed() < PLAY_COOLDOWN) {
+                                                        if crate::voice_controls::cooling(last_play()) {
                                                             return;
                                                         }
                                                         last_play.set(Some(Instant::now()));
-                                                        play(state, gw.clone(), v.clone(), sound.clone());
+                                                        crate::voice_controls::play(state, gw.clone(), v.clone(), sound.clone());
                                                     },
                                                     if let Some(emoji) = sound.emoji.clone() {
                                                         span { class: "dxf-sound-emoji",
@@ -272,37 +262,6 @@ fn sound_groups(
         .cloned()
         .partition(|sound| favorites.contains(&sound.id));
     [favorites, others]
-}
-
-fn blob_of(s: &AppState, sound: &GuildSound) -> Option<(String, String)> {
-    let address = sound.audio.strip_prefix("media:")?;
-    let data_url = s.emoji_images.get(address).filter(|u| !u.is_empty())?;
-    Some((address.to_string(), data_url.clone()))
-}
-
-fn play(mut state: Signal<AppState>, gateway: GatewayTx, voice: VoiceTx, sound: GuildSound) {
-    let Some((address, data_url)) = blob_of(&state.peek(), &sound) else {
-        return;
-    };
-    spawn(async move {
-        let decoded =
-            tokio::task::spawn_blocking(move || crate::sound_decode::decoded(&address, &data_url))
-                .await;
-        match decoded {
-            Ok(Ok(pcm)) => {
-                voice.send(VoiceCmd::PlaySound { pcm });
-                gateway.send(ClientMessage::PlaySound { sound_id: sound.id });
-                let mut s = state.write();
-                if let Some(me) = s.self_user.as_ref().map(|u| u.pubkey.clone()) {
-                    s.recent_sounds.insert(me, (sound.name, Instant::now()));
-                }
-            }
-            Ok(Err(e)) => {
-                state.write().error_toast = Some(format!("Couldn't play {}: {e}", sound.name));
-            }
-            Err(_) => {}
-        }
-    });
 }
 
 #[component]
@@ -376,7 +335,7 @@ fn preview(state: &AppState, pcm: Arc<[f32]>) {
 }
 
 fn preview_sound(mut state: Signal<AppState>, sound: GuildSound) {
-    let Some((address, data_url)) = blob_of(&state.peek(), &sound) else {
+    let Some((address, data_url)) = crate::voice_controls::blob_of(&state.peek(), &sound) else {
         return;
     };
     spawn(async move {
@@ -729,7 +688,7 @@ pub fn SoundSettings(guild_id: Id) -> Element {
                     let id = sound.id;
                     let current = sound.name.clone();
                     let is_renaming = renaming() == Some(id);
-                    let ready = blob_of(&state.read(), &sound).is_some();
+                    let ready = crate::voice_controls::blob_of(&state.read(), &sound).is_some();
                     let adder = state.read().display_name(&sound.added_by);
                     let provenance = crate::features::guild_settings::provenance(
                         &sound.added_by,

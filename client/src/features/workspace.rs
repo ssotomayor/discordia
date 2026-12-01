@@ -3,16 +3,13 @@ use dioxus_grid_layout::{
     FloatRect, GridItem, GridLayout, GridPosition, LayoutMode, use_layout_store,
 };
 
-use crate::features::sounds::sfx;
 use crate::features::{
     channels::ChannelsColumn, chat::ChatView, guilds::GuildsSidebar, members::MembersPanel,
     voice::spawn_voice_service,
 };
 use crate::net::spawn_gateway;
-use crate::protocol::{ClientMessage, Id};
-use crate::state::{
-    ConnectionStatus, ServerSession, SessionParams, VoicePhase, use_app_state, use_gateway,
-};
+use crate::protocol::ClientMessage;
+use crate::state::{ConnectionStatus, ServerSession, SessionParams, use_app_state, use_gateway};
 
 const GRID_ROWS: u32 = 30;
 const GRID_GAP: f64 = 8.0;
@@ -520,19 +517,13 @@ pub fn WorkspaceView(
         let gateway_shutdown = gateway_shutdown.clone();
         leave_gateway.send(ClientMessage::LeaveVoice);
         spawn(async move {
-            let stop_webview = document::eval(STOP_WEBVIEW_MEDIA_JS);
-            let (done_tx, done_rx) = tokio::sync::oneshot::channel();
-            let _ = voice_tx.send(crate::features::voice::VoiceCmd::Disconnect {
-                done: Some(done_tx),
-            });
-            let teardown = async move {
-                let mut stop_webview = stop_webview;
+            let mut stop_webview = document::eval(STOP_WEBVIEW_MEDIA_JS);
+            let webview = Box::pin(async move {
                 let _ = stop_webview.recv::<bool>().await;
-                let _ = done_rx.await;
-            };
-            if tokio::time::timeout(LEAVE_TIMEOUT, teardown).await.is_err() {
-                eprintln!("[discordia] media teardown timed out; leaving anyway");
-            }
+                Ok(())
+            });
+            crate::session_effects::stop_media(&crate::features::voice::VoiceTx(voice_tx), webview)
+                .await;
             if tokio::time::timeout(LEAVE_TIMEOUT, gateway_shutdown.close())
                 .await
                 .is_err()
@@ -965,205 +956,63 @@ pub(crate) fn ErrorToast() -> Element {
 fn VoiceSounds() -> Element {
     let state = use_app_state();
     let gateway = use_gateway();
-    let phase = use_memo(move || state.read().voice.phase());
-    let mut last_phase = use_signal(|| VoicePhase::Idle);
-
-    use_effect(move || {
-        let now = phase();
-        let prev = *last_phase.peek();
-        if now == prev {
-            return;
-        }
-        last_phase.set(now);
-        match now {
-            VoicePhase::Connected => sfx("connect"),
-            VoicePhase::Idle | VoicePhase::Error
-                if matches!(prev, VoicePhase::Connected | VoicePhase::Connecting) =>
-            {
-                sfx("disconnect")
-            }
-            _ => {}
-        }
+    let sounds = use_hook(|| {
+        std::rc::Rc::new(std::cell::RefCell::new(
+            crate::session_effects::VoiceSounds::new(&state.peek()),
+        ))
     });
+    let phase = use_memo(move || state.read().voice.phase());
+    let on_phase = sounds.clone();
+    use_effect(move || on_phase.borrow_mut().phase(phase()));
 
     let viewing = use_memo(move || state.read().screen_viewing.sharers());
-    let mut last_viewing = use_signal(|| state.peek().screen_viewing.sharers());
+    let on_viewing = sounds.clone();
+    use_effect(move || on_viewing.borrow_mut().viewing(viewing()));
+
+    let camera_viewing =
+        use_memo(move || crate::session_effects::active_camera_watches(&state.read()));
+    let on_camera_viewing = sounds.clone();
     use_effect(move || {
-        let now = viewing();
-        let prev = last_viewing.peek().clone();
-        if now == prev {
-            return;
-        }
-        let started = now.iter().any(|pk| !prev.contains(pk));
-        let stopped = prev.iter().any(|pk| !now.contains(pk));
-        last_viewing.set(now.clone());
-        if started {
-            sfx("watch-start");
-        } else if stopped {
-            sfx("watch-stop");
-        }
+        on_camera_viewing
+            .borrow_mut()
+            .camera_viewing(camera_viewing())
     });
 
-    let camera_viewing = use_memo(move || active_camera_watches(&state.read()));
-    let mut last_camera_viewing = use_signal(|| active_camera_watches(&state.peek()));
+    let camera_watch_report =
+        use_memo(move || crate::session_effects::camera_watch_report(&state.read()));
+    let on_camera_report = sounds.clone();
     use_effect(move || {
-        let now = camera_viewing();
-        let prev = last_camera_viewing.peek().clone();
-        if now == prev {
-            return;
-        }
-        let started = now.iter().any(|pk| !prev.contains(pk));
-        let stopped = prev.iter().any(|pk| !now.contains(pk));
-        last_camera_viewing.set(now);
-        if started {
-            sfx("camera-watch-start");
-        }
-        if stopped {
-            sfx("camera-watch-stop");
-        }
-    });
-
-    let camera_watch_report = use_memo(move || {
-        let s = state.read();
-        (
-            s.server_session() == ServerSession::Live && s.voice.phase() == VoicePhase::Connected,
-            s.voice_session_epoch,
-            s.voice.channel_id(),
-            active_camera_watches(&s).into_iter().collect::<Vec<_>>(),
-        )
-    });
-    let mut last_camera_report = use_signal(|| None::<(u64, Id, Vec<String>)>);
-    use_effect(move || {
-        let (ready, epoch, channel, cameras) = camera_watch_report();
-        if !ready {
-            last_camera_report.set(None);
-            return;
-        }
-        let Some(channel) = channel else {
-            last_camera_report.set(None);
-            return;
-        };
-        let next = (epoch, channel, cameras);
-        if last_camera_report.peek().as_ref() == Some(&next) {
-            return;
-        }
-        gateway.send(crate::protocol::ClientMessage::SetCameraWatching {
-            cameras: next.2.clone(),
-        });
-        last_camera_report.set(Some(next));
+        on_camera_report
+            .borrow_mut()
+            .camera_report(camera_watch_report(), &gateway)
     });
 
     let status = use_memo(move || state.read().status);
-    let mut last_status = use_signal(|| ConnectionStatus::Connecting);
-    use_effect(move || {
-        let now = status();
-        let prev = *last_status.peek();
-        if now == prev {
-            return;
-        }
-        last_status.set(now);
-        match (prev, now) {
-            (ConnectionStatus::Connecting, ConnectionStatus::Ready) => sfx("connect"),
-            (_, ConnectionStatus::Disconnected) => sfx("server-disconnect"),
-            _ => {}
-        }
-    });
+    let on_status = sounds.clone();
+    use_effect(move || on_status.borrow_mut().status(status()));
 
     let sharing = use_memo(move || state.read().screen_share.is_live());
-    let mut last_sharing = use_signal(|| false);
-    use_effect(move || {
-        let now = sharing();
-        if now == *last_sharing.peek() {
-            return;
-        }
-        last_sharing.set(now);
-        if now {
-            sfx("stream-start");
-        } else {
-            sfx("stream-stop");
-        }
-    });
+    let on_sharing = sounds.clone();
+    use_effect(move || on_sharing.borrow_mut().sharing(sharing()));
 
     let voice_channel = use_memo(move || state.read().voice.channel_id());
     let voice_states = use_memo(move || state.read().voice_states.clone());
     let self_pk = use_memo(move || state.read().self_user.as_ref().map(|u| u.pubkey.clone()));
-    let mut last_peers_channel = use_signal(|| None::<Id>);
-    let mut last_peers = use_signal(Vec::<String>::new);
+    let on_peers = sounds.clone();
     use_effect(move || {
-        let ch = voice_channel();
-        let states = voice_states();
-        let me = self_pk();
-        let peers: Vec<String> = match (&ch, &me) {
-            (Some(cid), Some(me_pk)) => states
-                .iter()
-                .filter(|v| v.channel_id == Some(*cid) && &v.user_pubkey != me_pk)
-                .map(|v| v.user_pubkey.clone())
-                .collect(),
-            _ => Vec::new(),
-        };
-        if ch != *last_peers_channel.peek() {
-            last_peers_channel.set(ch);
-            last_peers.set(peers);
-            return;
-        }
-        let prev = last_peers.peek().clone();
-        let left = prev.iter().any(|p| !peers.contains(p));
-        if left {
-            sfx("peer-leave");
-        }
-        last_peers.set(peers);
+        on_peers
+            .borrow_mut()
+            .peers(voice_channel(), &voice_states(), self_pk().as_deref())
     });
 
     let screen_shares = use_memo(move || state.read().screen_shares.clone());
-    let mut last_shares_channel = use_signal(|| None::<Id>);
-    let mut last_sharers = use_signal(Vec::<String>::new);
     use_effect(move || {
-        let ch = voice_channel();
-        let shares = screen_shares();
-        let me = self_pk();
-        let sharers: Vec<String> = match (&ch, &me) {
-            (Some(cid), Some(me_pk)) => shares
-                .get(cid)
-                .map(|v| v.iter().filter(|p| *p != me_pk).cloned().collect())
-                .unwrap_or_default(),
-            _ => Vec::new(),
-        };
-        if ch != *last_shares_channel.peek() {
-            last_shares_channel.set(ch);
-            last_sharers.set(sharers);
-            return;
-        }
-        let prev = last_sharers.peek().clone();
-        let started = sharers.iter().any(|p| !prev.contains(p));
-        let stopped = prev.iter().any(|p| !sharers.contains(p));
-        if started {
-            sfx("peer-stream-start");
-        }
-        if stopped {
-            sfx("peer-stream-stop");
-        }
-        last_sharers.set(sharers);
+        sounds
+            .borrow_mut()
+            .sharers(voice_channel(), &screen_shares(), self_pk().as_deref())
     });
 
     rsx! { Fragment {} }
-}
-
-fn active_camera_watches(state: &crate::state::AppState) -> std::collections::BTreeSet<String> {
-    let Some(channel) = state.voice.channel_id() else {
-        return std::collections::BTreeSet::new();
-    };
-    state
-        .cameras_watching
-        .iter()
-        .filter(|pubkey| {
-            state.voice_states.iter().any(|voice| {
-                voice.user_pubkey == **pubkey
-                    && voice.camera_on
-                    && voice.channel_id == Some(channel)
-            })
-        })
-        .cloned()
-        .collect()
 }
 
 #[component]
@@ -1171,15 +1020,13 @@ fn VoiceSpeakingBridge() -> Element {
     let state = use_app_state();
     let gateway = use_gateway();
     let speaking = use_memo(move || state.read().voice.speaking);
-    let mut last = use_signal(|| false);
-
-    use_effect(move || {
-        let now = speaking();
-        if now != *last.peek() {
-            last.set(now);
-            gateway.send(ClientMessage::SetSpeaking { speaking: now });
-        }
+    let last = use_hook(|| {
+        std::rc::Rc::new(std::cell::RefCell::new(
+            crate::session_effects::Speaking::default(),
+        ))
     });
+
+    use_effect(move || last.borrow_mut().update(speaking(), &gateway));
 
     rsx! { Fragment {} }
 }

@@ -499,14 +499,7 @@ pub fn ChannelsColumn() -> Element {
                                             connected: in_this,
                                             occupants: occupants,
                                             self_pubkey: self_user.as_ref().map(|u| u.pubkey.clone()),
-                                            on_join: move |_| {
-                                                if state.peek().dm_call.is_some() {
-                                                    state.write().error_toast = Some("End your DM call before joining a voice channel.".into());
-                                                    return;
-                                                }
-                                                tracing::debug!(channel_id = %cid, "join voice clicked");
-                                                g_join.send(state.read().voice.join_message(cid));
-                                            },
+                                            on_join: move |_| crate::voice_controls::join(state, &g_join, cid),
                                         }
                                     }
                                 }
@@ -1998,8 +1991,7 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
     {
         let v_stats = voice.clone();
         use_effect(move || {
-            let active = state.read().connected_voice_channel().is_some();
-            v_stats.send(crate::features::voice::VoiceCmd::SetStatsPolling { enabled: active });
+            v_stats.send(crate::voice_controls::stats_polling(&state.read()));
         });
     }
 
@@ -2035,10 +2027,7 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
                         class: "col-start-2 row-start-1 row-span-2 justify-self-end h-9 px-2.5 flex items-center justify-center gap-1.5 rounded-lg border text-[11.5px] font-semibold text-[var(--danger)] transition-colors hover:brightness-125",
                         style: "background-color: color-mix(in srgb, var(--danger) 10%, transparent); border-color: color-mix(in srgb, var(--danger) 35%, transparent);",
                         title: crate::i18n::text("Leave voice", &[]),
-                        onclick: move |_| {
-                            g_for_hang.send(ClientMessage::LeaveVoice);
-                            v_for_hang.send(VoiceCmd::Disconnect { done: None });
-                        },
+                        onclick: move |_| crate::voice_controls::leave(&g_for_hang, &v_for_hang),
                         span { class: "block w-4 h-4", dangerous_inner_html: crate::features::icons::PHONE_HANGUP }
                         {crate::i18n::text("Leave", &[])}
                     }
@@ -2054,12 +2043,7 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
                             "flex-1 h-9 flex items-center justify-center rounded-lg border transition-colors border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--border-strong)]"
                         },
                         title: crate::i18n::label(mute_label),
-                        onclick: move |_| {
-                            let followup = state.write().voice.change_mute(crate::state::MuteChange::ToggleMute);
-                            if let Some(followup) = followup {
-                                followup.send(&g_for_mute, &v_for_mute);
-                            }
-                        },
+                        onclick: move |_| crate::voice_controls::change_mute(state, crate::state::MuteChange::ToggleMute, Some((&g_for_mute, &v_for_mute))),
                         dangerous_inner_html: if muted { crate::features::icons::MIC_OFF } else { crate::features::icons::MIC },
                     }
                     button {
@@ -2069,12 +2053,7 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
                             "flex-1 h-9 flex items-center justify-center rounded-lg border transition-colors border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--border-strong)]"
                         },
                         title: if deafened { crate::i18n::text("undeafen", &[]) } else { crate::i18n::text("deafen", &[]) },
-                        onclick: move |_| {
-                            let followup = state.write().voice.change_mute(crate::state::MuteChange::ToggleDeafen);
-                            if let Some(followup) = followup {
-                                followup.send(&g_for_deafen, &v_for_deafen);
-                            }
-                        },
+                        onclick: move |_| crate::voice_controls::change_mute(state, crate::state::MuteChange::ToggleDeafen, Some((&g_for_deafen, &v_for_deafen))),
                         dangerous_inner_html: if deafened {
                             crate::features::icons::HEADPHONES_OFF
                         } else {
