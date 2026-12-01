@@ -19,4 +19,5 @@ Needs JDK 21 and an SDK with platform 35. Release is unsigned: CI signs with `sc
 | `locales/messages.json` | asset, and test resource |
 | `android/res`, `android/debug/res` | resource source sets |
 | `assets/icon-1024.png` | copied to `drawable-nodpi/discordia_logo.png` at build time |
+| `assets/globe-land.bin` | copied into the APK's assets at build time; tests read it through `discordia.globeLand` |
 | `assets/fonts/*.woff2` | decompressed once into `app/src/main/res/font/*.ttf` (Android cannot load woff2); redo when they change |

@@ -19,9 +19,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,12 +46,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -76,6 +76,7 @@ import com.discordia.app.ui.AppViewModel
 import com.discordia.app.ui.chat.ChatPane
 import com.discordia.app.ui.chat.ChatViewModel
 import com.discordia.app.ui.components.DxIcons
+import com.discordia.app.ui.social.DmMenu
 
 private val NAV_HEIGHT = 56.dp
 
@@ -369,6 +370,7 @@ private fun WorkspaceOverlays(
                     )
                 }
             }
+            is Overlay.DmMenu -> DmMenu(core, overlay.channelId, overlay.at - origin, onClose = close)
             is Overlay.ChannelAccess -> {
                 val channel = channels.firstOrNull { it.id == overlay.channelId }
                 val owner = guilds.firstOrNull { it.id == channel?.guildId }

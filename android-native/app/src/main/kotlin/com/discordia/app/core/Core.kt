@@ -2,13 +2,18 @@ package com.discordia.app.core
 
 import com.discordia.app.i18n.Language
 import com.discordia.app.model.AttachmentDraft
+import com.discordia.app.model.BackupSummary
+import com.discordia.app.model.BlobServers
 import com.discordia.app.model.Channel
 import com.discordia.app.model.ChannelAccess
 import com.discordia.app.model.ChannelKind
 import com.discordia.app.model.ChannelPosition
 import com.discordia.app.model.ChatWindow
 import com.discordia.app.model.ConnectionStatus
+import com.discordia.app.model.Contact
+import com.discordia.app.model.DirectoryAnswer
 import com.discordia.app.model.DividerStyle
+import com.discordia.app.model.DmCall
 import com.discordia.app.model.DmRow
 import com.discordia.app.model.FoundIdentity
 import com.discordia.app.model.Gif
@@ -16,6 +21,7 @@ import com.discordia.app.model.Guild
 import com.discordia.app.model.Identity
 import com.discordia.app.model.IdentityDraft
 import com.discordia.app.model.KnownServer
+import com.discordia.app.model.LastSession
 import com.discordia.app.model.Member
 import com.discordia.app.model.MentionCandidate
 import com.discordia.app.model.MyAccount
@@ -60,8 +66,64 @@ interface Core {
     val session: StateFlow<Session?>
     val connection: StateFlow<ConnectionStatus>
     fun connect(serverKey: String)
-    fun joinByCode(code: String)
+
+    /** By code through [rendezvous]; null asks every rendezvous (`find_code`), whose miss is the failure. */
+    suspend fun joinByCode(code: String, rendezvous: String?): Result<Unit>
+
+    /** `SessionMode::Remote`: a `quic://`, `wss://` or loopback `ws://` address (trap 15). */
+    suspend fun connectAddress(address: String): Result<Unit>
     fun disconnect()
+
+    // Home (`home.rs`, `connect.rs`): no server session here (trap 7).
+    val lastSession: StateFlow<LastSession?>
+    fun reconnect()
+
+    /** Why the last connect ended (`HomeView`'s `error`), in the core's English; the next connect clears it. */
+    val connectError: StateFlow<String?>
+    val rendezvousServers: StateFlow<List<String>>
+
+    /** `add_rendezvous` with an address already composed by `composeRendezvous`. */
+    fun addRendezvous(url: String)
+
+    /** The last one stays: without a rendezvous there is no list and no code. */
+    fun removeRendezvous(url: String)
+
+    /** Every rendezvous's `/discover`, in list order. */
+    suspend fun discoverServers(): List<DirectoryAnswer>
+
+    // The account card (`connect.rs` `IdentityCard`).
+    fun rename(displayName: String)
+
+    /** The key stays on this machine; setup lists it again. */
+    fun signOut()
+
+    /** Null when the key was imported without one, or its sealed phrase derives another key (trap 23). */
+    suspend fun recoveryPhrase(): String?
+    fun identityFilePath(): String?
+    val blobServers: StateFlow<BlobServers>
+
+    /** Null is "Off — inside the message". */
+    fun setEmojiServer(url: String?)
+
+    /** `blossom::normalize_server`, then selected; a failure is the form's English. */
+    fun addEmojiServer(address: String): Result<Unit>
+    fun removeBlobServer(url: String)
+
+    /** Null turns encrypted DM pictures off. */
+    fun setDmFileServer(url: String?)
+
+    /** `dm_image::public_url`, then selected; a failure is its English. */
+    fun addDmFileServer(address: String): Result<Unit>
+
+    // Google Drive backup (`google_backup.rs`): Drive calls and the format are the core's, the token `Platform.driveAccessToken`.
+    val googleDriveAvailable: Boolean
+
+    /** [password] null is the unprotected backup. */
+    suspend fun backUpToGoogle(password: String?): Result<Unit>
+    suspend fun googleBackups(): Result<List<BackupSummary>>
+
+    /** Opens one of [googleBackups] and signs in with it. */
+    suspend fun restoreFromGoogle(pubkey: String, password: String?): Result<Unit>
 
     val guilds: StateFlow<List<Guild>>
     val channels: StateFlow<List<Channel>>
@@ -193,7 +255,7 @@ interface Core {
     fun setChannelAccess(channelId: String, access: ChannelAccess?)
     fun setChannelMuted(channelId: String, muted: Boolean)
 
-    // DMs: the list here; the conversation itself is the DMs step's.
+    // DMs (`home.rs` `SocialPanel`, `dm_requests.rs`, `dm_menu.rs`); a conversation is [chat] with `isDm`.
     val dms: StateFlow<List<DmRow>>
     val dmRequests: StateFlow<Int>
     fun openDm(channelId: String)
@@ -203,6 +265,48 @@ interface Core {
 
     /** `forget_dm`: this machine only; the relays keep their copy. */
     fun forgetDm(pubkey: String)
+
+    /** `dms_by_recency(Request)`: keys I share nothing with (#311). */
+    val dmRequestList: StateFlow<List<DmRow>>
+    val contacts: StateFlow<List<Contact>>
+    fun acceptDm(pubkey: String)
+    fun ignoreDm(pubkey: String)
+
+    /** `NostrCmd::SetMute`: the public mute list, so its messages are dropped. */
+    fun blockDm(pubkey: String)
+    fun setDmMuted(channelId: String, muted: Boolean)
+
+    /** A conversation a notification tap asked for (`dm_notification_open`), until [dmNotificationHandled]. */
+    val dmNotificationOpen: StateFlow<String?>
+    fun dmNotificationHandled()
+
+    // Encrypted DM pictures (`dm_images.rs`).
+    /** A row is on screen or gone: a picture loads only while someone looks, and leaves memory after. */
+    fun watchDmImage(messageId: String, watching: Boolean)
+
+    /** A ready picture's bytes, held in memory only: [original] once the viewer asks. */
+    suspend fun dmImage(messageId: String, original: Boolean): ByteArray?
+
+    /** A failed or evicted download, again; an upload goes through [retry]. */
+    fun retryDmImage(messageId: String)
+    fun cancelDmImage(messageId: String)
+
+    /** `open_once`, then the message is deleted: the bytes are the only copy left. A failure is also [errorToast]. */
+    suspend fun openViewOnce(channelId: String, messageId: String): Result<ByteArray>
+
+    // DM calls (`dm_call.rs`): voice is the core's; mute and deafen are [toggleMute] and [toggleDeafen].
+    val dmCall: StateFlow<DmCall?>
+    fun startCall(peer: String)
+    fun acceptCall()
+    fun declineCall()
+    fun endCall()
+
+    /** `mic_volume`, 0 to 200. */
+    val micVolume: StateFlow<Int>
+    fun setMicVolume(percent: Int)
+
+    /** `user_muted`: I stop hearing them; they are not told. */
+    fun setUserMuted(pubkey: String, muted: Boolean)
 
     // Voice: the state is drawn now; the calls behind these commands come with the voice step.
     val voiceOccupants: StateFlow<List<VoiceOccupant>>

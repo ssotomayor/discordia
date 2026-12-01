@@ -11,6 +11,12 @@ sealed interface PictureSource {
     /** A file this app holds: a pending attachment's private copy. */
     data class Local(val path: String) : PictureSource
 
+    /** A decrypted DM picture, which only the core's memory holds. */
+    data class DmImage(val messageId: String) : PictureSource
+
+    /** Bytes held by whoever shows them: an opened view-once picture, whose message is already gone. */
+    class Held(val bytes: ByteArray) : PictureSource
+
     companion object {
         /** Anything else draws nothing: a model field is either a sentinel or a GIPHY rendition. */
         fun of(raw: String?): PictureSource? {

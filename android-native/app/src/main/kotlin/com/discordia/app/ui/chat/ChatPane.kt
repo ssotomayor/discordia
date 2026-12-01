@@ -1,6 +1,7 @@
 package com.discordia.app.ui.chat
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -29,6 +31,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
@@ -53,6 +56,8 @@ import com.discordia.app.theme.DisplayTracking
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
 import com.discordia.app.ui.AppViewModel
+import com.discordia.app.ui.call.CallButton
+import com.discordia.app.ui.call.CallViewModel
 
 /** `ChatView` on a phone: header, history, who is typing, composer; the long-press menu over all of it. */
 @Composable
@@ -99,7 +104,8 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, modifier: Modifi
     val recent by vm.recentEmoji.collectAsStateWithLifecycle()
     val unicode = remember(vm) { vm.unicodeEmoji() }
     val saving = remember(vm) { EmojiSaving(vm::saveEmoji, vm::removeSavedEmoji) }
-    val actions = remember(vm, jumps, viewer) {
+    val calls: CallViewModel = viewModel(factory = AppViewModel.Factory)
+    val actions = remember(vm, jumps, viewer, calls) {
         RowActions(
             onLongPress = { row, at, bounds -> overlay = RowOverlay.Menu(row, at - origin, bounds.translate(-origin)) },
             onSwipeReply = vm::swipeReply,
@@ -114,6 +120,13 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, modifier: Modifi
             onImage = { viewer.open(ViewerTarget.Media(it.media)) },
             onDownload = vm::download,
             downloadOf = { vm.downloads[it] },
+            onDmImage = { viewer.open(ViewerTarget.Dm(it.id)) },
+            onDmImageAction = vm::retryDmImage,
+            onDmImageCancel = vm::cancelDmImage,
+            onDmImageWatch = vm::watchDmImage,
+            onViewOnce = { row -> vm.openViewOnce(row) { bytes -> viewer.open(ViewerTarget.Held(bytes)) } },
+            viewOnceOpening = { it in vm.viewOnce.opening },
+            callBack = { window.dmPeer?.let { CallButton(calls, it, redial = true) } },
         )
     }
 
@@ -131,7 +144,7 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, modifier: Modifi
     CompositionLocalProvider(LocalEmojiPictures provides pictures) {
         Box(modifier.fillMaxWidth().onGloballyPositioned { origin = it.positionInRoot() }) {
             Column(Modifier.fillMaxSize()) {
-                Header(window)
+                Header(window, calls)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when {
                         window.loading -> HistorySkeleton()
@@ -361,7 +374,7 @@ private fun MarkReadWhileShown(window: ChatWindow, vm: ChatViewModel) {
 }
 
 @Composable
-private fun Header(window: ChatWindow) {
+private fun Header(window: ChatWindow, calls: CallViewModel) {
     val colors = Ember.colors
     Row(
         Modifier
@@ -383,6 +396,23 @@ private fun Header(window: ChatWindow) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 12.dp).weight(1f, fill = false).semantics { heading() },
         )
+        if (window.isDm) {
+            Box(Modifier.weight(1f))
+            window.dmPeer?.let { CallButton(calls, it) }
+            val tip = t("End-to-end encrypted and sent over Nostr relays, not through this server. The relays cannot read it and cannot see who sent it. Your conversation follows your key to any server.")
+            val badge = RoundedCornerShape(4.dp)
+            Text(
+                t("🔒 private · relays"),
+                color = colors.textDim,
+                fontSize = 10.sp,
+                maxLines = 1,
+                modifier = Modifier
+                    .padding(start = 12.dp)
+                    .border(1.dp, colors.border, badge)
+                    .semantics { contentDescription = tip }
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
         window.topic?.let {
             Text(
                 it,

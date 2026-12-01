@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.i18n.t
 import com.discordia.app.model.Channel
@@ -68,6 +70,9 @@ import com.discordia.app.theme.DisplayFamily
 import com.discordia.app.theme.DisplayTracking
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
+import com.discordia.app.ui.AppViewModel
+import com.discordia.app.ui.call.CallPanel
+import com.discordia.app.ui.call.CallViewModel
 import com.discordia.app.ui.chat.discriminator
 import com.discordia.app.ui.components.Avatar
 import com.discordia.app.ui.components.DxIcons
@@ -76,6 +81,7 @@ import com.discordia.app.ui.components.PressPoint
 import com.discordia.app.ui.components.TouchTarget
 import com.discordia.app.ui.components.dashedBorder
 import com.discordia.app.ui.components.trackPress
+import com.discordia.app.ui.social.RequestList
 
 /** `channels.rs` `ChannelsColumn`: a guild's channels, or the DM list in DM mode, over the account panel. */
 @Composable
@@ -131,7 +137,14 @@ fun ChannelsColumn(
                 )
             }
         }
-        // The DM call strip (`dm_call::CallPanel`) comes with the DMs step.
+        val dmCall by core.dmCall.collectAsStateWithLifecycle()
+        if (dmCall != null) {
+            val calls: CallViewModel = viewModel(factory = AppViewModel.Factory)
+            val reach = (LocalConfiguration.current.screenHeightDp * 0.45f).dp
+            Box(Modifier.fillMaxWidth().heightIn(max = reach).verticalScroll(rememberScrollState())) {
+                CallPanel(calls, embedded = true)
+            }
+        }
         UserPanel(vm, myVoice)
     }
 }
@@ -499,7 +512,7 @@ private fun DmList(vm: WorkspaceViewModel, selected: String?, onOpenChat: () -> 
         if (requests > 0 || showRequests) {
             RequestsToggle(requests) { showRequests = !showRequests }
         }
-        // `dm_requests::RequestList` comes with the DMs step.
+        if (showRequests) RequestList(core, onOpenChat)
         if (dms.isEmpty()) {
             Text(
                 t("No conversations yet. Paste someone's npub above, or click a member."),
@@ -511,7 +524,7 @@ private fun DmList(vm: WorkspaceViewModel, selected: String?, onOpenChat: () -> 
         }
         for (dm in dms) {
             key(dm.channelId) {
-                DmRowItem(dm, dm.channelId == selected) {
+                DmRowItem(dm, dm.channelId == selected, onMenu = { at -> vm.show(Overlay.DmMenu(dm.channelId, at)) }) {
                     core.openDm(dm.channelId)
                     onOpenChat()
                 }
@@ -537,22 +550,27 @@ private fun RequestsToggle(count: Int, onClick: () -> Unit) {
     }
 }
 
-/**
- * `dxf-dm-row`; its ✕ shows only on hover, which a phone has none of, and its long-press menu
- * (`dm_menu.rs`) comes with the DMs step.
- */
+/** `dxf-dm-row`; its ✕ shows only on hover, which a phone has none of. A long press opens `dm_menu.rs`. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DmRowItem(dm: DmRow, active: Boolean, onClick: () -> Unit) {
+private fun DmRowItem(dm: DmRow, active: Boolean, onMenu: (Offset) -> Unit, onClick: () -> Unit) {
     val colors = Ember.colors
     val shape = RoundedCornerShape(12.dp)
     val muted = t("Muted")
+    val press = remember { PressPoint() }
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .clip(shape)
             .background(if (active) colors.accentSoft else Color.Transparent)
-            .clickable(role = Role.Button, onClick = onClick)
+            .trackPress(press)
+            .combinedClickable(
+                role = Role.Button,
+                onLongClickLabel = if (dm.muted) t("Unmute this conversation") else t("Mute this conversation"),
+                onLongClick = { press.inRoot()?.let(onMenu) },
+                onClick = onClick,
+            )
             .semantics { selected = active }
             .padding(7.dp),
         verticalAlignment = Alignment.CenterVertically,

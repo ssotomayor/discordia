@@ -101,10 +101,12 @@ private fun ZoomViewer(target: ViewerTarget, onClose: () -> Unit) {
     val close by rememberUpdatedState(onClose)
     BackEntry(BackPriority.IMAGE_VIEWER) { close() }
 
-    val upgrades = target is ViewerTarget.Media
+    val upgrades = target is ViewerTarget.Media || target is ViewerTarget.Dm
     val source = when (target) {
         is ViewerTarget.Media -> PictureSource.Media(target.sentinel)
         is ViewerTarget.Local -> PictureSource.Local(target.path)
+        is ViewerTarget.Dm -> PictureSource.DmImage(target.messageId)
+        is ViewerTarget.Held -> PictureSource.Held(target.bytes)
     }
     var progress by remember { mutableStateOf(ViewerProgress.start(upgrades)) }
     var natural by remember { mutableStateOf<Pair<Float, Float>?>(null) }

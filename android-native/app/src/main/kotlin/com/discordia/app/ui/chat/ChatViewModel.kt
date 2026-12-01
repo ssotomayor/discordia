@@ -101,6 +101,10 @@ class ChatViewModel(
     /** Each file card's download, by its sentinel. */
     val downloads = mutableStateMapOf<String, Download>()
 
+    /** View-once pictures being opened: one open at a time each. */
+    var viewOnce by mutableStateOf(ViewOnceOpen())
+        private set
+
     private val anchors = HashMap<String, ScrollAnchor>()
     private var lastTyping: Long? = null
 
@@ -393,6 +397,18 @@ class ChatViewModel(
     fun pin(row: MessageRow) = core.pin(row.channelId, row.id, !row.pinned)
     fun bookmark(row: MessageRow) = core.toggleBookmark(row.channelId, row.id)
     fun retry(row: MessageRow) = core.retry(row.id)
+    fun watchDmImage(messageId: String, watching: Boolean) = core.watchDmImage(messageId, watching)
+    fun retryDmImage(row: MessageRow) = core.retryDmImage(row.id)
+    fun cancelDmImage(row: MessageRow) = core.cancelDmImage(row.id)
+
+    /** The bytes go straight to [show]: once opened, the viewer holds the only copy. */
+    fun openViewOnce(row: MessageRow, show: (ByteArray) -> Unit) {
+        viewOnce = viewOnce.start(row.id) ?: return
+        viewModelScope.launch {
+            core.openViewOnce(row.channelId, row.id).onSuccess(show)
+            viewOnce = viewOnce.finish(row.id)
+        }
+    }
     fun copy(row: MessageRow) = platform.copyText(row.content)
     fun openLink(url: String) = platform.openExternal(url)
     fun loadOlder(channelId: String) = core.loadOlder(channelId)

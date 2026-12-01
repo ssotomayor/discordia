@@ -40,7 +40,7 @@ enum class ConnectionStatus { Connecting, Reconnecting, Ready, Disconnected }
 
 /** Nostr relays carrying DMs: `nostr_relays_up` against the configured list. */
 @Immutable
-data class RelayCount(val up: Int, val total: Int)
+data class RelayCount(val up: Int, val total: Int, val links: List<RelayLink> = emptyList())
 
 /** The server this account is in, while a session exists (`AppState::server_session`). */
 @Immutable

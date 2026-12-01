@@ -2,13 +2,22 @@ package com.discordia.app.core
 
 import com.discordia.app.i18n.Language
 import com.discordia.app.model.AttachmentDraft
+import com.discordia.app.model.BackupSummary
+import com.discordia.app.model.BlobServers
+import com.discordia.app.model.CallOutcome
+import com.discordia.app.model.CallRecord
 import com.discordia.app.model.Channel
 import com.discordia.app.model.ChannelAccess
 import com.discordia.app.model.ChannelKind
 import com.discordia.app.model.ChannelPosition
 import com.discordia.app.model.ChatWindow
 import com.discordia.app.model.ConnectionStatus
+import com.discordia.app.model.Contact
+import com.discordia.app.model.DirectoryAnswer
 import com.discordia.app.model.DividerStyle
+import com.discordia.app.model.DmCall
+import com.discordia.app.model.DmImageStatus
+import com.discordia.app.model.DmLast
 import com.discordia.app.model.DmRow
 import com.discordia.app.model.FoundIdentity
 import com.discordia.app.model.Gif
@@ -17,6 +26,7 @@ import com.discordia.app.model.Identity
 import com.discordia.app.model.IdentityDraft
 import com.discordia.app.model.KnownGuild
 import com.discordia.app.model.KnownServer
+import com.discordia.app.model.LastSession
 import com.discordia.app.model.Member
 import com.discordia.app.model.MentionCandidate
 import com.discordia.app.model.MyAccount
@@ -74,6 +84,7 @@ class FakeCore(private val scope: CoroutineScope) : Core {
 
     override suspend fun confirmIdentity(draft: IdentityDraft, displayName: String): Result<Unit> {
         delay(SHORT)
+        phrases[draft.pubkey] = draft.phrase
         return save(draft.pubkey, displayName, hasPhrase = true)
     }
 
@@ -86,7 +97,9 @@ class FakeCore(private val scope: CoroutineScope) : Core {
                     "Word count must be 12, 15, 18, 21, or 24",
             )
         }
-        return save(sha256(words.joinToString(" ")), displayName, hasPhrase = true)
+        val pubkey = sha256(words.joinToString(" "))
+        phrases[pubkey] = words.joinToString(" ")
+        return save(pubkey, displayName, hasPhrase = true)
     }
 
     override suspend fun importPrivateKey(key: String, displayName: String): Result<Unit> {
@@ -104,6 +117,7 @@ class FakeCore(private val scope: CoroutineScope) : Core {
         val found = identitiesFlow.value.firstOrNull { it.pubkey == pubkey }
             ?: return failure("that identity is no longer on this machine")
         activeFlow.value = Identity(found.pubkey, found.npub, found.displayName, hasPhrase = true, avatar = FakeMedia.avatarOf(found.pubkey))
+        signedIn()
         return Result.success(Unit)
     }
 
@@ -117,10 +131,26 @@ class FakeCore(private val scope: CoroutineScope) : Core {
         val npub = "npub1" + pubkey.take(58)
         identitiesFlow.update { list -> sorted(list.filterNot { it.pubkey == pubkey } + FoundIdentity(pubkey, npub, displayName)) }
         activeFlow.value = Identity(pubkey, npub, displayName, hasPhrase, avatar = FakeMedia.avatarOf(pubkey))
+        signedIn()
         return Result.success(Unit)
     }
 
-    override val relays: StateFlow<RelayCount> = MutableStateFlow(RelayCount(up = 3, total = 4)).asStateFlow()
+    private val phrases = HashMap<String, String>().apply { put(PEOPLE[0].pubkey, SAMPLE_PHRASE) }
+    private var callScheduled = false
+
+    private fun signedIn() {
+        if (callScheduled) return
+        callScheduled = true
+        call.scheduleIncoming(PEOPLE[1].pubkey, after = INCOMING_AFTER)
+    }
+
+    private val home = FakeHome(PEOPLE)
+    override val relays: StateFlow<RelayCount> = home.relays
+    override val lastSession: StateFlow<LastSession?> = home.lastSession
+    override val connectError: StateFlow<String?> = home.connectError.asStateFlow()
+    override val rendezvousServers: StateFlow<List<String>> = home.rendezvous
+    override val blobServers: StateFlow<BlobServers> = home.blobServers
+    override val googleDriveAvailable: Boolean = true
 
     private val knownFlow = MutableStateFlow(SERVERS.map { it.known })
     override val knownServers: StateFlow<List<KnownServer>> = knownFlow.asStateFlow()
@@ -147,7 +177,28 @@ class FakeCore(private val scope: CoroutineScope) : Core {
     override val myVoice: StateFlow<MyVoice> = workspace.voice.asStateFlow()
     override val myAccount: StateFlow<MyAccount?> = workspace.account
     override val dms: StateFlow<List<DmRow>> = workspace.dms.asStateFlow()
-    override val dmRequests: StateFlow<Int> = MutableStateFlow(1).asStateFlow()
+    private val requestFlow = MutableStateFlow(sampleRequests())
+    override val dmRequestList: StateFlow<List<DmRow>> = requestFlow.asStateFlow()
+    private val requestCount = MutableStateFlow(requestFlow.value.size)
+    override val dmRequests: StateFlow<Int> = requestCount.asStateFlow()
+    override val contacts: StateFlow<List<Contact>> = MutableStateFlow(
+        listOf(PEOPLE[0], PEOPLE[2], PEOPLE[5]).map { Contact(it.pubkey, it.name, FakeMedia.avatarOf(it.pubkey)) },
+    ).asStateFlow()
+    private val notificationFlow = MutableStateFlow<String?>(null)
+    override val dmNotificationOpen: StateFlow<String?> = notificationFlow.asStateFlow()
+
+    init {
+        workspace.dms.update { sampleInbox(it) }
+    }
+
+    private val call = FakeCall(
+        scope,
+        nameOf = { workspace.nameOf(it) },
+        avatarOf = { FakeMedia.avatarOf(it) },
+        onBusy = { busy -> workspace.updateVoice { it.copy(dmCall = busy) } },
+    )
+    override val dmCall: StateFlow<DmCall?> = call.call
+    override val micVolume: StateFlow<Int> = call.micVolume
 
     private val blobs = FakeMedia().apply {
         shape(FakeChat.SUNSET, 1600, 900)
@@ -193,6 +244,8 @@ class FakeCore(private val scope: CoroutineScope) : Core {
     private fun connectTo(serverKey: String, guildId: String?) {
         val server = knownFlow.value.firstOrNull { it.key == serverKey } ?: return
         leave()
+        home.connectError.value = null
+        home.remember(server.label)
         val index = SERVERS.indexOfFirst { it.known.key == serverKey }
         sessionFlow.value = Session(server, isOperator = SERVERS.getOrNull(index)?.operator == true)
         connectionFlow.value = ConnectionStatus.Connecting
@@ -200,6 +253,11 @@ class FakeCore(private val scope: CoroutineScope) : Core {
         railFlow.value = RailState(dmUnread = unreadDms(), reach = others.associateWith { ServerReach.Checking })
         sessionJob = scope.launch {
             delay(CONNECT)
+            if (server.route.contains(UNREACHABLE)) {
+                leave()
+                home.connectError.value = "Couldn't reach ${server.label}.\n\nquic: timed out after 10s\nroute: ${server.route}"
+                return@launch
+            }
             if (index >= 0) workspace.load(index) else workspace.loadAdHocNamed(server.label)
             connectionFlow.value = ConnectionStatus.Ready
             val known = SERVERS.map { it.known.key }.toSet()
@@ -217,14 +275,87 @@ class FakeCore(private val scope: CoroutineScope) : Core {
         }
     }
 
-    override fun joinByCode(code: String) {
+    override suspend fun joinByCode(code: String, rendezvous: String?): Result<Unit> {
         val trimmed = code.trim()
-        if (trimmed.isEmpty()) return
-        val key = "code:$RENDEZVOUS|$trimmed"
+        if (trimmed.isEmpty()) return Result.success(Unit)
+        val through = rendezvous ?: home.findCode(trimmed)
+            ?: return failure("No rendezvous in your list knows \u201c$trimmed\u201d. Check the code, or add the rendezvous your friend publishes on.")
+        val key = "code:$through|$trimmed"
         if (knownFlow.value.none { it.key == key }) {
-            knownFlow.update { it + KnownServer(key, trimmed, "Code $trimmed via ${RENDEZVOUS.substringAfter("://")}", emptyList()) }
+            knownFlow.update { it + KnownServer(key, trimmed, "Code $trimmed via ${through.substringAfter("://")}", emptyList()) }
         }
         connect(key)
+        return Result.success(Unit)
+    }
+
+    override suspend fun connectAddress(address: String): Result<Unit> {
+        val url = address.trim()
+        val host = url.substringAfter("://").substringBefore('/').substringBeforeLast(':')
+        if (url.startsWith("ws://") && host != "127.0.0.1" && host != "localhost" && host != "[::1]") {
+            return failure(
+                "$url would travel in the clear, readable by everyone on the way. Ask the host for their quic:// address, or use wss:// through a TLS proxy.",
+            )
+        }
+        if (!url.startsWith("quic://") && !url.startsWith("wss://") && !url.startsWith("ws://")) {
+            return failure("invalid URL: relative URL without a base")
+        }
+        val key = "remote:$url"
+        if (knownFlow.value.none { it.key == key }) {
+            knownFlow.update { it + KnownServer(key, host, url, emptyList()) }
+        }
+        connect(key)
+        return Result.success(Unit)
+    }
+
+    override fun reconnect() {
+        val label = home.lastSession.value?.label ?: return
+        knownFlow.value.firstOrNull { it.label == label }?.let { connect(it.key) }
+    }
+
+    override fun addRendezvous(url: String) = home.addRendezvous(url)
+    override fun removeRendezvous(url: String) = home.removeRendezvous(url)
+    override suspend fun discoverServers(): List<DirectoryAnswer> = home.discover()
+
+    // The account card.
+
+    override fun rename(displayName: String) {
+        val me = activeFlow.value ?: return
+        activeFlow.value = me.copy(displayName = displayName)
+        identitiesFlow.update { list -> sorted(list.map { if (it.pubkey == me.pubkey) it.copy(displayName = displayName) else it }) }
+    }
+
+    override fun signOut() {
+        leave()
+        call.end()
+        activeFlow.value = null
+    }
+
+    override suspend fun recoveryPhrase(): String? {
+        delay(SHORT)
+        return activeFlow.value?.pubkey?.let { phrases[it] }
+    }
+
+    override fun identityFilePath(): String? =
+        activeFlow.value?.let { "/data/user/0/com.discordia.app.debug/no_backup/discordia/identities/${it.pubkey}.json" }
+
+    override fun setEmojiServer(url: String?) = home.setEmoji(url)
+    override fun addEmojiServer(address: String): Result<Unit> = home.addEmoji(address)
+    override fun removeBlobServer(url: String) = home.removeServer(url)
+    override fun setDmFileServer(url: String?) = home.setDmFiles(url)
+    override fun addDmFileServer(address: String): Result<Unit> = home.addDmFiles(address)
+
+    // Google Drive.
+
+    override suspend fun backUpToGoogle(password: String?): Result<Unit> {
+        val me = activeFlow.value ?: return failure("Couldn't prepare the backup.")
+        return home.backUp(me.pubkey, me.displayName, password)
+    }
+
+    override suspend fun googleBackups(): Result<List<BackupSummary>> = home.list()
+
+    override suspend fun restoreFromGoogle(pubkey: String, password: String?): Result<Unit> {
+        val name = home.open(pubkey, password).getOrElse { return Result.failure(it) }
+        return save(pubkey, name, hasPhrase = false)
     }
 
     override fun disconnect() = leave()
@@ -237,6 +368,8 @@ class FakeCore(private val scope: CoroutineScope) : Core {
         sessionFlow.value = null
         connectionFlow.value = ConnectionStatus.Disconnected
         workspace.clear()
+        // DM calls are the account's and outlive the server (trap 7).
+        if (call.call.value != null) workspace.updateVoice { it.copy(dmCall = true) }
         selectionFlow.value = Selection(dmMode = false, guildId = null, channelId = null)
         railFlow.value = RailState()
         switchFlow.value = null
@@ -340,8 +473,8 @@ class FakeCore(private val scope: CoroutineScope) : Core {
         current.channelId?.takeIf { !current.dmMode }?.let { id -> current.guildId?.let { remembered[it] = id } }
         val preferred = workspace.dms.value.firstOrNull { it.channelId == current.channelId }
             ?: workspace.dms.value.firstOrNull()
-        fakeChat.close()
         selectionFlow.value = Selection(dmMode = true, guildId = current.guildId, channelId = preferred?.channelId)
+        showDm(preferred?.channelId)
         refreshDmProfile()
     }
 
@@ -429,10 +562,21 @@ class FakeCore(private val scope: CoroutineScope) : Core {
     override fun openDm(channelId: String) {
         val current = selectionFlow.value
         workspace.dms.update { list -> list.map { if (it.channelId == channelId) it.copy(unread = 0) else it } }
+        requestFlow.update { list -> list.map { if (it.channelId == channelId) it.copy(unread = 0) else it } }
         railFlow.update { it.copy(dmUnread = unreadDms()) }
-        fakeChat.close()
         selectionFlow.value = Selection(dmMode = true, guildId = current.guildId, channelId = channelId)
+        showDm(channelId)
         refreshDmProfile()
+    }
+
+    private fun showDm(channelId: String?) {
+        val inbox = workspace.dms.value.firstOrNull { it.channelId == channelId }
+        val row = inbox ?: requestFlow.value.firstOrNull { it.channelId == channelId }
+        if (row == null) {
+            fakeChat.close()
+            return
+        }
+        fakeChat.openDm(row.channelId, row.peerPubkey, row.name, accepted = inbox != null)
     }
 
     override fun startDm(pubkey: String) {
@@ -450,8 +594,127 @@ class FakeCore(private val scope: CoroutineScope) : Core {
         val gone = workspace.dms.value.firstOrNull { it.peerPubkey == pubkey } ?: return
         workspace.dms.update { list -> list.filterNot { it.peerPubkey == pubkey } }
         railFlow.update { it.copy(dmUnread = unreadDms()) }
-        if (selectionFlow.value.channelId == gone.channelId) selectionFlow.update { it.copy(channelId = null) }
+        if (selectionFlow.value.channelId == gone.channelId) {
+            fakeChat.close()
+            selectionFlow.update { it.copy(channelId = null) }
+        }
         refreshDmProfile()
+    }
+
+    override fun acceptDm(pubkey: String) {
+        val row = requestFlow.value.firstOrNull { it.peerPubkey == pubkey } ?: return
+        dropRequest(pubkey)
+        workspace.dms.update { listOf(row) + it }
+        fakeChat.setAccepted(row.channelId, accepted = true)
+        railFlow.update { it.copy(dmUnread = unreadDms()) }
+    }
+
+    override fun ignoreDm(pubkey: String) = dropRequest(pubkey)
+
+    override fun blockDm(pubkey: String) {
+        dropRequest(pubkey)
+        forgetDm(pubkey)
+    }
+
+    private fun dropRequest(pubkey: String) {
+        val gone = requestFlow.value.firstOrNull { it.peerPubkey == pubkey } ?: return
+        requestFlow.update { list -> list.filterNot { it.peerPubkey == pubkey } }
+        requestCount.value = requestFlow.value.size
+        if (selectionFlow.value.channelId == gone.channelId && workspace.dms.value.none { it.peerPubkey == pubkey }) {
+            fakeChat.close()
+            selectionFlow.update { it.copy(channelId = null) }
+        }
+    }
+
+    override fun setDmMuted(channelId: String, muted: Boolean) =
+        workspace.dms.update { list -> list.map { if (it.channelId == channelId) it.copy(muted = muted) else it } }
+
+    override fun dmNotificationHandled() {
+        notificationFlow.value = null
+    }
+
+    // Encrypted DM pictures: drawn like any fake picture, from a sentinel made of the message id.
+
+    override fun watchDmImage(messageId: String, watching: Boolean) {
+        if (!watching) return
+        val image = fakeChat.rowOf(messageId)?.dmImage ?: return
+        if (!image.viewOnce && image.accepted && image.status == DmImageStatus.Waiting) loadDmImage(messageId)
+    }
+
+    private fun loadDmImage(messageId: String) {
+        fakeChat.updateRow(messageId) { row -> row.copy(dmImage = row.dmImage?.copy(status = DmImageStatus.Loading, error = null)) }
+        scope.launch {
+            delay(CONNECT)
+            fakeChat.updateRow(messageId) { row -> row.copy(dmImage = row.dmImage?.copy(status = DmImageStatus.Ready)) }
+        }
+    }
+
+    override suspend fun dmImage(messageId: String, original: Boolean): ByteArray? {
+        val sentinel = FakeMedia.sentinel("dm:$messageId", "png")
+        fakeChat.rowOf(messageId)?.dmImage?.let { image ->
+            if (image.width != null && image.height != null) blobs.shape(sentinel, image.width, image.height)
+        }
+        return if (original) blobs.original(sentinel) else blobs.preview(sentinel)
+    }
+
+    override fun retryDmImage(messageId: String) = loadDmImage(messageId)
+
+    override fun cancelDmImage(messageId: String) {
+        val row = fakeChat.rowOf(messageId) ?: return
+        fakeChat.delete(row.channelId, messageId)
+    }
+
+    override suspend fun openViewOnce(channelId: String, messageId: String): Result<ByteArray> {
+        delay(CONNECT)
+        val bytes = blobs.original(FakeMedia.sentinel("dm:$messageId", "png"))
+        if (bytes == null) {
+            toastFlow.value = "This picture was already opened."
+            return Result.failure(CoreError("This picture was already opened."))
+        }
+        fakeChat.delete(channelId, messageId)
+        return Result.success(bytes)
+    }
+
+    // DM calls.
+
+    override fun startCall(peer: String) = call.start(peer)
+    override fun acceptCall() = call.accept()
+    override fun declineCall() = call.end()
+    override fun endCall() = call.end()
+    override fun setMicVolume(percent: Int) = call.setMic(percent)
+    override fun setUserMuted(pubkey: String, muted: Boolean) = call.setPeerMuted(pubkey, muted)
+
+    /** The sample inbox: a preview of every kind, newest first once sorted. */
+    private fun sampleInbox(held: List<DmRow>): List<DmRow> {
+        val now = System.currentTimeMillis()
+        val lasts = listOf(
+            DmLast(now - 4 * MINUTE, mine = false, content = "see you **tonight**", plain = "see you tonight", image = false),
+            DmLast(now - 3 * HOUR, mine = true, content = "", plain = "", image = true),
+            DmLast(now - 26 * HOUR, mine = true, content = "", plain = "", image = false, call = CallRecord(CallOutcome.Answered, outgoing = true)),
+        )
+        val more = listOf(PEOPLE[3], PEOPLE[5]).map { person ->
+            DmRow("dm-" + person.pubkey.take(8), person.pubkey, person.name, unread = 0, muted = false, avatar = FakeMedia.avatarOf(person.pubkey))
+        }
+        val extra = listOf(
+            DmLast(now - 50 * MINUTE, mine = false, content = "", plain = "", image = false, call = CallRecord(CallOutcome.Missed, outgoing = false)),
+            null,
+        )
+        return held.mapIndexed { i, row -> row.copy(last = lasts.getOrNull(i)) } + more.mapIndexed { i, row -> row.copy(last = extra[i]) }
+    }
+
+    private fun sampleRequests(): List<DmRow> {
+        val now = System.currentTimeMillis()
+        return listOf(PEOPLE[6], PEOPLE[7]).mapIndexed { i, person ->
+            DmRow(
+                "dm-" + person.pubkey.take(8),
+                person.pubkey,
+                person.name,
+                unread = 1 - i,
+                muted = false,
+                avatar = FakeMedia.avatarOf(person.pubkey),
+                last = DmLast(now - (i + 1) * 2 * HOUR, mine = false, content = if (i == 0) "hi! saw you in **Makers**" else "is this the right key?", plain = "", image = false),
+            )
+        }
     }
 
     private fun unreadDms(): Int = workspace.dms.value.sumOf { it.unread }
@@ -488,7 +751,10 @@ class FakeCore(private val scope: CoroutineScope) : Core {
     override fun toggleSoundboard() = workspace.updateVoice { it.copy(soundboardOpen = !it.soundboardOpen) }
     override fun toggleWatchScreen(pubkey: String) = workspace.toggleWatch(screen = true, pubkey)
     override fun toggleWatchCamera(pubkey: String) = workspace.toggleWatch(screen = false, pubkey)
-    override fun setUserVolume(pubkey: String, percent: Int) = workspace.setVolume(pubkey, percent)
+    override fun setUserVolume(pubkey: String, percent: Int) {
+        workspace.setVolume(pubkey, percent)
+        call.setPeerVolume(pubkey, percent)
+    }
 
     // Members.
 
@@ -544,7 +810,12 @@ class FakeCore(private val scope: CoroutineScope) : Core {
         const val STICKER_BYTES = 2L * 1024 * 1024
         const val CONNECT = 700L
         const val PROBE = 500L
-        const val RENDEZVOUS = "wss://rendezvous.discordia.world"
+        const val RENDEZVOUS = FakeHome.RENDEZVOUS
+        const val UNREACHABLE = "down.example"
+        const val MINUTE = 60_000L
+        const val HOUR = 3_600_000L
+        const val INCOMING_AFTER = 25_000L
+        const val SAMPLE_PHRASE = "ember forest garden harbor island jungle kettle lantern meadow orbit pepper quartz"
         const val HEX_DIGITS = "0123456789abcdefABCDEF"
 
         val PEOPLE = listOf(

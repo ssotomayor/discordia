@@ -23,6 +23,11 @@ enum class MediaVariant { Preview, Original, Cached }
 /** What Coil is handed for a sentinel; [attempt] only makes a retry a new request. */
 internal data class MediaRequest(val sentinel: String, val variant: MediaVariant, val still: Boolean, val attempt: Int)
 
+internal data class DmImageRequest(val messageId: String, val original: Boolean, val attempt: Int)
+
+/** No keyer: without a key Coil keeps it out of the memory cache, so the holder's copy is the only one. */
+internal class HeldRequest(val bytes: ByteArray)
+
 class MediaUnavailable(sentinel: String) : Exception("media unavailable: $sentinel")
 
 /**
@@ -34,6 +39,9 @@ class Pictures(context: Context, core: Core) {
         .components {
             add(MediaKeyer())
             add(MediaFetcher.Factory(core))
+            add(DmImageKeyer())
+            add(DmImageFetcher.Factory(core))
+            add(HeldFetcher.Factory())
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) add(ImageDecoderDecoder.Factory()) else add(GifDecoder.Factory())
         }
         .memoryCache { MemoryCache.Builder(context).maxSizePercent(MEMORY_SHARE).build() }
@@ -69,5 +77,37 @@ private class MediaFetcher(private val request: MediaRequest, private val option
 
     class Factory(private val core: Core) : Fetcher.Factory<MediaRequest> {
         override fun create(data: MediaRequest, options: Options, imageLoader: ImageLoader): Fetcher = MediaFetcher(data, options, core)
+    }
+}
+
+private class DmImageKeyer : Keyer<DmImageRequest> {
+    override fun key(data: DmImageRequest, options: Options): String = "dm:${data.messageId}#${data.original}"
+}
+
+private class DmImageFetcher(private val request: DmImageRequest, private val options: Options, private val core: Core) : Fetcher {
+    override suspend fun fetch(): FetchResult {
+        val bytes = core.dmImage(request.messageId, request.original)
+        if (bytes == null || bytes.isEmpty()) throw MediaUnavailable(request.messageId)
+        return SourceResult(
+            source = ImageSource(Buffer().write(bytes), options.context),
+            mimeType = null,
+            dataSource = DataSource.MEMORY,
+        )
+    }
+
+    class Factory(private val core: Core) : Fetcher.Factory<DmImageRequest> {
+        override fun create(data: DmImageRequest, options: Options, imageLoader: ImageLoader): Fetcher = DmImageFetcher(data, options, core)
+    }
+}
+
+private class HeldFetcher(private val request: HeldRequest, private val options: Options) : Fetcher {
+    override suspend fun fetch(): FetchResult = SourceResult(
+        source = ImageSource(Buffer().write(request.bytes), options.context),
+        mimeType = null,
+        dataSource = DataSource.MEMORY,
+    )
+
+    class Factory : Fetcher.Factory<HeldRequest> {
+        override fun create(data: HeldRequest, options: Options, imageLoader: ImageLoader): Fetcher = HeldFetcher(data, options)
     }
 }

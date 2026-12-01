@@ -167,6 +167,11 @@ object DxIcons {
         "phone_hangup",
         "M3 11a16 16 0 0 1 18 0l1 3a1 1 0 0 1-1.2 1.3l-4-1a1 1 0 0 1-.8-1v-1.8a11 11 0 0 0-8 0v1.8a1 1 0 0 1-.8 1l-4 1A1 1 0 0 1 2 14z",
     )
+    val Phone = stroke(
+        "phone",
+        "M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3.1 5.2 2 2 0 0 1 5.1 3h3a2 2 0 0 1 2 1.7c.1.9.3 1.8.6 2.6a2 2 0 0 1-.5 2.1L9 10.7a16 16 0 0 0 4.3 4.3l1.3-1.2a2 2 0 0 1 2.1-.5c.8.3 1.7.5 2.6.6a2 2 0 0 1 2.7 3z",
+    )
+    val Shield = stroke("shield", "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z")
     val SpeakerOff = stroke("speaker_off", "M11 5 L6 9 L2 9 L2 15 L6 15 L11 19 L11 5Z", "M23 9L17 15", "M17 9L23 15")
     val UserPlus = stroke(
         "user_plus",

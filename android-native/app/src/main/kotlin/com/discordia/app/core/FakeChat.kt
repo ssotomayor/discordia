@@ -2,10 +2,14 @@ package com.discordia.app.core
 
 import android.graphics.BitmapFactory
 import com.discordia.app.model.AttachmentDraft
+import com.discordia.app.model.CallOutcome
+import com.discordia.app.model.CallRecord
 import com.discordia.app.model.Channel
 import com.discordia.app.model.ChatWindow
 import com.discordia.app.model.CustomEmoji
 import com.discordia.app.model.Delivery
+import com.discordia.app.model.DmImage
+import com.discordia.app.model.DmImageStatus
 import com.discordia.app.model.EmojiGroup
 import com.discordia.app.model.FileRef
 import com.discordia.app.model.Gif
@@ -69,6 +73,34 @@ internal class FakeChat(
         channel = null
         typing = emptyList()
         flow.value = null
+    }
+
+    /** A DM's other person, and whether they are in my inbox (the only standing whose pictures load). */
+    private class DmPeer(val key: String, val name: String, var accepted: Boolean)
+
+    private val dmPeers = HashMap<String, DmPeer>()
+
+    /** A conversation has no channel: it is drawn as one with no guild. */
+    fun openDm(channelId: String, peerKey: String, peerName: String, accepted: Boolean) {
+        dmPeers[channelId] = DmPeer(peerKey, peerName, accepted)
+        open(Channel(channelId, "", peerName, com.discordia.app.model.ChannelKind.Text, null, 0))
+    }
+
+    fun setAccepted(channelId: String, accepted: Boolean) {
+        val peer = dmPeers[channelId] ?: return
+        peer.accepted = accepted
+        histories[channelId]?.rows?.replaceAll { stored ->
+            stored.row.dmImage?.let { stored.copy(row = stored.row.copy(dmImage = it.copy(accepted = accepted))) } ?: stored
+        }
+        publish()
+    }
+
+    fun rowOf(messageId: String): MessageRow? =
+        histories.values.firstNotNullOfOrNull { history -> history.rows.firstOrNull { it.row.id == messageId }?.row }
+
+    fun updateRow(messageId: String, change: (MessageRow) -> MessageRow) {
+        val channelId = histories.entries.firstOrNull { (_, h) -> h.rows.any { it.row.id == messageId } }?.key ?: return
+        update(channelId, messageId) { it.copy(row = change(it.row)) }
     }
 
     fun open(channel: Channel) {
@@ -279,7 +311,7 @@ internal class FakeChat(
     /** Someone answers a send a moment later, typing first, so the indicator and the follow show. */
     private fun answer(channelId: String) {
         typingJob?.cancel()
-        val (key, name) = people[(sent * 3) % people.size]
+        val (key, name) = dmPeers[channelId]?.let { it.key to it.name } ?: people[(sent * 3) % people.size]
         if (key == me()?.first) return
         typingJob = scope.launch {
             typing = listOf(name)
@@ -337,7 +369,7 @@ internal class FakeChat(
         channelId = channel.id,
         name = channel.name,
         topic = channel.topic,
-        isDm = false,
+        isDm = channel.id in dmPeers,
         loading = loading,
         rows = rows,
         hasOlder = hasOlder,
@@ -347,9 +379,14 @@ internal class FakeChat(
         typing = typing,
         canSend = !(channel.name == READ_ONLY && !operator()),
         quickReactions = quickReactions(),
-        customEmoji = EMOJI.map { it.copy(guildId = channel.guildId, guildName = guildName(channel.guildId), savedAs = saved[it.media]) },
+        customEmoji = if (channel.id in dmPeers) {
+            EMOJI.filter { it.media in saved }.map { it.copy(savedAs = saved[it.media]) }
+        } else {
+            EMOJI.map { it.copy(guildId = channel.guildId, guildName = guildName(channel.guildId), savedAs = saved[it.media]) }
+        },
         gifs = true,
-        stickers = true,
+        stickers = channel.id !in dmPeers,
+        dmPeer = dmPeers[channel.id]?.key,
     )
 
     /** `quick_reactions`: the latest usable here, topped up from the defaults. */
@@ -369,6 +406,7 @@ internal class FakeChat(
     }
 
     private fun sample(channel: Channel): History {
+        dmPeers[channel.id]?.let { return dmSample(channel.id, it) }
         val now = System.currentTimeMillis()
         val seed = abs(channel.id.hashCode())
         val (myKey, myName) = me() ?: (people[0].first to people[0].second)
@@ -462,6 +500,40 @@ internal class FakeChat(
         )
     }
 
+    /** Every row kind a conversation draws: delivery marks, pictures, view-once both ways, call history. */
+    private fun dmSample(channelId: String, peer: DmPeer): History {
+        val now = System.currentTimeMillis()
+        val (myKey, myName) = me() ?: (people[0].first to people[0].second)
+        val rows = ArrayList<Stored>()
+        var at = now - 40 * DM_LINES.size * MINUTE
+        DM_LINES.forEachIndexed { i, line ->
+            at += 40 * MINUTE
+            val mine = i % 3 == 1
+            val (key, name) = if (mine) myKey to myName else peer.key to peer.name
+            rows.add(Stored(row("$channelId-$i", channelId, key, name, at, line), emptyMap()))
+        }
+        fun add(row: MessageRow, reactors: Map<String, List<String>> = emptyMap()) {
+            at += 3 * MINUTE
+            rows.add(Stored(row.copy(createdAtMillis = at), reactors))
+        }
+        fun picture(viewOnce: Boolean, status: DmImageStatus, mine: Boolean, upload: Boolean = false, error: String? = null) =
+            DmImage(viewOnce, status, mine, peer.accepted, upload, error, if (viewOnce) null else 1200, if (viewOnce) null else 900, if (viewOnce) null else "harbour.jpg")
+        val earlier = rows[rows.size - 2].row
+        add(row("$channelId-missed", channelId, peer.key, peer.name, 0, "").copy(call = CallRecord(CallOutcome.Missed, outgoing = false)))
+        add(row("$channelId-answered", channelId, myKey, myName, 0, "").copy(call = CallRecord(CallOutcome.Answered, outgoing = true)))
+        add(row("$channelId-reply", channelId, peer.key, peer.name, 0, "sorry, was on the train", reply = quote(earlier)), mapOf("👍" to listOf(myKey)))
+        add(row("$channelId-caption", channelId, peer.key, peer.name, 0, "the harbour this morning"))
+        add(row("$channelId-picture", channelId, peer.key, peer.name, 0, "").copy(dmImage = picture(false, DmImageStatus.Ready, mine = false)))
+        add(row("$channelId-evicted", channelId, peer.key, peer.name, 0, "").copy(dmImage = picture(false, DmImageStatus.Evicted, mine = false)))
+        add(row("$channelId-broken", channelId, peer.key, peer.name, 0, "").copy(dmImage = picture(false, DmImageStatus.Failed, mine = false, error = "Couldn't decrypt this image.")))
+        add(row("$channelId-once", channelId, peer.key, peer.name, 0, "").copy(dmImage = picture(true, DmImageStatus.Waiting, mine = false)))
+        add(row("$channelId-once-mine", channelId, myKey, myName, 0, "").copy(dmImage = picture(true, DmImageStatus.Ready, mine = true)))
+        add(row("$channelId-accepted", channelId, myKey, myName, 0, "see you at eight"))
+        add(row("$channelId-failed", channelId, myKey, myName, 0, "did this go through?", delivery = Delivery.Failed))
+        add(row("$channelId-pending", channelId, myKey, myName, 0, "bringing snacks", delivery = Delivery.Pending))
+        return History(rows, from = (rows.size - PAGE).coerceAtLeast(0), unread = false, firstUnread = null)
+    }
+
     private fun row(
         id: String,
         channelId: String,
@@ -532,6 +604,15 @@ internal class FakeChat(
         const val DAY = 86_400_000L
         const val READ_ONLY = "clips"
         val BOT_KEY = "0b07" + "00".repeat(30)
+
+        val DM_LINES = listOf(
+            "are you around tonight?",
+            "yes, after seven",
+            "great, the usual place?",
+            "sure",
+            "I'll bring the board",
+            "and I'll bring the bad jokes",
+        )
 
         /** `QUICK_REACTIONS`. */
         val QUICK = listOf("👍", "❤️", "😂", "🎉", "🔥", "👀", "🙏", "✅")

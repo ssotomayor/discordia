@@ -25,6 +25,9 @@ sealed interface Overlay {
     }
 
     data class ChannelAccess(val channelId: String) : Overlay
+
+    /** `DmMenuPopover`, at a conversation's long press. */
+    data class DmMenu(val channelId: String, val at: Offset) : Overlay
 }
 
 /** The pages' reads and commands, and which overlay is up, kept across process death. */
@@ -54,6 +57,7 @@ class WorkspaceViewModel(
             is Overlay.MemberMenu -> arrayListOf("member", overlay.pubkey, overlay.at.x.toString(), overlay.at.y.toString(), overlay.mode.name)
             is Overlay.GuildMenu -> arrayListOf("guild", overlay.guildId, overlay.at.x.toString(), overlay.at.y.toString(), overlay.mode.name)
             is Overlay.ChannelAccess -> arrayListOf("access", overlay.channelId)
+            is Overlay.DmMenu -> arrayListOf("dm", overlay.channelId, overlay.at.x.toString(), overlay.at.y.toString(), "")
         }
 
         fun decode(parts: List<String>): Overlay? {
@@ -64,6 +68,7 @@ class WorkspaceViewModel(
             val mode = parts.getOrNull(4) ?: return null
             val at = Offset(x, y)
             return when (parts[0]) {
+                "dm" -> Overlay.DmMenu(id, at)
                 "channel" -> Overlay.ChannelMenu.Mode.entries.firstOrNull { it.name == mode }?.let { Overlay.ChannelMenu(id, at, it) }
                 "member" -> Overlay.MemberMenu.Mode.entries.firstOrNull { it.name == mode }?.let { Overlay.MemberMenu(id, at, it) }
                 "guild" -> Overlay.GuildMenu.Mode.entries.firstOrNull { it.name == mode }?.let { Overlay.GuildMenu(id, at, it) }

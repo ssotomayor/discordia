@@ -8,8 +8,11 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.discordia.app.DiscordiaApp
 import com.discordia.app.core.Core
 import com.discordia.app.i18n.Language
+import com.discordia.app.ui.call.CallViewModel
 import com.discordia.app.ui.chat.ChatViewModel
 import com.discordia.app.ui.chat.ImageViewerModel
+import com.discordia.app.ui.home.AccountViewModel
+import com.discordia.app.ui.home.HomeViewModel
 import com.discordia.app.ui.identity.IdentitySetupViewModel
 import com.discordia.app.ui.workspace.WorkspaceViewModel
 
@@ -28,7 +31,6 @@ class AppViewModel(val core: Core) : ViewModel() {
 
     fun setLanguage(language: Language) = core.setLanguage(language)
     fun connect(serverKey: String) = core.connect(serverKey)
-    fun joinByCode(code: String) = core.joinByCode(code)
     fun disconnect() = core.disconnect()
     fun selectGuild(guildId: String): String? = core.selectGuild(guildId)
     fun selectChannel(channelId: String) = core.selectChannel(channelId)
@@ -48,6 +50,15 @@ class AppViewModel(val core: Core) : ViewModel() {
                 WorkspaceViewModel(app.core, app.platform, createSavedStateHandle())
             }
             initializer { ImageViewerModel(createSavedStateHandle()) }
+            initializer {
+                val app = this[APPLICATION_KEY] as DiscordiaApp
+                HomeViewModel(app.core, app.platform, createSavedStateHandle())
+            }
+            initializer { AccountViewModel((this[APPLICATION_KEY] as DiscordiaApp).core) }
+            initializer {
+                val app = this[APPLICATION_KEY] as DiscordiaApp
+                CallViewModel(app.core, app.platform)
+            }
         }
     }
 }

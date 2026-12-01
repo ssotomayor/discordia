@@ -39,6 +39,8 @@ data class DmRow(
     /** `channel_muted`, the effective state. */
     val muted: Boolean,
     val avatar: String? = null,
+    /** Null until a message is held: such a row sorts last. */
+    val last: DmLast? = null,
 )
 
 /** `state::ConnectionHealth`, or [Unknown] when the server reports none. */

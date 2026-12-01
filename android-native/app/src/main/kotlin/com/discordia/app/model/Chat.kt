@@ -35,6 +35,8 @@ data class ChatWindow(
     val gifs: Boolean,
     /** `!is_dm && server_chat_tools`. */
     val stickers: Boolean,
+    /** A DM's other person, whom the header's call button rings. */
+    val dmPeer: String? = null,
 ) {
     /** `file_guild`: the attach menu's File item has the stickers' condition. */
     val files: Boolean get() = stickers
@@ -89,6 +91,10 @@ data class MessageRow(
     val authorAvatar: String? = null,
     /** `giphy::embed_url` when the whole text is one GIPHY link (`message_gif`): drawn instead of the text. */
     val gif: String? = null,
+    /** An encrypted DM picture: drawn in place of [content], which is not shown. */
+    val dmImage: DmImage? = null,
+    /** A call-history entry (`CallHistoryRow`): the row draws only this. */
+    val call: CallRecord? = null,
 )
 
 /** `LevelTier`: drawn as its emoji beside the name. */

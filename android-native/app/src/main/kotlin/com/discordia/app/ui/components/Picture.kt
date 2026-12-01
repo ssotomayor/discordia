@@ -26,6 +26,8 @@ import coil.compose.AsyncImagePainter
 import coil.decode.BitmapFactoryDecoder
 import coil.request.ImageRequest
 import coil.size.Size
+import com.discordia.app.media.DmImageRequest
+import com.discordia.app.media.HeldRequest
 import com.discordia.app.media.LocalPictures
 import com.discordia.app.media.MediaRequest
 import com.discordia.app.media.MediaVariant
@@ -64,6 +66,8 @@ fun Picture(
             is PictureSource.Media -> MediaRequest(source.sentinel, variant, still, attempt)
             is PictureSource.Giphy -> source.url
             is PictureSource.Local -> File(source.path)
+            is PictureSource.DmImage -> DmImageRequest(source.messageId, variant == MediaVariant.Original, attempt)
+            is PictureSource.Held -> HeldRequest(source.bytes)
         }
         ImageRequest.Builder(context)
             .data(data)

@@ -109,6 +109,15 @@ class RowActions(
     val onDownload: (FileRef) -> Unit,
     /** A file card's download state, read where the card draws so only it recomposes. */
     val downloadOf: (String) -> Download?,
+    val onDmImage: (MessageRow) -> Unit = {},
+    /** "Load image" or "Retry" on a download; an upload's retry is [onRetry]. */
+    val onDmImageAction: (MessageRow) -> Unit = {},
+    val onDmImageCancel: (MessageRow) -> Unit = {},
+    val onDmImageWatch: (String, Boolean) -> Unit = { _, _ -> },
+    val onViewOnce: (MessageRow) -> Unit = {},
+    val viewOnceOpening: (String) -> Boolean = { false },
+    /** The conversation's call button, redialling, for a call-history row. */
+    val callBack: @Composable () -> Unit = {},
 )
 
 /** One history row with the dividers above it: `MessagePage`'s loop body and `MessageRow`. */
@@ -137,6 +146,10 @@ fun MessageItem(
         if (unreadHere) UnreadDivider()
         if (day != null) DayDivider(day)
         if (expired) return@Column
+        if (row.call != null) {
+            CallHistoryRow(row, zone, actions)
+            return@Column
+        }
         row.reply?.let { ReplyQuote(it) { actions.onJump(it.messageId) } }
         MessageBody(row, place.grouped, customEmoji, editText, highlighted, flash, zone, actions)
     }
@@ -385,7 +398,7 @@ private fun Body(row: MessageRow, customEmoji: Set<String>, zone: ZoneId, action
     // A phone dims a DM still on its way instead of drawing the clock, and draws nothing once accepted.
     val dim = row.delivery == Delivery.Pending
     val failed = row.delivery == Delivery.Failed
-    if (row.content.isNotEmpty() && row.card == null) {
+    if (row.content.isNotEmpty() && row.card == null && row.dmImage == null) {
         val editedLabel = row.editedAtMillis?.let { t("Edited {0}", editedTime(it, zone)) }
         val suffix = editedSuffix(row, t("(edited)"), colors.textDim)
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -411,6 +424,7 @@ private fun Body(row: MessageRow, customEmoji: Set<String>, zone: ZoneId, action
     if (row.pinned) Text(t("📌 Pinned"), color = colors.textDim, fontSize = 12.sp)
     row.attachment?.let { FileCard(it, zone, actions.downloadOf(it.media), actions.onDownload) }
     row.image?.let { ChatImage(it, actions.onImage) }
+    row.dmImage?.let { DmPicture(row, it, actions) }
     if (row.reactions.isNotEmpty()) Reactions(row, customEmoji, actions)
 }
 
