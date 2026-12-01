@@ -45,7 +45,14 @@ interface Core {
     val connection: StateFlow<ConnectionStatus>
     fun connect(serverKey: String)
     fun joinByCode(code: String)
+
+    /** A typed server address (`remote_mode`), as the desktop's URL field dials it. */
+    fun connectAddress(address: String)
     fun disconnect()
+
+    /** What the desktop shows as a toast (`error_toast`), or a command that failed; English. */
+    val error: StateFlow<String?>
+    fun dismissError()
 
     val guilds: StateFlow<List<Guild>>
     val channels: StateFlow<List<Channel>>
@@ -53,7 +60,7 @@ interface Core {
     val selection: StateFlow<Selection>
 
     /** Selects the guild and its default channel, returning that channel. */
-    fun selectGuild(guildId: String): String?
+    suspend fun selectGuild(guildId: String): String?
     fun selectChannel(channelId: String)
 
     /** The selected conversation; null with none selected. */
@@ -61,7 +68,7 @@ interface Core {
     fun loadOlder(channelId: String)
 
     /** A failure keeps the draft, and carries the toast `submit` would show. */
-    fun send(channelId: String, text: String, replyTo: String?): Result<Unit>
+    suspend fun send(channelId: String, text: String, replyTo: String?): Result<Unit>
     fun edit(channelId: String, messageId: String, text: String)
     fun delete(channelId: String, messageId: String)
 
@@ -83,4 +90,13 @@ interface Core {
 
     /** The built-in emoji with their shortcode names, in the `emojis` crate's order. */
     fun unicodeEmoji(): List<UnicodeEmoji>
+
+    /** Android's default network changed (`NetworkMonitor`); callable from any thread. */
+    fun onNetworkChanged()
+
+    /** The Activity resumed or paused. */
+    fun onAppVisibility(resumed: Boolean)
 }
+
+/** A failure the core reports in English, as `Result<_, String>` does in Rust. */
+class CoreError(message: String) : Exception(message)

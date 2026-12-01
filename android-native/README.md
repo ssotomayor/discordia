@@ -1,9 +1,11 @@
 # android-native
 
-The native Android client (#566): Kotlin and Compose over the Rust core, which does not exist yet — debug builds run on `FakeCore`.
+The native Android client (#566): Kotlin and Compose over the Rust core (`client/`, `--no-default-features --features ffi`), reached through UniFFI and JNA. `RealCore` adapts it; `FakeCore` is sample data for previews.
 
 | Task | Command |
 |---|---|
+| Core | `ANDROID_NDK_HOME=… android-native/tools/build-core.sh` (`--debug` for a debug `.so`): builds `libdiscordia.so` for `aarch64-linux-android`, generates its Kotlin into `app/build/generated/uniffi/kotlin` and copies it (and `libc++_shared.so` if it needs it) into `app/src/main/jniLibs/arm64-v8a`. Run it before Gradle and after any change to `client/`; neither output is committed |
+| Type-check the Android core without an NDK | `cargo check -p discordia --no-default-features --features ffi --lib --target aarch64-linux-android` with `CC_/CXX_/AR_aarch64_linux_android` set to the host's gcc, g++ and ar and webrtc-sys's build script overridden: `--config 'target.aarch64-linux-android.webrtc_sys.rustc-link-search=[]' --config 'target.aarch64-linux-android.webrtc_sys.android_jni_exports="<file with one Java_livekit_org_webrtc_ line>"'`. It never links, so it proves only that `android_native.rs` compiles |
 | Debug APK | `gradle -p android-native :app:assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk` (`com.discordia.app.debug`) |
 | Unit tests | `gradle -p android-native :app:testDebugUnitTest` |
 | Lint | `gradle -p android-native :app:lintDebug` |

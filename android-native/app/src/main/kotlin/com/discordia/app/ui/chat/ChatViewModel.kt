@@ -8,11 +8,13 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.discordia.app.core.Core
 import com.discordia.app.core.Platform
 import com.discordia.app.model.ChatWindow
 import com.discordia.app.model.MessageRow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 /** `state::ReplyDraft`: the name is a fallback, resolved again from the window while the row is held (trap 8). */
 data class ReplyDraft(
@@ -66,6 +68,7 @@ class ChatViewModel(
 
     private val anchors = HashMap<String, ScrollAnchor>()
     private var lastTyping: Long? = null
+    private var sending = false
 
     /** A conversation opened: the last one's composer and editor went with it. */
     fun open(channelId: String) {
@@ -92,17 +95,25 @@ class ChatViewModel(
         }
     }
 
+    // One send at a time: a second tap while the core answers would send the draft twice.
     fun submit(channelId: String) {
         val text = draft.text.trim()
-        if (text.isEmpty()) return
+        if (text.isEmpty() || sending) return
         val replyTo = reply?.takeIf { it.channelId == channelId }
-        core.send(channelId, text, replyTo?.messageId)
-            .onSuccess {
-                storeDraft(TextFieldValue())
-                if (replyTo != null) storeReply(null)
-                followRequests++
+        sending = true
+        viewModelScope.launch {
+            try {
+                core.send(channelId, text, replyTo?.messageId)
+                    .onSuccess {
+                        if (draft.text.trim() == text) storeDraft(TextFieldValue())
+                        if (replyTo != null && reply == replyTo) storeReply(null)
+                        followRequests++
+                    }
+                    .onFailure { sendError = it.message ?: it.toString() }
+            } finally {
+                sending = false
             }
-            .onFailure { sendError = it.message ?: it.toString() }
+        }
     }
 
     fun pick(suggestion: Suggestion) {

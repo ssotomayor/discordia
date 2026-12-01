@@ -136,8 +136,9 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
                             selectedGuild = selection.guildId.takeUnless { selection.dmMode },
                             onPickGuild = { id ->
                                 val before = selection.channelId
-                                val picked = vm.selectGuild(id)
-                                if (picked != null && picked != before) railPick = picked
+                                vm.selectGuild(id) { picked ->
+                                    if (picked != null && picked != before) railPick = picked
+                                }
                             },
                             onSwitchServer = { vm.connect(it.key) },
                             modifier = Modifier.width(64.dp),

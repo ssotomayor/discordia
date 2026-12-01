@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <lint>
+    <!-- The core's generated bindings (tools/build-core.sh): UniFFI's code, not ours to restyle. -->
+    <issue id="all">
+        <ignore path="build/generated/uniffi/**" />
+        <ignore regexp=".*/generated/uniffi/.*" />
+    </issue>
     <!-- client/android/res is shared with the Dioxus build; below API 27 the platform ignores this item. -->
     <issue id="NewApi">
         <ignore regexp="windowLightNavigationBar" />

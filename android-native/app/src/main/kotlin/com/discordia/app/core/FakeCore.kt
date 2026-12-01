@@ -159,7 +159,22 @@ class FakeCore(private val scope: CoroutineScope) : Core {
         connect(key)
     }
 
+    override fun connectAddress(address: String) {
+        val typed = address.trim()
+        if (typed.isEmpty()) return
+        val key = "remote:$typed"
+        if (knownFlow.value.none { it.key == key }) {
+            knownFlow.update { it + KnownServer(key, typed.substringAfter("://"), typed, emptyList()) }
+        }
+        connect(key)
+    }
+
     override fun disconnect() = leave()
+
+    override val error: StateFlow<String?> = MutableStateFlow<String?>(null).asStateFlow()
+    override fun dismissError() = Unit
+    override fun onNetworkChanged() = Unit
+    override fun onAppVisibility(resumed: Boolean) = Unit
 
     private fun leave() {
         sessionJob?.cancel()
@@ -172,7 +187,7 @@ class FakeCore(private val scope: CoroutineScope) : Core {
         selectionFlow.value = Selection(dmMode = false, guildId = null, channelId = null)
     }
 
-    override fun selectGuild(guildId: String): String? {
+    override suspend fun selectGuild(guildId: String): String? {
         val channel = remembered[guildId]
             ?: channelsFlow.value.filter { it.guildId == guildId && it.kind == ChannelKind.Text }
                 .minWithOrNull(compareBy<Channel> { it.position }.thenBy { it.name })?.id
@@ -192,7 +207,7 @@ class FakeCore(private val scope: CoroutineScope) : Core {
     }
 
     override fun loadOlder(channelId: String) = fakeChat.loadOlder(channelId)
-    override fun send(channelId: String, text: String, replyTo: String?): Result<Unit> = fakeChat.send(channelId, text, replyTo)
+    override suspend fun send(channelId: String, text: String, replyTo: String?): Result<Unit> = fakeChat.send(channelId, text, replyTo)
     override fun edit(channelId: String, messageId: String, text: String) = fakeChat.edit(channelId, messageId, text)
     override fun delete(channelId: String, messageId: String) = fakeChat.delete(channelId, messageId)
     override fun react(channelId: String, messageId: String, emoji: String) = fakeChat.react(channelId, messageId, emoji)
@@ -296,6 +311,3 @@ class FakeCore(private val scope: CoroutineScope) : Core {
         fun failure(message: String): Result<Unit> = Result.failure(CoreError(message))
     }
 }
-
-/** A failure the core reports in English, as `Result<_, String>` does in Rust. */
-class CoreError(message: String) : Exception(message)

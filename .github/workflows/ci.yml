@@ -421,10 +421,13 @@ jobs:
           retention-days: 3
 
   # The native client (#566): its own artifact, never a release asset until cutover.
+  # This job is the only one that compiles the headless core's Android-gated Rust (`android_native.rs`).
   android-native:
     name: Android native (Kotlin)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
+    env:
+      CARGO_PROFILE_RELEASE_STRIP: debuginfo
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -432,6 +435,9 @@ jobs:
           python-version: "3.12"
       - name: String keys
         run: python android-native/tools/check_strings.py
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -439,12 +445,62 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools platforms;android-35 build-tools;34.0.0
+      - name: Android NDK
+        shell: bash
+        run: |
+          sdkmanager 'ndk;27.2.12479018'
+          ndk="$ANDROID_HOME/ndk/27.2.12479018"
+          bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "LLVM_BIN=$bin" >> "$GITHUB_ENV"
+          echo "CC_aarch64_linux_android=$bin/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
+          echo "CXX_aarch64_linux_android=$bin/aarch64-linux-android26-clang++" >> "$GITHUB_ENV"
+          echo "AR_aarch64_linux_android=$bin/llvm-ar" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$bin/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
+      # The release profile's own cache: `android-build` caches dx's `android-release`, a different target dir.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: android-native
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+      - name: The core has no UI in it
+        shell: bash
+        run: |
+          if cargo tree -p discordia --no-default-features --features ffi --target aarch64-linux-android -e normal | grep -E 'dioxus|wry|tao |webkit'; then
+            echo "The Android core depends on the Dioxus UI" >&2
+            exit 1
+          fi
+      - name: Core library and Kotlin bindings
+        run: android-native/tools/build-core.sh --release
+      - name: No Dioxus, wry or tao in libdiscordia.so
+        shell: bash
+        run: |
+          so=android-native/app/src/main/jniLibs/arm64-v8a/libdiscordia.so
+          ls -l android-native/app/src/main/jniLibs/arm64-v8a
+          # Their code carries crate paths (`wry::`, `/tao-0.34.5/`, `dioxus-desktop/src/`), and the Dioxus
+          # APK's natives their class names; an English word does neither.
+          pattern='(^|[^A-Za-z0-9_])(dioxus[a-z_-]*|wry|tao)(::|-[0-9]+[.][0-9]+[.][0-9]+/|/src/)|Java_dev_dioxus_|Java_com_discordia_app_Dioxus'
+          found=$({ "$LLVM_BIN/llvm-nm" -C "$so" 2>/dev/null || true; strings -a "$so"; } | grep -E "$pattern" | sort -u || true)
+          if [ -n "$found" ]; then
+            echo "$found" | head -40
+            echo "libdiscordia.so carries $(echo "$found" | wc -l) UI symbols or paths" >&2
+            exit 1
+          fi
+          echo "No UI symbols or paths in $(stat -c %s "$so") bytes"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
           cache-read-only: ${{ github.ref != 'refs/heads/master' }}
       - name: Build, test and lint
         run: gradle -p android-native :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+      - name: The APK carries the core
+        shell: bash
+        run: |
+          apk=android-native/app/build/outputs/apk/debug/app-debug.apk
+          unzip -l "$apk" | grep -E 'lib/' || true
+          if ! unzip -l "$apk" | grep -q 'lib/arm64-v8a/libdiscordia.so$'; then
+            echo "$apk has no lib/arm64-v8a/libdiscordia.so" >&2
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

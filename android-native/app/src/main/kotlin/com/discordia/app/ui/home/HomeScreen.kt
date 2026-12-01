@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.discordia.app.BuildConfig
 import com.discordia.app.R
+import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.i18n.t
 import com.discordia.app.model.Identity
 import com.discordia.app.model.KnownServer
@@ -74,6 +75,7 @@ fun HomeScreen(vm: AppViewModel, identity: Identity, onOpenSettings: () -> Unit)
     val colors = Ember.colors
     val relays by vm.relays.collectAsStateWithLifecycle()
     val known by vm.knownServers.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
     Column(
         Modifier
             .fillMaxSize()
@@ -112,7 +114,15 @@ fun HomeScreen(vm: AppViewModel, identity: Identity, onOpenSettings: () -> Unit)
                     for (server in known) {
                         key(server.key) { KnownServerRow(server) { vm.connect(server.key) } }
                     }
-                    JoinForm(onJoin = vm::joinByCode)
+                    error?.let { message ->
+                        Text(
+                            LocalI18n.current.message(message),
+                            color = colors.danger,
+                            fontSize = 12.sp,
+                            modifier = Modifier.clickable(onClickLabel = t("Dismiss")) { vm.dismissError() },
+                        )
+                    }
+                    JoinForm(onJoin = vm::join)
                 }
             }
         }
@@ -294,7 +304,7 @@ private fun KnownServerRow(server: KnownServer, onConnect: () -> Unit) {
     }
 }
 
-/** The Join tab of `connect.rs` `ConnectForm`, code only; lookup, address and errors come with the core. */
+/** The Join tab of `connect.rs` `ConnectForm`: one field for a code or an address. */
 @Composable
 private fun JoinForm(onJoin: (String) -> Unit) {
     val colors = Ember.colors

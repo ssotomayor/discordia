@@ -8,6 +8,9 @@ plugins {
 
 val client: File = rootDir.resolve("../client").normalize()
 
+// `tools/build-core.sh` writes the core's Kotlin bindings here and its library to jniLibs; neither is committed.
+val coreBindings: File = projectDir.resolve("build/generated/uniffi/kotlin")
+
 val appVersionCode: Int = providers.gradleProperty("versionCode").orNull?.let { raw ->
     raw.takeIf { Regex("[0-9]+").matches(it) }?.toLongOrNull()?.takeIf { it in 1..2_100_000_000L }?.toInt()
         ?: throw GradleException("Invalid Android version code: $raw")
@@ -46,6 +49,10 @@ android {
         targetSdk = 34
         versionCode = appVersionCode
         versionName = appVersionName
+        ndk {
+            // The only ABI the core is built for, as the Dioxus APK.
+            abiFilters += "arm64-v8a"
+        }
     }
 
     buildTypes {
@@ -71,6 +78,7 @@ android {
 
     sourceSets {
         getByName("main") {
+            java.srcDir(coreBindings)
             res.srcDirs(client.resolve("android/res"))
             assets.srcDirs(client.resolve("locales"))
         }
@@ -139,6 +147,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.play.services.auth)
     implementation(libs.firebase.messaging)
+    implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
 
     testImplementation(libs.junit)
 }

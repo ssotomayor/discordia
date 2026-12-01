@@ -8,6 +8,8 @@ lifecycle = "2.8.7"
 coroutines = "1.9.0"
 serializationJson = "1.7.3"
 junit = "4.13.2"
+# UniFFI 0.29's Kotlin needs JNA 5; the Android AAR carries libjnidispatch per ABI.
+jna = "5.14.0"
 # The Dioxus build's pins (`client/android/webrtc.init.gradle`), so both APKs speak to Google alike.
 playServicesAuth = "21.2.0"
 firebaseMessaging = "24.0.0"

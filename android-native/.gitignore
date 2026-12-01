@@ -5,3 +5,5 @@ local.properties
 *.iml
 .kotlin/
 captures/
+# The Rust core, built by tools/build-core.sh.
+app/src/main/jniLibs/
