@@ -75,8 +75,7 @@ fun Globe(pins: List<GlobePin>, selected: String?, height: Dp, onPick: (String) 
     val pick by rememberUpdatedState(onPick)
 
     val dots by produceState(emptyList<SpherePoint>(), radiusDp) {
-        if (radiusDp <= 0.0) return@produceState
-        value = withContext(Dispatchers.Default) { GlobeGeometry.dots(radiusDp, GlobeLand.load(assets)) }
+        value = if (radiusDp <= 0.0) emptyList() else withContext(Dispatchers.Default) { GlobeGeometry.dots(radiusDp, GlobeLand.load(assets)) }
     }
 
     LaunchedEffect(selected) {
