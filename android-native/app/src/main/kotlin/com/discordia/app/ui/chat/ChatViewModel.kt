@@ -72,16 +72,16 @@ class ChatViewModel(
         if (draftChannel == channelId) return
         draftChannel = channelId
         saved[DRAFT_CHANNEL] = channelId
-        setDraft(TextFieldValue())
+        storeDraft(TextFieldValue())
         sendError = null
         lastTyping = null
-        if (editing?.channelId != channelId) setEdit(null)
+        if (editing?.channelId != channelId) storeEdit(null)
     }
 
     fun onDraftChange(channelId: String, value: TextFieldValue, chipCodes: Set<String>) {
         val next = deleteWholeChip(draft, value, chipCodes)
         val changed = next.text != draft.text
-        setDraft(next)
+        storeDraft(next)
         if (changed) sendError = null
         if (changed && next.text.isNotEmpty()) {
             val now = System.currentTimeMillis()
@@ -98,22 +98,22 @@ class ChatViewModel(
         val replyTo = reply?.takeIf { it.channelId == channelId }
         core.send(channelId, text, replyTo?.messageId)
             .onSuccess {
-                setDraft(TextFieldValue())
-                if (replyTo != null) setReply(null)
+                storeDraft(TextFieldValue())
+                if (replyTo != null) storeReply(null)
                 followRequests++
             }
             .onFailure { sendError = it.message ?: it.toString() }
     }
 
     fun pick(suggestion: Suggestion) {
-        setDraft(insertAt(draft, pickText(suggestion, space = true), replaceToken = true))
+        storeDraft(insertAt(draft, pickText(suggestion, space = true), replaceToken = true))
         recentKey(suggestion)?.let(core::noteEmojiUsed)
     }
 
-    fun format(format: Format) = setDraft(wrapSelection(draft, format))
+    fun format(format: Format) = storeDraft(wrapSelection(draft, format))
 
     fun startReply(row: MessageRow) =
-        setReply(ReplyDraft(row.channelId, row.id, row.authorPubkey, row.authorName, row.replyExcerpt))
+        storeReply(ReplyDraft(row.channelId, row.id, row.authorPubkey, row.authorName, row.replyExcerpt))
 
     /** `swipe-reply.js` focuses inside the gesture, where Android still lets focus raise the keyboard. */
     fun swipeReply(row: MessageRow) {
@@ -121,24 +121,24 @@ class ChatViewModel(
         focusRequests++
     }
 
-    fun cancelReply() = setReply(null)
+    fun cancelReply() = storeReply(null)
 
-    fun startEdit(row: MessageRow) = setEdit(EditDraft(row.channelId, row.id, row.content))
+    fun startEdit(row: MessageRow) = storeEdit(EditDraft(row.channelId, row.id, row.content))
 
     fun onEditChange(text: String) {
-        editing?.let { setEdit(it.copy(text = text)) }
+        editing?.let { storeEdit(it.copy(text = text)) }
     }
 
-    fun cancelEdit() = setEdit(null)
+    fun cancelEdit() = storeEdit(null)
 
     fun saveEdit(row: MessageRow) {
         val edit = editing?.takeIf { it.messageId == row.id } ?: return
         when (val outcome = editOutcome(edit.text, row.content, row.image != null || row.attachment != null)) {
-            EditOutcome.Cancel -> setEdit(null)
+            EditOutcome.Cancel -> storeEdit(null)
             EditOutcome.Keep -> Unit
             is EditOutcome.Save -> {
                 core.edit(row.channelId, row.id, outcome.text)
-                setEdit(null)
+                storeEdit(null)
             }
         }
     }
@@ -168,14 +168,14 @@ class ChatViewModel(
 
     fun kept(channelId: String): ScrollAnchor? = anchors[channelId]
 
-    private fun setDraft(value: TextFieldValue) {
+    private fun storeDraft(value: TextFieldValue) {
         draft = value
         saved[DRAFT] = value.text
         saved[DRAFT_START] = value.selection.start
         saved[DRAFT_END] = value.selection.end
     }
 
-    private fun setReply(value: ReplyDraft?) {
+    private fun storeReply(value: ReplyDraft?) {
         reply = value
         saved[REPLY] = value?.let { arrayListOf(it.channelId, it.messageId, it.authorPubkey, it.authorName, it.excerpt) }
     }
@@ -183,7 +183,7 @@ class ChatViewModel(
     private fun restoreReply(): ReplyDraft? =
         saved.get<ArrayList<String>>(REPLY)?.takeIf { it.size == 5 }?.let { ReplyDraft(it[0], it[1], it[2], it[3], it[4]) }
 
-    private fun setEdit(value: EditDraft?) {
+    private fun storeEdit(value: EditDraft?) {
         editing = value
         saved[EDIT] = value?.let { arrayListOf(it.channelId, it.messageId, it.text) }
     }
