@@ -5,8 +5,7 @@ use std::time::Duration;
 const FEEDBACK_TTL: Duration = Duration::from_secs(7);
 const WINDOW: Duration = Duration::from_secs(5);
 
-#[path = "voice_video_protection.rs"]
-mod video_protection;
+use crate::features::voice_video_protection as video_protection;
 
 #[cfg(any(target_os = "android", target_os = "macos", target_os = "windows"))]
 pub(super) fn spawn_video_budget(

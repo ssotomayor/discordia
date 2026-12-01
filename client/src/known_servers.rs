@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::identity::config_dir;
 use crate::protocol::Id;
-use crate::state::SessionMode;
+use crate::session::SessionMode;
 
 /// A server the rail offers, with the guilds it had when last connected — the
 /// only way to show them without being connected to it.

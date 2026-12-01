@@ -502,8 +502,10 @@ fn open_installer(path: &std::path::Path) -> Result<(), String> {
         .map_err(|e| format!("downloaded and verified, but could not start it: {e}"))
 }
 
+#[cfg(feature = "ui")]
 #[path = "update_ui.rs"]
 mod ui;
+#[cfg(feature = "ui")]
 pub use ui::{Phase as UpdatePhase, UpdateBanner, UpdatePanel, Updates, use_updates};
 
 fn mib(bytes: u64) -> String {

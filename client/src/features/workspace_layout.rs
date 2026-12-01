@@ -3,8 +3,8 @@ use dioxus_grid_layout::{FloatRect, GridPosition, LayoutStore};
 
 use super::stream_layout::Arrangement;
 
-/// The rail's thickness in pixels, across a side dock or along a top/bottom one.
-pub(crate) const RAIL_DEFAULT: u16 = 64;
+#[cfg(test)]
+pub(crate) use crate::settings::RAIL_DEFAULT;
 /// Narrower clips the "+ server" button.
 pub(super) const RAIL_MIN: u16 = 60;
 const RAIL_MAX: u16 = 240;

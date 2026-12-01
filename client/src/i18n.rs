@@ -1,5 +1,6 @@
 use std::{collections::BTreeMap, sync::OnceLock};
 
+#[cfg(feature = "ui")]
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -122,6 +123,7 @@ fn system_language() -> String {
         .unwrap_or_default()
 }
 
+#[cfg(feature = "ui")]
 #[derive(Clone, Copy)]
 pub struct Locale(pub Signal<Language>);
 
@@ -129,14 +131,24 @@ pub struct Locale(pub Signal<Language>);
 pub struct WindowTitle(pub &'static str);
 
 pub fn current() -> Language {
+    locale_in_scope().unwrap_or(Language::English)
+}
+
+#[cfg(feature = "ui")]
+fn locale_in_scope() -> Option<Language> {
     if dioxus::core::Runtime::try_current()
         .and_then(|runtime| runtime.try_current_scope_id())
         .is_some()
         && let Some(locale) = try_consume_context::<Locale>()
     {
-        return *locale.0.read();
+        return Some(*locale.0.read());
     }
-    Language::English
+    None
+}
+
+#[cfg(not(feature = "ui"))]
+fn locale_in_scope() -> Option<Language> {
+    None
 }
 
 fn catalog() -> &'static BTreeMap<String, [String; 4]> {
@@ -267,6 +279,7 @@ fn capture(template: &str, source: &str) -> Option<Vec<String>> {
     (rest == pattern).then_some(arguments)
 }
 
+#[cfg(feature = "ui")]
 #[component]
 pub fn LanguageSelector() -> Element {
     let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
@@ -302,6 +315,7 @@ pub fn LanguageSelector() -> Element {
     }
 }
 
+#[cfg(feature = "ui")]
 #[component]
 pub fn LanguageDocument() -> Element {
     let window = crate::platform::use_window();

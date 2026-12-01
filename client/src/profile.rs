@@ -153,6 +153,7 @@ fn load_at(path: &std::path::Path) -> Option<LocalProfile> {
     Some(stored.profile)
 }
 
+#[cfg(feature = "ui")]
 pub(crate) fn use_avatar_recovery(
     state: dioxus::prelude::Signal<crate::state::AppState>,
     owner: String,

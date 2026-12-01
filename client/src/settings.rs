@@ -4,12 +4,22 @@ use crate::identity::config_dir;
 
 const FILE_VERSION: u32 = 1;
 
+/// The rail's thickness in pixels, across a side dock or along a top/bottom one.
+pub(crate) const RAIL_DEFAULT: u16 = 64;
+
 fn default_rail_size() -> u16 {
-    crate::features::workspace_layout::RAIL_DEFAULT
+    RAIL_DEFAULT
 }
 
 fn default_ui_size() -> u16 {
     100
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RememberedTextChannel {
+    pub server: String,
+    pub guild_id: crate::protocol::Id,
+    pub channel_id: crate::protocol::Id,
 }
 
 /// A guild emoji the person chose to keep, under a name of their own, so a DM
@@ -42,7 +52,7 @@ pub struct ClientSettings {
     #[serde(default)]
     pub guild_order: Vec<crate::protocol::Id>,
     #[serde(default)]
-    pub last_text_channels: Vec<crate::channel_selection::RememberedTextChannel>,
+    pub last_text_channels: Vec<RememberedTextChannel>,
     /// The guild rail's thickness in pixels, set by resizing it by hand.
     #[serde(default = "default_rail_size")]
     pub rail_size: u16,

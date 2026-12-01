@@ -12,9 +12,9 @@ These hold most of the tree. Grep the variant or the `fn` name instead.
 
 | File | Lines |
 |---|---|
-| `client/src/features/voice.rs` | 6345 |
+| `client/src/features/voice.rs` | 6341 |
 | `server/src/state/mod.rs` | 4720 |
-| `client/src/state.rs` | 4835 |
+| `client/src/state.rs` | 4808 |
 | `server/src/gateway/connection.rs` | 4665 |
 | `protocol/src/lib.rs` | 4953 |
 | `client/src/features/chat.rs` | 4238 |
@@ -28,7 +28,7 @@ These hold most of the tree. Grep the variant or the `fn` name instead.
 | `client/src/identity.rs` | 1437 |
 | `client/src/features/guild_settings.rs` | 1160 |
 | `client/src/features/discord_import.rs` | 1159 |
-| `client/src/update.rs` | 887 |
+| `client/src/update.rs` | 889 |
 
 Everything else: `wc -l` answers faster than a list here could stay true.
 
@@ -36,6 +36,7 @@ Everything else: `wc -l` answers faster than a list here could stay true.
 
 | To find | Open | At |
 |---|---|---|
+| Headless core (no Dioxus) | `client/Cargo.toml` (`ui` feature), `client/src/lib.rs`, `features/mod.rs`, `nostr/mod.rs`, `agents/mod.rs` | `cargo clippy -p discordia --no-default-features --lib` builds the client's logic without Dioxus, wry or tao, for a native front end (#566). A `mod` line under `#[cfg(feature = "ui")]` is UI; one without is headless and names no `dioxus`, `Signal`, hook or UI module. CI lints both |
 | Media supervision and recovery | `features/media_supervision.rs`, `features/voice.rs`, `features/screenshare.rs`, `client/tests/stream_recovery.cjs` | Native publisher terminal disconnects stop owned screen/camera with a connection diagnostic; SDK reconnects retain capture. Repeated statistics failures have a 15 s budget and valid reports/reconnects reset it. Watched receivers detect sustained decode/presentation stalls after startup and resubscribe with cooldown/generation guards; local browser captures prevent whole-room repair |
 | ICE failure evidence | `vendor/livekit/src/rtc_engine/{rtc_events,peer_transport,rtc_session,mod}.rs`, `room/mod.rs` | Sanitized ICE server scheme/code flows to RoomEvent; candidate errors alone do not prove room failure. ICE timeouts include bounded candidate counts and address families, without addresses or credentials |
 | Windows GPU preprocessing | `client/src/sysvideo/{windows,windows_gpu}.rs`, `features/settings_dialog.rs`, `settings.rs`, `docs/VIDEO_PIPELINE.md` | Windows Video and screen offers Automatic (default) / Disabled via `screenshare_gpu_preprocessing`, independently of encoder choice, applying to the next share. Reuses read-only CPU staging and probes one path per fresh frame; p75, late-frame fallback and true idle/resize govern selection. Formats, device/size and mapping lifetimes are checked. SDK input remains I420 |
@@ -140,7 +141,7 @@ Everything else: `wc -l` answers faster than a list here could stay true.
 | Owner and operator badges | `client/src/features/members.rs`, `features/profiles.rs`, `server/src/state/mod.rs` | `MemberRow` draws a crown for `owner_pubkey` and a blue screen for `Profile::operator`, which only `shown_profile` sets: false under `hide_operator`, so a hidden operator is not one on the wire. `profiles_snapshot` adds a stub for an operator with no saved profile. `hide_guild_owner` hides only the crown; `owner_pubkey` is still sent. `ProfileEditor` shows each toggle only to an owner or operator; `LocalProfile` carries both to every server |
 | A profile on a second device | `client/src/profile.rs`, `client/src/nostr/profile.rs`, `nostr/service.rs`, `nostr/src/relay.rs`, `server/src/state/mod.rs` | Caches at `profiles/<pubkey>.json`, written atomically; legacy `profile.json` moves once. The cache goes to every server on connect, stamped `updated_at`; avatar/banner references are reused only when their SHA-256 matches local bytes; `set_profile`/`newer_profile` reject stale edits. Saving publishes kind 30078 `discordia:profile`, NIP-44 to ourselves, pictures by hash on `emoji_blob_server` (`Picture::Unshared` when off or failed). Only EOSE for `SUB_DM` completes replay. `AccountView` loads `profile::Pictures` into `AppState::account_pictures` before Home mounts; `Avatar`/`ProfileBanner` fall back to them when no server profile exists; `IdentityCard` reuses `Avatar`. `adopt_profile` bumps `AppState::profile_synced_at`, which `WorkspaceView` sends to the server |
 | Channel dividers | `client/src/features/channels.rs`, `server/src/state/mod.rs` | One list in `position` order, every kind dragged among every other; `Category` is drawn as a `Divider` (`ChannelKind::is_divider`). No messages, call or topic; `DividerLabel` per `Channel::divider`: `Title` or `Centered`. `UpdateChannel { divider: None }` keeps the style |
-| What someone is playing, and who says so | `client/src/presence/mod.rs` | `PresenceService` owns RPC tasks and `ScanWorker`; `detect.rs` scans and picks up custom-game edits without restarting. `processes.rs` (ToolHelp on Windows, sysinfo elsewhere), `installed.rs` (Steam, Epic, Ubisoft manifests), `ipc.rs::listen` owns connected games (trap 19). Session teardown cancels listeners and wakes the scanner |
+| What someone is playing, and who says so | `client/src/presence/mod.rs`, `presence/service.rs` | `PresenceService` owns RPC tasks and `ScanWorker`; `detect.rs` scans and picks up custom-game edits without restarting. `processes.rs` (ToolHelp on Windows, sysinfo elsewhere), `installed.rs` (Steam, Epic, Ubisoft manifests), `ipc.rs::listen` owns connected games (trap 19). Session teardown cancels listeners and wakes the scanner |
 | Registering additional games | `client/src/features/settings_dialog.rs` | Activity tab: `GameDetectionOverrides`; pairs persist in `detect_extra`, override the catalogue and reach an enabled detector on its next scan |
 | Guild settings, and what its one Save writes | `client/src/features/guild_settings.rs` | `GuildSettingsDialog` — every field is a draft signal; `save_all` sends only the messages whose values moved. `GuildTab` only chooses which drafts show, so one Save covers every tab. The Roles entry opens it on `GuildTab::Roles` (`roles::RolesEditor`, which saves per role) for someone with Manage roles alone. The member-list order is a `Leveling` field chosen on the Roles tab and saved at once; `AppState::members_of` sorts by it and `members::group_by_top_role` heads each role. A role's `position` only orders display — `ReorderRoles` grants nothing |
 | The settings dialog | `client/src/features/settings_dialog.rs`, `settings_microphone.rs`, `client/assets/settings.css` | `SETTINGS_TABS` + `SettingsTab`. Audio owns output/app sounds/soundboard; Microphone owns input and processing. Mounted at the workspace root (trap 22). `AppState::audio_settings` opens it |

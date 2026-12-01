@@ -3,9 +3,31 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::identity::config_dir;
-use crate::state::SessionMode;
 
 const FILE_VERSION: u32 = 1;
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SessionMode {
+    Remote {
+        server_url: String,
+    },
+    SelfHost {
+        allow_lan: bool,
+        #[serde(default)]
+        manual_ip: Option<std::net::IpAddr>,
+        rendezvous_url: Option<String>,
+        publish_name: Option<String>,
+        description: Option<String>,
+        publish_public: bool,
+        #[serde(default)]
+        location: Option<crate::protocol::rendezvous::GeoPoint>,
+    },
+    ByCode {
+        rendezvous_url: String,
+        code: String,
+    },
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SavedSession {

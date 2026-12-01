@@ -55,21 +55,18 @@ mod activity;
 mod calibration;
 #[path = "voice_direct.rs"]
 pub mod direct;
-#[path = "voice_drift.rs"]
-mod drift;
+use super::voice_drift as drift;
 #[path = "voice_dsp.rs"]
 mod dsp;
 #[path = "voice_mic_test.rs"]
 pub mod mic_test;
-#[path = "voice_playback_recovery.rs"]
-mod playback_recovery;
+use super::voice_playback_recovery as playback_recovery;
 pub(crate) fn microphone_context(state: &AppState) -> Result<crate::mic_profile::Context, String> {
     calibration::context(state)
 }
 #[path = "voice_network.rs"]
 mod network;
-#[path = "voice_subscriptions.rs"]
-mod subscriptions;
+use super::voice_subscriptions as subscriptions;
 const CHANNELS: u32 = 1;
 const FRAME_MS: u32 = 10;
 const FRAME_SAMPLES: usize = (SAMPLE_RATE / 1000 * FRAME_MS) as usize;
@@ -335,8 +332,7 @@ mod audio_audit_tests;
 #[path = "voice_speech_tests.rs"]
 mod speech_audit_tests;
 
-#[path = "voice_endpoints.rs"]
-mod voice_endpoints;
+use super::voice_endpoints;
 
 pub fn spawn_voice_service(state: Signal<AppState>) -> UnboundedSender<VoiceCmd> {
     let (tx, rx) = unbounded_channel::<VoiceCmd>();

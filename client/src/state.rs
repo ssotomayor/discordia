@@ -10,30 +10,9 @@ use crate::protocol::{
     BotInstall, Channel, ClientMessage, Guild, GuildSummary, Id, Member, Message, Permission,
     Profile, Role, User, VoiceState,
 };
+pub use crate::session::SessionMode;
+pub use crate::syscamera::CameraDevice;
 pub use crate::voice_session::{CallState, MuteChange, VoiceEvent, VoicePhase, VoiceSession};
-
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum SessionMode {
-    Remote {
-        server_url: String,
-    },
-    SelfHost {
-        allow_lan: bool,
-        #[serde(default)]
-        manual_ip: Option<std::net::IpAddr>,
-        rendezvous_url: Option<String>,
-        publish_name: Option<String>,
-        description: Option<String>,
-        publish_public: bool,
-        #[serde(default)]
-        location: Option<crate::protocol::rendezvous::GeoPoint>,
-    },
-    ByCode {
-        rendezvous_url: String,
-        code: String,
-    },
-}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionParams {
@@ -233,12 +212,6 @@ pub struct ReplyDraft {
     pub author_pubkey: String,
     pub author_username: String,
     pub excerpt: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CameraDevice {
-    pub id: String,
-    pub label: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

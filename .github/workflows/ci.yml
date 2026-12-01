@@ -135,6 +135,14 @@ jobs:
       - name: Clippy (client + grid-layout)
         run: cargo clippy -p discordia -p dioxus-grid-layout --all-targets -- -D warnings
 
+      - name: Clippy (headless client, no Dioxus)
+        run: |
+          cargo clippy -p discordia --no-default-features --lib -- -D warnings
+          if cargo tree -p discordia --no-default-features -e normal | grep -E 'dioxus|wry|tao|webkit'; then
+            echo "the headless client depends on a UI crate" >&2
+            exit 1
+          fi
+
       # A RUSTFLAGS change rebuilds every dependency, so the second profile
       # costs a full compile; master pays it, a PR does not. Outside `target/`
       # so the cache does not save a second copy of every dependency.

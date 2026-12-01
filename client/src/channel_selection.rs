@@ -1,15 +1,9 @@
 use dioxus::prelude::*;
-use serde::{Deserialize, Serialize};
 
 use crate::protocol::{ChannelKind, Id};
 use crate::state::AppState;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RememberedTextChannel {
-    pub server: String,
-    pub guild_id: Id,
-    pub channel_id: Id,
-}
+pub(crate) use crate::settings::RememberedTextChannel;
 
 fn current(state: &AppState) -> Option<RememberedTextChannel> {
     if state.dm_mode {

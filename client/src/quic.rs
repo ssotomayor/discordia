@@ -58,6 +58,7 @@ pub struct ConnectionGuard {
 }
 
 impl ConnectionGuard {
+    #[cfg(feature = "ui")]
     pub fn watch_route(
         &self,
         mut state: dioxus::prelude::Signal<crate::state::AppState>,
