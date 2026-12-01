@@ -36,6 +36,7 @@ pub mod discord_import;
 mod dismiss;
 #[cfg(feature = "ui")]
 pub mod dm_call;
+pub(crate) mod dm_call_view;
 #[cfg(feature = "ui")]
 mod dm_images;
 #[cfg(feature = "ui")]
@@ -71,6 +72,7 @@ pub mod identity_setup;
 mod image_attachment;
 #[cfg(feature = "ui")]
 pub mod image_editor;
+pub(crate) mod image_view;
 #[cfg(feature = "ui")]
 pub(crate) mod image_viewer;
 #[cfg(feature = "ui")]
@@ -94,6 +96,7 @@ pub mod members;
 mod mobile_workspace;
 #[cfg(test)]
 mod native_teardown;
+pub(crate) mod pending_notice;
 #[cfg(feature = "ui")]
 mod polls;
 #[cfg(feature = "ui")]
@@ -147,8 +150,8 @@ mod voice_drift;
 mod voice_endpoints;
 #[cfg(feature = "ui")]
 mod voice_invite;
-#[cfg(feature = "ui")]
-pub(crate) use voice_invite::{is_expired_message, parse_voice_invite, strip_voice_invite};
+mod voice_invite_link;
+pub(crate) use voice_invite_link::{is_expired_message, parse_voice_invite, strip_voice_invite};
 #[cfg(feature = "ui")]
 pub mod voice_menu;
 mod voice_playback_recovery;

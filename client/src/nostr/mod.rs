@@ -29,23 +29,17 @@
 //!   `net::spawn_gateway` deliberately.
 
 pub mod blossom;
-#[cfg(feature = "ui")]
 pub mod call_history;
 pub mod calls;
-#[cfg(feature = "ui")]
 pub mod delivery;
-#[cfg(feature = "ui")]
 pub mod dm_image;
 pub mod metadata;
 pub mod nip02;
-#[cfg(feature = "ui")]
 pub mod nip17;
 pub mod nip51;
 pub mod older;
-#[cfg(feature = "ui")]
 pub mod outbox;
 pub mod profile;
-#[cfg(feature = "ui")]
 pub mod reactions;
 pub mod read_marks;
 #[cfg(feature = "ui")]

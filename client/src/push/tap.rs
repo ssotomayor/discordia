@@ -6,25 +6,8 @@ use std::sync::OnceLock;
 use tokio::sync::watch;
 
 use crate::known_servers::KnownServer;
-use crate::protocol::Id;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MentionTap {
-    pub account: String,
-    /// The server's dial origin, as `push.json` and `Alert::Mention` spell it.
-    pub origin: String,
-    pub guild: Id,
-    pub channel: Id,
-    pub message: Id,
-}
-
-/// Held by the account until it lands. `launched` once a connection or a
-/// switch was started for it, so a failed one is not started again.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PendingTap {
-    pub tap: MentionTap,
-    pub launched: bool,
-}
+pub use crate::mention_tap::{MentionTap, PendingTap};
 
 pub(crate) fn taps() -> &'static watch::Sender<Option<MentionTap>> {
     static TAPS: OnceLock<watch::Sender<Option<MentionTap>>> = OnceLock::new();
@@ -138,6 +121,7 @@ pub fn known_at<'a>(known: &'a [KnownServer], origin: &str) -> Option<&'a KnownS
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protocol::Id;
     use crate::state::SessionMode;
 
     const ME: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";

@@ -585,7 +585,7 @@ pub async fn start_self_host(
             media_max_bytes: None,
             source: crate::protocol::LaunchSource::SelfHost,
             publishes: rendezvous_state.is_some(),
-            push: embedded_push(&crate::push::registration::relay_url()),
+            push: embedded_push(&crate::push_relay::relay_url()),
         },
         admission: Default::default(),
     };

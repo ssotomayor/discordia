@@ -217,7 +217,7 @@ pub fn merge(
         state.dm_call_history.insert(id, entry);
         return;
     }
-    let cid = super::service::conversation_id(&peer);
+    let cid = super::nip17::conversation_id(&peer);
     let offset = state.clock_offset(&entry.record.caller);
     let created_at = entry.record.started_at.saturating_sub(offset);
     let outcome = entry.outcome(at, offset);
@@ -466,7 +466,7 @@ mod tests {
                 145,
             );
         }
-        let cid = super::super::service::conversation_id(&record.caller);
+        let cid = super::super::nip17::conversation_id(&record.caller);
         assert_eq!(state.messages[&cid].len(), 1);
         assert_eq!(state.dm_unread(cid), 1);
         state.mark_dm_read(cid);
@@ -513,7 +513,7 @@ mod tests {
             145,
         );
         assert_eq!(state.dm_call_history[&missed.id()].record, answered);
-        let cid = super::super::service::conversation_id(&missed.caller);
+        let cid = super::super::nip17::conversation_id(&missed.caller);
         assert_eq!(state.messages[&cid].len(), 1);
         assert_eq!(state.dm_unread(cid), 0);
     }
@@ -544,7 +544,7 @@ mod tests {
             &started.caller,
             100,
         );
-        let cid = super::super::service::conversation_id(&started.callee);
+        let cid = super::super::nip17::conversation_id(&started.callee);
         assert_eq!(state.messages[&cid].len(), 1);
         assert_eq!(state.dm_call_history[&started.id()].record, answered);
         assert!(state.dm_call_history[&started.id()].confirmed);
@@ -691,7 +691,7 @@ mod tests {
             ..record()
         };
         let mut state = inbox(&started, &started.caller);
-        let cid = super::super::service::conversation_id(&started.callee);
+        let cid = super::super::nip17::conversation_id(&started.callee);
         state.dms.push(crate::state::DmInfo {
             channel_id: cid,
             other_pubkey: started.callee.clone(),
@@ -756,7 +756,7 @@ mod tests {
         state.choose_dm(&record.caller, Some(crate::state::DmChoice::Accepted));
         reconcile(&mut state, &record.callee, 145);
         assert_eq!(unread(&state), 1);
-        let cid = super::super::service::conversation_id(&record.caller);
+        let cid = super::super::nip17::conversation_id(&record.caller);
         assert_eq!(state.messages[&cid].len(), 1);
     }
 }

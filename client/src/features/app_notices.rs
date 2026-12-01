@@ -12,13 +12,7 @@ use crate::state::{AppState, SessionMode};
 /// The host answers an install at once; one it refused leaves nothing behind.
 const WAIT_SECS: i64 = 60;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PendingNotice {
-    pub app: String,
-    pub relays: Vec<String>,
-    pub notice: AppInstallNotice,
-    pub asked_at: i64,
-}
+pub use super::pending_notice::PendingNotice;
 
 /// What an app on another machine could dial: a keyed share string with an
 /// address, or `wss://`. Never a join code, `ws://` or loopback.

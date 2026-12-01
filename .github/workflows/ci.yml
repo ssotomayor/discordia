@@ -137,11 +137,16 @@ jobs:
 
       - name: Clippy (headless client, no Dioxus)
         run: |
-          cargo clippy -p discordia --no-default-features --lib -- -D warnings
+          cargo clippy -p discordia --no-default-features --lib --tests -- -D warnings
           if cargo tree -p discordia --no-default-features -e normal | grep -E 'dioxus|wry|tao|webkit'; then
             echo "the headless client depends on a UI crate" >&2
             exit 1
           fi
+
+      - name: Test (headless client, no Dioxus)
+        env:
+          CARGO_PROFILE_TEST_DEBUG: 0
+        run: cargo test -p discordia --no-default-features --lib
 
       # A RUSTFLAGS change rebuilds every dependency, so the second profile
       # costs a full compile; master pays it, a PR does not. Outside `target/`

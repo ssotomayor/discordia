@@ -336,6 +336,7 @@ pub fn LanguageDocument() -> Element {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "ui")]
     use crate::render_check::Checked;
 
     #[test]
@@ -525,6 +526,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "ui")]
     #[tokio::test]
     async fn one_preference_updates_multiple_windows_without_recreating_them() {
         use std::{cell::RefCell, rc::Rc};

@@ -30,15 +30,12 @@ mod bookmarks;
 #[cfg(any(target_os = "android", test))]
 mod call_notifications;
 mod camera_quality;
-#[cfg(feature = "ui")]
 mod channel_selection;
-#[cfg(feature = "ui")]
 mod chat_image;
 #[cfg(feature = "ui")]
 mod clipboard;
 mod connection_routes;
 mod denoise;
-#[cfg(feature = "ui")]
 mod e2ee;
 mod echo;
 mod mic_profile;
@@ -65,7 +62,8 @@ mod file_dialog;
 mod giphy;
 #[cfg(feature = "ui")]
 mod google_drive;
-#[cfg(feature = "ui")]
+#[cfg(all(test, not(feature = "ui")))]
+mod headless_tests;
 mod host;
 mod i18n;
 mod identity;
@@ -76,7 +74,6 @@ mod image_assets;
 mod image_edit;
 mod keyvault;
 mod known_servers;
-#[cfg(feature = "ui")]
 mod left_off;
 #[cfg(test)]
 #[path = "../../vendor/livekit/src/rtc_engine/start_bitrate.rs"]
@@ -84,25 +81,24 @@ mod livekit_start_bitrate_tests;
 #[cfg(test)]
 mod livekit_transport_tests;
 mod local_camera;
-#[cfg(feature = "ui")]
 mod local_share;
 mod media_cache;
-#[cfg(feature = "ui")]
 mod media_tokens;
-#[cfg(feature = "ui")]
 mod mediakey;
+mod mention_tap;
 #[cfg(feature = "ui")]
 mod native_sounds;
-#[cfg(feature = "ui")]
 mod net;
 mod nostr;
 mod playback_limiter;
 mod portmap;
+mod ports;
 mod presence;
 mod profile;
 mod protocol;
 #[cfg(feature = "ui")]
 pub mod push;
+mod push_relay;
 mod quic;
 mod rawmic;
 #[cfg(feature = "ui")]
@@ -111,7 +107,6 @@ mod render_check;
 mod rendezvous;
 #[cfg(feature = "ui")]
 mod route_reporting;
-#[cfg(feature = "ui")]
 mod service_task;
 mod session;
 mod settings;
@@ -121,9 +116,10 @@ mod sfu_tunnel;
 mod single_instance;
 #[cfg(feature = "ui")]
 mod sound_decode;
-#[cfg(feature = "ui")]
 mod state;
 #[cfg(feature = "ui")]
+mod state_hooks;
+mod store;
 mod stream_audio;
 mod stream_placement;
 mod sysaudio;
@@ -133,10 +129,10 @@ mod tzgeo;
 mod ui_size;
 mod update;
 mod version;
+mod voice_cmd;
 #[cfg(feature = "ui")]
 mod voice_handoff;
 mod voice_record;
-#[cfg(feature = "ui")]
 mod voice_session;
 #[cfg(feature = "ui")]
 #[cfg(target_os = "windows")]
@@ -373,6 +369,7 @@ pub fn run() {
     }
     #[cfg(not(target_os = "android"))]
     identity::migrate_legacy_config_dir();
+    register_ports();
     init_logging();
     voice_record::start_from_env();
 
@@ -450,6 +447,20 @@ pub fn run() {
             ))
             .launch(app::App);
     }
+}
+
+#[cfg(feature = "ui")]
+fn register_ports() {
+    ports::register(ports::Ports {
+        // State changes outside a Dioxus runtime (tests, a torn-down window) have no page to tell.
+        webview_js: |js| {
+            if dioxus::core::Runtime::try_current().is_some() {
+                let _ = dioxus::document::eval(js);
+            }
+        },
+        sound: features::sounds::sfx,
+        activity: features::activities::inbound,
+    });
 }
 
 #[cfg(feature = "ui")]

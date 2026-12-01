@@ -228,6 +228,7 @@ fn open_checked(
     Ok((format, decoder))
 }
 
+#[cfg(feature = "ui")]
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn read_clipboard(max_bytes: usize) -> Result<String, String> {
     // The system clipboard is not to be read from two threads at once; a second ask is refused, not queued.

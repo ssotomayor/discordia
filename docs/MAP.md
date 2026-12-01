@@ -12,9 +12,9 @@ These hold most of the tree. Grep the variant or the `fn` name instead.
 
 | File | Lines |
 |---|---|
-| `client/src/features/voice.rs` | 6341 |
+| `client/src/features/voice.rs` | 6259 |
 | `server/src/state/mod.rs` | 4720 |
-| `client/src/state.rs` | 4808 |
+| `client/src/state.rs` | 4609 |
 | `server/src/gateway/connection.rs` | 4665 |
 | `protocol/src/lib.rs` | 4953 |
 | `client/src/features/chat.rs` | 4238 |
@@ -22,8 +22,8 @@ These hold most of the tree. Grep the variant or the `fn` name instead.
 | `server/tests/owner_controls.rs` | 3460 |
 | `client/src/net.rs` | 3601 |
 | `client/src/features/channels.rs` | 2741 |
-| `client/src/nostr/service.rs` | 2926 |
-| `client/src/features/activities.rs` | 2064 |
+| `client/src/nostr/service.rs` | 2905 |
+| `client/src/features/activities.rs` | 2058 |
 | `server/src/store.rs` | 2154 |
 | `client/src/identity.rs` | 1437 |
 | `client/src/features/guild_settings.rs` | 1160 |
@@ -36,7 +36,7 @@ Everything else: `wc -l` answers faster than a list here could stay true.
 
 | To find | Open | At |
 |---|---|---|
-| Headless core (no Dioxus) | `client/Cargo.toml` (`ui` feature), `client/src/lib.rs`, `features/mod.rs`, `nostr/mod.rs`, `agents/mod.rs` | `cargo clippy -p discordia --no-default-features --lib` builds the client's logic without Dioxus, wry or tao, for a native front end (#566). A `mod` line under `#[cfg(feature = "ui")]` is UI; one without is headless and names no `dioxus`, `Signal`, hook or UI module. CI lints both |
+| Headless core (no Dioxus) | `client/Cargo.toml` (`ui` feature), `client/src/lib.rs`, `store.rs`, `service_task.rs`, `ports.rs`, `features/mod.rs`, `nostr/mod.rs`, `agents/mod.rs`, `headless_tests.rs` | `cargo clippy -p discordia --no-default-features --lib` builds the client's logic without Dioxus, wry or tao, for a native front end (#566): `AppState`, the gateway (`net`, `quic`, `host`), media keys and tokens. A `mod` line under `#[cfg(feature = "ui")]` is UI; one without is headless and names no `dioxus`, `Signal`, hook or UI module. Shared state is a `Store<T>`: the Dioxus `Signal` under `ui`, a `generational-box` handle with a `changes()` counter without; `service_task::spawn` is Dioxus `spawn` or `spawn_local`. What the gateway does to the UI goes through `ports` (webview JS, sounds, activity frames), registered in `run` (trap 43). `headless_tests` logs in to an in-process server with no Dioxus. CI lints and tests both |
 | Media supervision and recovery | `features/media_supervision.rs`, `features/voice.rs`, `features/screenshare.rs`, `client/tests/stream_recovery.cjs` | Native publisher terminal disconnects stop owned screen/camera with a connection diagnostic; SDK reconnects retain capture. Repeated statistics failures have a 15 s budget and valid reports/reconnects reset it. Watched receivers detect sustained decode/presentation stalls after startup and resubscribe with cooldown/generation guards; local browser captures prevent whole-room repair |
 | ICE failure evidence | `vendor/livekit/src/rtc_engine/{rtc_events,peer_transport,rtc_session,mod}.rs`, `room/mod.rs` | Sanitized ICE server scheme/code flows to RoomEvent; candidate errors alone do not prove room failure. ICE timeouts include bounded candidate counts and address families, without addresses or credentials |
 | Windows GPU preprocessing | `client/src/sysvideo/{windows,windows_gpu}.rs`, `features/settings_dialog.rs`, `settings.rs`, `docs/VIDEO_PIPELINE.md` | Windows Video and screen offers Automatic (default) / Disabled via `screenshare_gpu_preprocessing`, independently of encoder choice, applying to the next share. Reuses read-only CPU staging and probes one path per fresh frame; p75, late-frame fallback and true idle/resize govern selection. Formats, device/size and mapping lifetimes are checked. SDK input remains I420 |
@@ -97,7 +97,7 @@ Everything else: `wc -l` answers faster than a list here could stay true.
 | Every wire type | `protocol/src/lib.rs` | grep the variant name; ~70 of them |
 | Starting a server or rendezvous: flags, config file, `setup` | `server/src/bin/discordia-server/`, `rendezvous/src/run.rs`, `site/public/install.sh` | `ServerOptions` (`options.rs`) and `run::Options` are each one struct that is the clap flags, their variables and the TOML table, merged by `or` (flag > env > file); `drop_empty_env` runs before parsing because compose passes `${VAR:-}`. `serve.rs` is the old `main`; `share` prints the `quic://` string from `quic-secret` without minting one. `publish.rs` registers on each `publish_to` rendezvous as a `HostKey` derived from `quic-secret`, through `server/src/rendezvous.rs` — the host side of `/control` (`register`, `maintain`, `Signer`), shared with the desktop host, whose `client/src/rendezvous.rs` only makes `Identity` a `Signer`. `setup/` turns `Answers` into `Step`s (`native.rs` systemd, `docker.rs` compose) that `--dry-run` prints; `config_for` is the one place a role becomes config, and a rerun starts from the existing file so keys setup does not manage survive. The `cli` feature (default) gates the binary; the client embeds the library without it |
 | Server state mutation + permissions | `server/src/state/mod.rs` | `durable_writes`, `durable`, Store transactions (trap 2) |
-| Client state + advisory `can()` | `client/src/state.rs` | `AppState`, `use_app_state`, `use_gateway` |
+| Client state + advisory `can()` | `client/src/state.rs`, `state_hooks.rs` | `AppState`, `use_app_state`, `use_gateway`; the hooks live in `state_hooks.rs`, re-exported from `state` |
 | Selective member/profile updates | `client/src/features/members.rs`, `features/profiles.rs`, `client/src/media_cache.rs`, `assets/activity-clock.js` | `MemberSources` compares metadata/voice/subtitle domains before notifying row selectors. Avatars/banners share bytes through `MediaCache::get_shared`. `ProfileActivity` isolates game changes; elapsed clocks tick only while focused and visible |
 | UI update benchmarks | `client/src/features/ui_update_bench.rs`, `scripts/measure-ui-memory.py`, `scripts/test-activity-clock.mjs` | Ignored `benchmark_selective_ui` (VirtualDom time, CPU, DOM edits; no paint) and `benchmark_ram_ui`; `measure-ui-memory.py` is the Windows collector |
 | DMs end to end | `client/src/nostr/service.rs`, `nostr/delivery.rs`, `nostr/outbox.rs` | `spawn_nostr`; `outbox::step` is every outgoing message's stage (held, queued, in flight, failed), and `AppState::dm_delivery`, `dm_pending` (the one count every 128 cap checks) and `dm-outbox-*.json` are all read from `Outbox`; a refused `Hold` stays failed with its draft for Retry. `Routes::ready_at` skips the discovery wait for known kind-10050 inboxes. Pending wraps survive restart and retries reuse event ids; relay acceptance is not a read receipt. `chat::delivery_look` draws it: a clock or check at the row's end, or on Android dimmed text until accepted; a failure always shows. `Senders` (trap 33). History: the start asks each relay for the newest 500 wraps (`DM_WINDOW`; the DM list is built from them); a reconnect resumes `RESUME_SLACK` before the newest that relay sent (`RelayPool::subscribe_resuming`). Older pages are `RelayPool::fetch_older` under `SUB_DM_OLDER`, from each relay's own oldest, never live; `nostr/older.rs` waits for each connected relay, pages again while the conversation gains nothing, and ends a relay only on an empty answer. `ChatView` draws a DM's newest two pages (`window_start`), and Load earlier reveals held pages before fetching. Ignored `measure_encrypted_dm_publication_latency` |

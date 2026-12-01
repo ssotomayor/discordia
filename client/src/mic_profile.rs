@@ -101,7 +101,6 @@ impl Config {
             .normalized()
     }
 
-    #[cfg(feature = "ui")]
     pub fn from_state(s: &crate::state::AppState) -> Self {
         Self {
             processing: s.mic_processing,
@@ -154,7 +153,6 @@ impl Config {
         self
     }
 
-    #[cfg(feature = "ui")]
     pub fn apply_state(self, s: &mut crate::state::AppState) {
         let c = self.normalized();
         s.mic_processing = c.processing;

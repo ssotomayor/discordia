@@ -1,3 +1,4 @@
+#[cfg(feature = "ui")]
 use dioxus::prelude::*;
 
 use crate::protocol::{ChannelKind, Id};
@@ -55,6 +56,7 @@ pub(crate) fn recalled(state: &AppState, guild_id: Id) -> Option<Id> {
         .map(|channel| channel.id)
 }
 
+#[cfg(feature = "ui")]
 pub(crate) fn use_persistence(mut state: Signal<AppState>) {
     let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
     let selections = use_memo(move || {

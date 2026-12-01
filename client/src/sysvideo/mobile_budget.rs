@@ -133,7 +133,7 @@ impl MobileBudget {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "ui"))]
 mod tests {
     use super::*;
     fn budget(now: Instant) -> MobileBudget {

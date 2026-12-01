@@ -17,43 +17,13 @@ use libwebrtc::{
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use uuid::Uuid;
 
+pub use super::dm_call_view::{CallView, Phase};
 use crate::nostr::calls::{Body, EndReason, Signal as CallSignal};
 use crate::state::{AppState, VoicePhase, use_app_state};
 use stage::{Effect, Event, Job, Next, Stage, Transition};
 
 #[path = "dm_call_stage.rs"]
 mod stage;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Phase {
-    Incoming,
-    Switching,
-    Ringing,
-    Connecting,
-    Connected,
-    Reconnecting,
-}
-
-impl Phase {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Incoming => "Incoming voice call",
-            Self::Switching => "Leaving voice channel…",
-            Self::Ringing => "Calling…",
-            Self::Connecting => "Connecting…",
-            Self::Connected => "Voice call connected",
-            Self::Reconnecting => "Reconnecting…",
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CallView {
-    pub call_id: Uuid,
-    pub peer: String,
-    pub phase: Phase,
-    pub microphone_error: Option<String>,
-}
 
 pub enum Action {
     Start(String),

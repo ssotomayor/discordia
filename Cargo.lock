@@ -2460,6 +2460,7 @@ dependencies = [
  "dispatch2",
  "emojis",
  "futures-util",
+ "generational-box",
  "hex",
  "hmac",
  "iana-time-zone",

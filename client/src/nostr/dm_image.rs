@@ -1518,7 +1518,7 @@ impl Queue {
     pub fn key(&self, id: crate::protocol::Id) -> Option<String> {
         self.jobs
             .keys()
-            .find(|key| super::service::message_id(key) == id)
+            .find(|key| super::nip17::message_id(key) == id)
             .cloned()
     }
 

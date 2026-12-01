@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+#[cfg(feature = "ui")]
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -156,6 +157,7 @@ pub(crate) fn take_draft(channel: Id) -> Option<String> {
     HELD.lock().take_draft(channel)
 }
 
+#[cfg(feature = "ui")]
 pub(crate) fn use_left_off(mut state: Signal<AppState>, identity: &Identity) {
     let account = identity.pubkey.clone();
     let (owner, secret) = (account.clone(), identity.secret_key());

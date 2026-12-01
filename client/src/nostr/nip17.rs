@@ -3,8 +3,34 @@
 
 use secp256k1::SecretKey;
 
+use crate::protocol::Id;
+
 use super::event::{self, Event, Rumor};
 use super::nip59;
+
+/// A stable `Uuid` for the conversation with `peer`.
+///
+/// Derived rather than random so it is the same on every device and after
+/// every restart — the UI uses it as a map key, and a fresh id each launch
+/// would split one conversation into many.
+pub fn conversation_id(peer_pubkey: &str) -> Id {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(b"dxf/nostr-dm/conversation/v1");
+    h.update(peer_pubkey.as_bytes());
+    let d = h.finalize();
+    Id::from_bytes(d[..16].try_into().expect("16 bytes"))
+}
+
+/// A stable `Uuid` for a Nostr event id, so a message has a key the UI can use.
+pub(crate) fn message_id(event_id: &str) -> Id {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(b"dxf/nostr-dm/message/v1");
+    h.update(event_id.as_bytes());
+    let d = h.finalize();
+    Id::from_bytes(d[..16].try_into().expect("16 bytes"))
+}
 
 pub const KIND_CHAT: u16 = 14;
 pub const KIND_DELETION: u16 = 5;

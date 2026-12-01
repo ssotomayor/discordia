@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use dioxus::prelude::*;
+use crate::store::{Store, prelude::*};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::host::HostInfo;
@@ -11,6 +11,12 @@ use crate::protocol::{
     Profile, Role, User, VoiceState,
 };
 pub use crate::session::SessionMode;
+#[cfg(feature = "ui")]
+pub use crate::state_hooks::{
+    use_app_state, use_channel_read_persistence, use_dm_clock_persistence, use_dm_pane,
+    use_dm_read_persistence, use_dm_standing_persistence, use_gateway, use_saved_emoji_persistence,
+    use_volume_persistence,
+};
 pub use crate::syscamera::CameraDevice;
 pub use crate::voice_session::{CallState, MuteChange, VoiceEvent, VoicePhase, VoiceSession};
 
@@ -356,7 +362,7 @@ pub struct AppState {
     pub dm_call_history: HashMap<Id, crate::nostr::call_history::Entry>,
     /// Edits shown before the server answered; its `MessageUpdate` settles each.
     pub pending_edits: HashSet<Id>,
-    pub dm_call: Option<crate::features::dm_call::CallView>,
+    pub dm_call: Option<crate::features::dm_call_view::CallView>,
     pub contacts: crate::nostr::nip02::ContactList,
     /// Seeded from `ClientSettings::dm_blocked` until our kind 10000 arrives.
     pub mutes: crate::nostr::nip51::MuteList,
@@ -408,7 +414,7 @@ pub struct AppState {
     pub activities: HashMap<String, crate::protocol::Activity>,
     pub profile_card: Option<String>,
     pub command_form: Option<CommandForm>,
-    pub image_viewer: Option<crate::features::image_viewer::ImageView>,
+    pub image_viewer: Option<crate::features::image_view::ImageView>,
     pub guild_dialog: Option<GuildDialog>,
     pub rules_prompt: Option<RulesPrompt>,
     /// Opened from the title bar, rendered by the voice panel that owns the
@@ -512,7 +518,7 @@ pub struct AppState {
     pub transport: Transport,
     pub integrations: HashMap<Id, Vec<BotInstall>>,
     /// Installs whose app hears where it was installed once `integrations` lists them.
-    pub app_notices: Vec<crate::features::app_notices::PendingNotice>,
+    pub app_notices: Vec<crate::features::pending_notice::PendingNotice>,
     /// What the host answered `FetchAppManifest` with, by bot key.
     pub app_manifest_events: HashMap<String, Option<String>>,
     /// Manifest events our relays served, newest per key, with `created_at`.
@@ -542,7 +548,7 @@ pub struct AppState {
     /// Set by a switch from the server rail; the next Ready opens this guild.
     pub open_guild_on_ready: Option<Id>,
     /// A tapped mention notification on its way to its channel.
-    pub mention_tap: Option<crate::push::tap::PendingTap>,
+    pub mention_tap: Option<crate::mention_tap::PendingTap>,
     /// Counts Readies, so a reconnect is seen even when nothing else changed.
     pub readies: u64,
     pub composer_focus_request: Option<(Id, u64)>,
@@ -1230,7 +1236,7 @@ impl AppState {
         let Some(view) = self.image_viewer.as_mut().filter(|view| view.id == id) else {
             return;
         };
-        if let Some(crate::features::image_viewer::Original::Community(address)) = &view.target
+        if let Some(crate::features::image_view::Original::Community(address)) = &view.target
             && let Some(name) = address.strip_prefix("media:")
         {
             self.emoji_images.retry_empty(name);
@@ -1319,6 +1325,7 @@ impl AppState {
             .filter(|u| !u.is_empty())
     }
 
+    #[cfg(feature = "ui")]
     pub fn emoji_uri(&self, guild_id: Id, shortcode: &str) -> Option<String> {
         crate::image_assets::cached_uri(
             &self.emoji_images,
@@ -1781,7 +1788,7 @@ impl AppState {
         }
     }
 
-    fn guild_mates_to_accept(&self) -> impl Iterator<Item = &String> {
+    pub(crate) fn guild_mates_to_accept(&self) -> impl Iterator<Item = &String> {
         self.dms
             .iter()
             .map(|d| &d.other_pubkey)
@@ -1918,12 +1925,12 @@ impl AppState {
     /// mark left behind would ring for all of it on the next launch's replay.
     pub fn accept_dm(&mut self, peer: &str) {
         self.choose_dm(peer, Some(DmChoice::Accepted));
-        self.mark_dm_read(crate::nostr::service::conversation_id(peer));
+        self.mark_dm_read(crate::nostr::nip17::conversation_id(peer));
     }
 
     pub fn ignore_dm(&mut self, peer: &str) {
         self.choose_dm(peer, Some(DmChoice::Ignored));
-        let cid = crate::nostr::service::conversation_id(peer);
+        let cid = crate::nostr::nip17::conversation_id(peer);
         if self.selected_channel == Some(cid) {
             self.selected_channel = None;
         }
@@ -2253,7 +2260,7 @@ impl AppState {
             self.dm_read_at.insert(peer.clone(), at);
             // The relays replay a conversation before the marks event may arrive.
             self.change_dm_unread(
-                crate::nostr::service::conversation_id(peer),
+                crate::nostr::nip17::conversation_id(peer),
                 UnreadChange::Settle,
             );
             changed = true;
@@ -2547,7 +2554,7 @@ impl AppState {
     /// Forgets a conversation here. The relays and the other person keep their
     /// copies, so this drops what is below the watermark and nothing more.
     pub fn clear_dm(&mut self, peer: &str, at: i64) {
-        let cid = crate::nostr::service::conversation_id(peer);
+        let cid = crate::nostr::nip17::conversation_id(peer);
         self.dm_cleared_at
             .entry(peer.to_string())
             .and_modify(|t| *t = (*t).max(at))
@@ -2654,16 +2661,12 @@ impl GatewayTx {
     }
 }
 
-pub fn use_app_state() -> Signal<AppState> {
-    use_context::<Signal<AppState>>()
-}
-
 /// Both halves or neither: the map is what the screen reads and the file is
 /// what survives a restart, and a conversation forgotten in only one of them
 /// walks back in when the relays replay.
 pub fn forget_dm(
-    mut state: Signal<AppState>,
-    mut settings: Signal<crate::settings::ClientSettings>,
+    mut state: Store<AppState>,
+    mut settings: Store<crate::settings::ClientSettings>,
     peer: &str,
 ) {
     let at = chrono::Utc::now().timestamp();
@@ -2676,8 +2679,8 @@ pub fn forget_dm(
 
 /// Same two halves, for the same reason.
 pub fn set_dm_muted(
-    mut state: Signal<AppState>,
-    mut settings: Signal<crate::settings::ClientSettings>,
+    mut state: Store<AppState>,
+    mut settings: Store<crate::settings::ClientSettings>,
     channel_id: Id,
     muted: bool,
 ) {
@@ -2686,208 +2689,6 @@ pub fn set_dm_muted(
     next.set_muted_channel(channel_id, muted);
     settings.set(next.clone());
     crate::settings::save(&next);
-}
-
-// Read marks change on several surfaces; one account-level writer prevents drift.
-pub fn use_dm_read_persistence(state: Signal<AppState>) {
-    let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
-    let rev = use_memo(move || state.read().read_marks_revision);
-    use_effect(move || {
-        let _ = rev();
-        let marks: Vec<(String, i64)> = state
-            .peek()
-            .dm_read_at
-            .iter()
-            .map(|(peer, at)| (peer.clone(), *at))
-            .collect();
-        if marks.is_empty() {
-            return;
-        }
-        // `peek`, not `read`: writing back what this effect subscribes to is a
-        // loop.
-        let mut next = settings.peek().clone();
-        let changed = marks
-            .into_iter()
-            .fold(false, |acc, (peer, at)| next.mark_dm_read(&peer, at) || acc);
-        if changed {
-            settings.set(next.clone());
-            crate::settings::save(&next);
-        }
-    });
-}
-
-pub fn use_channel_read_persistence(state: Signal<AppState>) {
-    let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
-    let rev = use_memo(move || state.read().read_marks_revision);
-    use_effect(move || {
-        let _ = rev();
-        let marks = state.peek().channel_read_at.clone();
-        // `peek`, not `read`: writing back what this effect subscribes to is a
-        // loop.
-        if settings.peek().channel_read_at != marks {
-            let mut next = settings.peek().clone();
-            next.channel_read_at = marks;
-            settings.set(next.clone());
-            crate::settings::save(&next);
-        }
-    });
-}
-
-/// A roster exists only while connected, so a guild-mate is accepted for good
-/// once seen; on Home their next DM would otherwise be a request.
-/// The one writer of `dm_pane_open`, mounted by the one component per screen
-/// that holds the conversation; a parent and a child both writing raced on Android.
-pub fn use_dm_pane(mut state: Signal<AppState>, open: impl Fn() -> bool + 'static) {
-    use_effect(move || {
-        let open = open();
-        if state.peek().dm_pane_open != open {
-            state.write().dm_pane_open = open;
-        }
-    });
-    use_drop(move || {
-        // The account's state may be gone first when the whole account unmounts.
-        if let Ok(mut state) = state.try_write() {
-            state.dm_pane_open = false;
-        }
-    });
-}
-
-pub fn use_dm_standing_persistence(mut state: Signal<AppState>) {
-    let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
-    let guild_mates = use_memo(move || state.read().guild_mates_to_accept().next().is_some());
-    use_effect(move || {
-        if guild_mates() {
-            state.write().accept_guild_mates();
-        }
-    });
-    let standing = use_memo(move || {
-        let s = state.read();
-        let sorted = |it: &mut dyn Iterator<Item = String>| {
-            let mut v: Vec<String> = it.collect();
-            v.sort();
-            v
-        };
-        let (accepted, ignored) = s.dm_choice_lists();
-        (
-            accepted,
-            ignored,
-            sorted(&mut s.mutes.pubkeys().map(str::to_string)),
-        )
-    });
-    use_effect(move || {
-        let (accepted, ignored, blocked) = standing();
-        let saved = settings.peek();
-        if saved.dm_accepted == accepted
-            && saved.dm_ignored == ignored
-            && saved.dm_blocked == blocked
-        {
-            return;
-        }
-        let mut next = saved.clone();
-        drop(saved);
-        next.dm_accepted = accepted;
-        next.dm_ignored = ignored;
-        next.dm_blocked = blocked;
-        settings.set(next.clone());
-        crate::settings::save(&next);
-    });
-}
-
-/// Writes the saved emoji back to disk when they change.
-pub fn use_saved_emoji_persistence(state: Signal<AppState>) {
-    let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
-    let saved = use_memo(move || state.read().saved_emoji.clone());
-    use_effect(move || {
-        let saved = saved();
-        // `peek`: writing back what this effect subscribes to is a loop.
-        if settings.peek().saved_emoji == saved {
-            return;
-        }
-        settings.write().saved_emoji = saved;
-        crate::settings::save(&settings.peek());
-    });
-}
-
-/// Writes the learned clock offsets back to disk.
-///
-/// Separate from the read marks because it moves for a different reason and
-/// almost never: an offset is learned once per peer whose clock is out.
-pub fn use_dm_clock_persistence(state: Signal<AppState>) {
-    let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
-    let offsets = use_memo(move || {
-        let mut v: Vec<(String, i64)> = state
-            .read()
-            .dm_clock_offset
-            .iter()
-            .map(|(author, off)| (author.clone(), *off))
-            .collect();
-        v.sort();
-        v
-    });
-    use_effect(move || {
-        let offsets = offsets();
-        if offsets.is_empty() {
-            return;
-        }
-        // `peek`, not `read`: writing back what this effect subscribes to is a
-        // loop.
-        let mut next = settings.peek().clone();
-        let changed = offsets.into_iter().fold(false, |acc, (author, off)| {
-            next.set_clock_offset(&author, off) || acc
-        });
-        if changed {
-            settings.set(next.clone());
-            crate::settings::save(&next);
-        }
-    });
-}
-
-/// Per-person and per-stream playback, written back as it moves. One hook, as
-/// for the read marks: the sliders and mute buttons live in three components.
-pub fn use_volume_persistence(state: Signal<AppState>) {
-    let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
-    let chosen = use_memo(move || {
-        let s = state.read();
-        let sorted = |m: &HashMap<String, u32>| {
-            let mut v: Vec<(String, u32)> = m.iter().map(|(k, v)| (k.clone(), *v)).collect();
-            v.sort();
-            v
-        };
-        let listed = |m: &HashSet<String>| {
-            let mut v: Vec<String> = m.iter().cloned().collect();
-            v.sort();
-            v
-        };
-        (
-            sorted(&s.user_volumes),
-            listed(&s.user_muted),
-            sorted(&s.stream_volumes),
-            listed(&s.stream_muted),
-        )
-    });
-    use_effect(move || {
-        let (users, muted, streams, streams_muted) = chosen();
-        // `peek`, not `read`: writing back what this effect subscribes to is a loop.
-        let now = settings.peek().clone();
-        if now.user_volumes == users
-            && now.user_muted == muted
-            && now.stream_volumes == streams
-            && now.stream_muted == streams_muted
-        {
-            return;
-        }
-        let mut next = now;
-        next.user_volumes = users;
-        next.user_muted = muted;
-        next.stream_volumes = streams;
-        next.stream_muted = streams_muted;
-        settings.set(next.clone());
-        crate::settings::save(&next);
-    });
-}
-
-pub fn use_gateway() -> GatewayTx {
-    use_context::<GatewayTx>()
 }
 
 #[cfg(test)]
@@ -3075,7 +2876,7 @@ mod tests {
                 activities = HashMap::from([(peer.to_string(), json(serde_json::json!({ "name": "game" })))]) => |v| v.is_empty();
                 profile_card = Some(peer.into()) => |v| v.is_none();
                 command_form = Some(CommandForm { bot_pubkey: "bot".into(), command: "roll".into() }) => |v| v.is_none();
-                image_viewer = Some(crate::features::image_viewer::ImageView::new(Default::default(), None)) => |v| v.is_none();
+                image_viewer = Some(crate::features::image_view::ImageView::new(Default::default(), None)) => |v| v.is_none();
                 guild_dialog = Some(GuildDialog::Settings(guild)) => |v| v.is_none();
                 rules_prompt = Some(prompt(None)) => |v| v.is_none();
                 audio_settings = true => |v| !*v;
@@ -3127,7 +2928,7 @@ mod tests {
                 }) => |v| v.is_none();
                 transport = Transport::Quic => |v| *v == Transport::Loopback;
                 integrations = HashMap::from([(guild, Vec::new())]) => |v| v.is_empty();
-                app_notices = vec![crate::features::app_notices::PendingNotice {
+                app_notices = vec![crate::features::pending_notice::PendingNotice {
                     app: "bot".into(),
                     relays: vec!["wss://relay.example".into()],
                     notice: crate::protocol::AppInstallNotice { server: "wss://x.org".into(), guild_id: guild },
@@ -3511,7 +3312,7 @@ mod tests {
     fn clearing_a_dm_drops_the_row_and_leaves_a_watermark() {
         let mut s = AppState::empty();
         let peer = "abcd";
-        let cid = crate::nostr::service::conversation_id(peer);
+        let cid = crate::nostr::nip17::conversation_id(peer);
         s.dms.push(DmInfo {
             channel_id: cid,
             other_pubkey: peer.to_string(),
@@ -3618,7 +3419,7 @@ mod tests {
     }
 
     fn dm_at(s: &mut AppState, peer: &str, author: &str, secs: i64) -> Id {
-        let cid = crate::nostr::service::conversation_id(peer);
+        let cid = crate::nostr::nip17::conversation_id(peer);
         if !s.dms.iter().any(|d| d.channel_id == cid) {
             s.dms.push(DmInfo {
                 channel_id: cid,
@@ -3640,7 +3441,7 @@ mod tests {
     fn correcting_a_clock_re_times_the_conversation_already_held() {
         let peer = "b".repeat(64);
         let me = "a".repeat(64);
-        let cid = crate::nostr::service::conversation_id(&peer);
+        let cid = crate::nostr::nip17::conversation_id(&peer);
         let mut s = AppState::empty();
 
         let question = dm_at(&mut s, &peer, &me, 2_000);
@@ -3909,7 +3710,7 @@ mod tests {
         let mut s = AppState::empty();
         dm_at(&mut s, &peer, &peer, 100);
         dm_at(&mut s, &peer, &peer, 200);
-        let cid = crate::nostr::service::conversation_id(&peer);
+        let cid = crate::nostr::nip17::conversation_id(&peer);
         s.dm_unread.insert(cid, 2);
         let marks = |at| crate::nostr::read_marks::ReadMarks {
             dms: [(peer.clone(), at)].into(),
@@ -3930,7 +3731,7 @@ mod tests {
     #[test]
     fn two_devices_agree_on_two_hundred_reads_without_hiding_newer_messages() {
         let peer = "b".repeat(64);
-        let cid = crate::nostr::service::conversation_id(&peer);
+        let cid = crate::nostr::nip17::conversation_id(&peer);
         let mut desktop = AppState::empty();
         let mut phone = AppState::empty();
         for at in 1..=200 {
@@ -4163,7 +3964,7 @@ mod tests {
 
     fn dm_with(s: &mut AppState, peer: &str, ats: &[i64]) -> Id {
         s.choose_dm(peer, Some(crate::state::DmChoice::Accepted));
-        let cid = crate::nostr::service::conversation_id(peer);
+        let cid = crate::nostr::nip17::conversation_id(peer);
         if !s.dms.iter().any(|d| d.channel_id == cid) {
             s.dms.push(DmInfo {
                 channel_id: cid,
@@ -4358,7 +4159,7 @@ mod tests {
             outcome: Outcome::Missed,
         };
         merge(&mut s, &me, record, &peer, 145);
-        let cid = crate::nostr::service::conversation_id(&peer);
+        let cid = crate::nostr::nip17::conversation_id(&peer);
         assert_eq!(s.messages[&cid].len(), 1);
         assert_eq!(s.dm_unread(cid), 1);
         s.dm_unread.insert(cid, 2);
