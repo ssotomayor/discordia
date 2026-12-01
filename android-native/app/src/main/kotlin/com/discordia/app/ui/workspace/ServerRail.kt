@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -36,7 +37,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -44,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -55,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.i18n.t
+import com.discordia.app.media.MediaVariant
+import com.discordia.app.media.PictureSource
 import com.discordia.app.model.ConnectionStatus
 import com.discordia.app.model.Fingerprint
 import com.discordia.app.model.Guild
@@ -64,6 +70,8 @@ import com.discordia.app.model.ServerReach
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.colorMix
 import com.discordia.app.ui.components.DxIcons
+import com.discordia.app.ui.components.Picture
+import com.discordia.app.ui.components.PictureState
 import com.discordia.app.ui.components.PressPoint
 import com.discordia.app.ui.components.TouchTarget
 import com.discordia.app.ui.components.dashedBorder
@@ -334,12 +342,9 @@ private fun GuildIcon(guild: Guild, selected: Boolean, hasMenu: Boolean, onClick
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                guild.icon ?: Fingerprint.initials(guild.name),
-                color = if (selected) colors.accent else colors.text,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-            )
+            TileMark(guild.icon ?: Fingerprint.initials(guild.name), guild.iconImage, MediaVariant.Preview) {
+                Text(it, color = if (selected) colors.accent else colors.text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
         }
         when (val badge = guildBadge(guild.unread, guild.mentions)) {
             is Badge.Count -> MentionBadge(badge.text, Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp))
@@ -378,13 +383,13 @@ private fun OtherServer(server: KnownServer, rail: RailState, onSwitch: (KnownSe
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ServerHeader(server.label, reachStatus(server, rail))
         if (server.guilds.isEmpty()) {
-            OtherGuildTile(serverInitials(server.label), server.label, Fingerprint.signatureAccent(server.key), pending) {
+            OtherGuildTile(serverInitials(server.label), null, server.label, Fingerprint.signatureAccent(server.key), pending) {
                 onSwitch(server, null)
             }
         } else {
             for (guild in server.guilds) {
                 key(guild.id) {
-                    OtherGuildTile(guild.icon ?: serverInitials(guild.name), guild.name, Fingerprint.signatureAccent(guild.id), pending) {
+                    OtherGuildTile(guild.icon ?: serverInitials(guild.name), guild.iconImage, guild.name, Fingerprint.signatureAccent(guild.id), pending) {
                         onSwitch(server, guild.id)
                     }
                 }
@@ -394,7 +399,7 @@ private fun OtherServer(server: KnownServer, rail: RailState, onSwitch: (KnownSe
 }
 
 @Composable
-private fun OtherGuildTile(mark: String, name: String, tint: Color, pending: Boolean, onClick: () -> Unit) {
+private fun OtherGuildTile(mark: String, image: String?, name: String, tint: Color, pending: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     val pulse = pending(pending)
     val description = if (pending) t("Checking it is up…") else name
@@ -409,7 +414,21 @@ private fun OtherGuildTile(mark: String, name: String, tint: Color, pending: Boo
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Text(mark, color = tint, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        // A server this client is not on is never asked through the current one: its icon is the cached copy or none.
+        TileMark(mark, image, MediaVariant.Cached) {
+            Text(it, color = tint, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+/** A tile's picture over its whole face, still (`data-gif-hover` never plays without a hover); the text mark until it draws. */
+@Composable
+private fun TileMark(mark: String, image: String?, variant: MediaVariant, text: @Composable (String) -> Unit) {
+    val source = remember(image) { PictureSource.of(image) }
+    var shown by remember(source) { mutableStateOf(false) }
+    if (!shown) text(mark)
+    Picture(source, null, Modifier.fillMaxSize(), variant = variant, contentScale = ContentScale.Crop, still = true) {
+        shown = it is PictureState.Ready
     }
 }
 

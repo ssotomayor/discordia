@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,6 +40,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -62,8 +64,11 @@ import com.discordia.app.theme.DisplayTracking
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
 import com.discordia.app.theme.colorMix
+import com.discordia.app.media.PictureSource
 import com.discordia.app.ui.chat.discriminator
-import com.discordia.app.ui.components.AvatarPlaceholder
+import com.discordia.app.ui.components.Avatar
+import com.discordia.app.ui.components.Picture
+import com.discordia.app.ui.components.PictureState
 import com.discordia.app.ui.components.Backdrop
 import com.discordia.app.ui.components.CtaButton
 import com.discordia.app.ui.components.TouchTarget
@@ -118,10 +123,10 @@ fun ProfileCardBody(
     val accent = remember(card.pubkey) { Fingerprint.signatureAccent(card.pubkey) }
     val signature = remember(card.pubkey) { Fingerprint.colorSignature(card.pubkey, 15).map { it.toColor() } }
     Column(modifier.background(colors.panel2).verticalScroll(rememberScrollState())) {
-        Banner(accent)
+        Banner(card.banner, accent)
         Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp).pullUp(40.dp)) {
             Box(Modifier.clip(RoundedCornerShape(16.dp)).background(colors.panel2).padding(4.dp)) {
-                AvatarPlaceholder(card.name, size = 80.dp, fontSize = 24f)
+                Avatar(card.avatar, card.name, size = 80.dp, fontSize = 24f)
             }
             FlowRow(
                 Modifier.padding(top = 12.dp),
@@ -225,26 +230,32 @@ fun ProfileCardBody(
     }
 }
 
-/** `ProfileBanner` without a picture: the key's accent fading into `--bg2`. */
+/** `ProfileBanner`: the picture, else (and until it draws) the key's accent fading into `--bg2`. */
 @Composable
-private fun Banner(accent: Color) {
+private fun Banner(picture: String?, accent: Color) {
     val colors = Ember.colors
+    val source = remember(picture) { PictureSource.of(picture) }
+    var shown by remember(source) { mutableStateOf(false) }
     Box(
         Modifier
             .fillMaxWidth()
             .height(96.dp)
             .background(colors.bg2)
             .drawBehind {
-                drawRect(
-                    Brush.linearGradient(
-                        0f to accent,
-                        0.8f to Color.Transparent,
-                        start = Offset(size.width * 0.25f, 0f),
-                        end = Offset(size.width * 0.75f, size.height),
-                    ),
-                )
+                if (!shown) {
+                    drawRect(
+                        Brush.linearGradient(
+                            0f to accent,
+                            0.8f to Color.Transparent,
+                            start = Offset(size.width * 0.25f, 0f),
+                            end = Offset(size.width * 0.75f, size.height),
+                        ),
+                    )
+                }
             },
-    )
+    ) {
+        Picture(source, t("banner"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop) { shown = it is PictureState.Ready }
+    }
 }
 
 @Composable

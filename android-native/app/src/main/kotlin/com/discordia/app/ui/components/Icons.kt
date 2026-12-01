@@ -104,6 +104,16 @@ object DxIcons {
     /** `GIF` without its `<text>`, which a vector cannot hold: the caller draws the letters. */
     val GifFrame = stroke("gif", "M5 5h14a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-14a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3Z")
     val Clock = stroke("clock", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M12 7L12 12L15 14", width = 2.5f)
+    val Image = stroke(
+        "image",
+        "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+        "M7 8.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0",
+        "M21 15L16 10L5 21",
+    )
+    val Paperclip = stroke(
+        "paperclip",
+        "M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48",
+    )
     val File = stroke(
         "file",
         "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z",

@@ -1,10 +1,14 @@
 package com.discordia.app.core
 
+import android.graphics.BitmapFactory
+import com.discordia.app.model.AttachmentDraft
 import com.discordia.app.model.Channel
 import com.discordia.app.model.ChatWindow
 import com.discordia.app.model.CustomEmoji
 import com.discordia.app.model.Delivery
+import com.discordia.app.model.EmojiGroup
 import com.discordia.app.model.FileRef
+import com.discordia.app.model.Gif
 import com.discordia.app.model.ImageRef
 import com.discordia.app.model.MentionCandidate
 import com.discordia.app.model.MessageCard
@@ -13,15 +17,19 @@ import com.discordia.app.model.Node
 import com.discordia.app.model.Rank
 import com.discordia.app.model.ReactionChip
 import com.discordia.app.model.ReplyPreview
+import com.discordia.app.model.Sticker
 import com.discordia.app.model.UnicodeEmoji
+import java.io.File
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** [FakeCore]'s conversations: sample history per channel, and sends, edits and reactions against it. */
 internal class FakeChat(
@@ -29,6 +37,8 @@ internal class FakeChat(
     private val people: List<Pair<String, String>>,
     private val me: () -> Pair<String, String>?,
     private val operator: () -> Boolean,
+    private val media: FakeMedia,
+    private val guildName: (String) -> String,
 ) {
     private val flow = MutableStateFlow<ChatWindow?>(null)
     val window: StateFlow<ChatWindow?> = flow.asStateFlow()
@@ -41,7 +51,11 @@ internal class FakeChat(
 
     private val histories = HashMap<String, History>()
     private val bookmarks = HashSet<String>()
-    private val recent = ArrayList<String>()
+    private val recentFlow = MutableStateFlow<List<String>>(emptyList())
+    val recent: StateFlow<List<String>> = recentFlow.asStateFlow()
+
+    /** My saved emoji, by picture: the name I gave each. */
+    private val saved = LinkedHashMap<String, String>()
     private var channel: Channel? = null
     private var loadJob: Job? = null
     private var typingJob: Job? = null
@@ -96,7 +110,7 @@ internal class FakeChat(
         val id = "$channelId-sent-${sent++}"
         val row = row(
             id, channelId, myKey, myName, System.currentTimeMillis(), text,
-            reply = quoted?.let { ReplyPreview(it.id, it.authorPubkey, it.authorName, it.nameColor, it.replyExcerpt) },
+            reply = quoted?.let(::quote),
             delivery = Delivery.Pending,
         )
         history.rows.add(Stored(row, emptyMap()))
@@ -160,16 +174,107 @@ internal class FakeChat(
 
     /** `ClientSettings::note_emoji_used`. */
     fun noteEmojiUsed(emoji: String) {
-        recent.remove(emoji)
-        recent.add(0, emoji)
-        while (recent.size > RECENT) recent.removeAt(recent.lastIndex)
+        recentFlow.value = (listOf(emoji) + recentFlow.value.filter { it != emoji }).take(RECENT)
+        publish()
+    }
+
+    /** `AppState::save_emoji`'s checks; the picture is always loaded here. */
+    fun saveEmoji(shortcode: String, picture: String): Result<Unit> {
+        val code = shortcode.trim().lowercase()
+        if (code.length !in 2..32 || !code.all { it in 'a'..'z' || it in '0'..'9' || it == '_' }) {
+            return Result.failure(CoreError("A name is 2-32 lowercase letters, digits or _."))
+        }
+        if (saved.any { (image, name) -> name == code && image != picture }) {
+            return Result.failure(CoreError(":$code: is already one of your emoji — pick another name."))
+        }
+        saved[picture] = code
+        publish()
+        return Result.success(Unit)
+    }
+
+    fun removeSavedEmoji(picture: String) {
+        saved.remove(picture)
         publish()
     }
 
     fun mentionCandidates(members: List<Pair<String, String>>): List<MentionCandidate> {
         val mine = me()?.let { listOf(it) }.orEmpty()
-        return (members + mine).map { (key, name) -> MentionCandidate(key, name, name) }
+        return (members + mine).map { (key, name) -> MentionCandidate(key, name, name, FakeMedia.avatarOf(key)) }
     }
+
+    suspend fun searchGifs(query: String): Result<List<Gif>> {
+        delay(GIF_SEARCH)
+        val q = query.trim().lowercase()
+        if (q == "error") return Result.failure(CoreError("GIPHY is busy. Try again in a while."))
+        return Result.success(GIFS.filter { q.isEmpty() || q in it.title.lowercase() })
+    }
+
+    /** `send_gif`: the link is the message, which the core draws as the GIF. */
+    fun sendGif(channelId: String, gifId: String, replyTo: String?): Result<Unit> {
+        val gif = GIFS.firstOrNull { it.id == gifId } ?: return Result.failure(CoreError("Couldn't reach GIPHY."))
+        return post(channelId, "https://media.giphy.com/media/$gifId/giphy.gif", replyTo) { it.copy(gif = gif.preview) }
+    }
+
+    fun sendSticker(channelId: String, sticker: Sticker) {
+        post(channelId, "", null) {
+            it.copy(image = ImageRef(sticker.media, 160, 160, null, uploadPending = false, sticker = true), replyExcerpt = "[sticker]")
+        }
+    }
+
+    /** `attach_file`'s limit, as a guild's default file policy sets it. */
+    suspend fun prepareAttachment(path: String, name: String?, image: Boolean): Result<AttachmentDraft> {
+        val bytes = withContext(Dispatchers.IO) { File(path).length() }
+        if (bytes == 0L || bytes > UPLOAD_LIMIT) {
+            return Result.failure(CoreError(if (image) "Image too large (max $UPLOAD_LIMIT bytes)." else "Choose a nonempty file up to ${UPLOAD_LIMIT / 1000} KB."))
+        }
+        delay(if (image) READ else 0L)
+        return Result.success(AttachmentDraft(path, name, bytes, image))
+    }
+
+    /**
+     * A picture's row comes back from the server at once, marked `upload_pending` until the original
+     * lands; a file's only once the server took it.
+     */
+    suspend fun sendAttachment(channelId: String, text: String, replyTo: String?, attachment: AttachmentDraft): Result<Unit> {
+        val bytes = withContext(Dispatchers.IO) { File(attachment.path).readBytes() }
+        if (attachment.image) {
+            delay(READ)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            val sentinel = media.store(bytes, if (bounds.outMimeType == "image/gif") "gif" else "png")
+            val size = (bounds.outWidth to bounds.outHeight).takeIf { it.first > 0 && it.second > 0 }
+            val image = ImageRef(sentinel, size?.first, size?.second, attachment.name, uploadPending = true, sticker = false)
+            val result = post(channelId, text, replyTo) { it.copy(image = image, replyExcerpt = excerpt(text, image = true)) }
+            val id = lastPosted ?: return result
+            scope.launch {
+                delay(UPLOAD)
+                update(channelId, id) { stored -> stored.copy(row = stored.row.copy(image = image.copy(uploadPending = false))) }
+            }
+            return result
+        }
+        delay(UPLOAD)
+        val sentinel = media.store(bytes, "bin")
+        val file = FileRef(attachment.name ?: "file", sentinel, bytes.size.toLong(), System.currentTimeMillis() + 7 * DAY)
+        return post(channelId, text, replyTo) { it.copy(attachment = file) }
+    }
+
+    private var lastPosted: String? = null
+
+    /** A message of mine at the bottom, quoting [replyTo] when it is still here. */
+    private fun post(channelId: String, text: String, replyTo: String?, decorate: (MessageRow) -> MessageRow): Result<Unit> {
+        val history = histories[channelId] ?: return Result.failure(CoreError("The server is reconnecting. Your draft has been kept."))
+        val (myKey, myName) = me() ?: return Result.failure(CoreError("The server is reconnecting. Your draft has been kept."))
+        val quoted = replyTo?.let { id -> history.rows.firstOrNull { it.row.id == id }?.row }
+        val id = "$channelId-sent-${sent++}"
+        val row = row(id, channelId, myKey, myName, System.currentTimeMillis(), text, reply = quoted?.let(::quote))
+        history.rows.add(Stored(decorate(row), emptyMap()))
+        lastPosted = id
+        publish()
+        return Result.success(Unit)
+    }
+
+    private fun quote(row: MessageRow) =
+        ReplyPreview(row.id, row.authorPubkey, row.authorName, row.nameColor, row.replyExcerpt, row.authorAvatar)
 
     /** Someone answers a send a moment later, typing first, so the indicator and the follow show. */
     private fun answer(channelId: String) {
@@ -242,7 +347,7 @@ internal class FakeChat(
         typing = typing,
         canSend = !(channel.name == READ_ONLY && !operator()),
         quickReactions = quickReactions(),
-        customEmoji = EMOJI,
+        customEmoji = EMOJI.map { it.copy(guildId = channel.guildId, guildName = guildName(channel.guildId), savedAs = saved[it.media]) },
         gifs = true,
         stickers = true,
     )
@@ -250,7 +355,7 @@ internal class FakeChat(
     /** `quick_reactions`: the latest usable here, topped up from the defaults. */
     private fun quickReactions(): List<String> {
         val out = ArrayList<String>(4)
-        for (emoji in recent) {
+        for (emoji in recentFlow.value) {
             val code = emoji.removeSurrounding(":").takeIf { emoji.startsWith(":") && emoji.endsWith(":") }
             val usable = if (code != null) EMOJI.any { it.shortcode == code } else UNICODE.any { it.glyph == emoji }
             if (usable) out.add(emoji)
@@ -323,7 +428,7 @@ internal class FakeChat(
         add(row("${channel.id}-rich", channel.id, chiara.first, chiara.second, 0, "@${ana.second} have you seen https://discordia.world :party: 🔥"))
         add(
             row("${channel.id}-reply", channel.id, ana.first, ana.second, 0, "yes, that one",
-                reply = ReplyPreview(earlier.id, earlier.authorPubkey, earlier.authorName, earlier.nameColor, earlier.replyExcerpt)),
+                reply = quote(earlier)),
             mapOf(":party:" to listOf(bruno.first)),
         )
         add(row("${channel.id}-jumbo", channel.id, bruno.first, bruno.second, 0, "🔥🎉", jumbo = true))
@@ -331,10 +436,17 @@ internal class FakeChat(
         add(row("${channel.id}-edited", channel.id, chiara.first, chiara.second, 0, "the meetup moved to Saturday", edited = at))
         add(
             row("${channel.id}-image", channel.id, ana.first, ana.second, 0, "golden hour from the roof",
-                image = ImageRef("media:${"a1".repeat(32)}.jpg", 1600, 900, "sunset.jpg", uploadPending = false, sticker = false)),
+                image = ImageRef(SUNSET, 1600, 900, "sunset.jpg", uploadPending = false, sticker = false)),
         )
+        add(row("${channel.id}-square", channel.id, chiara.first, chiara.second, 0, "",
+            image = ImageRef("media:${"a2".repeat(32)}.png", null, null, null, uploadPending = false, sticker = false)))
+        add(row("${channel.id}-missing", channel.id, bruno.first, bruno.second, 0, "this one never loads",
+            image = ImageRef(FakeMedia.MISSING + "0".repeat(56) + ".jpg", 800, 600, null, uploadPending = false, sticker = false)))
+        add(row("${channel.id}-gif", channel.id, ana.first, ana.second, 0, "https://media.giphy.com/media/${GIFS[0].id}/giphy.gif").copy(gif = GIFS[0].preview))
+        add(row("${channel.id}-sticker", channel.id, chiara.first, chiara.second, 0, "",
+            image = ImageRef(STICKERS[0].media, 160, 160, null, uploadPending = false, sticker = true)))
         add(row("${channel.id}-file", channel.id, bruno.first, bruno.second, 0, "",
-            attachment = FileRef("notes.pdf", "media:${"b2".repeat(32)}.bin", 245_000, now + 6 * DAY)))
+            attachment = FileRef("notes.pdf", NOTES, 245_000, now + 6 * DAY)))
         add(row("${channel.id}-poll", channel.id, chiara.first, chiara.second, 0, "Saturday or Sunday?", card = MessageCard.Poll))
         add(row("${channel.id}-pinned", channel.id, ana.first, ana.second, 0, "house rules: be kind, no spoilers without bars", pinned = true))
         add(row("${channel.id}-bot", channel.id, BOT_KEY, "dice", 0, "rolled a 17", bot = true))
@@ -390,6 +502,7 @@ internal class FakeChat(
         replyExcerpt = excerpt(content, image != null),
         reply = reply,
         reactions = emptyList(),
+        authorAvatar = FakeMedia.avatarOf(authorKey),
         image = image,
         attachment = attachment,
         card = card,
@@ -410,7 +523,11 @@ internal class FakeChat(
         const val LOAD = 600L
         const val SETTLE = 700L
         const val TYPING = 2_500L
-        const val RECENT = 24
+        const val RECENT = 16
+        const val GIF_SEARCH = 400L
+        const val READ = 300L
+        const val UPLOAD = 1_500L
+        const val UPLOAD_LIMIT = 10_000_000L
         const val MINUTE = 60_000L
         const val DAY = 86_400_000L
         const val READ_ONLY = "clips"
@@ -425,16 +542,61 @@ internal class FakeChat(
             CustomEmoji("catjam", "media:${"e5".repeat(32)}.gif"),
         )
 
-        val UNICODE = listOf(
-            "👍" to "thumbsup", "👎" to "thumbsdown", "❤️" to "heart", "😂" to "joy", "🎉" to "tada",
-            "🔥" to "fire", "👀" to "eyes", "🙏" to "pray", "✅" to "white_check_mark", "✊" to "fist_raised",
-            "😀" to "grinning", "😃" to "smiley", "😄" to "smile", "😁" to "grin", "😅" to "sweat_smile",
-            "🤣" to "rofl", "😊" to "blush", "😇" to "innocent", "🙂" to "slightly_smiling_face", "😉" to "wink",
-            "😍" to "heart_eyes", "😘" to "kissing_heart", "😎" to "sunglasses", "🤔" to "thinking", "😴" to "sleeping",
-            "😢" to "cry", "😭" to "sob", "😡" to "rage", "🤯" to "exploding_head", "🥳" to "partying_face",
-            "👋" to "wave", "👏" to "clap", "💪" to "muscle", "🍕" to "pizza", "☕" to "coffee",
-            "🌙" to "crescent_moon", "⭐" to "star", "🎮" to "video_game", "🎲" to "game_die", "🚀" to "rocket",
-        ).map { (glyph, name) -> UnicodeEmoji(glyph, name) }
+        /** A few from every group, in the `emojis` crate's order, so the picker's rail has each. */
+        val UNICODE: List<UnicodeEmoji> = listOf(
+            EmojiGroup.SmileysAndEmotion to listOf(
+                "😀" to "grinning", "😃" to "smiley", "😄" to "smile", "😁" to "grin", "😅" to "sweat_smile",
+                "🤣" to "rofl", "😂" to "joy", "🙂" to "slightly_smiling_face", "😉" to "wink", "😊" to "blush",
+                "😇" to "innocent", "😍" to "heart_eyes", "😘" to "kissing_heart", "🤔" to "thinking", "😎" to "sunglasses",
+                "🥳" to "partying_face", "😴" to "sleeping", "🤯" to "exploding_head", "😢" to "cry", "😭" to "sob",
+                "😡" to "rage", "💯" to "100", "❤️" to "heart",
+            ),
+            EmojiGroup.PeopleAndBody to listOf(
+                "👋" to "wave", "👍" to "thumbsup", "👎" to "thumbsdown", "✊" to "fist_raised", "👏" to "clap",
+                "🙏" to "pray", "💪" to "muscle", "👀" to "eyes",
+            ),
+            EmojiGroup.AnimalsAndNature to listOf(
+                "🐶" to "dog", "🐱" to "cat", "🦊" to "fox_face", "🐻" to "bear", "🐼" to "panda_face", "🌵" to "cactus",
+                "🌸" to "cherry_blossom",
+            ),
+            EmojiGroup.FoodAndDrink to listOf(
+                "🍔" to "hamburger", "🍕" to "pizza", "🍣" to "sushi", "🍩" to "doughnut", "☕" to "coffee", "🍵" to "tea",
+                "🍺" to "beer",
+            ),
+            EmojiGroup.TravelAndPlaces to listOf(
+                "🏠" to "house", "🚗" to "car", "🚀" to "rocket", "🌙" to "crescent_moon", "⭐" to "star", "🌈" to "rainbow",
+                "🔥" to "fire",
+            ),
+            EmojiGroup.Activities to listOf(
+                "🎉" to "tada", "🏆" to "trophy", "⚽" to "soccer", "🎮" to "video_game", "🎲" to "game_die", "🎨" to "art",
+            ),
+            EmojiGroup.Objects to listOf(
+                "🎧" to "headphones", "💻" to "computer", "💡" to "bulb", "📚" to "books", "📌" to "pushpin", "🔑" to "key",
+            ),
+            EmojiGroup.Symbols to listOf(
+                "♻️" to "recycle", "✅" to "white_check_mark", "❌" to "x", "❓" to "question", "⚠️" to "warning",
+            ),
+            EmojiGroup.Flags to listOf(
+                "🏁" to "checkered_flag", "🚩" to "triangular_flag_on_post", "🏳️" to "white_flag", "🏴" to "black_flag",
+            ),
+        ).flatMap { (group, list) -> list.map { (glyph, name) -> UnicodeEmoji(glyph, name, group) } }
+
+        val SUNSET = "media:${"a1".repeat(32)}.jpg"
+        val NOTES = "media:${"b2".repeat(32)}.bin"
+
+        /** Every GIF here is the one animated fixture, at the shape GIPHY reported for its rendition. */
+        val GIFS: List<Gif> = listOf(
+            Triple("tea", "Tea time", 178 to 100),
+            Triple("wave", "Hello wave", 100 to 100),
+            Triple("party", "Party cat", 133 to 100),
+            Triple("sleepy", "Sleepy", 100 to 140),
+            Triple("victory", "Victory dance", 200 to 100),
+            Triple("facepalm", "Facepalm", 120 to 100),
+        ).map { (id, title, size) -> Gif(id, title, FakeMedia.sentinel("gif:$id", "gif"), size.first, size.second) }
+
+        val STICKERS: List<Sticker> = listOf("blob_wave", "thumbs", "coffee_cup", "sparkles").mapIndexed { index, code ->
+            Sticker("sticker-$index", code, FakeMedia.sentinel("sticker:$code", if (index == 3) "gif" else "png"))
+        }
 
         val LINES = listOf(
             "anyone up for a round tonight?",

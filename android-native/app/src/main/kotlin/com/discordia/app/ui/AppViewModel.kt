@@ -9,6 +9,7 @@ import com.discordia.app.DiscordiaApp
 import com.discordia.app.core.Core
 import com.discordia.app.i18n.Language
 import com.discordia.app.ui.chat.ChatViewModel
+import com.discordia.app.ui.chat.ImageViewerModel
 import com.discordia.app.ui.identity.IdentitySetupViewModel
 import com.discordia.app.ui.workspace.WorkspaceViewModel
 
@@ -46,6 +47,7 @@ class AppViewModel(val core: Core) : ViewModel() {
                 val app = this[APPLICATION_KEY] as DiscordiaApp
                 WorkspaceViewModel(app.core, app.platform, createSavedStateHandle())
             }
+            initializer { ImageViewerModel(createSavedStateHandle()) }
         }
     }
 }

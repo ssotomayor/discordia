@@ -69,7 +69,7 @@ import com.discordia.app.theme.DisplayTracking
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
 import com.discordia.app.ui.chat.discriminator
-import com.discordia.app.ui.components.AvatarPlaceholder
+import com.discordia.app.ui.components.Avatar
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.components.DxTextField
 import com.discordia.app.ui.components.PressPoint
@@ -558,7 +558,7 @@ private fun DmRowItem(dm: DmRow, active: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        AvatarPlaceholder(dm.name, size = 34.dp, fontSize = 12f)
+        Avatar(dm.avatar, dm.name, size = 34.dp, fontSize = 12f)
         Text(
             buildDmName(dm.name, discriminator(dm.peerPubkey), if (active) colors.accent else colors.text, colors.mobileMuted),
             fontSize = 14.sp,

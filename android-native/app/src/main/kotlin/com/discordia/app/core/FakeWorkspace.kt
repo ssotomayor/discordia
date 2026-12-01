@@ -356,6 +356,8 @@ internal class FakeWorkspace(
             global = GlobalXp(totalXp + 140, servers = 2).takeIf { pubkey != FakeChat.BOT_KEY && pubkey.hashCode() % 3 != 0 },
             isSelf = pubkey == me()?.pubkey,
             isContact = pubkey in contacts,
+            avatar = FakeMedia.avatarOf(pubkey),
+            banner = FakeMedia.bannerOf(pubkey),
         )
     }
 
@@ -402,6 +404,7 @@ internal class FakeWorkspace(
                 muted = seed.muted,
                 liveEvent = seed.liveEvent,
                 leveling = seed.leveling,
+                iconImage = FakeMedia.sentinel("icon:${seed.id}", "png").takeIf { seed.id.hashCode() % 2 == 0 },
                 can = GuildAbilities(
                     manageChannels = iOwn || Perm.ManageChannels in seed.perms,
                     invite = iOwn || Perm.Invite in seed.perms || Perm.ManageGuild in seed.perms,
@@ -451,6 +454,7 @@ internal class FakeWorkspace(
                 voiceMuted = call?.muted == true,
                 voiceDeafened = call?.deafened == true,
                 isSelf = isSelf,
+                avatar = FakeMedia.avatarOf(seat.pubkey),
                 can = if (seat.bot) {
                     MemberAbilities()
                 } else {
@@ -488,6 +492,7 @@ internal class FakeWorkspace(
                 volume = volumes[s.pubkey] ?: 100,
                 recentSound = s.sound,
                 signal = if (same) SIGNALS[s.pubkey.hashCode().mod(SIGNALS.size)] else null,
+                avatar = FakeMedia.avatarOf(s.pubkey),
             )
         }
         val v = voice.value
@@ -502,7 +507,7 @@ internal class FakeWorkspace(
         }
         val guild = guildSeeds.firstOrNull { it.id == selectedGuild }
         val xp = seats[guild?.id]?.firstOrNull { it.pubkey == id.pubkey }?.xp ?: 0L
-        accountFlow.value = MyAccount(id.pubkey, id.displayName, id.npub, progress(guild?.leveling ?: Leveling(), xp))
+        accountFlow.value = MyAccount(id.pubkey, id.displayName, id.npub, progress(guild?.leveling ?: Leveling(), xp), id.avatar)
     }
 
     // The samples.
@@ -608,9 +613,9 @@ internal class FakeWorkspace(
     }
 
     private fun sampleDms(): List<DmRow> = listOf(
-        DmRow("dm-" + people[0].pubkey.take(8), people[0].pubkey, people[0].name, unread = 2, muted = false),
-        DmRow("dm-" + people[2].pubkey.take(8), people[2].pubkey, people[2].name, unread = 0, muted = true),
-        DmRow("dm-" + people[9].pubkey.take(8), people[9].pubkey, people[9].name, unread = 0, muted = false),
+        DmRow("dm-" + people[0].pubkey.take(8), people[0].pubkey, people[0].name, unread = 2, muted = false, avatar = FakeMedia.avatarOf(people[0].pubkey)),
+        DmRow("dm-" + people[2].pubkey.take(8), people[2].pubkey, people[2].name, unread = 0, muted = true, avatar = FakeMedia.avatarOf(people[2].pubkey)),
+        DmRow("dm-" + people[9].pubkey.take(8), people[9].pubkey, people[9].name, unread = 0, muted = false, avatar = FakeMedia.avatarOf(people[9].pubkey)),
     )
 
     companion object {

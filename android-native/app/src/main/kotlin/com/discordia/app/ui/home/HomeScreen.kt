@@ -61,7 +61,7 @@ import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
 import com.discordia.app.theme.colorMix
 import com.discordia.app.ui.AppViewModel
-import com.discordia.app.ui.components.AvatarPlaceholder
+import com.discordia.app.ui.components.Avatar
 import com.discordia.app.ui.components.CtaButton
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.components.DxTextField
@@ -163,7 +163,7 @@ private fun TopBar(identity: Identity, relays: RelayCount, onOpenSettings: () ->
                 Icon(DxIcons.Gear, contentDescription = null, tint = colors.mobileMuted, modifier = Modifier.size(19.dp))
             }
             ToolButton(t("Account"), onClick = ::accountSeam) {
-                AvatarPlaceholder(identity.displayName, size = 44.dp)
+                Avatar(identity.avatar, identity.displayName, size = 44.dp)
             }
         }
     }

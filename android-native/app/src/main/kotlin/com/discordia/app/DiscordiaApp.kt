@@ -6,6 +6,7 @@ import com.discordia.app.core.FakeCore
 import com.discordia.app.core.NoopPlatformEvents
 import com.discordia.app.core.PlatformEvents
 import com.discordia.app.i18n.CatalogLoader
+import com.discordia.app.media.Pictures
 import com.discordia.app.platform.AndroidPlatform
 import com.discordia.app.platform.NetworkMonitor
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +28,7 @@ class DiscordiaApp : Application() {
     val network: NetworkMonitor by lazy { NetworkMonitor(this) { events.onNetworkChanged() } }
     val core: Core by lazy { createCore(scope) }
     val catalog: CatalogLoader by lazy { CatalogLoader(assets, scope) }
+    val pictures: Pictures by lazy { Pictures(this, core) }
 
     override fun onCreate() {
         super.onCreate()

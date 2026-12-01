@@ -1,6 +1,7 @@
 package com.discordia.app.core
 
 import com.discordia.app.i18n.Language
+import com.discordia.app.model.AttachmentDraft
 import com.discordia.app.model.Channel
 import com.discordia.app.model.ChannelAccess
 import com.discordia.app.model.ChannelKind
@@ -10,6 +11,7 @@ import com.discordia.app.model.ConnectionStatus
 import com.discordia.app.model.DividerStyle
 import com.discordia.app.model.DmRow
 import com.discordia.app.model.FoundIdentity
+import com.discordia.app.model.Gif
 import com.discordia.app.model.Guild
 import com.discordia.app.model.Identity
 import com.discordia.app.model.IdentityDraft
@@ -27,12 +29,16 @@ import com.discordia.app.model.RulesPrompt
 import com.discordia.app.model.Selection
 import com.discordia.app.model.ServerReach
 import com.discordia.app.model.Session
+import com.discordia.app.model.Sticker
+import com.discordia.app.model.StickerShelf
 import com.discordia.app.model.SwitchPrompt
 import com.discordia.app.model.UnicodeEmoji
 import com.discordia.app.model.VoiceOccupant
+import java.io.File
 import java.security.MessageDigest
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +46,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Sample data in memory, for building screens before the Rust core exists. Main thread only. */
 class FakeCore(private val scope: CoroutineScope) : Core {
@@ -96,7 +103,7 @@ class FakeCore(private val scope: CoroutineScope) : Core {
         delay(SHORT)
         val found = identitiesFlow.value.firstOrNull { it.pubkey == pubkey }
             ?: return failure("that identity is no longer on this machine")
-        activeFlow.value = Identity(found.pubkey, found.npub, found.displayName, hasPhrase = true)
+        activeFlow.value = Identity(found.pubkey, found.npub, found.displayName, hasPhrase = true, avatar = FakeMedia.avatarOf(found.pubkey))
         return Result.success(Unit)
     }
 
@@ -109,7 +116,7 @@ class FakeCore(private val scope: CoroutineScope) : Core {
     private fun save(pubkey: String, displayName: String, hasPhrase: Boolean): Result<Unit> {
         val npub = "npub1" + pubkey.take(58)
         identitiesFlow.update { list -> sorted(list.filterNot { it.pubkey == pubkey } + FoundIdentity(pubkey, npub, displayName)) }
-        activeFlow.value = Identity(pubkey, npub, displayName, hasPhrase)
+        activeFlow.value = Identity(pubkey, npub, displayName, hasPhrase, avatar = FakeMedia.avatarOf(pubkey))
         return Result.success(Unit)
     }
 
@@ -142,13 +149,25 @@ class FakeCore(private val scope: CoroutineScope) : Core {
     override val dms: StateFlow<List<DmRow>> = workspace.dms.asStateFlow()
     override val dmRequests: StateFlow<Int> = MutableStateFlow(1).asStateFlow()
 
+    private val blobs = FakeMedia().apply {
+        shape(FakeChat.SUNSET, 1600, 900)
+        file(FakeChat.NOTES, 245_000)
+        PEOPLE.forEach { person -> FakeMedia.bannerOf(person.pubkey)?.let { shape(it, 600, 240) } }
+    }
+
     private val fakeChat = FakeChat(
         scope,
         PEOPLE.map { it.pubkey to it.name },
         me = { activeFlow.value?.let { it.pubkey to it.displayName } },
         operator = { sessionFlow.value?.isOperator == true },
+        media = blobs,
+        guildName = { id -> workspace.guilds.value.firstOrNull { it.id == id }?.name.orEmpty() },
     )
     override val chat: StateFlow<ChatWindow?> = fakeChat.window
+    override val recentEmoji: StateFlow<List<String>> = fakeChat.recent
+
+    private val stickerFlow = MutableStateFlow(StickerShelf())
+    override val stickers: StateFlow<StickerShelf> = stickerFlow.asStateFlow()
 
     private val railFlow = MutableStateFlow(RailState())
     override val rail: StateFlow<RailState> = railFlow.asStateFlow()
@@ -268,6 +287,52 @@ class FakeCore(private val scope: CoroutineScope) : Core {
 
     override fun unicodeEmoji(): List<UnicodeEmoji> = FakeChat.UNICODE
 
+    override fun saveEmoji(shortcode: String, media: String, guildId: String): Result<Unit> = fakeChat.saveEmoji(shortcode, media)
+    override fun removeSavedEmoji(media: String) = fakeChat.removeSavedEmoji(media)
+
+    // Pictures.
+
+    override suspend fun media(sentinel: String): ByteArray? = blobs.preview(sentinel)
+    override suspend fun originalMedia(sentinel: String): ByteArray? = blobs.original(sentinel)
+    override suspend fun cachedMedia(sentinel: String): ByteArray? = blobs.cached(sentinel)
+
+    override suspend fun searchGifs(query: String): Result<List<Gif>> = fakeChat.searchGifs(query)
+    override fun sendGif(channelId: String, gifId: String, replyTo: String?): Result<Unit> = fakeChat.sendGif(channelId, gifId, replyTo)
+
+    override fun refreshStickers() {
+        val guildId = selectionFlow.value.guildId ?: return
+        val held = stickerFlow.value.takeIf { it.guildId == guildId }?.stickers ?: FakeChat.STICKERS
+        stickerFlow.value = StickerShelf(guildId, held, canManage = sessionFlow.value?.isOperator == true, maxBytes = STICKER_BYTES)
+    }
+
+    override fun sendSticker(channelId: String, stickerId: String) {
+        stickerFlow.value.stickers.firstOrNull { it.id == stickerId }?.let { fakeChat.sendSticker(channelId, it) }
+    }
+
+    override fun deleteSticker(guildId: String, stickerId: String) {
+        stickerFlow.update { shelf -> shelf.copy(stickers = shelf.stickers.filterNot { it.id == stickerId }) }
+    }
+
+    override suspend fun createSticker(guildId: String, name: String, path: String): Result<Unit> {
+        val bytes = withContext(Dispatchers.IO) { File(path).readBytes() }
+        if (bytes.size > STICKER_BYTES) return failure("That sticker is over this community's ${STICKER_BYTES / 1000} KB limit. Zoom in or choose a smaller image.")
+        val code = name.trim().lowercase().replace(Regex("[^a-z0-9_]"), "_").take(32)
+        val sticker = Sticker("sticker-${bytes.size}-$code", code, blobs.store(bytes, "png"))
+        stickerFlow.update { it.copy(stickers = it.stickers + sticker) }
+        return Result.success(Unit)
+    }
+
+    override suspend fun prepareAttachment(channelId: String, path: String, name: String?, image: Boolean): Result<AttachmentDraft> =
+        fakeChat.prepareAttachment(path, name, image)
+
+    override suspend fun sendAttachment(
+        channelId: String,
+        text: String,
+        replyTo: String?,
+        attachment: AttachmentDraft,
+        viewOnce: Boolean,
+    ): Result<Unit> = fakeChat.sendAttachment(channelId, text, replyTo, attachment)
+
     // The rail.
 
     override fun selectDms() {
@@ -376,7 +441,7 @@ class FakeCore(private val scope: CoroutineScope) : Core {
             openDm(held.channelId)
             return
         }
-        val row = DmRow("dm-" + pubkey.take(8), pubkey, workspace.nameOf(pubkey), unread = 0, muted = false)
+        val row = DmRow("dm-" + pubkey.take(8), pubkey, workspace.nameOf(pubkey), unread = 0, muted = false, avatar = FakeMedia.avatarOf(pubkey))
         workspace.dms.update { listOf(row) + it }
         openDm(row.channelId)
     }
@@ -476,6 +541,7 @@ class FakeCore(private val scope: CoroutineScope) : Core {
 
     private companion object {
         const val SHORT = 250L
+        const val STICKER_BYTES = 2L * 1024 * 1024
         const val CONNECT = 700L
         const val PROBE = 500L
         const val RENDEZVOUS = "wss://rendezvous.discordia.world"
@@ -512,7 +578,7 @@ class FakeCore(private val scope: CoroutineScope) : Core {
             SampleServer(
                 KnownServer(
                     "remote:wss://chat.example.org", "chat.example.org", "wss://chat.example.org",
-                    listOf(KnownGuild("g-makers", "Makers", null)),
+                    listOf(KnownGuild("g-makers", "Makers", null, FakeMedia.sentinel("icon:g-makers", "png"))),
                 ),
                 operator = false,
             ),

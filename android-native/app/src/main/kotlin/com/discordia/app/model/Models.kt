@@ -10,7 +10,14 @@ data class FoundIdentity(val pubkey: String, val npub: String, val displayName: 
 
 /** The signed-in account. [pubkey] is lowercase hex (trap 12). */
 @Immutable
-data class Identity(val pubkey: String, val npub: String, val displayName: String, val hasPhrase: Boolean)
+data class Identity(
+    val pubkey: String,
+    val npub: String,
+    val displayName: String,
+    val hasPhrase: Boolean,
+    /** `Avatar { account: true }`: the account's own picture before any server's. */
+    val avatar: String? = null,
+)
 
 /** A key made but not yet saved: `identity_setup.rs` keeps it until a name is confirmed. */
 @Immutable
@@ -26,7 +33,7 @@ data class KnownServer(
 )
 
 @Immutable
-data class KnownGuild(val id: String, val name: String, val icon: String?)
+data class KnownGuild(val id: String, val name: String, val icon: String?, val iconImage: String? = null)
 
 /** `state::ConnectionStatus`. */
 enum class ConnectionStatus { Connecting, Reconnecting, Ready, Disconnected }
@@ -58,6 +65,8 @@ data class Guild(
     val liveEvent: String? = null,
     val leveling: Leveling = Leveling(),
     val can: GuildAbilities = GuildAbilities(),
+    /** `icon_image`: a picture drawn over [icon], which is then only the fallback mark. */
+    val iconImage: String? = null,
 )
 
 /** Hides dead-end UI only: the server re-checks every one (trap 5). */
@@ -171,6 +180,7 @@ data class Member(
     val voiceDeafened: Boolean = false,
     val isSelf: Boolean = false,
     val can: MemberAbilities = MemberAbilities(),
+    val avatar: String? = null,
 )
 
 /** The selected conversation: `(dm_mode, selected_channel)` in `mobile_workspace.rs`. */

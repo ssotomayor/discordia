@@ -2,17 +2,32 @@ package com.discordia.app.ui.chat
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.discordia.app.core.Core
 import com.discordia.app.core.Platform
+import com.discordia.app.model.AttachmentDraft
 import com.discordia.app.model.ChatWindow
+import com.discordia.app.model.CustomEmoji
+import com.discordia.app.model.FileRef
+import com.discordia.app.model.Gif
 import com.discordia.app.model.MessageRow
+import com.discordia.app.model.Sticker
+import com.discordia.app.model.StickerShelf
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** `state::ReplyDraft`: the name is a fallback, resolved again from the window while the row is held (trap 8). */
 data class ReplyDraft(
@@ -25,6 +40,9 @@ data class ReplyDraft(
 
 data class EditDraft(val channelId: String, val messageId: String, val text: String)
 
+/** The composer's popovers: opening one closes the others, as `show_emoji`/`show_gif`/`show_stickers`/`show_attach` do. */
+enum class ComposerPanel { Attach, Emoji, Gifs, Stickers }
+
 /**
  * The chat page's own state: the draft, the reply and edit targets, which survive process death,
  * and where each conversation was left, which lasts the session as `SCROLL_JS` keeps it.
@@ -36,6 +54,8 @@ class ChatViewModel(
 ) : ViewModel() {
 
     val window: StateFlow<ChatWindow?> = core.chat
+    val recentEmoji: StateFlow<List<String>> = core.recentEmoji
+    val stickers: StateFlow<StickerShelf> = core.stickers
 
     /** The composer is one per channel (`Composer` is keyed by it), so its draft is too. */
     var draft by mutableStateOf(
@@ -64,6 +84,23 @@ class ChatViewModel(
     var followRequests by mutableIntStateOf(0)
         private set
 
+    var panel by mutableStateOf(saved.get<String>(PANEL)?.let { name -> ComposerPanel.entries.firstOrNull { it.name == name } })
+        private set
+
+    /** The message the reaction picker is open on. */
+    var reacting by mutableStateOf(saved.get<String>(REACTING))
+        private set
+
+    var attach by mutableStateOf(restoreAttach())
+        private set
+    private var attachJob: Job? = null
+
+    var stickerDraft by mutableStateOf(StickerDraft(saved.get<String>(STICKER_NAME) ?: "", saved.get<String>(STICKER_PATH)))
+        private set
+
+    /** Each file card's download, by its sentinel. */
+    val downloads = mutableStateMapOf<String, Download>()
+
     private val anchors = HashMap<String, ScrollAnchor>()
     private var lastTyping: Long? = null
 
@@ -76,6 +113,10 @@ class ChatViewModel(
         sendError = null
         lastTyping = null
         if (editing?.channelId != channelId) storeEdit(null)
+        attachJob?.cancel()
+        storeAttach(AttachState(generation = attach.generation + 1))
+        showPanel(null)
+        storeReacting(null)
     }
 
     fun onDraftChange(channelId: String, value: TextFieldValue, chipCodes: Set<String>) {
@@ -94,6 +135,10 @@ class ChatViewModel(
 
     fun submit(channelId: String) {
         val text = draft.text.trim()
+        attach.draft?.let { pending ->
+            sendAttachment(channelId, text, pending)
+            return
+        }
         if (text.isEmpty()) return
         val replyTo = reply?.takeIf { it.channelId == channelId }
         core.send(channelId, text, replyTo?.messageId)
@@ -108,6 +153,199 @@ class ChatViewModel(
     fun pick(suggestion: Suggestion) {
         storeDraft(insertAt(draft, pickText(suggestion, space = true), replaceToken = true))
         recentKey(suggestion)?.let(core::noteEmojiUsed)
+    }
+
+    /** `ComposerEmojiPicker`: at the caret, no space after, and the picker closes. */
+    fun pickEmoji(pick: Suggestion) {
+        storeDraft(insertAt(draft, pickText(pick, space = false), replaceToken = false))
+        recentKey(pick)?.let(core::noteEmojiUsed)
+        showPanel(null)
+    }
+
+    fun togglePanel(next: ComposerPanel) = showPanel(if (panel == next) null else next)
+
+    fun showPanel(next: ComposerPanel?) {
+        panel = next
+        saved[PANEL] = next?.name
+        if (next == ComposerPanel.Stickers) core.refreshStickers()
+    }
+
+    fun openReactions(row: MessageRow) = storeReacting(row.id)
+
+    fun closeReactions() = storeReacting(null)
+
+    private fun storeReacting(messageId: String?) {
+        reacting = messageId
+        saved[REACTING] = messageId
+    }
+
+    /** Offered only for an emoji that names its guild (`EmojiMenuTarget::guild_id`). */
+    fun saveEmoji(emoji: CustomEmoji, shortcode: String): Result<Unit> = core.saveEmoji(shortcode, emoji.media, emoji.guildId.orEmpty())
+
+    fun removeSavedEmoji(emoji: CustomEmoji) = core.removeSavedEmoji(emoji.media)
+
+    suspend fun searchGifs(query: String): Result<List<Gif>> = core.searchGifs(query)
+
+    /** `send_gif`: on its own, so a half-written draft stays where it is. */
+    fun sendGif(channelId: String, gif: Gif) {
+        showPanel(null)
+        val replyTo = reply?.takeIf { it.channelId == channelId }
+        core.sendGif(channelId, gif.id, replyTo?.messageId)
+            .onSuccess {
+                if (replyTo != null) storeReply(null)
+                followRequests++
+            }
+            .onFailure { sendError = it.message ?: it.toString() }
+    }
+
+    fun sendSticker(channelId: String, sticker: Sticker) {
+        core.sendSticker(channelId, sticker.id)
+        showPanel(null)
+    }
+
+    fun deleteSticker(sticker: Sticker) {
+        stickers.value.guildId?.let { core.deleteSticker(it, sticker.id) }
+    }
+
+    fun nameSticker(name: String) = storeSticker(stickerDraft.copy(name = name))
+
+    /** `STORED_IMAGE_EXTENSIONS`, then the policy's limit: over it, the image editor would have to crop. */
+    fun pickStickerImage() {
+        viewModelScope.launch {
+            val path = runCatching { platform.pickDocument(STORED_IMAGE_EXTENSIONS) }
+                .getOrElse { error ->
+                    if (error is CancellationException) throw error
+                    storeSticker(stickerDraft.copy(error = error.message))
+                    return@launch
+                } ?: return@launch
+            val bytes = withContext(Dispatchers.IO) { File(path).length() }
+            val limit = stickers.value.maxBytes
+            stickerDraft.path?.let(::discardCopy)
+            if (bytes > limit) {
+                discardCopy(path)
+                storeSticker(stickerDraft.copy(path = null, error = OVER_STICKER_LIMIT.replace("{0}", (limit / 1000).toString())))
+            } else {
+                storeSticker(stickerDraft.copy(path = path, error = null))
+            }
+        }
+    }
+
+    fun createSticker() {
+        val draft = stickerDraft
+        val path = draft.path ?: return
+        val guildId = stickers.value.guildId ?: return
+        viewModelScope.launch {
+            core.createSticker(guildId, draft.name, path)
+                .onSuccess {
+                    discardCopy(path)
+                    storeSticker(StickerDraft())
+                }
+                .onFailure { storeSticker(stickerDraft.copy(error = it.message ?: it.toString())) }
+        }
+    }
+
+    private fun storeSticker(next: StickerDraft) {
+        stickerDraft = next
+        saved[STICKER_NAME] = next.name
+        saved[STICKER_PATH] = next.path
+    }
+
+    /** The Image item: a picture, read and checked by the core before it is held. */
+    fun pickImage(channelId: String) = pickAttachment(channelId, image = true)
+
+    fun pickFile(channelId: String) = pickAttachment(channelId, image = false)
+
+    private fun pickAttachment(channelId: String, image: Boolean) {
+        showPanel(null)
+        if (!attach.canRead) return
+        viewModelScope.launch {
+            val path = runCatching { platform.pickDocument(if (image) IMAGE_EXTENSIONS else emptyList()) }
+                .getOrElse { error ->
+                    if (error is CancellationException) throw error
+                    storeAttach(attach.copy(error = error.message))
+                    return@launch
+                } ?: return@launch
+            read(channelId, path, File(path).name, image)
+        }
+    }
+
+    /** `PASTE_JS` → `load_attachment(None)`: a clipboard picture, bounded at 2 MiB by the platform. */
+    fun pasteImage(channelId: String) {
+        if (!attach.canRead) return
+        viewModelScope.launch {
+            val path = runCatching {
+                withContext(Dispatchers.IO) {
+                    val bytes = platform.readClipboardImage()
+                    val folder = File(platform.cacheDir(), "paste-${UUID.randomUUID()}").apply { mkdirs() }
+                    File(folder, "pasted").apply { writeBytes(bytes) }.absolutePath
+                }
+            }.getOrElse { error ->
+                if (error is CancellationException) throw error
+                storeAttach(attach.copy(error = error.message))
+                return@launch
+            }
+            read(channelId, path, null, image = true)
+        }
+    }
+
+    private suspend fun read(channelId: String, path: String, name: String?, image: Boolean) {
+        val reading = attach.startReading()
+        storeAttach(reading)
+        val result = core.prepareAttachment(channelId, path, name, image)
+        if (result.isFailure) discardCopy(path)
+        storeAttach(attach.read(reading.generation, result))
+    }
+
+    /** Removing a picture while it is prepared abandons the send, as a bumped `generation` does. */
+    fun removeAttachment() {
+        if (!attach.canRemove) return
+        if (attach.sending) attachJob?.cancel()
+        storeAttach(attach.remove())
+    }
+
+    fun toggleViewOnce() = storeAttach(attach.toggleViewOnce())
+
+    private fun sendAttachment(channelId: String, text: String, pending: AttachmentDraft) {
+        if (attach.sending) return
+        val replyTo = reply?.takeIf { it.channelId == channelId }
+        val sending = attach.startSending()
+        storeAttach(sending)
+        attachJob = viewModelScope.launch {
+            val result = core.sendAttachment(channelId, text, replyTo?.messageId, pending, sending.viewOnce)
+            val current = sending.generation == attach.generation
+            storeAttach(attach.sent(sending.generation, result))
+            if (current && result.isSuccess) {
+                if (draft.text.trim() == text) storeDraft(TextFieldValue())
+                if (replyTo != null) storeReply(null)
+                followRequests++
+            }
+        }
+    }
+
+    /** `FileAttachment`'s download: the blob, checked against its stated size, saved where the person picks. */
+    fun download(file: FileRef) {
+        if (downloads[file.media]?.busy == true) return
+        downloads[file.media] = Download(busy = true, error = null)
+        viewModelScope.launch {
+            val error = try {
+                val expired = file.expiresAtMillis?.let { it <= System.currentTimeMillis() } == true
+                val bytes = if (expired) null else core.originalMedia(file.media)
+                when {
+                    expired -> "File expired"
+                    bytes == null -> "The file is unavailable or expired."
+                    bytes.size.toLong() != file.bytes || bytes.size > MAX_GUILD_UPLOAD_BYTES -> "Invalid file size"
+                    else -> {
+                        platform.saveDocument(file.name, bytes)
+                        null
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                error.message ?: error.toString()
+            }
+            downloads[file.media] = Download(busy = false, error = error)
+        }
     }
 
     fun format(format: Format) = storeDraft(wrapSelection(draft, format))
@@ -184,6 +422,28 @@ class ChatViewModel(
     private fun restoreReply(): ReplyDraft? =
         saved.get<ArrayList<String>>(REPLY)?.takeIf { it.size == 5 }?.let { ReplyDraft(it[0], it[1], it[2], it[3], it[4]) }
 
+    /** A copy this app made for a pick or a paste, gone once nothing holds it (`pickDocument`: the caller deletes its folder). */
+    private fun storeAttach(next: AttachState) {
+        val old = attach.draft?.path
+        attach = next
+        val held = next.draft
+        saved[ATTACH] = held?.let { arrayListOf(it.path, it.name.orEmpty(), it.bytes.toString(), it.image.toString(), next.viewOnce.toString()) }
+        if (old != null && old != held?.path) discardCopy(old)
+    }
+
+    private fun restoreAttach(): AttachState {
+        val held = saved.get<ArrayList<String>>(ATTACH)?.takeIf { it.size == 5 } ?: return AttachState()
+        val bytes = held[2].toLongOrNull() ?: return AttachState()
+        val draft = AttachmentDraft(held[0], held[1].ifEmpty { null }, bytes, held[3].toBoolean())
+        return AttachState(draft = draft, viewOnce = held[4].toBoolean())
+    }
+
+    private fun discardCopy(path: String) {
+        val folder = File(path).parentFile ?: return
+        if (!folder.name.startsWith("document-") && !folder.name.startsWith("paste-")) return
+        viewModelScope.launch(Dispatchers.IO) { folder.deleteRecursively() }
+    }
+
     private fun storeEdit(value: EditDraft?) {
         editing = value
         saved[EDIT] = value?.let { arrayListOf(it.channelId, it.messageId, it.text) }
@@ -193,6 +453,17 @@ class ChatViewModel(
         saved.get<ArrayList<String>>(EDIT)?.takeIf { it.size == 3 }?.let { EditDraft(it[0], it[1], it[2]) }
 
     private companion object {
+        const val PANEL = "panel"
+        const val REACTING = "reacting"
+        const val ATTACH = "attach"
+        const val STICKER_NAME = "stickerName"
+        const val STICKER_PATH = "stickerPath"
+
+        /** `protocol::MAX_GUILD_UPLOAD_BYTES`. */
+        const val MAX_GUILD_UPLOAD_BYTES = 10_000_000
+
+        /** The editor's refusal, in English for `I18n.message` like any core error. */
+        const val OVER_STICKER_LIMIT = "That sticker is over this community's {0} KB limit. Zoom in or choose a smaller image."
         const val DRAFT = "draft"
         const val DRAFT_START = "draftStart"
         const val DRAFT_END = "draftEnd"

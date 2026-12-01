@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -27,7 +26,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -89,8 +87,7 @@ import com.discordia.app.model.ReactionChip
 import com.discordia.app.model.ReplyPreview
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
-import com.discordia.app.ui.components.AvatarPlaceholder
-import com.discordia.app.ui.components.DxIcons
+import com.discordia.app.ui.components.Avatar
 import java.time.ZoneId
 import kotlin.math.abs
 import kotlinx.coroutines.delay
@@ -108,6 +105,10 @@ class RowActions(
     val onEditChange: (String) -> Unit,
     val onEditSave: (MessageRow) -> Unit,
     val onEditCancel: () -> Unit,
+    val onImage: (ImageRef) -> Unit,
+    val onDownload: (FileRef) -> Unit,
+    /** A file card's download state, read where the card draws so only it recomposes. */
+    val downloadOf: (String) -> Download?,
 )
 
 /** One history row with the dividers above it: `MessagePage`'s loop body and `MessageRow`. */
@@ -200,7 +201,7 @@ private fun ReplyQuote(quote: ReplyPreview, onJump: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            AvatarPlaceholder(quote.authorName, size = 16.dp, fontSize = 8f)
+            Avatar(quote.authorAvatar, quote.authorName, size = 16.dp, fontSize = 8f)
             Text(
                 "@" + quote.authorName,
                 color = Color(quote.nameColor),
@@ -288,10 +289,12 @@ private fun MessageBody(
             if (grouped) {
                 Box(Modifier.width(36.dp))
             } else {
-                AvatarPlaceholder(
+                Avatar(
+                    row.authorAvatar,
                     row.authorName,
                     size = 36.dp,
                     fontSize = 14f,
+                    description = row.authorName,
                     modifier = Modifier
                         .padding(top = 2.dp)
                         .clip(RoundedCornerShape(6.dp))
@@ -386,16 +389,19 @@ private fun Body(row: MessageRow, customEmoji: Set<String>, zone: ZoneId, action
         val editedLabel = row.editedAtMillis?.let { t("Edited {0}", editedTime(it, zone)) }
         val suffix = editedSuffix(row, t("(edited)"), colors.textDim)
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MessageContent(
-                row,
-                customEmoji,
-                suffix,
-                actions.onLink,
+            Box(
                 Modifier
                     .weight(1f)
                     .graphicsLayer { alpha = if (dim) 0.6f else 1f }
                     .then(if (editedLabel != null) Modifier.semantics { stateDescription = editedLabel } else Modifier),
-            )
+            ) {
+                val gif = row.gif
+                if (gif != null) {
+                    GifEmbed(gif) { MessageContent(row, customEmoji, suffix, actions.onLink) }
+                } else {
+                    MessageContent(row, customEmoji, suffix, actions.onLink)
+                }
+            }
             if (failed) FailedMark { actions.onRetry(row) }
         }
     } else if (failed) {
@@ -403,8 +409,8 @@ private fun Body(row: MessageRow, customEmoji: Set<String>, zone: ZoneId, action
     }
     row.card?.let { CardSeam(row.content) }
     if (row.pinned) Text(t("📌 Pinned"), color = colors.textDim, fontSize = 12.sp)
-    row.attachment?.let { FileCard(it, zone) }
-    row.image?.let { ImageSeam(it) }
+    row.attachment?.let { FileCard(it, zone, actions.downloadOf(it.media), actions.onDownload) }
+    row.image?.let { ChatImage(it, actions.onImage) }
     if (row.reactions.isNotEmpty()) Reactions(row, customEmoji, actions)
 }
 
@@ -458,92 +464,6 @@ private fun CardSeam(title: String) {
     )
 }
 
-/** `.dxf-file-card` without its download button, which comes with the media pipeline. */
-@Composable
-private fun FileCard(file: FileRef, zone: ZoneId) {
-    val colors = Ember.colors
-    val shape = RoundedCornerShape(12.dp)
-    val expired = file.expiresAtMillis?.let { it <= System.currentTimeMillis() } == true
-    Row(
-        Modifier
-            .padding(top = 8.dp)
-            .widthIn(max = 448.dp)
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.panel2)
-            .border(1.dp, colors.border, shape)
-            .padding(12.dp)
-            .semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(
-            Modifier
-                .size(width = 44.dp, height = 52.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(if (expired) colors.panel else colors.accentSoft),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-        ) {
-            val tint = if (expired) colors.textDim else colors.accent
-            Icon(DxIcons.File, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-            Text(fileType(file.name), color = tint, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.04.em)
-        }
-        Column(Modifier.weight(1f)) {
-            Text(
-                file.name,
-                color = colors.text,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { contentDescription = file.name },
-            )
-            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(fileSize(file.bytes), color = colors.textDim, fontSize = 11.sp)
-                when {
-                    expired -> Text(t("File expired"), color = colors.danger, fontSize = 11.sp)
-                    file.expiresAtMillis != null -> Text(t("Expires {0}", fileExpiry(file.expiresAtMillis, zone)), color = colors.textDim, fontSize = 11.sp)
-                }
-            }
-        }
-    }
-}
-
-/**
- * `ChatImage` before its picture resolves, which is all it can be until the image pipeline
- * reads [ImageRef.media]: the frame the picture will fill, so nothing moves when it does.
- */
-@Composable
-private fun ImageSeam(image: ImageRef) {
-    val colors = Ember.colors
-    val frame = imageFrame(image.width, image.height)
-    val shape = RoundedCornerShape(8.dp)
-    val sized = if (frame != null) {
-        Modifier.widthIn(max = frame.first.dp).fillMaxWidth().aspectRatio(frame.second)
-    } else {
-        Modifier.widthIn(max = 280.dp).fillMaxWidth().heightIn(min = 240.dp, max = 240.dp)
-    }
-    Box(
-        Modifier
-            .padding(top = 4.dp)
-            .then(sized)
-            .then(
-                if (image.sticker) {
-                    Modifier
-                } else {
-                    Modifier.clip(shape).background(colors.panel2).border(1.dp, colors.borderStrong, shape)
-                },
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (!image.sticker) Text(t("Loading image…"), color = colors.textDim, fontSize = 10.sp)
-    }
-    image.name?.let {
-        Text(it, color = colors.textDim, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp).widthIn(max = 320.dp))
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Reactions(row: MessageRow, customEmoji: Set<String>, actions: RowActions) {
@@ -589,12 +509,12 @@ private fun ReactionPill(reaction: ReactionChip, customEmoji: Set<String>, onCli
     }
 }
 
-/** One emoji outside a message's text: a custom `:code:` as its seam box, anything else as a glyph. */
+/** One emoji outside a message's text: a custom `:code:` as its picture, anything else as a glyph. */
 @Composable
 fun EmojiGlyph(emoji: String, customEmoji: Set<String>, size: Float) {
     val code = emoji.removeSurrounding(":").takeIf { emoji.length > 2 && emoji.startsWith(":") && emoji.endsWith(":") }
     if (code != null && code in customEmoji) {
-        CustomEmojiSeam(code, Modifier.size(size.dp))
+        CustomEmojiImage(code, Modifier.size(size.dp))
     } else {
         Text(emoji, fontSize = size.sp, lineHeight = size.sp)
     }

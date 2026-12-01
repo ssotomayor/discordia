@@ -41,7 +41,7 @@ import com.discordia.app.model.VoiceOccupant
 import com.discordia.app.model.VoiceSignal
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.colorMix
-import com.discordia.app.ui.components.AvatarPlaceholder
+import com.discordia.app.ui.components.Avatar
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.components.PressPoint
 import com.discordia.app.ui.components.TouchTarget
@@ -140,7 +140,7 @@ private fun VoiceOccupantRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        TalkingAvatar(occupant.name, occupant.speaking)
+        TalkingAvatar(occupant.avatar, occupant.name, occupant.speaking)
         Text(
             if (occupant.isSelf) occupant.name + i18n.t(" (you)") else occupant.name,
             color = colors.textMuted,
@@ -192,7 +192,7 @@ private val VoiceMenuSeam: () -> Unit = {}
 
 /** `talk_ring`: a 2 dp success ring while they speak in my call. */
 @Composable
-private fun TalkingAvatar(name: String, speaking: Boolean) {
+private fun TalkingAvatar(picture: String?, name: String, speaking: Boolean) {
     val shape = RoundedCornerShape(7.dp)
     Box(
         Modifier
@@ -200,7 +200,7 @@ private fun TalkingAvatar(name: String, speaking: Boolean) {
             .border(2.dp, if (speaking) Ember.colors.success else Color.Transparent, shape),
         contentAlignment = Alignment.Center,
     ) {
-        AvatarPlaceholder(name, size = 20.dp, fontSize = 9f)
+        Avatar(picture, name, size = 20.dp, fontSize = 9f)
     }
 }
 

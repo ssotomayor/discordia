@@ -43,7 +43,7 @@ import com.discordia.app.model.VoicePhase
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
 import com.discordia.app.theme.colorMix
-import com.discordia.app.ui.components.AvatarPlaceholder
+import com.discordia.app.ui.components.Avatar
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.components.TouchTarget
 
@@ -247,7 +247,7 @@ private fun AccountRow(account: MyAccount) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            AvatarPlaceholder(account.name, size = 32.dp)
+            Avatar(account.avatar, account.name, size = 32.dp)
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(

@@ -56,7 +56,7 @@ import com.discordia.app.theme.DisplayFamily
 import com.discordia.app.theme.DisplayTracking
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
-import com.discordia.app.ui.components.AvatarPlaceholder
+import com.discordia.app.ui.components.Avatar
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.components.PressPoint
 import com.discordia.app.ui.components.TouchTarget
@@ -292,7 +292,7 @@ private fun PresenceAvatar(member: Member) {
     val tint = presenceColor(member.presence)
     val onMobile = member.online && member.mobile && member.presence == Presence.Online
     Box {
-        AvatarPlaceholder(member.name, size = 28.dp, modifier = Modifier.alpha(if (member.online) 1f else 0.6f))
+        Avatar(member.avatar, member.name, size = 28.dp, modifier = Modifier.alpha(if (member.online) 1f else 0.6f))
         if (onMobile) {
             val label = t("Online on mobile")
             Box(

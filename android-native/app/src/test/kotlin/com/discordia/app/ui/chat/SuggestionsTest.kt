@@ -1,6 +1,7 @@
 package com.discordia.app.ui.chat
 
 import com.discordia.app.model.CustomEmoji
+import com.discordia.app.model.EmojiGroup
 import com.discordia.app.model.MentionCandidate
 import com.discordia.app.model.UnicodeEmoji
 import org.junit.Assert.assertEquals
@@ -56,13 +57,17 @@ class SuggestionsTest {
     @Test
     fun emojiRankPrefixThenSubstringCustomFirstShortestFirst() {
         val custom = listOf(CustomEmoji("firefly", "media:f"), CustomEmoji("bonfire", "media:b"))
-        val unicode = listOf(UnicodeEmoji("✊", "fist_raised"), UnicodeEmoji("🔥", "fire"), UnicodeEmoji("🚒", "fire_engine"))
+        val unicode = listOf(
+            UnicodeEmoji("✊", "fist_raised", EmojiGroup.PeopleAndBody),
+            UnicodeEmoji("🔥", "fire", EmojiGroup.TravelAndPlaces),
+            UnicodeEmoji("🚒", "fire_engine", EmojiGroup.TravelAndPlaces),
+        )
         assertEquals(
             listOf("firefly", "fire", "fire_engine", "fist_raised", "bonfire"),
             rankEmoji("fi", custom, unicode).map { it.name },
         )
         assertEquals(listOf("firefly", "fire", "fire_engine", "bonfire"), rankEmoji("fire", custom, unicode).map { it.name })
-        val many = List(20) { UnicodeEmoji("x", "ab$it") }
+        val many = List(20) { UnicodeEmoji("x", "ab$it", EmojiGroup.Symbols) }
         assertEquals(MAX_SUGGESTIONS, rankEmoji("ab", emptyList(), many).size)
     }
 

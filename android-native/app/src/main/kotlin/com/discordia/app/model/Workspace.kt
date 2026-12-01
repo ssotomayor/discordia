@@ -38,6 +38,7 @@ data class DmRow(
     val unread: Int,
     /** `channel_muted`, the effective state. */
     val muted: Boolean,
+    val avatar: String? = null,
 )
 
 /** `state::ConnectionHealth`, or [Unknown] when the server reports none. */
@@ -65,6 +66,7 @@ data class VoiceOccupant(
     val recentSound: String?,
     /** Null unless they are in my call. */
     val signal: VoiceSignal?,
+    val avatar: String? = null,
 )
 
 /** `state::VoicePhase`. */
@@ -97,7 +99,7 @@ data class MyVoice(
 
 /** The account row under the panel: my server name, key, and where I stand in the selected guild. */
 @Immutable
-data class MyAccount(val pubkey: String, val name: String, val npub: String, val progress: LevelProgress)
+data class MyAccount(val pubkey: String, val name: String, val npub: String, val progress: LevelProgress, val avatar: String? = null)
 
 /** `protocol::ActivityKind`; [verb] is the catalog key. */
 enum class ActivityKind(val verb: String) {
@@ -134,4 +136,6 @@ data class ProfileCard(
     val global: GlobalXp?,
     val isSelf: Boolean,
     val isContact: Boolean,
+    val avatar: String? = null,
+    val banner: String? = null,
 )

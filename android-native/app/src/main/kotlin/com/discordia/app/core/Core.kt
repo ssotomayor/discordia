@@ -1,6 +1,7 @@
 package com.discordia.app.core
 
 import com.discordia.app.i18n.Language
+import com.discordia.app.model.AttachmentDraft
 import com.discordia.app.model.Channel
 import com.discordia.app.model.ChannelAccess
 import com.discordia.app.model.ChannelKind
@@ -10,6 +11,7 @@ import com.discordia.app.model.ConnectionStatus
 import com.discordia.app.model.DividerStyle
 import com.discordia.app.model.DmRow
 import com.discordia.app.model.FoundIdentity
+import com.discordia.app.model.Gif
 import com.discordia.app.model.Guild
 import com.discordia.app.model.Identity
 import com.discordia.app.model.IdentityDraft
@@ -25,6 +27,7 @@ import com.discordia.app.model.Role
 import com.discordia.app.model.RulesPrompt
 import com.discordia.app.model.Selection
 import com.discordia.app.model.Session
+import com.discordia.app.model.StickerShelf
 import com.discordia.app.model.SwitchPrompt
 import com.discordia.app.model.UnicodeEmoji
 import com.discordia.app.model.VoiceOccupant
@@ -94,8 +97,56 @@ interface Core {
     /** Everyone `@` may complete to here, unranked: the guild's members, or a DM's two people. */
     fun mentionCandidates(channelId: String): List<MentionCandidate>
 
-    /** The built-in emoji with their shortcode names, in the `emojis` crate's order. */
+    /** The built-in emoji with their shortcode names, in the `emojis` crate's order, so each group is one run. */
     fun unicodeEmoji(): List<UnicodeEmoji>
+
+    /** `ClientSettings::recent_emoji`, latest first: a glyph, or `:code:`. */
+    val recentEmoji: StateFlow<List<String>>
+
+    /** `AppState::save_emoji`: keeps [media] under my own [shortcode]; a failure carries the form's error. */
+    fun saveEmoji(shortcode: String, media: String, guildId: String): Result<Unit>
+    fun removeSavedEmoji(media: String)
+
+    // Pictures (trap 3). Every picture a model names is a `media:` sentinel, resolved here from
+    // the cache or with `FetchEmoji`; any thread may call these, and null means it cannot be had.
+    /** What a chat draws: the server's bounded preview (`preview-v2`) when it keeps one, else the blob. */
+    suspend fun media(sentinel: String): ByteArray?
+    /** The blob itself: the image viewer's upgrade and a file's download. */
+    suspend fun originalMedia(sentinel: String): ByteArray?
+    /** This device's copy only: another server's tile must not be fetched through the current one. */
+    suspend fun cachedMedia(sentinel: String): ByteArray?
+
+    /** `giphy::search`; a blank query is the trending list. Shown only when [ChatWindow.gifs]. */
+    suspend fun searchGifs(query: String): Result<List<Gif>>
+    /** `send_gif`: `giphy::link(id)` on its own, leaving the draft where it is. */
+    fun sendGif(channelId: String, gifId: String, replyTo: String?): Result<Unit>
+
+    /** The selected guild's stickers. */
+    val stickers: StateFlow<StickerShelf>
+    /** `FetchGuildStickers` and `FetchGuildFilePolicy` for the selected guild. */
+    fun refreshStickers()
+    fun sendSticker(channelId: String, stickerId: String)
+    fun deleteSticker(guildId: String, stickerId: String)
+    /** `CreateGuildSticker` from a picked file the core reads; a failure is the core's English. */
+    suspend fun createSticker(guildId: String, name: String, path: String): Result<Unit>
+
+    /**
+     * `chat_image::attach_file` for a picture, `chat_tools::read_file` for a file: reads [path] and
+     * checks it against this conversation's limit (`upload_limit`). [name] is null for a paste.
+     */
+    suspend fun prepareAttachment(channelId: String, path: String, name: String?, image: Boolean): Result<AttachmentDraft>
+
+    /**
+     * Sends [text] with [attachment]. A picture's preview is made first, then the server shows its
+     * row as `upload_pending`; a file returns once the server took it. A failure keeps the draft.
+     */
+    suspend fun sendAttachment(
+        channelId: String,
+        text: String,
+        replyTo: String?,
+        attachment: AttachmentDraft,
+        viewOnce: Boolean,
+    ): Result<Unit>
 
     // The rail (`guilds.rs`, `server_rail.rs`). Guilds come in rail order: saved order, then owned first.
     val rail: StateFlow<RailState>

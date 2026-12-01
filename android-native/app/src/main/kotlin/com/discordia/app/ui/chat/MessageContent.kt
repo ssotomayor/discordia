@@ -155,7 +155,7 @@ private fun MarkupText(block: Rendered.Text, base: TextStyle, emojiEm: Float, su
         val box = Placeholder(emojiEm.em, emojiEm.em, PlaceholderVerticalAlign.TextCenter)
         buildMap {
             for (code in block.emoji) {
-                put(emojiContentId(code), InlineTextContent(box) { CustomEmojiSeam(code) })
+                put(emojiContentId(code), InlineTextContent(box) { CustomEmojiImage(code) })
             }
             if (block.veiled) {
                 put(VEIL_ID, InlineTextContent(box) { Box(Modifier.fillMaxSize().background(colors.textDim)) })
@@ -174,18 +174,6 @@ private fun MarkupText(block: Rendered.Text, base: TextStyle, emojiEm: Float, su
         style = style,
         inlineContent = inline,
         modifier = if (spoken != null) modifier.semantics { contentDescription = spoken } else modifier,
-    )
-}
-
-/** A custom emoji until the image pipeline draws its `media:` picture: a box of the emoji's size. */
-@Composable
-fun CustomEmojiSeam(code: String, modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .fillMaxSize()
-            .clip(RoundedCornerShape(3.dp))
-            .background(Ember.colors.panel2)
-            .semantics { contentDescription = ":$code:" },
     )
 }
 
