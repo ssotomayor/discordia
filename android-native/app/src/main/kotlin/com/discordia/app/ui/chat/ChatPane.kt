@@ -89,6 +89,7 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, modifier: Modifi
             onJump = jumps::jump,
             onLink = vm::openLink,
             onRetry = vm::retry,
+            onAuthor = vm::openProfile,
             onEditChange = vm::onEditChange,
             onEditSave = vm::saveEdit,
             onEditCancel = vm::cancelEdit,

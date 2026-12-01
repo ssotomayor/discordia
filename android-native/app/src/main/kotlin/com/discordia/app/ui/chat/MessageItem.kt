@@ -103,6 +103,8 @@ class RowActions(
     val onJump: (String) -> Unit,
     val onLink: (String) -> Unit,
     val onRetry: (MessageRow) -> Unit,
+    /** The avatar opens the author's profile card, as `chat.rs` does; a mention opens nothing. */
+    val onAuthor: (String) -> Unit,
     val onEditChange: (String) -> Unit,
     val onEditSave: (MessageRow) -> Unit,
     val onEditCancel: () -> Unit,
@@ -286,7 +288,15 @@ private fun MessageBody(
             if (grouped) {
                 Box(Modifier.width(36.dp))
             } else {
-                AvatarPlaceholder(row.authorName, size = 36.dp, fontSize = 14f, modifier = Modifier.padding(top = 2.dp))
+                AvatarPlaceholder(
+                    row.authorName,
+                    size = 36.dp,
+                    fontSize = 14f,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(role = Role.Button, onClickLabel = t("Click to view profile")) { actions.onAuthor(row.authorPubkey) },
+                )
             }
             Column(Modifier.weight(1f)) {
                 if (!grouped) Header(row, zone)

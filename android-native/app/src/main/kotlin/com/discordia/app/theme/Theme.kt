@@ -21,6 +21,22 @@ object Ember {
 @Composable
 fun DiscordiaTheme(accent: Color? = null, content: @Composable () -> Unit) {
     val colors = remember(accent) { accent?.let(EmberColors.Default::withAccent) ?: EmberColors.Default }
+    EmberTheme(colors, content)
+}
+
+/**
+ * The nearer accent wins (trap 21): a guild's replaces the palette above it for [content] only,
+ * and `null` inherits it untouched, as `workspace_accent_style` resets to `inherit`.
+ */
+@Composable
+fun GuildAccent(accent: Color?, content: @Composable () -> Unit) {
+    val above = LocalEmber.current
+    val colors = remember(above, accent) { accent?.let(above::withAccent) ?: above }
+    EmberTheme(colors, content)
+}
+
+@Composable
+private fun EmberTheme(colors: EmberColors, content: @Composable () -> Unit) {
     val scheme = remember(colors) {
         darkColorScheme(
             primary = colors.accent,

@@ -1,0 +1,74 @@
+package com.discordia.app.ui.workspace
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import com.discordia.app.core.Core
+import com.discordia.app.core.Platform
+
+/** A menu or dialog over the whole workspace: mounted at its root, never inside a page (trap 22). */
+sealed interface Overlay {
+    /** [at] is where the long press landed, in root coordinates. */
+    data class ChannelMenu(val channelId: String, val at: Offset, val mode: Mode) : Overlay {
+        enum class Mode { Menu, Edit, ConfirmDelete }
+    }
+
+    data class MemberMenu(val pubkey: String, val at: Offset, val mode: Mode) : Overlay {
+        enum class Mode { Menu, Kick, Ban, AdjustXp }
+    }
+
+    data class GuildMenu(val guildId: String, val at: Offset, val mode: Mode) : Overlay {
+        enum class Mode { Menu, Delete, Leave, Transfer }
+    }
+
+    data class ChannelAccess(val channelId: String) : Overlay
+}
+
+/** The pages' reads and commands, and which overlay is up, kept across process death. */
+class WorkspaceViewModel(
+    val core: Core,
+    private val platform: Platform,
+    private val saved: SavedStateHandle,
+) : ViewModel() {
+
+    var overlay by mutableStateOf(restore())
+        private set
+
+    fun show(next: Overlay?) {
+        overlay = next
+        saved[OVERLAY] = next?.let { encode(it) }
+    }
+
+    fun copy(text: String) = platform.copyText(text)
+
+    private fun restore(): Overlay? = saved.get<ArrayList<String>>(OVERLAY)?.let { decode(it) }
+
+    private companion object {
+        const val OVERLAY = "overlay"
+
+        fun encode(overlay: Overlay): ArrayList<String> = when (overlay) {
+            is Overlay.ChannelMenu -> arrayListOf("channel", overlay.channelId, overlay.at.x.toString(), overlay.at.y.toString(), overlay.mode.name)
+            is Overlay.MemberMenu -> arrayListOf("member", overlay.pubkey, overlay.at.x.toString(), overlay.at.y.toString(), overlay.mode.name)
+            is Overlay.GuildMenu -> arrayListOf("guild", overlay.guildId, overlay.at.x.toString(), overlay.at.y.toString(), overlay.mode.name)
+            is Overlay.ChannelAccess -> arrayListOf("access", overlay.channelId)
+        }
+
+        fun decode(parts: List<String>): Overlay? {
+            val id = parts.getOrNull(1) ?: return null
+            if (parts[0] == "access") return Overlay.ChannelAccess(id)
+            val x = parts.getOrNull(2)?.toFloatOrNull() ?: return null
+            val y = parts.getOrNull(3)?.toFloatOrNull() ?: return null
+            val mode = parts.getOrNull(4) ?: return null
+            val at = Offset(x, y)
+            return when (parts[0]) {
+                "channel" -> Overlay.ChannelMenu.Mode.entries.firstOrNull { it.name == mode }?.let { Overlay.ChannelMenu(id, at, it) }
+                "member" -> Overlay.MemberMenu.Mode.entries.firstOrNull { it.name == mode }?.let { Overlay.MemberMenu(id, at, it) }
+                "guild" -> Overlay.GuildMenu.Mode.entries.firstOrNull { it.name == mode }?.let { Overlay.GuildMenu(id, at, it) }
+                else -> null
+            }
+        }
+    }
+}

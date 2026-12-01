@@ -228,7 +228,7 @@ fun DeleteConfirm(confirm: RowOverlay.ConfirmDelete, onYes: () -> Unit, onNo: ()
  * its bottom-right corner there instead of its top-left.
  */
 @Composable
-private fun Anchored(at: Offset, fromBottomEnd: Boolean = false, content: @Composable () -> Unit) {
+fun Anchored(at: Offset, fromBottomEnd: Boolean = false, content: @Composable () -> Unit) {
     val margin = with(LocalDensity.current) { 8.dp.roundToPx() }
     Layout(content, Modifier.fillMaxSize()) { measurables, constraints ->
         val bounds = IntSize(constraints.maxWidth, constraints.maxHeight)

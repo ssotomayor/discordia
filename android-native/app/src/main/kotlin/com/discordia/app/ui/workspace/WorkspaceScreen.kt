@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
@@ -35,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +46,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -52,18 +58,20 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.discordia.app.i18n.t
-import com.discordia.app.model.ChannelKind
 import com.discordia.app.model.ConnectionStatus
+import com.discordia.app.model.Guild
 import com.discordia.app.model.Selection
 import com.discordia.app.model.Session
 import com.discordia.app.nav.BackEntry
 import com.discordia.app.nav.BackPriority
 import com.discordia.app.theme.Ember
+import com.discordia.app.theme.GuildAccent
 import com.discordia.app.ui.AppViewModel
 import com.discordia.app.ui.chat.ChatPane
 import com.discordia.app.ui.chat.ChatViewModel
@@ -80,17 +88,20 @@ private val NAV_HEIGHT = 56.dp
 fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Unit) {
     val colors = Ember.colors
     val chat: ChatViewModel = viewModel(factory = AppViewModel.Factory)
+    val workspace: WorkspaceViewModel = viewModel(factory = AppViewModel.Factory)
+    val core = workspace.core
     val status by vm.connection.collectAsStateWithLifecycle()
     val known by vm.knownServers.collectAsStateWithLifecycle()
     val guilds by vm.guilds.collectAsStateWithLifecycle()
-    val channels by vm.channels.collectAsStateWithLifecycle()
-    val members by vm.members.collectAsStateWithLifecycle()
     val selection by vm.selection.collectAsStateWithLifecycle()
+    val rail by core.rail.collectAsStateWithLifecycle()
+    val keepMyAccent by core.keepMyAccent.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableIntStateOf(MobileTab.Channels.ordinal) }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     val pager = rememberPagerState(initialPage = tab) { MobileTab.entries.size }
     var railPick by remember { mutableStateOf<String?>(null) }
+    val guild = guilds.firstOrNull { it.id == selection.guildId }
 
     BackEntry(BackPriority.SCREEN) { vm.disconnect() }
     BackEntry(BackPriority.CONTENT, enabled = tab != MobileTab.Channels.ordinal) { tab = MobileTab.Channels.ordinal }
@@ -109,89 +120,297 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
         }
     }
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val accent = guildAccentToApply(selection.dmMode, keepMyAccent, guild?.accent)
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
-    ) {
-        // The resized WebView kept the bar above the keyboard, with the composer on top of it.
-        Column(Modifier.fillMaxSize().imePadding()) {
-            HorizontalPager(
-                state = pager,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                beyondViewportPageCount = MobileTab.entries.size - 1,
-                key = { it },
-            ) { page ->
-                val active = page == tab
-                val pageModifier = if (active) Modifier.fillMaxSize() else Modifier.fillMaxSize().clearAndSetSemantics { }
-                when (MobileTab.entries[page]) {
-                    MobileTab.Channels -> Row(pageModifier.background(colors.bg)) {
-                        ServerRail(
-                            known = known,
-                            current = session.server,
-                            status = status,
-                            guilds = guilds,
-                            selectedGuild = selection.guildId.takeUnless { selection.dmMode },
-                            onPickGuild = { id ->
-                                val before = selection.channelId
-                                val picked = vm.selectGuild(id)
-                                if (picked != null && picked != before) railPick = picked
-                            },
-                            onSwitchServer = { vm.connect(it.key) },
-                            modifier = Modifier.width(64.dp),
-                        )
-                        Box(Modifier.width(1.dp).fillMaxHeight().background(colors.mobileLine))
-                        ChannelsColumn(
-                            guild = guilds.firstOrNull { it.id == selection.guildId },
-                            channels = channels,
-                            selectedChannel = selection.channelId,
-                            connecting = status != ConnectionStatus.Ready,
-                            onPickChannel = { channel ->
-                                // A voice channel joins the call, which comes with phase 7 (#566).
-                                if (channel.kind == ChannelKind.Text) {
-                                    vm.selectChannel(channel.id)
-                                    tab = MobileTab.Chat.ordinal
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
+    GuildAccent(accent?.let { Color(it) }) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(colors.bg)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+        ) {
+            // The resized WebView kept the bar above the keyboard, with the composer on top of it.
+            Column(Modifier.fillMaxSize().imePadding()) {
+                HorizontalPager(
+                    state = pager,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    beyondViewportPageCount = MobileTab.entries.size - 1,
+                    key = { it },
+                ) { page ->
+                    val active = page == tab
+                    val pageModifier = if (active) Modifier.fillMaxSize() else Modifier.fillMaxSize().clearAndSetSemantics { }
+                    when (MobileTab.entries[page]) {
+                        MobileTab.Channels -> Row(pageModifier.background(colors.bg)) {
+                            ServerRail(
+                                known = known,
+                                current = session.server,
+                                status = status,
+                                guilds = guilds,
+                                selectedGuild = selection.guildId,
+                                dmMode = selection.dmMode,
+                                rail = rail,
+                                operator = session.isOperator,
+                                onDms = {
+                                    core.selectDms()
+                                    tab = MobileTab.Channels.ordinal
+                                },
+                                onPickGuild = { id ->
+                                    val before = selection.channelId
+                                    val picked = vm.selectGuild(id)
+                                    if (picked != null && picked != before) railPick = picked
+                                },
+                                onGuildMenu = { id, at -> workspace.show(Overlay.GuildMenu(id, at, Overlay.GuildMenu.Mode.Menu)) },
+                                onSwitch = { server, guildId -> core.requestSwitch(server.key, guildId) },
+                                modifier = Modifier.width(64.dp),
+                            )
+                            Box(Modifier.width(1.dp).fillMaxHeight().background(colors.mobileLine))
+                            ChannelsColumn(
+                                vm = workspace,
+                                guild = guild,
+                                selection = selection,
+                                status = status,
+                                onOpenChat = { tab = MobileTab.Chat.ordinal },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        MobileTab.Chat -> ChatPane(chat, modifier = pageModifier)
+                        MobileTab.Members -> if (showMembers) {
+                            MembersPane(workspace, guild, selection.dmMode, onBackToChat = { tab = MobileTab.Chat.ordinal }, modifier = pageModifier)
+                        } else {
+                            Box(pageModifier.background(colors.panelSolid))
+                        }
                     }
-                    MobileTab.Chat -> ChatPane(chat, modifier = pageModifier)
-                    MobileTab.Members -> if (showMembers) {
-                        MembersPane(members, onBackToChat = { tab = MobileTab.Chat.ordinal }, modifier = pageModifier)
-                    } else {
-                        Box(pageModifier.background(colors.panelSolid))
+                }
+                BottomNav(
+                    tab = tab,
+                    menuOpen = menuOpen,
+                    reconnecting = status == ConnectionStatus.Reconnecting,
+                    dmMode = selection.dmMode,
+                    onTab = { next ->
+                        if (menuOpen) menuOpen = false
+                        if (tab != next) tab = next
+                    },
+                    onMore = { menuOpen = !menuOpen },
+                )
+            }
+            if (menuOpen) {
+                MoreMenu(
+                    operator = session.isOperator && status == ConnectionStatus.Ready,
+                    navReach = NAV_HEIGHT + navInset,
+                    onDismiss = { menuOpen = false },
+                    onAction = { action ->
+                        menuOpen = false
+                        when (action) {
+                            MoreAction.Disconnect -> vm.disconnect()
+                            MoreAction.Settings -> onOpenSettings()
+                            // Appearance, Agents, Server Settings and the topology view arrive with phase 8 (#566).
+                            MoreAction.Appearance, MoreAction.Agents, MoreAction.ServerSettings, MoreAction.Connection -> Unit
+                        }
+                    },
+                )
+            }
+            WorkspaceOverlays(workspace, guilds, selection, navReach = NAV_HEIGHT + navInset)
+        }
+    }
+}
+
+/**
+ * Everything that floats over the pages, mounted here and not inside one (trap 22): the long-press
+ * menus at the finger, then the dialogs, then the toast.
+ */
+@Composable
+private fun WorkspaceOverlays(
+    vm: WorkspaceViewModel,
+    guilds: List<Guild>,
+    selection: Selection,
+    navReach: Dp,
+) {
+    val core = vm.core
+    val channels by core.channels.collectAsStateWithLifecycle()
+    val members by core.members.collectAsStateWithLifecycle()
+    val roles by core.roles.collectAsStateWithLifecycle()
+    val myVoice by core.myVoice.collectAsStateWithLifecycle()
+    val profile by core.profileCard.collectAsStateWithLifecycle()
+    val switchPrompt by core.switchPrompt.collectAsStateWithLifecycle()
+    val rules by core.rulesPrompt.collectAsStateWithLifecycle()
+    val toast by core.errorToast.collectAsStateWithLifecycle()
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val close = { vm.show(null) }
+    val overlay = vm.overlay
+
+    BackEntry(BackPriority.OVERLAY, enabled = overlay != null) { vm.show(null) }
+    BackEntry(BackPriority.OVERLAY, enabled = profile != null) { core.closeProfile() }
+    BackEntry(BackPriority.OVERLAY, enabled = switchPrompt != null) { core.cancelSwitch() }
+    BackEntry(BackPriority.OVERLAY, enabled = rules != null) { core.declineRules() }
+
+    Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
+        when (overlay) {
+            null -> Unit
+            is Overlay.ChannelMenu -> {
+                val channel = channels.firstOrNull { it.id == overlay.channelId }
+                val owner = guilds.firstOrNull { it.id == channel?.guildId }
+                if (channel == null || owner == null) {
+                    LaunchedEffect(overlay) { vm.show(null) }
+                } else {
+                    val order = orderedChannels(channels, channel.guildId)
+                    ChannelMenu(
+                        channel = channel,
+                        at = overlay.at - origin,
+                        mode = overlay.mode,
+                        order = order,
+                        canManage = owner.can.manageChannels,
+                        canInvite = canInviteToVoice(channel, myVoice.channelId, members.any { it.isSelf && !it.bot }),
+                        actions = ChannelMenuActions(
+                            onMode = { vm.show(overlay.copy(mode = it)) },
+                            onInvite = {
+                                VoiceInviteSeam(channel.id)
+                                close()
+                            },
+                            onMute = {
+                                core.setChannelMuted(channel.id, it)
+                                close()
+                            },
+                            onAccess = { vm.show(Overlay.ChannelAccess(channel.id)) },
+                            onMove = { target ->
+                                core.reorderChannels(channel.guildId, reorderPositions(order, channel.id, target))
+                                close()
+                            },
+                            onReadOnly = {
+                                core.setChannelReadOnly(channel.id, it)
+                                close()
+                            },
+                            onMarkdown = {
+                                core.setChannelMarkdown(channel.id, it)
+                                close()
+                            },
+                            onSave = { name, topic, divider -> core.updateChannel(channel.id, name, topic, divider) },
+                            onDelete = {
+                                core.deleteChannel(channel.id)
+                                close()
+                            },
+                            onClose = close,
+                        ),
+                    )
+                }
+            }
+            is Overlay.MemberMenu -> {
+                val member = members.firstOrNull { it.pubkey == overlay.pubkey }
+                val guildId = selection.guildId
+                if (member == null || guildId == null) {
+                    LaunchedEffect(overlay) { vm.show(null) }
+                } else {
+                    MemberMenu(
+                        member = member,
+                        at = overlay.at - origin,
+                        mode = overlay.mode,
+                        roles = roles,
+                        actions = MemberMenuActions(
+                            onMode = { vm.show(overlay.copy(mode = it)) },
+                            onRole = { role, assigned -> core.setRole(guildId, member.pubkey, role, assigned) },
+                            onDisconnect = {
+                                core.disconnectVoice(guildId, member.pubkey)
+                                close()
+                            },
+                            onKick = {
+                                core.kick(guildId, member.pubkey)
+                                close()
+                            },
+                            onBan = {
+                                core.ban(guildId, member.pubkey)
+                                close()
+                            },
+                            onAddXp = {
+                                core.addXp(guildId, member.pubkey, it)
+                                close()
+                            },
+                            onSetXp = {
+                                core.setXp(guildId, member.pubkey, it)
+                                close()
+                            },
+                            onClose = close,
+                        ),
+                    )
+                }
+            }
+            is Overlay.GuildMenu -> {
+                val guild = guilds.firstOrNull { it.id == overlay.guildId }
+                if (guild == null) {
+                    LaunchedEffect(overlay) { vm.show(null) }
+                } else {
+                    GuildMenu(
+                        guild = guild,
+                        at = overlay.at - origin,
+                        mode = overlay.mode,
+                        candidates = { core.membersOf(guild.id) },
+                        actions = GuildMenuActions(
+                            onMode = { vm.show(overlay.copy(mode = it)) },
+                            onMute = {
+                                core.setGuildMuted(guild.id, it)
+                                close()
+                            },
+                            onDefault = {
+                                core.setDefaultGuild(if (it) guild.id else null)
+                                close()
+                            },
+                            onTransfer = {
+                                core.transferOwnership(guild.id, it)
+                                close()
+                            },
+                            onDelete = {
+                                core.deleteGuild(guild.id)
+                                close()
+                            },
+                            onLeave = {
+                                core.leaveGuild(guild.id)
+                                close()
+                            },
+                            onClose = close,
+                        ),
+                    )
+                }
+            }
+            is Overlay.ChannelAccess -> {
+                val channel = channels.firstOrNull { it.id == overlay.channelId }
+                val owner = guilds.firstOrNull { it.id == channel?.guildId }
+                if (channel == null || owner == null) {
+                    LaunchedEffect(overlay) { vm.show(null) }
+                } else {
+                    key(channel.id) {
+                        ChannelAccessDialog(
+                            channel = channel,
+                            roles = roles,
+                            members = remember(channel.guildId, members) { core.membersOf(channel.guildId) },
+                            canManage = owner.can.manageChannels,
+                            onSave = {
+                                core.setChannelAccess(channel.id, it)
+                                close()
+                            },
+                            onClose = close,
+                        )
                     }
                 }
             }
-            BottomNav(
-                tab = tab,
-                menuOpen = menuOpen,
-                reconnecting = status == ConnectionStatus.Reconnecting,
-                dmMode = selection.dmMode,
-                onTab = { next ->
-                    if (menuOpen) menuOpen = false
-                    if (tab != next) tab = next
+        }
+        profile?.let { card ->
+            ProfileCardDialog(
+                card,
+                onCopy = { vm.copy(card.pubkey) },
+                onContact = { core.setContact(card.pubkey, !card.isContact) },
+                // `open_conversation` turns no page, so the person stays where the card was opened.
+                onMessage = {
+                    core.closeProfile()
+                    core.startDm(card.pubkey)
                 },
-                onMore = { menuOpen = !menuOpen },
+                onClose = core::closeProfile,
             )
         }
-        if (menuOpen) {
-            MoreMenu(
-                operator = session.isOperator && status == ConnectionStatus.Ready,
-                navReach = NAV_HEIGHT + navInset,
-                onDismiss = { menuOpen = false },
-                onAction = { action ->
-                    menuOpen = false
-                    when (action) {
-                        MoreAction.Disconnect -> vm.disconnect()
-                        MoreAction.Settings -> onOpenSettings()
-                        // Appearance, Agents, Server Settings and the topology view arrive with phase 8 (#566).
-                        MoreAction.Appearance, MoreAction.Agents, MoreAction.ServerSettings, MoreAction.Connection -> Unit
-                    }
-                },
+        switchPrompt?.let { SwitchConfirmDialog(it, onSwitch = core::confirmSwitch, onStay = core::cancelSwitch) }
+        rules?.let { RulesPromptDialog(it, onAccept = core::acceptRules, onDecline = core::declineRules) }
+        toast?.let { message ->
+            ErrorToast(
+                message,
+                onDismiss = core::dismissToast,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = navReach + 8.dp),
             )
         }
     }

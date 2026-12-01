@@ -160,6 +160,7 @@ class ChatViewModel(
     fun loadOlder(channelId: String) = core.loadOlder(channelId)
     fun markRead(channelId: String) = core.markRead(channelId)
     fun mentionCandidates(channelId: String) = core.mentionCandidates(channelId)
+    fun openProfile(pubkey: String) = core.openProfile(pubkey)
     fun unicodeEmoji() = core.unicodeEmoji()
 
     fun keep(channelId: String, anchor: ScrollAnchor?) {

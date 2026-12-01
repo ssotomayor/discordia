@@ -1,6 +1,7 @@
 package com.discordia.app.ui.components
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -109,7 +110,107 @@ object DxIcons {
         "M14 2L14 8L20 8",
     )
 
-    private fun stroke(name: String, vararg paths: String, width: Float = 2f): ImageVector =
+    val Mic = stroke(
+        "mic",
+        "M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z",
+        "M19 10v2a7 7 0 0 1-14 0v-2",
+        "M12 19L12 23",
+        "M8 23L16 23",
+    )
+    val MicOff = stroke(
+        "mic_off",
+        "M1 1L23 23",
+        "M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6",
+        "M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23",
+        "M12 19L12 23",
+        "M8 23L16 23",
+    )
+    val Headphones = stroke(
+        "headphones",
+        "M3 18v-6a9 9 0 0 1 18 0v6",
+        "M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z",
+    )
+    val HeadphonesOff = stroke(
+        "headphones_off",
+        "M1 1L23 23",
+        "M3 18v-6a9 9 0 0 1 18 0v6",
+        "M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z",
+    )
+    val CameraOff = stroke(
+        "camera_off",
+        "M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2m5.66 0H14a2 2 0 0 1 2 2v3.34l1 1L23 7v10",
+        "M1 1L23 23",
+    )
+    val Screen = stroke(
+        "screen",
+        "M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2Z",
+        "M8 21L16 21",
+        "M12 17L12 21",
+    )
+    val Soundboard = stroke(
+        "soundboard",
+        "M9 18V5l12-2v13",
+        "M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+        "M15 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+    )
+    val PhoneHangup = stroke(
+        "phone_hangup",
+        "M3 11a16 16 0 0 1 18 0l1 3a1 1 0 0 1-1.2 1.3l-4-1a1 1 0 0 1-.8-1v-1.8a11 11 0 0 0-8 0v1.8a1 1 0 0 1-.8 1l-4 1A1 1 0 0 1 2 14z",
+    )
+    val SpeakerOff = stroke("speaker_off", "M11 5 L6 9 L2 9 L2 15 L6 15 L11 19 L11 5Z", "M23 9L17 15", "M17 9L23 15")
+    val UserPlus = stroke(
+        "user_plus",
+        "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2",
+        "M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0",
+        "M19 8L19 14",
+        "M22 11L16 11",
+    )
+    val SignalPoor = stroke("signal_poor", "M5 20v-4", "M12 20v-9", "M19 20V5", faded = setOf(2))
+    val SignalLost = stroke("signal_lost", "M5 20v-4", "M12 20v-9", "M19 20V5", faded = setOf(1, 2))
+
+    /** `SMARTPHONE`: a filled 10×14 outline with a cut-out screen. */
+    val Smartphone: ImageVector = ImageVector.Builder(
+        name = "smartphone",
+        defaultWidth = 10.dp,
+        defaultHeight = 14.dp,
+        viewportWidth = 10f,
+        viewportHeight = 14f,
+    ).apply {
+        addPath(
+            pathData = addPathNodes("M2 0h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2Zm0 2v8h6V2H2Zm2 10v1h2v-1H4Z"),
+            pathFillType = PathFillType.EvenOdd,
+            fill = SolidColor(Color.Black),
+        )
+    }.build()
+
+    /** `CROWN`: filled and stroked, with the base line stroked only. */
+    val Crown: ImageVector = ImageVector.Builder(
+        name = "crown",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        addPath(
+            pathData = addPathNodes(
+                "M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z",
+            ),
+            fill = SolidColor(Color.Black),
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        )
+        addPath(
+            pathData = addPathNodes("M5 21h14"),
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        )
+    }.build()
+
+    private fun stroke(name: String, vararg paths: String, width: Float = 2f, faded: Set<Int> = emptySet()): ImageVector =
         ImageVector.Builder(
             name = name,
             defaultWidth = 24.dp,
@@ -117,10 +218,11 @@ object DxIcons {
             viewportWidth = 24f,
             viewportHeight = 24f,
         ).apply {
-            for (path in paths) {
+            paths.forEachIndexed { index, path ->
                 addPath(
                     pathData = addPathNodes(path),
                     stroke = SolidColor(Color.Black),
+                    strokeAlpha = if (index in faded) 0.25f else 1f,
                     strokeLineWidth = width,
                     strokeLineCap = StrokeCap.Round,
                     strokeLineJoin = StrokeJoin.Round,

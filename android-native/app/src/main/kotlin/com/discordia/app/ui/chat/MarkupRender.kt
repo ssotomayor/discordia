@@ -24,7 +24,7 @@ import com.discordia.app.model.Node
 const val INLINE_EMOJI_EM = 22f / 14f
 const val JUMBO_EMOJI_EM = 48f / 14f
 
-/** The string annotation a mention carries: the seam a profile card will open from. */
+/** The string annotation a mention carries; as in `chat.rs`, a tap on one opens nothing. */
 const val MENTION_TAG = "mention"
 
 /** The inline content id a custom emoji's placeholder is drawn under. */
