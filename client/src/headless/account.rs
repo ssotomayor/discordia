@@ -1,0 +1,301 @@
+//! A signed-in account at Home, as `AccountView` runs it, without Dioxus. A server
+//! session (gateway, voice, `Leaving`) is the next layer and binds to `handoff`.
+
+use std::time::Duration;
+
+use tokio::sync::{mpsc, watch};
+
+use crate::account_state as effects;
+use crate::bookmarks::{self, Bookmarks};
+use crate::i18n::Language;
+use crate::identity::Identity;
+use crate::nostr::service::{NostrCmd, NostrTx, spawn_nostr};
+use crate::push::registration::RelayClient;
+use crate::service_task::{self, Owner, Task};
+use crate::settings::ClientSettings;
+use crate::state::AppState;
+use crate::store::{Store, StoreOwner};
+use crate::voice_handoff::Bridge;
+
+const STOP_PATIENCE: Duration = Duration::from_secs(5);
+
+pub(crate) struct Config {
+    pub settings: ClientSettings,
+    /// `None` keeps this install off the push relay, as a build without one.
+    pub push_relay: Option<RelayClient>,
+}
+
+impl Config {
+    pub(crate) fn load() -> Self {
+        Self {
+            settings: crate::settings::load_or_default(),
+            push_relay: crate::push::relay(),
+        }
+    }
+}
+
+pub(crate) struct Account {
+    identity: Identity,
+    settings: Store<ClientSettings>,
+    state: Store<AppState>,
+    nostr: NostrTx,
+    bookmarks: Bookmarks,
+    handoff: Bridge,
+    owner: Owner,
+    stores: Vec<StoreOwner>,
+}
+
+impl Account {
+    /// Must run inside a `LocalSet`: every task it starts is `spawn_local`.
+    pub(crate) fn start(identity: Identity, config: Config) -> Self {
+        crate::i18n::set_current(config.settings.language);
+        let (settings, settings_owner) = Store::new(config.settings);
+        let (state, state_owner) = Store::new(effects::initial_state(&settings.peek()));
+        let (saved, saved_owner) = Store::new(bookmarks::State::default());
+        let owner = Owner::new();
+        let handoff = Bridge::default();
+        let (nostr, bookmarks) = service_task::owned_by(owner, || {
+            effects::note_saved_profile(state, identity.pubkey.clone());
+            let (commands, receiver) = mpsc::unbounded_channel();
+            service_task::spawn(bookmarks::serve(
+                identity.pubkey.clone(),
+                bookmarks::key_for(&identity),
+                receiver,
+                saved,
+                state,
+            ));
+            let relays = crate::nostr::dm_relays(&settings.peek());
+            let nostr = spawn_nostr(
+                identity.clone(),
+                relays.clone(),
+                state,
+                settings,
+                handoff.clone(),
+            );
+            crate::left_off::begin(state, &identity);
+            let device =
+                crate::push::device::start(config.push_relay.clone(), identity.clone(), relays);
+            service_task::spawn(crate::push::desk::keep(state));
+            let lease = crate::push::attention::start_lease(
+                config.push_relay,
+                identity.clone(),
+                state.peek().attending(),
+            );
+            service_task::spawn(crate::push::tap::take(state, identity.pubkey.clone()));
+            let watcher = Effects {
+                account: identity.pubkey.clone(),
+                display_name: identity.display_name.clone(),
+                state,
+                settings,
+                nostr: nostr.clone(),
+                device,
+                lease,
+                peers_write: None,
+                memos: Memos::default(),
+            };
+            service_task::spawn(watcher.run(state.changes(), settings.changes()));
+            (
+                nostr,
+                Bookmarks {
+                    state: saved,
+                    commands,
+                },
+            )
+        });
+        Self {
+            identity,
+            settings,
+            state,
+            nostr,
+            bookmarks,
+            handoff,
+            owner,
+            stores: vec![saved_owner, state_owner, settings_owner],
+        }
+    }
+
+    pub(crate) fn state(&self) -> Store<AppState> {
+        self.state
+    }
+
+    pub(crate) fn settings(&self) -> Store<ClientSettings> {
+        self.settings
+    }
+
+    pub(crate) fn nostr(&self) -> &NostrTx {
+        &self.nostr
+    }
+
+    pub(crate) fn bookmarks(&self) -> &Bookmarks {
+        &self.bookmarks
+    }
+
+    pub(crate) fn handoff(&self) -> &Bridge {
+        &self.handoff
+    }
+
+    pub(crate) fn running_tasks(&self) -> usize {
+        service_task::running_owned(self.owner)
+    }
+
+    /// As `AccountView` unmounting: what it holds is released, then its tasks
+    /// end, and only then the stores they write go. Returns the tasks still alive.
+    pub(crate) async fn stop(self) -> usize {
+        crate::left_off::end(&self.identity.pubkey);
+        service_task::cancel_owned(self.owner);
+        let owner = self.owner;
+        let gone = async {
+            while service_task::running_owned(owner) > 0 {
+                tokio::task::yield_now().await;
+            }
+        };
+        let _ = tokio::time::timeout(STOP_PATIENCE, gone).await;
+        let left = service_task::running_owned(owner);
+        drop(self.nostr);
+        drop(self.bookmarks);
+        drop(self.stores);
+        left
+    }
+}
+
+/// `use_memo` without a scope: a value passes only when it differs from the last.
+struct Memo<T>(Option<T>);
+
+impl<T> Default for Memo<T> {
+    fn default() -> Self {
+        Self(None)
+    }
+}
+
+impl<T: PartialEq + Clone> Memo<T> {
+    fn changed(&mut self, next: T) -> Option<T> {
+        if self.0.as_ref() == Some(&next) {
+            return None;
+        }
+        self.0 = Some(next.clone());
+        Some(next)
+    }
+}
+
+#[derive(Default)]
+struct Memos {
+    language: Memo<Language>,
+    avatar: Memo<crate::profile::Recoverable>,
+    name: Memo<String>,
+    dm_read: Memo<u64>,
+    channel_read: Memo<u64>,
+    read_sync: Memo<effects::ReadSync>,
+    selections: Memo<Vec<crate::channel_selection::RememberedTextChannel>>,
+    place: Memo<crate::left_off::Place>,
+    clock: Memo<Vec<(String, i64)>>,
+    guild_mates: Memo<bool>,
+    standing: Memo<effects::Standing>,
+    peers: Memo<crate::push::peers::Snapshot>,
+    relays: Memo<Vec<String>>,
+    focused: Memo<bool>,
+    saved_emoji: Memo<Vec<crate::settings::SavedEmoji>>,
+    volumes: Memo<effects::Volumes>,
+}
+
+/// The effects `AccountView` mounts, in its order, one pass per wake.
+struct Effects {
+    account: String,
+    display_name: String,
+    state: Store<AppState>,
+    settings: Store<ClientSettings>,
+    nostr: NostrTx,
+    device: watch::Sender<Vec<String>>,
+    lease: watch::Sender<bool>,
+    peers_write: Option<Task>,
+    memos: Memos,
+}
+
+impl Effects {
+    async fn run(mut self, mut state: watch::Receiver<u64>, mut settings: watch::Receiver<u64>) {
+        loop {
+            self.pass();
+            let woke = tokio::select! {
+                changed = state.changed() => changed,
+                changed = settings.changed() => changed,
+            };
+            if woke.is_err() {
+                break;
+            }
+            state.borrow_and_update();
+            settings.borrow_and_update();
+        }
+    }
+
+    fn pass(&mut self) {
+        let (mut state, settings) = (self.state, self.settings);
+        let memos = &mut self.memos;
+        // Each value is read in its own statement: a held read across a write panics.
+        let language = settings.read().language;
+        if let Some(language) = memos.language.changed(language) {
+            crate::i18n::set_current(language);
+        }
+        let avatar = crate::profile::recoverable_avatar(&state.read(), &self.account);
+        if let Some(available) = memos.avatar.changed(avatar) {
+            crate::profile::recover_account_avatar(available, &self.account, state);
+        }
+        if let Some(name) = memos.name.changed(self.display_name.clone()) {
+            self.nostr.send(NostrCmd::PublishName(name));
+        }
+        let revision = state.read().read_marks_revision;
+        if memos.dm_read.changed(revision).is_some() {
+            effects::save_dm_read_marks(state, settings);
+        }
+        if memos.channel_read.changed(revision).is_some() {
+            effects::save_channel_read_marks(state, settings);
+        }
+        let sync = effects::read_sync(&state.read(), false);
+        if let Some(sync) = memos.read_sync.changed(sync) {
+            self.nostr.send(effects::read_marks_changed(sync));
+        }
+        let selections = crate::channel_selection::selections(&state.read());
+        if let Some(selections) = memos.selections.changed(selections) {
+            crate::channel_selection::persist(selections, state, settings);
+        }
+        let place = crate::left_off::place_of(&state.read());
+        if let Some(place) = memos.place.changed(place) {
+            crate::left_off::note_place(place);
+        }
+        let offsets = effects::clock_offsets(&state.read());
+        if let Some(offsets) = memos.clock.changed(offsets) {
+            effects::save_clock_offsets(offsets, settings);
+        }
+        let guild_mates = effects::has_guild_mates_to_accept(&state.read());
+        if memos.guild_mates.changed(guild_mates) == Some(true) {
+            state.write().accept_guild_mates();
+        }
+        let standing = effects::dm_standing(&state.read());
+        if let Some(standing) = memos.standing.changed(standing) {
+            effects::save_dm_standing(standing, settings);
+        }
+        let peers = crate::push::peers::snapshot(&state.read(), &self.account);
+        if let Some(Some((peers, avatars))) = memos.peers.changed(peers) {
+            if let Some(task) = self.peers_write.take() {
+                task.cancel();
+            }
+            self.peers_write = Some(service_task::spawn(crate::push::peers::rewrite(
+                peers, avatars,
+            )));
+        }
+        let relays = crate::nostr::dm_relays(&settings.read());
+        if let Some(relays) = memos.relays.changed(relays) {
+            crate::push::replace(&self.device, relays);
+        }
+        let focused = state.read().attending();
+        if let Some(focused) = memos.focused.changed(focused) {
+            crate::push::replace(&self.lease, focused);
+        }
+        let saved = state.read().saved_emoji.clone();
+        if let Some(saved) = memos.saved_emoji.changed(saved) {
+            effects::save_saved_emoji(saved, settings);
+        }
+        let volumes = effects::volumes(&state.read());
+        if let Some(volumes) = memos.volumes.changed(volumes) {
+            effects::save_volumes(volumes, settings);
+        }
+    }
+}

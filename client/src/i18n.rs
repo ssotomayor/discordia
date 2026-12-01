@@ -146,9 +146,18 @@ fn locale_in_scope() -> Option<Language> {
     None
 }
 
+// No scope to carry one without Dioxus, so the signed-in account sets it for the process.
+#[cfg(not(feature = "ui"))]
+static CURRENT: std::sync::Mutex<Option<Language>> = std::sync::Mutex::new(None);
+
+#[cfg(not(feature = "ui"))]
+pub(crate) fn set_current(language: Language) {
+    *CURRENT.lock().unwrap_or_else(|e| e.into_inner()) = Some(language.resolve());
+}
+
 #[cfg(not(feature = "ui"))]
 fn locale_in_scope() -> Option<Language> {
-    None
+    *CURRENT.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn catalog() -> &'static BTreeMap<String, [String; 4]> {

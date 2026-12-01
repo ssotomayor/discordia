@@ -29,7 +29,7 @@ const MENTION_VERSION: u32 = 1;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Alert {
-    /// `dm_notifications::Notice` plus the message id; `at` is the sender's
+    /// `dm_alerts::Notice` plus the message id; `at` is the sender's
     /// clock, as the live path sends it, so the two dedup against each other.
     Dm {
         account: String,
@@ -181,7 +181,7 @@ fn is_new_chat(account: &str, rumor: &Rumor) -> bool {
         && matches!(call_history::open(account, rumor), Ok(None))
 }
 
-/// The phone's rows of the plan's table, mirroring `dm_notifications::notice`
+/// The phone's rows of the plan's table, mirroring `dm_alerts::notice`
 /// over what the app saved instead of what it holds in memory.
 fn decide_dm(
     settings: &ClientSettings,

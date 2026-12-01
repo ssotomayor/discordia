@@ -334,6 +334,24 @@ pub fn retire() -> u64 {
 
 /// The mounted account's loop, until `retire`. Never blocks the UI: every wait
 /// is async, and a failure waits out its backoff unless an input changes.
+/// The relay's view of this install, kept for the signed-in account.
+pub(crate) fn start(
+    relay: Option<RelayClient>,
+    identity: Identity,
+    relays: Vec<String>,
+) -> watch::Sender<Vec<String>> {
+    let (sender, receiver) = watch::channel(relays);
+    if let Some(relay) = relay {
+        crate::service_task::spawn(run(
+            crate::identity::config_dir(),
+            relay,
+            identity,
+            receiver,
+        ));
+    }
+    sender
+}
+
 pub async fn run(
     dir: PathBuf,
     relay: RelayClient,

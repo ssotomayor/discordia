@@ -11,6 +11,7 @@ use crate::identity::{Identity, config_dir};
 use crate::nostr::nip44;
 use crate::protocol::Id;
 use crate::state::{AppState, ServerSession, VoicePhase};
+use crate::store::Store;
 
 const FILE_VERSION: u32 = 1;
 /// A restart takes seconds; a call joined long after it opens a microphone nobody expects.
@@ -38,7 +39,7 @@ impl Rejoin {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-struct Place {
+pub(crate) struct Place {
     guild: Option<Id>,
     call: Option<Call>,
 }
@@ -126,7 +127,7 @@ impl Held {
     }
 }
 
-fn place_of(state: &AppState) -> Place {
+pub(crate) fn place_of(state: &AppState) -> Place {
     if state.server_session() == ServerSession::Absent {
         return Place::default();
     }
@@ -157,32 +158,41 @@ pub(crate) fn take_draft(channel: Id) -> Option<String> {
     HELD.lock().take_draft(channel)
 }
 
+pub(crate) fn begin(mut state: Store<AppState>, identity: &Identity) {
+    let (owner, secret) = (identity.pubkey.clone(), identity.secret_key());
+    let key = nip44::conversation_key(&secret, &owner).ok();
+    let left = key
+        .filter(|_| cfg!(target_os = "android"))
+        .and_then(|key| take(&owner, &key));
+    let now = chrono::Utc::now().timestamp_millis();
+    let drafts = restore(&mut state.write(), left, now);
+    let mut held = HELD.lock();
+    held.account = owner;
+    held.key = key;
+    held.place = Place::default();
+    held.restored = drafts;
+}
+
+pub(crate) fn note_place(place: Place) {
+    HELD.lock().place = place;
+}
+
+// The next account's view can mount before this one is dropped.
+pub(crate) fn end(account: &str) {
+    let mut held = HELD.lock();
+    if held.account == account {
+        *held = Held::new();
+    }
+}
+
 #[cfg(feature = "ui")]
-pub(crate) fn use_left_off(mut state: Signal<AppState>, identity: &Identity) {
+pub(crate) fn use_left_off(state: Signal<AppState>, identity: &Identity) {
     let account = identity.pubkey.clone();
-    let (owner, secret) = (account.clone(), identity.secret_key());
-    use_hook(move || {
-        let key = nip44::conversation_key(&secret, &owner).ok();
-        let left = key
-            .filter(|_| cfg!(target_os = "android"))
-            .and_then(|key| take(&owner, &key));
-        let now = chrono::Utc::now().timestamp_millis();
-        let drafts = restore(&mut state.write(), left, now);
-        let mut held = HELD.lock();
-        held.account = owner;
-        held.key = key;
-        held.place = Place::default();
-        held.restored = drafts;
-    });
+    let identity = identity.clone();
+    use_hook(move || begin(state, &identity));
     let place = use_memo(move || place_of(&state.read()));
-    use_effect(move || HELD.lock().place = place());
-    // The next account's view can mount before this one is dropped.
-    use_drop(move || {
-        let mut held = HELD.lock();
-        if held.account == account {
-            *held = Held::new();
-        }
-    });
+    use_effect(move || note_place(place()));
+    use_drop(move || end(&account));
 }
 
 fn restore(state: &mut AppState, left: Option<LeftOff>, now_ms: i64) -> Vec<(Id, String)> {

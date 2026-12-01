@@ -16,6 +16,20 @@ pub mod tap;
 
 const NAME_CHARS: usize = 100;
 
+pub(crate) fn replace<T: PartialEq>(sender: &tokio::sync::watch::Sender<T>, next: T) {
+    sender.send_if_modified(|current| {
+        let changed = *current != next;
+        *current = next;
+        changed
+    });
+}
+
+pub(crate) fn relay() -> Option<registration::RelayClient> {
+    registration::RelayClient::from_env()
+        .inspect_err(|error| tracing::warn!(%error, "push: no usable relay; push stays off"))
+        .ok()
+}
+
 /// What a notification may show of a name someone else chose.
 pub(crate) fn clean_name(name: &str) -> String {
     name.chars()
@@ -41,7 +55,7 @@ pub(crate) fn dm_alert_text(
     let invited = crate::features::parse_voice_invite(content).is_some();
     let content = crate::features::strip_voice_invite(content);
     // An alert cannot ask before showing, so a spoiler never reaches one.
-    let content = crate::features::markup::plain(&content);
+    let content = crate::features::markup_parse::plain(&content);
     let cleaned: String = content
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })

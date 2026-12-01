@@ -247,6 +247,31 @@ pub(super) fn update_controls(controls: &AudioControls, state: &AppState) {
     }
 }
 
+impl crate::features::dm_call_actor::CallAudio for Audio {
+    fn track(&self) -> RtcAudioTrack {
+        self.track.clone()
+    }
+
+    fn microphone_error(&self) -> Option<String> {
+        self.microphone_error.clone()
+    }
+
+    fn receive(&mut self, track: RtcAudioTrack, peer: String) {
+        Audio::receive(self, track, peer);
+    }
+
+    fn update(&mut self, state: Signal<AppState>) {
+        Audio::update(self, state);
+    }
+}
+
+pub(crate) fn start_call_audio(
+    factory: &PeerConnectionFactory,
+    state: Signal<AppState>,
+) -> Result<Box<dyn crate::features::dm_call_actor::CallAudio>, String> {
+    Audio::start(factory, state).map(|audio| Box::new(audio) as _)
+}
+
 impl Drop for Audio {
     fn drop(&mut self) {
         self.track.set_enabled(false);

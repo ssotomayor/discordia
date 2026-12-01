@@ -7,6 +7,7 @@ pub(crate) use dioxus::desktop as platform;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 pub(crate) use dioxus::mobile as platform;
 
+mod account_state;
 #[cfg(feature = "ui")]
 mod activity_bundle;
 #[cfg(feature = "ui")]
@@ -24,7 +25,6 @@ mod audio_device;
 mod audio_diag;
 mod audio_queue;
 mod avatar_cache;
-#[cfg(feature = "ui")]
 mod bookmarks;
 #[cfg(feature = "ui")]
 #[cfg(any(target_os = "android", test))]
@@ -45,8 +45,10 @@ mod mobile_back;
 mod text_menu;
 #[macro_use]
 mod devlog;
-#[cfg(feature = "ui")]
 #[cfg(any(target_os = "android", target_os = "windows", test))]
+mod dm_alerts;
+#[cfg(feature = "ui")]
+#[cfg(any(target_os = "android", target_os = "windows"))]
 mod dm_notifications;
 mod dm_standing;
 mod emoji;
@@ -62,6 +64,8 @@ mod file_dialog;
 mod giphy;
 #[cfg(feature = "ui")]
 mod google_drive;
+#[cfg(not(feature = "ui"))]
+mod headless;
 #[cfg(all(test, not(feature = "ui")))]
 mod headless_tests;
 mod host;
@@ -96,7 +100,6 @@ mod ports;
 mod presence;
 mod profile;
 mod protocol;
-#[cfg(feature = "ui")]
 pub mod push;
 mod push_relay;
 mod quic;
@@ -105,7 +108,6 @@ mod rawmic;
 #[cfg(test)]
 mod render_check;
 mod rendezvous;
-#[cfg(feature = "ui")]
 mod route_reporting;
 mod service_task;
 mod session;
@@ -116,6 +118,7 @@ mod sfu_tunnel;
 mod single_instance;
 #[cfg(feature = "ui")]
 mod sound_decode;
+mod sound_policy;
 mod state;
 #[cfg(feature = "ui")]
 mod state_hooks;
@@ -130,7 +133,6 @@ mod ui_size;
 mod update;
 mod version;
 mod voice_cmd;
-#[cfg(feature = "ui")]
 mod voice_handoff;
 mod voice_record;
 mod voice_session;
@@ -460,6 +462,18 @@ fn register_ports() {
         },
         sound: features::sounds::sfx,
         activity: features::activities::inbound,
+        stop_webview_media: || {
+            Box::pin(async {
+                let mut stop = dioxus::document::eval(features::workspace::STOP_WEBVIEW_MEDIA_JS);
+                stop.recv::<bool>()
+                    .await
+                    .map(|_| ())
+                    .map_err(|_| "Could not stop the voice channel media.".to_string())
+            })
+        },
+        call_audio: features::voice::direct::start_call_audio,
+        #[cfg(any(target_os = "android", target_os = "windows"))]
+        dm_notification: dm_notifications::show,
     });
 }
 

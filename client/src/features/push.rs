@@ -5,62 +5,34 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use dioxus::prelude::*;
-use tokio::sync::watch;
 use tokio::time::Instant;
 
 use crate::identity::Identity;
 use crate::protocol::{ChannelKind, ClientMessage, Id};
 use crate::push::attention::{Gate, Poll};
-use crate::push::gateway::Live;
-use crate::push::registration::RelayClient;
 use crate::push::tap::{Here, PendingTap, Route};
 use crate::settings::ClientSettings;
 use crate::state::{AppState, GatewayTx, ServerSession, SessionParams};
 
-fn replace<T: PartialEq>(sender: &watch::Sender<T>, next: T) {
-    sender.send_if_modified(|current| {
-        let changed = *current != next;
-        *current = next;
-        changed
-    });
-}
-
-fn relay() -> Option<RelayClient> {
-    RelayClient::from_env()
-        .inspect_err(|error| tracing::warn!(%error, "push: no usable relay; push stays off"))
-        .ok()
-}
+use crate::push::{relay, replace};
 
 /// The relay's view of this install, kept by the mounted account.
 pub(crate) fn use_device(identity: &Identity, settings: Signal<ClientSettings>) {
     let relays = use_memo(move || super::account::dm_relays(&settings.read()));
     let identity = identity.clone();
     let sender = use_hook(move || {
-        let (sender, receiver) = watch::channel(relays.peek().clone());
-        if let Some(relay) = relay() {
-            crate::service_task::spawn(crate::push::device::run(
-                crate::identity::config_dir(),
-                relay,
-                identity,
-                receiver,
-            ));
-        }
-        Rc::new(sender)
+        Rc::new(crate::push::device::start(
+            relay(),
+            identity,
+            relays.peek().clone(),
+        ))
     });
     use_effect(move || replace(&sender, relays()));
 }
 
 /// Keeps `AppState::at_desk` to what the OS says; ends at once where it says nothing.
-pub(crate) fn use_desk(mut state: Signal<AppState>) {
-    use_future(move || async move {
-        while let Some(idle) = crate::push::desk::idle() {
-            let (here, next) = crate::push::desk::read(idle);
-            if state.peek().at_desk != Some(here) {
-                state.write().at_desk = Some(here);
-            }
-            tokio::time::sleep(next).await;
-        }
-    });
+pub(crate) fn use_desk(state: Signal<AppState>) {
+    use_future(move || crate::push::desk::keep(state));
 }
 
 /// A desktop in use keeps the account's phone quiet for DMs (`attention::Lease`).
@@ -68,16 +40,11 @@ pub(crate) fn use_dm_attention(state: Signal<AppState>, identity: &Identity) {
     let focused = use_memo(move || state.read().attending());
     let identity = identity.clone();
     let sender = use_hook(move || {
-        let (sender, receiver) = watch::channel(*focused.peek());
-        // A phone holds none: it is the device that would ring.
-        if !cfg!(any(target_os = "android", target_os = "ios"))
-            && let Some(relay) = relay()
-        {
-            crate::service_task::spawn(crate::push::attention::keep_lease(
-                relay, identity, receiver,
-            ));
-        }
-        Rc::new(sender)
+        Rc::new(crate::push::attention::start_lease(
+            relay(),
+            identity,
+            *focused.peek(),
+        ))
     });
     use_effect(move || replace(&sender, focused()));
 }
@@ -107,30 +74,8 @@ pub(crate) fn forget_server(identity: Identity, origin: String) {
 
 /// Gives this server the install's handle on every Ready (`push::gateway`).
 pub(crate) fn use_mention_push(state: Signal<AppState>, gateway: GatewayTx, identity: Identity) {
-    let session = use_memo(move || {
-        let s = state.read();
-        if s.server_session() != ServerSession::Live {
-            return None;
-        }
-        Some(Live {
-            ready: s.readies,
-            origin: s.server_origin.clone()?,
-            advertised: s.server_info.push.clone(),
-        })
-    });
-    let sender = use_hook(move || {
-        let (sender, receiver) = watch::channel(None);
-        if let Some(relay) = relay() {
-            crate::service_task::spawn(crate::push::gateway::run(
-                crate::identity::config_dir(),
-                relay,
-                identity,
-                receiver,
-                move |message| gateway.send(message),
-            ));
-        }
-        Rc::new(sender)
-    });
+    let session = use_memo(move || crate::push::gateway::live(&state.read()));
+    let sender = use_hook(move || Rc::new(crate::push::gateway::start(relay(), identity, gateway)));
     use_effect(move || replace(&sender, session()));
 }
 
@@ -197,32 +142,7 @@ pub(crate) fn use_mention_taps(
     on_connect: EventHandler<SessionParams>,
 ) {
     let taker = account.clone();
-    use_hook(move || {
-        crate::service_task::spawn(async move {
-            let mut taps = crate::push::tap::taps().subscribe();
-            loop {
-                let tap = taps.borrow_and_update().clone();
-                if let Some(tap) = tap {
-                    crate::push::tap::taps().send_if_modified(|held| {
-                        let taken = held.as_ref() == Some(&tap);
-                        if taken {
-                            *held = None;
-                        }
-                        taken
-                    });
-                    if tap.account == taker {
-                        state.write().mention_tap = Some(PendingTap {
-                            tap,
-                            launched: false,
-                        });
-                    }
-                }
-                if taps.changed().await.is_err() {
-                    break;
-                }
-            }
-        })
-    });
+    use_hook(move || crate::service_task::spawn(crate::push::tap::take(state, taker)));
     let pending = use_memo(move || state.read().mention_tap.clone());
     use_effect(use_reactive((&at_home,), move |(at_home,)| {
         let Some(pending) = pending() else { return };

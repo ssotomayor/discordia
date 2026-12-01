@@ -161,6 +161,22 @@ impl Lease {
 }
 
 /// Ends, releasing what it holds, when the account's view drops the sender.
+/// A desktop in use keeps the account's phone quiet for DMs (`Lease`).
+pub(crate) fn start_lease(
+    relay: Option<super::registration::RelayClient>,
+    identity: crate::identity::Identity,
+    focused: bool,
+) -> tokio::sync::watch::Sender<bool> {
+    let (sender, receiver) = tokio::sync::watch::channel(focused);
+    // A phone holds none: it is the device that would ring.
+    if !cfg!(any(target_os = "android", target_os = "ios"))
+        && let Some(relay) = relay
+    {
+        crate::service_task::spawn(keep_lease(relay, identity, receiver));
+    }
+    sender
+}
+
 pub async fn keep_lease(
     relay: super::registration::RelayClient,
     identity: crate::identity::Identity,

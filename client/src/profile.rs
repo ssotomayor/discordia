@@ -153,6 +153,45 @@ fn load_at(path: &std::path::Path) -> Option<LocalProfile> {
     Some(stored.profile)
 }
 
+pub(crate) type Recoverable = Option<(i64, std::sync::Arc<String>)>;
+
+pub(crate) fn recoverable_avatar(state: &crate::state::AppState, key: &str) -> Recoverable {
+    if state
+        .account_pictures
+        .as_ref()
+        .is_some_and(|(account, pictures)| account == key && pictures.avatar.is_some())
+    {
+        return None;
+    }
+    let profile = state.profiles.get(key)?;
+    let address = profile.avatar.as_deref()?;
+    let data = match address.strip_prefix("media:") {
+        Some(blob) => state.emoji_images.get_shared(blob)?,
+        None => std::sync::Arc::new(address.to_owned()),
+    };
+    Some((profile.updated_at, data))
+}
+
+pub(crate) fn recover_account_avatar(
+    available: Recoverable,
+    owner: &str,
+    mut state: crate::store::Store<crate::state::AppState>,
+) {
+    use crate::store::prelude::*;
+    let Some((updated_at, avatar)) = available else {
+        return;
+    };
+    let local = load(owner).unwrap_or_default();
+    let Some(recovered) = recover_avatar(&local, updated_at, &avatar) else {
+        return;
+    };
+    if let Err(error) = save(owner, &recovered) {
+        tracing::warn!(%error, "account avatar recovery could not be saved");
+        return;
+    }
+    state.write().account_pictures = Some((owner.to_owned(), recovered.into()));
+}
+
 #[cfg(feature = "ui")]
 pub(crate) fn use_avatar_recovery(
     state: dioxus::prelude::Signal<crate::state::AppState>,
@@ -160,38 +199,8 @@ pub(crate) fn use_avatar_recovery(
 ) {
     use dioxus::prelude::*;
     let key = owner.clone();
-    let available = use_memo(move || {
-        let state = state.read();
-        if state
-            .account_pictures
-            .as_ref()
-            .is_some_and(|(account, pictures)| account == &key && pictures.avatar.is_some())
-        {
-            return None;
-        }
-        let profile = state.profiles.get(&key)?;
-        let address = profile.avatar.as_deref()?;
-        let data = match address.strip_prefix("media:") {
-            Some(blob) => state.emoji_images.get_shared(blob)?,
-            None => std::sync::Arc::new(address.to_owned()),
-        };
-        Some((profile.updated_at, data))
-    });
-    use_effect(move || {
-        let Some((updated_at, avatar)) = available() else {
-            return;
-        };
-        let local = load(&owner).unwrap_or_default();
-        let Some(recovered) = recover_avatar(&local, updated_at, &avatar) else {
-            return;
-        };
-        if let Err(error) = save(&owner, &recovered) {
-            tracing::warn!(%error, "account avatar recovery could not be saved");
-            return;
-        }
-        let mut state = state;
-        state.write().account_pictures = Some((owner.clone(), recovered.into()));
-    });
+    let available = use_memo(move || recoverable_avatar(&state.read(), &key));
+    use_effect(move || recover_account_avatar(available(), &owner, state));
 }
 
 fn recover_avatar(

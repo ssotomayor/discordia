@@ -3,6 +3,8 @@ use std::time::{Duration, Instant};
 use nnnoiseless::DenoiseState;
 
 pub const HOP: usize = 480;
+pub const DENOISE_ATTEN_LIM_DB_MIN: u32 = 6;
+pub const DENOISE_ATTEN_LIM_DB_MAX: u32 = 60;
 const ATTEN_LIM_DB: f32 = 30.0;
 // Echo, AGC and encoding share the rest of each 10 ms capture deadline.
 const HOP_BUDGET: Duration = Duration::from_micros(6_000);

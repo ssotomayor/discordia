@@ -1,7 +1,7 @@
-use crate::features::voice::{VoiceCmd, VoiceTx};
 use crate::protocol::ClientMessage;
 use crate::state::{AppState, GatewayTx};
-use dioxus::prelude::*;
+use crate::store::{Store, prelude::*};
+use crate::voice_cmd::{VoiceCmd, VoiceTx};
 use std::{cell::RefCell, future::Future, rc::Rc, time::Duration};
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -35,14 +35,17 @@ impl Drop for Binding {
     }
 }
 
-pub(crate) fn use_bridge() {
-    let bridge = use_hook(Bridge::default);
-    provide_context(bridge);
+#[cfg(feature = "ui")]
+pub(crate) fn use_bridge() -> Bridge {
+    let bridge = dioxus::prelude::use_hook(Bridge::default);
+    dioxus::prelude::provide_context(bridge.clone());
+    bridge
 }
 
+#[cfg(feature = "ui")]
 pub(crate) fn use_route(gateway: GatewayTx, voice: VoiceTx) {
-    let bridge = use_context::<Bridge>();
-    use_hook(move || {
+    let bridge = dioxus::prelude::use_context::<Bridge>();
+    dioxus::prelude::use_hook(move || {
         let id = Uuid::new_v4();
         bridge.0.replace(Some(Route { id, gateway, voice }));
         Rc::new(Binding { bridge, id })
@@ -50,20 +53,14 @@ pub(crate) fn use_route(gateway: GatewayTx, voice: VoiceTx) {
 }
 
 impl Bridge {
-    pub async fn leave(&self, state: Signal<AppState>) -> Result<(), String> {
-        self.leave_with(state, async {
-            let mut stop = document::eval(crate::features::workspace::STOP_WEBVIEW_MEDIA_JS);
-            stop.recv::<bool>()
-                .await
-                .map(|_| ())
-                .map_err(|_| "Could not stop the voice channel media.".to_string())
-        })
-        .await
+    pub async fn leave(&self, state: Store<AppState>) -> Result<(), String> {
+        self.leave_with(state, crate::ports::stop_webview_media())
+            .await
     }
 
     async fn leave_with(
         &self,
-        mut state: Signal<AppState>,
+        mut state: Store<AppState>,
         stop: impl Future<Output = Result<(), String>>,
     ) -> Result<(), String> {
         let route = self
@@ -122,12 +119,13 @@ impl Bridge {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "ui"))]
 mod tests {
     use super::*;
     use crate::protocol::{User, VoiceState};
     use crate::render_check::Checked;
     use crate::state::VoicePhase;
+    use dioxus::prelude::*;
     use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
     type Fixture = (

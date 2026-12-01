@@ -235,9 +235,6 @@ impl GateStats {
     }
 }
 
-pub const DENOISE_ATTEN_LIM_DB_MIN: u32 = 6;
-pub const DENOISE_ATTEN_LIM_DB_MAX: u32 = 60;
-
 pub fn use_voice_tx() -> VoiceTx {
     use_context::<VoiceTx>()
 }

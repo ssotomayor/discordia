@@ -16,6 +16,33 @@ pub(crate) fn taps() -> &'static watch::Sender<Option<MentionTap>> {
 
 const MAX_ORIGIN_BYTES: usize = 512;
 
+/// Takes taps for the signed-in account into `AppState::mention_tap`.
+pub(crate) async fn take(mut state: crate::store::Store<crate::state::AppState>, taker: String) {
+    use crate::store::prelude::*;
+    let mut taps = crate::push::tap::taps().subscribe();
+    loop {
+        let tap = taps.borrow_and_update().clone();
+        if let Some(tap) = tap {
+            crate::push::tap::taps().send_if_modified(|held| {
+                let taken = held.as_ref() == Some(&tap);
+                if taken {
+                    *held = None;
+                }
+                taken
+            });
+            if tap.account == taker {
+                state.write().mention_tap = Some(PendingTap {
+                    tap,
+                    launched: false,
+                });
+            }
+        }
+        if taps.changed().await.is_err() {
+            break;
+        }
+    }
+}
+
 /// A tapped notification's launch URI, believed only once every part checks.
 pub fn from_parts(
     account: &str,

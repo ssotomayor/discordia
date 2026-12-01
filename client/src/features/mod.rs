@@ -36,6 +36,7 @@ pub mod discord_import;
 mod dismiss;
 #[cfg(feature = "ui")]
 pub mod dm_call;
+pub(crate) mod dm_call_actor;
 pub(crate) mod dm_call_view;
 #[cfg(feature = "ui")]
 mod dm_images;
@@ -83,6 +84,7 @@ mod invite;
 pub mod leveling;
 #[cfg(feature = "ui")]
 pub mod markup;
+pub(crate) mod markup_parse;
 #[cfg(any(
     target_os = "android",
     target_os = "macos",

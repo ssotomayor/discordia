@@ -67,7 +67,7 @@ pub fn reply(
     if let Err(error) = mark_read(dir, peer, now) {
         tracing::warn!(%error, "reply sent, but the conversation was not marked read");
     }
-    let relays = crate::features::account::dm_relays(&super::headless::settings_in(dir));
+    let relays = crate::nostr::dm_relays(&super::headless::settings_in(dir));
     if let Err(error) = block_on(deliver(peer.to_string(), theirs, ours, relays)) {
         tracing::info!(%error, "reply queued for the app's next start");
     }

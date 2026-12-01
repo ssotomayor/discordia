@@ -1,11 +1,15 @@
-use std::{cell::RefCell, path::Path, rc::Rc};
+use std::path::Path;
+#[cfg(feature = "ui")]
+use std::{cell::RefCell, rc::Rc};
 
+#[cfg(feature = "ui")]
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::sync::mpsc;
 use zeroize::Zeroizing;
 
+use crate::store::Store;
 use crate::{identity::Identity, protocol::Id, state::AppState};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -132,7 +136,7 @@ pub struct State {
     pub error: bool,
 }
 
-enum Command {
+pub(crate) enum Command {
     Toggle(Box<SavedMessage>),
     Remove(Conversation, Id),
     Reload,
@@ -140,8 +144,8 @@ enum Command {
 
 #[derive(Clone)]
 pub struct Bookmarks {
-    pub state: Signal<State>,
-    commands: mpsc::UnboundedSender<Command>,
+    pub state: Store<State>,
+    pub(crate) commands: mpsc::UnboundedSender<Command>,
 }
 
 impl Bookmarks {
@@ -170,80 +174,96 @@ impl Bookmarks {
     }
 }
 
-pub fn use_bookmarks(identity: &Identity, mut app: Signal<AppState>) {
-    let mut state = use_hook(|| Signal::new_in_scope(State::default(), ScopeId::ROOT));
+/// The saved-message worker: every load and save, one at a time, off the UI thread.
+pub(crate) async fn serve(
+    owner: String,
+    key: Zeroizing<String>,
+    mut receiver: mpsc::UnboundedReceiver<Command>,
+    mut state: Store<State>,
+    mut app: Store<AppState>,
+) {
+    let path = crate::identity::config_dir()
+        .join("bookmarks")
+        .join(format!("{owner}.sealed"));
+    let mut stored = None::<Stored>;
+    let mut command = Command::Reload;
+    loop {
+        state.write().busy = true;
+        let disk_path = path.clone();
+        let disk_owner = owner.clone();
+        let disk_key = key.clone();
+        let current = stored.clone();
+        let reloading = matches!(command, Command::Reload);
+        let result = tokio::task::spawn_blocking(move || {
+            if matches!(command, Command::Reload) {
+                return load(&disk_path, &disk_owner, &disk_key);
+            }
+            // A failed load must never turn the next save into an overwrite of unreadable data.
+            let mut next = current.ok_or("Saved messages have not loaded")?;
+            match command {
+                Command::Toggle(message) => toggle(&mut next, *message),
+                Command::Remove(conversation, id) => next
+                    .messages
+                    .retain(|m| m.conversation != conversation || m.id != id),
+                Command::Reload => {}
+            }
+            save(&disk_path, &next, &disk_key)?;
+            Ok::<Stored, String>(next)
+        })
+        .await;
+        match result {
+            Ok(Ok(next)) => {
+                state.write().messages = next.messages.clone();
+                state.write().loaded = true;
+                state.write().error = false;
+                stored = Some(next);
+            }
+            error => {
+                if reloading {
+                    stored = None;
+                    state.write().loaded = false;
+                }
+                tracing::warn!(?error, "Could not read or write personal saved messages");
+                state.write().error = true;
+                app.write().error_toast = Some(crate::i18n::text(
+                    "Could not access your saved messages. Try again.",
+                    &[],
+                ));
+            }
+        }
+        state.write().busy = false;
+        let Some(next) = receiver.recv().await else {
+            break;
+        };
+        command = next;
+    }
+}
+
+pub(crate) fn key_for(identity: &Identity) -> Zeroizing<String> {
+    let secret = Zeroizing::new(identity.secret_key().secret_bytes());
+    let mut digest = Sha256::new();
+    digest.update(b"discordia/bookmarks/v1");
+    digest.update(secret.as_ref());
+    Zeroizing::new(hex::encode(digest.finalize()))
+}
+
+#[cfg(feature = "ui")]
+pub fn use_bookmarks(identity: &Identity, app: Signal<AppState>) {
+    let state = use_hook(|| Signal::new_in_scope(State::default(), ScopeId::ROOT));
     use_drop(move || state.manually_drop());
     let (tx, rx) = use_hook(|| {
         let (tx, rx) = mpsc::unbounded_channel();
         (tx, Rc::new(RefCell::new(Some(rx))))
     });
     let owner = identity.pubkey.clone();
-    let secret = Zeroizing::new(identity.secret_key().secret_bytes());
-    let mut digest = Sha256::new();
-    digest.update(b"discordia/bookmarks/v1");
-    digest.update(secret.as_ref());
-    let key = Zeroizing::new(hex::encode(digest.finalize()));
+    let key = key_for(identity);
     use_future(move || {
         let receiver = rx.borrow_mut().take();
         let owner = owner.clone();
         let key = key.clone();
         async move {
-            let Some(mut receiver) = receiver else { return };
-            let path = crate::identity::config_dir()
-                .join("bookmarks")
-                .join(format!("{owner}.sealed"));
-            let mut stored = None::<Stored>;
-            let mut command = Command::Reload;
-            loop {
-                state.write().busy = true;
-                let disk_path = path.clone();
-                let disk_owner = owner.clone();
-                let disk_key = key.clone();
-                let current = stored.clone();
-                let reloading = matches!(command, Command::Reload);
-                let result = tokio::task::spawn_blocking(move || {
-                    if matches!(command, Command::Reload) {
-                        return load(&disk_path, &disk_owner, &disk_key);
-                    }
-                    // A failed load must never turn the next save into an overwrite of unreadable data.
-                    let mut next = current.ok_or("Saved messages have not loaded")?;
-                    match command {
-                        Command::Toggle(message) => toggle(&mut next, *message),
-                        Command::Remove(conversation, id) => next
-                            .messages
-                            .retain(|m| m.conversation != conversation || m.id != id),
-                        Command::Reload => {}
-                    }
-                    save(&disk_path, &next, &disk_key)?;
-                    Ok::<Stored, String>(next)
-                })
-                .await;
-                match result {
-                    Ok(Ok(next)) => {
-                        state.write().messages = next.messages.clone();
-                        state.write().loaded = true;
-                        state.write().error = false;
-                        stored = Some(next);
-                    }
-                    error => {
-                        if reloading {
-                            stored = None;
-                            state.write().loaded = false;
-                        }
-                        tracing::warn!(?error, "Could not read or write personal saved messages");
-                        state.write().error = true;
-                        app.write().error_toast = Some(crate::i18n::text(
-                            "Could not access your saved messages. Try again.",
-                            &[],
-                        ));
-                    }
-                }
-                state.write().busy = false;
-                let Some(next) = receiver.recv().await else {
-                    break;
-                };
-                command = next;
-            }
+            let Some(receiver) = receiver else { return };
+            serve(owner, key, receiver, state, app).await;
         }
     });
     use_context_provider(|| Bookmarks {

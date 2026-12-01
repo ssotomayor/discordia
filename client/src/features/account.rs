@@ -1,5 +1,6 @@
 use dioxus::prelude::*;
 
+use crate::account_state::initial_state;
 use crate::identity::Identity;
 use crate::protocol::Id;
 use crate::session::SavedSession;
@@ -17,55 +18,7 @@ pub(super) fn use_account_state(settings: Signal<ClientSettings>) -> Signal<AppS
     state
 }
 
-/// The push relay watches the same relays the Nostr service dials, or misses DMs.
-pub(crate) fn dm_relays(saved: &ClientSettings) -> Vec<String> {
-    if saved.dm_relays.is_empty() {
-        crate::nostr::relay::DEFAULT_RELAYS
-            .iter()
-            .map(|url| (*url).to_string())
-            .collect()
-    } else {
-        saved.dm_relays.clone()
-    }
-}
-
-fn initial_state(saved: &ClientSettings) -> AppState {
-    let mut s = AppState::empty();
-    s.show_mobile_presence = saved.show_mobile_presence;
-    s.last_text_channels = saved.last_text_channels.clone();
-    s.dm_cleared_at = saved.dm_cleared_at.iter().cloned().collect();
-    s.dm_read_at = saved.dm_read_at.iter().cloned().collect();
-    s.channel_read_at = saved.channel_read_at.clone();
-    s.dm_clock_offset = saved.dm_clock_offset.iter().cloned().collect();
-    for (peer, choice) in crate::dm_standing::choices_from(&saved.dm_accepted, &saved.dm_ignored) {
-        s.choose_dm(&peer, Some(choice));
-    }
-    s.dm_deleted_ids = saved.dm_deleted_ids.iter().cloned().collect();
-    s.mutes = crate::nostr::nip51::MuteList::from_pubkeys(saved.dm_blocked.iter().cloned());
-    s.saved_emoji = saved.saved_emoji.clone();
-    s.muted_channels = saved.muted_channels.iter().copied().collect();
-    s.muted_guilds = saved.muted_guilds.iter().copied().collect();
-    s.mic_sensitivity = saved.mic_sensitivity.clamp(1, 1000);
-    s.mic_volume = saved.mic_volume.min(200);
-    s.mic_processing = saved.mic_processing;
-    s.auto_gain_control = saved.auto_gain_control;
-    s.noise_cancellation = saved.noise_cancellation;
-    s.bypass_system_audio_processing =
-        saved.bypass_system_audio_processing && crate::rawmic::supported();
-    s.denoise_atten_lim_db = saved.denoise_atten_lim_db.clamp(
-        crate::features::voice::DENOISE_ATTEN_LIM_DB_MIN,
-        crate::features::voice::DENOISE_ATTEN_LIM_DB_MAX,
-    );
-    s.selected_input_device = saved.selected_input_device.clone();
-    s.selected_output_device = saved.selected_output_device.clone();
-    s.user_volumes = saved.user_volumes.iter().cloned().collect();
-    s.user_muted = saved.user_muted.iter().cloned().collect();
-    s.stream_volumes = saved.stream_volumes.iter().cloned().collect();
-    s.stream_muted = saved.stream_muted.iter().cloned().collect();
-    s.voice_bitrate_kbps = crate::settings::normalize_voice_bitrate(saved.voice_bitrate_kbps);
-    s.soundboard_volume = saved.soundboard_volume.min(100) as u32;
-    s
-}
+pub(crate) use crate::nostr::dm_relays;
 
 #[component]
 pub fn AccountView(
@@ -80,15 +33,10 @@ pub fn AccountView(
 ) -> Element {
     let settings = use_context::<Signal<ClientSettings>>();
     let mut state = use_account_state(settings);
-    use_hook(|| {
-        let owner = identity.pubkey.clone();
-        if let Some(profile) = crate::profile::load(&owner) {
-            state.write().note_account_profile(owner, profile);
-        }
-    });
+    use_hook(|| crate::account_state::note_saved_profile(state, identity.pubkey.clone()));
     crate::profile::use_avatar_recovery(state, identity.pubkey.clone());
     crate::bookmarks::use_bookmarks(&identity, state);
-    crate::voice_handoff::use_bridge();
+    let handoff = crate::voice_handoff::use_bridge();
     let quit_window = crate::platform::use_window();
     let window_id = quit_window.window.id();
     crate::platform::use_wry_event_handler(move |event, _| {
@@ -108,7 +56,7 @@ pub fn AccountView(
     });
     let nostr = use_hook(|| {
         let relays = dm_relays(&settings.peek());
-        crate::nostr::service::spawn_nostr(identity.clone(), relays, state, settings)
+        crate::nostr::service::spawn_nostr(identity.clone(), relays, state, settings, handoff)
     });
     provide_context(state);
     let rename_owner = identity.pubkey.clone();
@@ -229,20 +177,13 @@ pub fn AccountView(
     crate::state::use_dm_read_persistence(state);
     crate::state::use_channel_read_persistence(state);
     let read_sync = use_memo(move || {
-        let current = state.read();
-        (
-            current.read_marks_revision,
-            current.app_foreground,
+        crate::account_state::read_sync(
+            &state.read(),
             quitting.is_some_and(|request| request.requested()),
         )
     });
     let read_nostr = nostr.clone();
-    use_effect(move || {
-        let (_, foreground, quitting) = read_sync();
-        read_nostr.send(crate::nostr::service::NostrCmd::ReadMarksChanged {
-            flush: !foreground || quitting,
-        });
-    });
+    use_effect(move || read_nostr.send(crate::account_state::read_marks_changed(read_sync())));
     crate::channel_selection::use_persistence(state);
     crate::left_off::use_left_off(state, &identity);
     crate::state::use_dm_clock_persistence(state);
@@ -357,51 +298,10 @@ mod tests {
         assert_eq!(undo_switch(Some(()), false, ""), None);
         assert_eq!(undo_switch(None::<()>, false, "no answer"), None);
     }
-    use crate::features::dm_call::{CallView, Phase};
+    use crate::features::dm_call::Phase;
+    use crate::features::dm_call_view::CallView;
     use crate::state::DmInfo;
     use std::{cell::RefCell, rc::Rc};
-
-    /// What Accept, Ignore and Block leave in the settings file must hold
-    /// before the relays replay, or the next launch reshuffles the lists.
-    #[test]
-    fn request_decisions_survive_a_restart() {
-        let saved = ClientSettings {
-            dm_accepted: vec!["accepted".into()],
-            dm_ignored: vec!["ignored".into()],
-            dm_blocked: vec!["blocked".into()],
-            ..Default::default()
-        };
-        let state = initial_state(&saved);
-        use crate::state::DmStanding::*;
-        assert_eq!(state.dm_standing("accepted"), Inbox);
-        assert_eq!(state.dm_standing("ignored"), Ignored);
-        assert_eq!(state.dm_standing("blocked"), Blocked);
-        assert_eq!(state.dm_standing("anyone"), Request);
-    }
-
-    #[test]
-    fn preferences_are_restored_before_account_services_start() {
-        let saved = ClientSettings {
-            mic_volume: 160,
-            mic_sensitivity: 42,
-            selected_input_device: Some("Microphone".into()),
-            user_volumes: vec![("peer".into(), 180)],
-            dm_read_at: vec![("peer".into(), 123)],
-            last_text_channels: vec![crate::channel_selection::RememberedTextChannel {
-                server: "server".into(),
-                guild_id: Id::new_v4(),
-                channel_id: Id::new_v4(),
-            }],
-            ..Default::default()
-        };
-        let state = initial_state(&saved);
-        assert_eq!(state.mic_volume, 160);
-        assert_eq!(state.mic_sensitivity, 42);
-        assert_eq!(state.selected_input_device, saved.selected_input_device);
-        assert_eq!(state.user_volumes["peer"], 180);
-        assert_eq!(state.dm_read_at["peer"], 123);
-        assert_eq!(state.last_text_channels, saved.last_text_channels);
-    }
 
     type Export = Rc<RefCell<Option<(Signal<AppState>, Signal<u8>)>>>;
 

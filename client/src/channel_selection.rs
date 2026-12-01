@@ -3,6 +3,7 @@ use dioxus::prelude::*;
 
 use crate::protocol::{ChannelKind, Id};
 use crate::state::AppState;
+use crate::store::Store;
 
 pub(crate) use crate::settings::RememberedTextChannel;
 
@@ -56,30 +57,36 @@ pub(crate) fn recalled(state: &AppState, guild_id: Id) -> Option<Id> {
         .map(|channel| channel.id)
 }
 
+pub(crate) fn selections(state: &AppState) -> Vec<RememberedTextChannel> {
+    let mut selections = state.last_text_channels.clone();
+    if let Some(selection) = current(state) {
+        remember(&mut selections, selection);
+    }
+    selections
+}
+
+pub(crate) fn persist(
+    selections: Vec<RememberedTextChannel>,
+    mut state: Store<AppState>,
+    mut settings: Store<crate::settings::ClientSettings>,
+) {
+    if state.peek().last_text_channels != selections {
+        state.write().last_text_channels = selections.clone();
+    }
+    // Peeking avoids subscribing this writer to the settings it replaces.
+    if settings.peek().last_text_channels != selections {
+        let mut next = settings.peek().clone();
+        next.last_text_channels = selections;
+        settings.set(next.clone());
+        crate::settings::save_soon(&next);
+    }
+}
+
 #[cfg(feature = "ui")]
-pub(crate) fn use_persistence(mut state: Signal<AppState>) {
-    let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
-    let selections = use_memo(move || {
-        let state = state.read();
-        let mut selections = state.last_text_channels.clone();
-        if let Some(selection) = current(&state) {
-            remember(&mut selections, selection);
-        }
-        selections
-    });
-    use_effect(move || {
-        let selections = selections();
-        if state.peek().last_text_channels != selections {
-            state.write().last_text_channels = selections.clone();
-        }
-        // Peeking avoids subscribing this writer to the settings it replaces.
-        if settings.peek().last_text_channels != selections {
-            let mut next = settings.peek().clone();
-            next.last_text_channels = selections;
-            settings.set(next.clone());
-            crate::settings::save_soon(&next);
-        }
-    });
+pub(crate) fn use_persistence(state: Signal<AppState>) {
+    let settings = use_context::<Signal<crate::settings::ClientSettings>>();
+    let selections = use_memo(move || selections(&state.read()));
+    use_effect(move || persist(selections(), state, settings));
 }
 
 #[cfg(test)]

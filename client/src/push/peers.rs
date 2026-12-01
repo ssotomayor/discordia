@@ -136,17 +136,30 @@ pub(crate) fn avatars(state: &AppState, peers: &PushPeers) -> Vec<crate::push::a
         .collect()
 }
 
+pub(crate) type Snapshot = Option<(PushPeers, Vec<crate::push::avatars::Source>)>;
+
+pub(crate) fn snapshot(state: &AppState, account: &str) -> Snapshot {
+    WRITES.then(|| {
+        let peers = build(state, account);
+        let avatars = avatars(state, &peers);
+        (peers, avatars)
+    })
+}
+
+pub(crate) async fn rewrite(peers: PushPeers, avatars: Vec<crate::push::avatars::Source>) {
+    tokio::time::sleep(DEBOUNCE).await;
+    let dir = crate::identity::config_dir();
+    if let Err(error) = write(&dir, &peers) {
+        tracing::warn!(%error, "Could not save the push peer cache");
+    }
+    let _ = tokio::task::spawn_blocking(move || crate::push::avatars::sync(&dir, &avatars)).await;
+}
+
 /// Rewrites the cache whole, once a burst of state changes has settled.
+#[cfg(feature = "ui")]
 pub(crate) fn use_push_peers(state: dioxus::prelude::Signal<AppState>, account: String) {
     use dioxus::prelude::*;
-    let peers = use_memo(move || {
-        WRITES.then(|| {
-            let state = state.read();
-            let peers = build(&state, &account);
-            let avatars = avatars(&state, &peers);
-            (peers, avatars)
-        })
-    });
+    let peers = use_memo(move || snapshot(&state.read(), &account));
     let mut pending = use_signal(|| None::<dioxus::core::Task>);
     use_effect(move || {
         let Some((peers, avatars)) = peers() else {
@@ -155,15 +168,7 @@ pub(crate) fn use_push_peers(state: dioxus::prelude::Signal<AppState>, account: 
         if let Some(task) = pending.write().take() {
             task.cancel();
         }
-        pending.set(Some(spawn(async move {
-            tokio::time::sleep(DEBOUNCE).await;
-            let dir = crate::identity::config_dir();
-            if let Err(error) = write(&dir, &peers) {
-                tracing::warn!(%error, "Could not save the push peer cache");
-            }
-            let _ = tokio::task::spawn_blocking(move || crate::push::avatars::sync(&dir, &avatars))
-                .await;
-        })));
+        pending.set(Some(spawn(rewrite(peers, avatars))));
     });
 }
 

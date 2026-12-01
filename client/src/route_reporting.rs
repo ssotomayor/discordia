@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+#[cfg(feature = "ui")]
 use dioxus::prelude::*;
 
 use crate::connection_routes::MediaRoute;
@@ -80,6 +81,7 @@ impl Reporter {
     }
 }
 
+#[cfg(feature = "ui")]
 pub fn use_route_reports(state: Signal<AppState>, gateway: GatewayTx) {
     let snapshot = use_memo(move || Snapshot::from_state(&state.read()));
     let reporter = use_hook(|| std::rc::Rc::new(std::cell::RefCell::new(Reporter::default())));
@@ -93,8 +95,6 @@ pub fn use_route_reports(state: Signal<AppState>, gateway: GatewayTx) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::render_check::Checked;
-    use crate::state::ConnectionStatus;
 
     fn snapshot() -> Snapshot {
         let route = MediaRoute {
@@ -159,8 +159,11 @@ mod tests {
         assert!(reporter.update(Some(current)).is_some());
     }
 
+    #[cfg(feature = "ui")]
     #[tokio::test]
     async fn reactive_reports_ignore_chat_and_voice_flags_but_follow_routes_and_membership() {
+        use crate::render_check::Checked;
+        use crate::state::ConnectionStatus;
         type Export = std::rc::Rc<std::cell::RefCell<Option<Signal<AppState>>>>;
         fn harness(export: Export) -> Element {
             let state = use_signal(|| {

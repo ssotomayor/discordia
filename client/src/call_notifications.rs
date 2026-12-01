@@ -367,7 +367,7 @@ mod native {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::dm_call::CallView;
+    use crate::features::dm_call_view::CallView;
 
     fn guild() -> AppState {
         let mut state = AppState::empty();
