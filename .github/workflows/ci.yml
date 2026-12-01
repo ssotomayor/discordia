@@ -886,7 +886,7 @@ jobs:
     # saves another copy per job, and the old one sits in the budget until
     # GitHub evicts something, often the newest cache of another OS.
     if: always() && github.event_name == 'push' && github.ref == 'refs/heads/master'
-    needs: [desktop-build, windows-build, macos-build, android-build, prerelease-linux, prerelease-windows, prerelease-macos, deploy-images]
+    needs: [desktop-build, windows-build, macos-build, android-build, android-native, prerelease-linux, prerelease-windows, prerelease-macos, deploy-images]
     runs-on: ubuntu-latest
     permissions:
       actions: write
