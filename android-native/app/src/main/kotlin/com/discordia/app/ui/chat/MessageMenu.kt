@@ -99,9 +99,6 @@ sealed interface RowOverlay {
     /** [at] and [rowBounds] are in the overlay's coordinates. */
     data class Menu(override val row: MessageRow, val at: Offset, val rowBounds: Rect) : RowOverlay
     data class ConfirmDelete(override val row: MessageRow, val rowBounds: Rect) : RowOverlay
-
-    /** The reaction picker, where the hover bar's ☺ would be: the row's top-right corner. */
-    data class React(override val row: MessageRow, val rowBounds: Rect?) : RowOverlay
 }
 
 /** A tap anywhere outside closes it, as a `pointerdown` outside does. */

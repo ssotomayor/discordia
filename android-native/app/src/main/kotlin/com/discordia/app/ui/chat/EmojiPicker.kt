@@ -393,9 +393,6 @@ private fun EmojiSaveForm(target: CustomEmoji, saving: EmojiSaving, onDone: () -
     }
 }
 
-/** `protocol::MAX_SHORTCODE_LEN`. */
-private const val MAX_SHORTCODE_LEN = 32
-
 /** The form's small uppercase buttons, 48 dp tall to touch. */
 @Composable
 private fun FormAction(label: String, color: Color, bordered: Boolean, onClick: () -> Unit) {
