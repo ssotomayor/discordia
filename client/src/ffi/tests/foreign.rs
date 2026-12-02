@@ -77,6 +77,7 @@ fn every_file_of_the_surface_answers_a_caller_without_a_runtime() {
         answers("bookmarks", block_on(core.bookmarks()));
         answers("chat_tools", block_on(core.file_limits(nil.clone())));
         answers("diagnostics", block_on(core.media_stats()));
+        answers("discord_import", block_on(core.discord_import()));
         answers("events", block_on(core.guild_events(nil.clone())));
         answers("guild_settings", block_on(core.guild_settings(nil.clone())));
         answers("hub", block_on(core.guild_hub(String::new())));

@@ -183,7 +183,7 @@ impl Inner {
         let state = self.state()?;
         let mut slot = self.hub.borrow_mut();
         let hub = slot.get_or_insert_with(Hub::default);
-        if hub.pending.is_some() {
+        if hub.pending.is_some() || self.import_locked() {
             return Ok(false);
         }
         let next = hub.serial.wrapping_add(1);

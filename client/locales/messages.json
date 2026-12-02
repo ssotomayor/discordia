@@ -1,6 +1,7 @@
 {
   "That message is not a voice invitation.": ["Ese mensaje no es una invitación de voz.", "Essa mensagem não é um convite de voz.", "该消息不是语音邀请。", "そのメッセージはボイス招待ではありません。"],
   "That guild is not here.": ["Esa comunidad ya no está aquí.", "Essa comunidade não está mais aqui.", "该社区已不在这里。", "そのコミュニティはもうここにありません。"],
+  "That server is not in the list.": ["Ese servidor no está en la lista.", "Esse servidor não está na lista.", "该服务器不在列表中。", "そのサーバーはリストにありません。"],
   "That sound is no longer here.": ["Ese sonido ya no está aquí.", "Esse som não está mais aqui.", "该声音已不在这里。", "そのサウンドはもうここにありません。"],
   "Enter a colour as six hex digits.": ["Escribe un color con seis dígitos hexadecimales.", "Digite uma cor com seis dígitos hexadecimais.", "请用六位十六进制数字输入颜色。", "色は6桁の16進数で入力してください。"],
   "There is no recommendation to apply.": ["No hay ninguna recomendación que aplicar.", "Não há nenhuma recomendação para aplicar.", "没有可应用的建议。", "適用できる推奨設定はありません。"],

@@ -10,6 +10,7 @@ mod account;
 mod agents;
 mod apps;
 mod chat_tools;
+mod discord_import;
 mod foreign;
 mod guild_settings;
 mod invites;

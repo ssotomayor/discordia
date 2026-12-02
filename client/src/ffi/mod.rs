@@ -8,6 +8,7 @@ mod bookmarks;
 mod calls;
 mod chat_tools;
 mod diagnostics;
+mod discord_import;
 mod dms;
 mod events;
 mod guild_settings;
@@ -55,6 +56,7 @@ pub use apps::*;
 pub use bookmarks::*;
 pub use chat_tools::*;
 pub use diagnostics::*;
+pub use discord_import::*;
 pub use events::*;
 pub use guild_settings::*;
 pub use home::*;
@@ -959,6 +961,7 @@ struct Inner {
     /// The account's connect requests (a voice invitation followed at Home).
     connects: RefCell<Option<tokio::task::JoinHandle<()>>>,
     hub: hub::HubSlot,
+    discord_import: discord_import::ImportSlot,
     voice_invite: invites::VoiceInviteSlot,
     staged: guild_settings::StagedSounds,
     app_lookup: apps::LookupSlot,
@@ -993,6 +996,7 @@ impl Inner {
             update_path: RefCell::default(),
             connects: RefCell::default(),
             hub: RefCell::default(),
+            discord_import: Default::default(),
             voice_invite: RefCell::default(),
             staged: RefCell::default(),
             app_lookup: RefCell::default(),
@@ -1138,6 +1142,7 @@ impl Inner {
             connects.abort();
         }
         self.hub.borrow_mut().take();
+        self.close_import().await;
         self.voice_invite.borrow_mut().take();
         self.staged.borrow_mut().clear();
         self.app_lookup.borrow_mut().take();
