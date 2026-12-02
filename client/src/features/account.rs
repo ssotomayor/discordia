@@ -73,8 +73,7 @@ pub fn AccountView(
     let synced_at = use_memo(move || state.read().profile_synced_at);
     use_effect(use_reactive((&identity.display_name,), move |(current,)| {
         synced_at();
-        if let Some(name) = crate::profile::load(&adopt_owner).and_then(|p| p.name)
-            && name != current
+        if let Some(name) = crate::profile::synced_rename(&adopt_owner, &current)
             && let Err(e) = on_rename.call(name)
         {
             tracing::warn!(error = %e, "synced account name not applied");
@@ -151,12 +150,7 @@ pub fn AccountView(
     });
     use_effect(move || {
         if let Some(mut updates) = updates {
-            let current = state.read();
-            let in_call = current.dm_call.is_some()
-                || matches!(
-                    current.voice.phase(),
-                    crate::state::VoicePhase::Connecting | crate::state::VoicePhase::Connected
-                );
+            let in_call = crate::update::state::in_call(&state.read());
             if updates.state.peek().in_call != in_call {
                 updates.state.write().in_call = in_call;
             }

@@ -2,16 +2,24 @@
 //! one core thread and answered from there (trap 44): no `Store` is touched elsewhere.
 
 mod account_card;
+mod bookmarks;
 mod calls;
+mod chat_tools;
+mod diagnostics;
 mod dms;
+mod events;
 mod home;
 mod media;
+mod mic;
+mod polls;
 mod profile;
+mod profile_editor;
 mod project;
 mod settings;
 mod social;
 #[cfg(test)]
 mod tests;
+mod updates;
 pub mod video;
 mod workspace;
 
@@ -34,11 +42,19 @@ use crate::settings::ClientSettings;
 use crate::state::{AppState, GatewayTx, ServerSession, SessionMode};
 use crate::store::Store;
 pub use account_card::*;
+pub use bookmarks::*;
+pub use chat_tools::*;
+pub use diagnostics::*;
+pub use events::*;
 pub use home::*;
+pub use mic::*;
+pub use polls::*;
 pub use profile::*;
+pub use profile_editor::*;
 pub use project::*;
 pub use settings::*;
 pub use social::*;
+pub use updates::*;
 
 /// A burst of writes inside one frame is one `changed()`.
 const QUIET: Duration = Duration::from_millis(16);
@@ -468,6 +484,8 @@ impl Core {
         self.run(move |inner| async move {
             let (mut state, gateway) = (inner.state()?, inner.gateway()?);
             let target = crate::channel_selection::pick_guild(&mut state.write(), guild);
+            // The channel list's live-event badge asks for the guild's events.
+            crate::guild_events::request(state, &gateway, guild);
             if let Some(channel) = target {
                 crate::channel_selection::open_text_channel(&mut state, &gateway, channel);
             }
@@ -852,6 +870,20 @@ impl Core {
         answered.await.unwrap_or_else(|_| Err(STOPPED.into()))
     }
 
+    /// A foreign caller's thread has no runtime, so blocking work goes to the core's.
+    async fn blocking<R, F>(&self, work: F) -> Answer<R>
+    where
+        R: Send + 'static,
+        F: FnOnce() -> Answer<R> + Send + 'static,
+    {
+        self.run(move |_| async move {
+            tokio::task::spawn_blocking(work)
+                .await
+                .map_err(|e| CoreError::from(e.to_string()))?
+        })
+        .await
+    }
+
     /// A read with no account answers `empty`.
     async fn read<R, F>(&self, empty: R, project: F) -> Answer<R>
     where
@@ -904,6 +936,10 @@ struct Inner {
     opening: social::Opening,
     backups: RefCell<Vec<crate::drive::Found>>,
     home_voice: settings::HomeVoice,
+    mic_panel: mic::MicPanelSlot,
+    updates: updates::UpdaterSlot,
+    /// The verified file handed to the front end's installer.
+    update_path: RefCell<Option<std::path::PathBuf>>,
 }
 
 impl Inner {
@@ -928,6 +964,9 @@ impl Inner {
             opening: RefCell::default(),
             backups: RefCell::default(),
             home_voice: RefCell::default(),
+            mic_panel: RefCell::default(),
+            updates: RefCell::default(),
+            update_path: RefCell::default(),
         }
     }
 
@@ -1033,7 +1072,8 @@ impl Inner {
             return;
         }
         self.stop_account().await;
-        let account = Account::start(key, Config::load());
+        let mut account = Account::start(key, Config::load());
+        account.adopt_synced_name();
         self.notify_on(
             account.state(),
             account.settings(),
@@ -1064,6 +1104,7 @@ impl Inner {
         }
         self.dm_viewers.borrow_mut().clear();
         self.backups.borrow_mut().clear();
+        self.close_mic_panel();
         self.stop_home_voice().await;
         let account = self.account.borrow_mut().take();
         if let Some(account) = account {
@@ -1089,6 +1130,7 @@ impl Inner {
         let (mut written, mut saved) = (state.changes(), settings.changes());
         let mut marked = bookmarks.changes();
         let inner: Weak<Self> = Rc::downgrade(self);
+        let mut synced = state.peek().profile_synced_at;
         let task = tokio::task::spawn_local(async move {
             loop {
                 let woke = tokio::select! {
@@ -1104,6 +1146,14 @@ impl Inner {
                 saved.borrow_and_update();
                 marked.borrow_and_update();
                 let Some(inner) = inner.upgrade() else { break };
+                let at = state.peek().profile_synced_at;
+                if at != synced
+                    && let Ok(mut account) = inner.account.try_borrow_mut()
+                    && let Some(account) = account.as_mut()
+                {
+                    synced = at;
+                    account.adopt_synced_name();
+                }
                 // Disarmed once the new server lets us in, as `AccountView` does.
                 if state.peek().server_session() == ServerSession::Live {
                     inner.fallback.borrow_mut().take();

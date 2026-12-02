@@ -1,41 +1,13 @@
 use chrono::{Datelike, Duration, NaiveDate};
 use dioxus::prelude::*;
 
-const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
 const WEEKDAYS: [&str; 7] = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 const MINUTE_STEP: u32 = 5;
 
 const TRIGGER: &str = "w-full flex items-center gap-2 bg-[var(--panel2)] border border-[var(--edge-strong)] rounded-[10px] px-3 py-2 text-[12.5px] text-[var(--text)] text-left hover:border-[var(--accent)] transition-colors";
 const NAV: &str = "w-7 h-7 flex items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-white/[0.06] hover:text-[var(--text)] transition-colors";
 
-fn month_name(month: u32) -> String {
-    crate::i18n::label(MONTHS[(month as usize).saturating_sub(1) % 12]).to_string()
-}
-
-/// Day, month, year in the order the language writes them.
-pub(crate) fn shown_date(date: NaiveDate) -> String {
-    crate::i18n::text(
-        "{0} {1} {2}",
-        &[
-            date.day().to_string(),
-            month_name(date.month()),
-            date.year().to_string(),
-        ],
-    )
-}
+pub(crate) use crate::guild_events::{month_name, shown_date};
 
 fn shown_month(first: NaiveDate) -> String {
     crate::i18n::text(

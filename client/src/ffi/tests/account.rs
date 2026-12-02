@@ -79,7 +79,7 @@ fn home_and_the_account_card_go_through_the_exported_core() {
     assert!(std::path::Path::new(&path).exists());
 
     assert_eq!(
-        failed(front.runtime.block_on(front.core.rename("   ".into()))),
+        failed(front.ask(front.core.rename("   ".into()))),
         NAME_MISSING
     );
     front.call(front.core.rename("  Bea  ".into()));
@@ -96,21 +96,13 @@ fn home_and_the_account_card_go_through_the_exported_core() {
     );
 
     assert_eq!(
-        failed(
-            front
-                .runtime
-                .block_on(front.core.add_emoji_server("http://x.example".into()))
-        ),
+        failed(front.ask(front.core.add_emoji_server("http://x.example".into()))),
         "The address must start with https://."
     );
     front.call(front.core.add_emoji_server("https://blobs.example/".into()));
     assert!(
-        failed(
-            front
-                .runtime
-                .block_on(front.core.add_dm_file_server("https://localhost".into()))
-        )
-        .contains("public HTTPS")
+        failed(front.ask(front.core.add_dm_file_server("https://localhost".into())))
+            .contains("public HTTPS")
     );
     front.call(
         front
@@ -147,7 +139,7 @@ fn home_and_the_account_card_go_through_the_exported_core() {
     let rules = front.core.backup_rules();
     assert_eq!(
         failed(
-            front.runtime.block_on(
+            front.ask(
                 front
                     .core
                     .back_up_to_google("unused".into(), Some("short".into()))
@@ -172,11 +164,7 @@ fn home_and_the_account_card_go_through_the_exported_core() {
     assert!(fox[0].location.is_some());
     assert!(answers[1].hosts.is_none() && answers[1].error.is_some());
 
-    let missed = failed(
-        front
-            .runtime
-            .block_on(front.core.join_by_code("owl".into(), None)),
-    );
+    let missed = failed(front.ask(front.core.join_by_code("owl".into(), None)));
     assert!(
         missed.starts_with("No rendezvous in your list knows"),
         "{missed}"
@@ -206,12 +194,8 @@ fn home_and_the_account_card_go_through_the_exported_core() {
         Some("ws://r.example:7700")
     );
     assert!(
-        failed(
-            front
-                .runtime
-                .block_on(front.core.add_rendezvous("not an address at all".into()))
-        )
-        .contains("address")
+        failed(front.ask(front.core.add_rendezvous("not an address at all".into())))
+            .contains("address")
     );
     front.call(front.core.remove_rendezvous(dead.clone()));
     front.call(front.core.remove_rendezvous(live.clone()));
@@ -233,7 +217,7 @@ fn home_and_the_account_card_go_through_the_exported_core() {
         |c| (c == ConnectionStatus::Ready).then_some(()),
     );
     assert_eq!(
-        failed(front.runtime.block_on(front.core.recovery_phrase())),
+        failed(front.ask(front.core.recovery_phrase())),
         account_card::NOT_AT_HOME,
         "trap 23: never inside a session"
     );
@@ -434,11 +418,7 @@ fn requests_the_pane_pictures_and_the_call_panel_go_through_the_exported_core() 
     );
 
     front.call(front.core.dismiss_error());
-    let why = failed(
-        front
-            .runtime
-            .block_on(front.core.open_view_once(channel.clone(), once.clone())),
-    );
+    let why = failed(front.ask(front.core.open_view_once(channel.clone(), once.clone())));
     assert_eq!(
         front.call(front.core.error()),
         Some(why),
@@ -449,11 +429,7 @@ fn requests_the_pane_pictures_and_the_call_panel_go_through_the_exported_core() 
         "a failed open spends nothing"
     );
     assert_eq!(
-        failed(
-            front
-                .runtime
-                .block_on(front.core.open_view_once(channel.clone(), picture.clone()))
-        ),
+        failed(front.ask(front.core.open_view_once(channel.clone(), picture.clone()))),
         social::NOT_VIEW_ONCE
     );
 

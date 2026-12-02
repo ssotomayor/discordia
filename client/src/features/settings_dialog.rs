@@ -385,12 +385,7 @@ pub fn SettingsDialog() -> Element {
                                 input { r#type: "checkbox", class: "accent-[var(--accent)]",
                                     checked: settings.read().screenshare_adaptive_quality,
                                     aria_label: crate::i18n::text("Adaptive quality for viewers", &[]),
-                                    onchange: move |e| {
-                                        let mut next = settings.read().clone();
-                                        next.screenshare_adaptive_quality = e.checked();
-                                        settings.set(next.clone());
-                                        crate::settings::save(&next);
-                                    },
+                                    onchange: move |e| crate::features::screen_capture::set_adaptive_quality(settings, e.checked()),
                                 }
                                 span { class: "text-[12px] text-[var(--text)]", {crate::i18n::text("Adaptive quality for viewers", &[])} }
                             }

@@ -7,7 +7,10 @@ use std::time::{Duration, Instant};
 use super::*;
 
 mod account;
+mod chat_tools;
+mod foreign;
 mod preferences;
+mod profile;
 
 const PATIENCE: Duration = Duration::from_secs(30);
 
@@ -81,9 +84,13 @@ impl Front {
         }
     }
 
+    /// As Kotlin calls: the caller's thread polls the future and has no Tokio runtime.
+    fn ask<T>(&self, call: impl Future<Output = Answer<T>>) -> Answer<T> {
+        foreign::block_on(call)
+    }
+
     fn call<T>(&self, call: impl Future<Output = Answer<T>>) -> T {
-        self.runtime
-            .block_on(call)
+        self.ask(call)
             .unwrap_or_else(|e| panic!("core call failed: {e}"))
     }
 
@@ -133,9 +140,7 @@ fn a_front_end_signs_in_connects_and_chats_through_the_exported_core() {
 
     let draft = front.call(front.core.draft_identity());
     assert_eq!(draft.phrase.split_whitespace().count(), 12);
-    let refused = front
-        .runtime
-        .block_on(front.core.confirm_identity(draft.clone(), "  ".into()));
+    let refused = front.ask(front.core.confirm_identity(draft.clone(), "  ".into()));
     assert!(matches!(refused, Err(CoreError::Failed { detail }) if detail == NAME_MISSING));
     front.call(front.core.confirm_identity(draft.clone(), "Ana".into()));
     let me = front.call(front.core.active_identity()).expect("signed in");
@@ -282,7 +287,7 @@ fn a_front_end_signs_in_connects_and_chats_through_the_exported_core() {
 
     front.core.shutdown();
     assert_eq!(*locked(&TASKS_AT_STOP), Some(0), "tasks outlived the core");
-    let after = front.runtime.block_on(front.core.guilds());
+    let after = front.ask(front.core.guilds());
     assert!(matches!(after, Err(CoreError::Failed { detail }) if detail == STOPPED));
 }
 
@@ -617,9 +622,7 @@ fn a_dm_goes_both_ways_through_the_exported_core() {
     let ana = signed_in(&front, &relay, "Ana");
     let ben = Peer::start(relay.clone(), "Ben");
 
-    let refused = front
-        .runtime
-        .block_on(front.core.start_dm("nsec1nope".into()));
+    let refused = front.ask(front.core.start_dm("nsec1nope".into()));
     assert!(refused.is_err(), "a private key is not a peer");
     let npub = crate::identity::npub_of(&ben.pubkey);
     assert_eq!(
@@ -1327,11 +1330,11 @@ fn pictures_files_gifs_and_stickers_go_through_the_exported_core() {
     assert_eq!(shelf.guild_id.as_deref(), Some(guild.id.as_str()));
     assert!(shelf.can_manage);
     let wave = picture_file(&files, "wave.png", 30);
-    let unnamed = front.runtime.block_on(front.core.create_sticker(
-        guild.id.clone(),
-        " ".into(),
-        wave.clone(),
-    ));
+    let unnamed = front.ask(
+        front
+            .core
+            .create_sticker(guild.id.clone(), " ".into(), wave.clone()),
+    );
     assert!(matches!(unnamed, Err(CoreError::Failed { detail }) if detail == NAME_MISSING));
     front.call(
         front

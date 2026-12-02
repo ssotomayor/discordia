@@ -131,6 +131,30 @@ impl Account {
         Ok(())
     }
 
+    /// As `AccountView`'s adopt effect: another device's rename becomes this key's name
+    /// without being republished as ours. True when the name changed.
+    pub(crate) fn adopt_synced_name(&mut self) -> bool {
+        let Some(name) =
+            crate::profile::synced_rename(&self.identity.pubkey, &self.identity.display_name)
+        else {
+            return false;
+        };
+        match self
+            .identity
+            .set_display_name(crate::protocol::canonical_username(&name))
+        {
+            Ok(()) => {
+                self.nostr
+                    .send(NostrCmd::PublishName(self.identity.display_name.clone()));
+                true
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "synced account name not applied");
+                false
+            }
+        }
+    }
+
     pub(crate) fn push_relay(&self) -> Option<RelayClient> {
         self.push_relay.clone()
     }

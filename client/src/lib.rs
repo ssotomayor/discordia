@@ -46,6 +46,7 @@ mod connection_routes;
 mod denoise;
 mod e2ee;
 mod echo;
+mod message_search;
 mod mic_profile;
 #[cfg(feature = "ui")]
 mod mobile_back;
@@ -83,6 +84,7 @@ mod file_dialog;
 mod giphy;
 #[cfg(feature = "ui")]
 mod google_drive;
+mod guild_events;
 #[cfg(not(feature = "ui"))]
 mod headless;
 #[cfg(all(test, not(feature = "ui")))]
@@ -115,10 +117,12 @@ mod native_sounds;
 mod net;
 mod nostr;
 mod playback_limiter;
+mod poll_card;
 mod portmap;
 mod ports;
 mod presence;
 mod profile;
+mod profile_editor;
 mod protocol;
 pub mod push;
 mod push_relay;

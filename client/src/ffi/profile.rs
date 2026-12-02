@@ -95,7 +95,7 @@ impl Core {
     }
 }
 
-async fn cropped(path: String, shape: Shape, rect: CropRect) -> Answer<String> {
+pub(super) async fn cropped(path: String, shape: Shape, rect: CropRect) -> Answer<String> {
     let made = tokio::task::spawn_blocking(move || {
         let limit = shape.input_limit();
         let src = crate::chat_image::attach_file(std::path::Path::new(&path), limit)?;
@@ -107,7 +107,7 @@ async fn cropped(path: String, shape: Shape, rect: CropRect) -> Answer<String> {
     Ok(made?)
 }
 
-fn shape_of(shape: CropShape) -> Shape {
+pub(super) fn shape_of(shape: CropShape) -> Shape {
     match shape {
         CropShape::Square => Shape::Square,
         CropShape::Banner => Shape::Banner,

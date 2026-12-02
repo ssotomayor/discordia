@@ -168,11 +168,18 @@ pub struct YourConnection {
 #[uniffi::export]
 impl Core {
     pub async fn general_settings(&self) -> Answer<GeneralSettings> {
-        let prefs = crate::push::device::preferences();
-        self.read(
-            general(&AppState::empty(), &ClientSettings::default(), prefs),
-            move |s, settings| general(s, settings, prefs),
-        )
+        self.run(|inner| async move {
+            let prefs = crate::push::device::preferences();
+            let (Ok(state), Ok(settings)) = (inner.state(), inner.settings()) else {
+                return Ok(general(
+                    &AppState::empty(),
+                    &ClientSettings::default(),
+                    prefs,
+                ));
+            };
+            let settings = settings.read();
+            Ok(general(&state.read(), &settings, prefs))
+        })
         .await
     }
 
@@ -530,7 +537,7 @@ impl Core {
 pub(super) type HomeVoice = RefCell<Option<(Owner, VoiceTx)>>;
 
 impl Inner {
-    fn settings_voice(&self) -> Answer<VoiceTx> {
+    pub(super) fn settings_voice(&self) -> Answer<VoiceTx> {
         if let Ok((_, voice)) = self.route() {
             return Ok(voice);
         }
@@ -589,7 +596,7 @@ pub(crate) fn general(
     }
 }
 
-fn profile_of(p: Profile) -> MicProfile {
+pub(super) fn profile_of(p: Profile) -> MicProfile {
     match p {
         Profile::Natural => MicProfile::Natural,
         Profile::Balanced => MicProfile::Balanced,

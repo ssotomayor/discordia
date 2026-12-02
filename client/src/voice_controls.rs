@@ -77,6 +77,23 @@ pub(crate) fn set_user_muted(
     }
 }
 
+/// The connection-stats panel opening (true) or closing: readings flow only while it is shown.
+pub(crate) fn show_stats(mut state: Store<AppState>, voice: &VoiceTx, open: bool) {
+    state.write().media_diagnostics = open;
+    voice.send(VoiceCmd::SetStatsPolling { enabled: open });
+}
+
+/// Each voice's reading under its name, by name, as the panel lists them.
+pub(crate) fn stats_rows(s: &AppState) -> Vec<(String, crate::state::TrackStats)> {
+    let mut rows: Vec<(String, crate::state::TrackStats)> = s
+        .voice_stats
+        .iter()
+        .map(|(pk, st)| (s.display_name(pk), *st))
+        .collect();
+    rows.sort_by(|a, b| a.0.cmp(&b.0));
+    rows
+}
+
 pub(crate) fn stats_polling(s: &AppState) -> VoiceCmd {
     VoiceCmd::SetStatsPolling {
         enabled: s.connected_voice_channel().is_some(),

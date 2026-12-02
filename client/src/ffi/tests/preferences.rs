@@ -19,7 +19,7 @@ fn every_setting_is_read_back_and_saved_through_the_exported_core() {
     let _one = locked(ONE_AT_A_TIME);
     let front = Front::start();
     signed_in(&front, "ws://127.0.0.1:9", "Ana");
-    let call = |f: &Front| f.runtime.block_on(f.core.general_settings()).unwrap();
+    let call = |f: &Front| f.ask(f.core.general_settings()).unwrap();
 
     front.call(front.core.set_show_mobile_presence(false));
     front.call(front.core.set_dm_notification_text(true));
@@ -93,19 +93,10 @@ fn every_setting_is_read_back_and_saved_through_the_exported_core() {
         "another output is speakers until told otherwise"
     );
 
-    assert!(
-        refused(front.runtime.block_on(front.core.set_theme("plaid".into()))).contains("theme")
-    );
+    assert!(refused(front.ask(front.core.set_theme("plaid".into()))).contains("theme"));
     let theme = crate::themes::THEMES.last().unwrap().id.to_string();
     front.call(front.core.set_theme(theme.clone()));
-    assert!(
-        refused(
-            front
-                .runtime
-                .block_on(front.core.set_accent(Some("#fff".into())))
-        )
-        .contains("hex")
-    );
+    assert!(refused(front.ask(front.core.set_accent(Some("#fff".into())))).contains("hex"));
     front.call(front.core.set_accent(Some("#E0A06A".into())));
     front.call(front.core.set_keep_my_accent(true));
     front.call(front.core.set_pattern("dots".into()));
@@ -147,6 +138,60 @@ fn every_setting_is_read_back_and_saved_through_the_exported_core() {
     let look = front.call(front.core.appearance());
     assert!(!look.has_background, "a tile drops the picture");
     assert_eq!((look.text_size, look.emoji_size), (100, 100));
+
+    let idle = front.call(front.core.mic_test());
+    assert_eq!(
+        (idle.mode, idle.status),
+        (MicTestMode::Idle, MicStatus::Idle)
+    );
+    front.call(front.core.set_mic_test_mode(MicTestMode::Record, true));
+    // No audio device here: the loop reports it as the panel would, and goes back to Idle.
+    let failed = front.until(
+        "the adjustment to fail without a microphone",
+        |core| async move { core.mic_test().await },
+        |test| test.error.is_some().then_some(test),
+    );
+    assert_eq!(failed.mode, MicTestMode::Idle);
+    assert!(matches!(
+        failed.status,
+        MicStatus::Unavailable | MicStatus::AdjustmentFailed
+    ));
+    assert!(front.ask(front.core.apply_mic_recommendation()).is_ok());
+    front.call(front.core.set_mic_test_mode(MicTestMode::Monitor, true));
+    front.call(front.core.set_mic_test_open(false));
+    assert_eq!(front.call(front.core.mic_test()).mode, MicTestMode::Idle);
+
+    front.call(front.core.check_for_update());
+    let checked = front.until(
+        "a test build's check",
+        |core| async move { core.updates().await },
+        |u| (u.check == UpdateCheck::Local).then_some(u),
+    );
+    assert_eq!(checked.title, "Local build");
+    assert!(checked.available_version.is_none() && checked.last_checked_millis.is_some());
+    // A release on offer whose artifact cannot be fetched: the download fails as the panel's would.
+    front.call(front.core.run(|inner| async move {
+        let mut updates = inner.updater();
+        let mut offer = crate::update::state::offer("v9");
+        offer.download.as_mut().unwrap().signature_url = "http://127.0.0.1:9/sig".into();
+        updates
+            .write()
+            .checked(Ok(crate::version::CheckResult::Available(offer)));
+        Ok(())
+    }));
+    front.call(front.core.download_update());
+    let failed = front.until(
+        "the download to fail",
+        |core| async move { core.updates().await },
+        |u| (u.phase == UpdatePhase::Failed).then_some(u),
+    );
+    assert!(failed.phase_error.unwrap().contains("signature"));
+    assert_eq!(
+        refused(front.ask(front.core.install_update())),
+        "There is no verified update to install."
+    );
+    front.call(front.core.dismiss_update());
+    assert!(front.call(front.core.updates()).dismissed);
 
     let diagnostics = front.core.diagnostics();
     assert!(!diagnostics.version.is_empty() && !diagnostics.log_path.is_empty());

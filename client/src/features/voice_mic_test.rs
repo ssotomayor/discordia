@@ -118,6 +118,8 @@ fn in_call(state: &AppState) -> bool {
     ) || state.dm_call.is_some()
 }
 
+#[path = "voice_mic_driver.rs"]
+pub(crate) mod driver;
 #[cfg(feature = "ui")]
 #[path = "voice_mic_setup.rs"]
 mod setup;

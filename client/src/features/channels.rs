@@ -1,7 +1,7 @@
 use dioxus::prelude::*;
 use dioxus_grid_layout::NoDrag;
 
-use crate::features::voice::{VoiceCmd, use_voice_tx};
+use crate::features::voice::use_voice_tx;
 use crate::identity::discriminator;
 use crate::protocol::{
     Channel, ChannelKind, ClientMessage, DividerStyle, Id, Permission, VoiceState,
@@ -1120,31 +1120,22 @@ fn rate_or_dash(v: Option<u32>, unit: &str) -> String {
 
 #[component]
 pub(crate) fn ConnectionStats() -> Element {
-    let mut state = use_app_state();
+    let state = use_app_state();
     let voice = use_voice_tx();
 
     use_hook(|| {
-        state.write().media_diagnostics = true;
-        voice.send(VoiceCmd::SetStatsPolling { enabled: true });
+        crate::voice_controls::show_stats(state, &voice, true);
         let _ = document::eval(&crate::features::screenshare::screen_stats_js(true));
     });
     {
         let voice = voice.clone();
         use_drop(move || {
-            state.write().media_diagnostics = false;
-            voice.send(VoiceCmd::SetStatsPolling { enabled: false });
+            crate::voice_controls::show_stats(state, &voice, false);
             let _ = document::eval(&crate::features::screenshare::screen_stats_js(false));
         });
     }
 
-    let mut rows: Vec<(String, crate::state::TrackStats)> = {
-        let s = state.read();
-        s.voice_stats
-            .iter()
-            .map(|(pk, st)| (s.display_name(pk), *st))
-            .collect()
-    };
-    rows.sort_by(|a, b| a.0.cmp(&b.0));
+    let rows = crate::voice_controls::stats_rows(&state.read());
     let (screen_stats, screen_stats_in, native_screen_share) = {
         let s = state.read();
         (

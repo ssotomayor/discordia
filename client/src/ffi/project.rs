@@ -419,6 +419,8 @@ pub struct MessageRow {
     /// A call-history entry: the row draws only this.
     pub call: Option<super::social::CallRecord>,
     pub card: Option<MessageCard>,
+    /// The poll card's reading when `card` is `Poll`.
+    pub poll: Option<super::polls::PollCard>,
     pub voice_invite: bool,
     pub pinned: bool,
     /// An outgoing DM's relay state.
@@ -499,6 +501,8 @@ pub struct ChatWindow {
     pub custom_emoji: Vec<CustomEmoji>,
     pub gifs: bool,
     pub stickers: bool,
+    /// The attach menu offers a poll: a guild channel of a server that takes them.
+    pub polls: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -1518,6 +1522,7 @@ pub(crate) fn message_row(
         } else {
             None
         },
+        poll: super::polls::poll_card(s, m, chrono::Utc::now()),
         voice_invite: invite,
         pinned: m.pinned,
         delivery: s.dm_delivery.get(&m.id).map(|d| match d {
@@ -1597,6 +1602,7 @@ pub(crate) fn chat_window(
         custom_emoji: customs.iter().map(|e| custom_emoji(s, e)).collect(),
         gifs: crate::giphy::available(),
         stickers: dm.is_none() && s.server_chat_tools,
+        polls: crate::poll_card::polls_allowed(s, dm.is_some()),
     }
 }
 

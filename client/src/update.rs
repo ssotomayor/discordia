@@ -502,6 +502,8 @@ fn open_installer(path: &std::path::Path) -> Result<(), String> {
         .map_err(|e| format!("downloaded and verified, but could not start it: {e}"))
 }
 
+#[path = "update_state.rs"]
+pub(crate) mod state;
 #[cfg(feature = "ui")]
 #[path = "update_ui.rs"]
 mod ui;
