@@ -9,6 +9,8 @@ use super::*;
 mod account;
 mod chat_tools;
 mod foreign;
+mod guild_settings;
+mod invites;
 mod preferences;
 mod profile;
 

@@ -23,7 +23,7 @@ pub fn dial_address(
     host: Option<&HostInfo>,
     resolved_share: Option<&str>,
 ) -> Option<String> {
-    super::invite::server_addresses(mode, host, resolved_share)
+    crate::invites::server_addresses(mode, host, resolved_share)
         .into_iter()
         .find_map(|a| {
             if crate::protocol::parse_quic_share(&a).is_some_and(|s| !s.addrs.is_empty()) {

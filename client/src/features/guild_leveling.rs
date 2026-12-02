@@ -7,7 +7,7 @@
 
 use dioxus::prelude::*;
 
-use crate::protocol::{Channel, ChannelKind, Id, LevelTier, Leveling};
+use crate::protocol::{Channel, ChannelKind, Id, Leveling};
 use crate::state::use_app_state;
 
 const FIELD: &str = "w-16 bg-transparent border border-[var(--edge)] focus:border-[var(--accent)] rounded px-2 py-1 text-xs text-[var(--text)] outline-none transition-colors";
@@ -20,22 +20,8 @@ const HINT: &str = "text-[10px] text-[var(--text-dim)] mt-1";
 pub fn LevelingEditor(guild_id: Id, draft: Signal<Leveling>) -> Element {
     let state = use_app_state();
 
-    // A hidden channel never earns (the server's rule, trap 20), so it isn't offered.
-    let (channels, any_hidden): (Vec<Channel>, bool) = {
-        let s = state.read();
-        let here = || s.channels.iter().filter(|c| c.guild_id == guild_id);
-        let any_hidden = here().any(|c| c.access.is_some() && !c.kind.is_divider());
-        let mut v: Vec<Channel> = here()
-            .filter(|c| !c.kind.is_divider() && c.access.is_none())
-            .cloned()
-            .collect();
-        v.sort_by(|a, b| {
-            a.position
-                .cmp(&b.position)
-                .then_with(|| a.name.cmp(&b.name))
-        });
-        (v, any_hidden)
-    };
+    let (channels, any_hidden): (Vec<Channel>, bool) =
+        crate::guild_settings_form::earning_channels(&state.read(), guild_id);
 
     let enabled = draft.read().enabled;
 
@@ -253,20 +239,8 @@ fn TierEditor(draft: Signal<Leveling>, guild_id: Id) -> Element {
                 button {
                     class: "mt-1.5 rounded px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors",
                     onclick: move |_| {
-                        let next_xp = draft
-                            .read()
-                            .tiers
-                            .iter()
-                            .map(|t| t.xp)
-                            .max()
-                            .map(|m| m + 50)
-                            .unwrap_or(0);
-                        draft.write().tiers.push(LevelTier {
-                            emoji: crate::protocol::DEFAULT_TIER_EMOJI.to_string(),
-                            xp: next_xp,
-                            name: String::new(),
-                            color: None,
-                        });
+                        let next = crate::guild_settings_form::next_tier(&draft.read().tiers);
+                        draft.write().tiers.push(next);
                     },
                     {crate::i18n::text("+ Rank", &[])}
                 }

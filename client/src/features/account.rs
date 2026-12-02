@@ -103,20 +103,14 @@ pub fn AccountView(
     use_future(move || {
         let receiver = invite_receiver.borrow_mut().take();
         async move {
-            let Some(mut receiver) = receiver else { return };
-            while let Some((server, invite)) = receiver.recv().await {
-                if super::voice_invite::prepare_home_invite(&mut state.write(), invite) {
-                    on_connect.call(SessionParams {
-                        mode: server.mode,
-                        identity: invite_identity.peek().clone(),
-                    });
-                } else {
-                    state.write().error_toast = Some(crate::i18n::text(
-                        "Could not start the server connection.",
-                        &[],
-                    ));
-                }
-            }
+            let Some(receiver) = receiver else { return };
+            crate::voice_invites::receive(state, receiver, move |mode| {
+                on_connect.call(SessionParams {
+                    mode,
+                    identity: invite_identity.peek().clone(),
+                });
+            })
+            .await;
         }
     });
     #[cfg(any(target_os = "android", target_os = "windows"))]

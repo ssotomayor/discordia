@@ -1,4 +1,8 @@
 {
+  "That message is not a voice invitation.": ["Ese mensaje no es una invitación de voz.", "Essa mensagem não é um convite de voz.", "该消息不是语音邀请。", "そのメッセージはボイス招待ではありません。"],
+  "That guild is not here.": ["Esa comunidad ya no está aquí.", "Essa comunidade não está mais aqui.", "该社区已不在这里。", "そのコミュニティはもうここにありません。"],
+  "That sound is no longer here.": ["Ese sonido ya no está aquí.", "Esse som não está mais aqui.", "该声音已不在这里。", "そのサウンドはもうここにありません。"],
+  "Enter a colour as six hex digits.": ["Escribe un color con seis dígitos hexadecimales.", "Digite uma cor com seis dígitos hexadecimais.", "请用六位十六进制数字输入颜色。", "色は6桁の16進数で入力してください。"],
   "There is no recommendation to apply.": ["No hay ninguna recomendación que aplicar.", "Não há nenhuma recomendação para aplicar.", "没有可应用的建议。", "適用できる推奨設定はありません。"],
   "There is no verified update to install.": ["No hay ninguna actualización verificada para instalar.", "Não há nenhuma atualização verificada para instalar.", "没有可安装的已验证更新。", "インストールできる検証済みのアップデートはありません。"],
   "A profile picture is square or a banner.": ["Una imagen de perfil es cuadrada o un banner.", "Uma imagem de perfil é quadrada ou um banner.", "个人资料图片只能是方形或横幅。", "プロフィール画像は正方形かバナーです。"],

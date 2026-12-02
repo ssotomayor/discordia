@@ -422,6 +422,8 @@ pub struct MessageRow {
     /// The poll card's reading when `card` is `Poll`.
     pub poll: Option<super::polls::PollCard>,
     pub voice_invite: bool,
+    /// The voice invitation's card when `voice_invite`; `follow_voice_invite` joins it.
+    pub voice_invite_card: Option<super::invites::VoiceInviteCard>,
     pub pinned: bool,
     /// An outgoing DM's relay state.
     pub delivery: Option<Delivery>,
@@ -1435,7 +1437,8 @@ pub(crate) fn message_row(
         .iter()
         .find(|c| c.id == m.channel_id)
         .is_some_and(|c| c.markdown);
-    let invite = crate::features::parse_voice_invite(&m.content).is_some();
+    let link = crate::features::parse_voice_invite(&m.content);
+    let invite = link.is_some();
     let shown = if invite {
         crate::features::strip_voice_invite(&m.content)
     } else {
@@ -1524,6 +1527,9 @@ pub(crate) fn message_row(
         },
         poll: super::polls::poll_card(s, m, chrono::Utc::now()),
         voice_invite: invite,
+        voice_invite_card: link
+            .as_ref()
+            .map(|link| super::invites::voice_invite_card(s, link)),
         pinned: m.pinned,
         delivery: s.dm_delivery.get(&m.id).map(|d| match d {
             crate::nostr::delivery::Delivery::Pending => Delivery::Pending,

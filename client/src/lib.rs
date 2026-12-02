@@ -85,6 +85,8 @@ mod giphy;
 #[cfg(feature = "ui")]
 mod google_drive;
 mod guild_events;
+mod guild_hub_flow;
+mod guild_settings_form;
 #[cfg(not(feature = "ui"))]
 mod headless;
 #[cfg(all(test, not(feature = "ui")))]
@@ -97,6 +99,7 @@ mod identity_flow;
 #[cfg(feature = "ui")]
 mod image_assets;
 mod image_edit;
+mod invites;
 mod keyvault;
 mod known_servers;
 mod left_off;
@@ -133,6 +136,7 @@ mod rawmic;
 #[cfg(test)]
 mod render_check;
 mod rendezvous;
+mod role_admin;
 mod route_reporting;
 mod service_task;
 mod session;
@@ -142,6 +146,7 @@ mod sfu_tunnel;
 #[cfg(feature = "ui")]
 #[cfg(target_os = "windows")]
 mod single_instance;
+mod sound_admin;
 mod sound_decode;
 mod sound_policy;
 mod state;
@@ -164,6 +169,7 @@ mod video_viewer;
 mod voice_cmd;
 mod voice_controls;
 mod voice_handoff;
+mod voice_invites;
 mod voice_record;
 mod voice_session;
 #[cfg(feature = "ui")]

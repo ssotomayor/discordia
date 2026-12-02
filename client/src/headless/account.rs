@@ -42,6 +42,9 @@ pub(crate) struct Account {
     nostr: NostrTx,
     bookmarks: Bookmarks,
     handoff: Bridge,
+    voice_invites: crate::voice_invites::VoiceInviteConnector,
+    /// Where a voice invitation followed at Home asks its owner to connect.
+    connects: Option<mpsc::UnboundedReceiver<crate::state::SessionMode>>,
     owner: Owner,
     stores: Vec<StoreOwner>,
 }
@@ -56,6 +59,8 @@ impl Account {
         let owner = Owner::new();
         let handoff = Bridge::default();
         let push_relay = config.push_relay.clone();
+        let (invites, invite_receiver) = mpsc::unbounded_channel();
+        let (connect, connects) = mpsc::unbounded_channel();
         let (nostr, bookmarks) = service_task::owned_by(owner, || {
             effects::note_saved_profile(state, identity.pubkey.clone());
             let (commands, receiver) = mpsc::unbounded_channel();
@@ -96,6 +101,13 @@ impl Account {
                 memos: Memos::default(),
             };
             service_task::spawn(watcher.run(state.changes(), settings.changes()));
+            service_task::spawn(crate::voice_invites::receive(
+                state,
+                invite_receiver,
+                move |mode| {
+                    let _ = connect.send(mode);
+                },
+            ));
             (
                 nostr,
                 Bookmarks {
@@ -112,6 +124,8 @@ impl Account {
             nostr,
             bookmarks,
             handoff,
+            voice_invites: crate::voice_invites::VoiceInviteConnector(invites),
+            connects: Some(connects),
             owner,
             stores: vec![saved_owner, state_owner, settings_owner],
         }
@@ -177,6 +191,18 @@ impl Account {
 
     pub(crate) fn handoff(&self) -> &Bridge {
         &self.handoff
+    }
+
+    /// What a voice invitation's card sends when no session can switch for it.
+    pub(crate) fn voice_invites(&self) -> &crate::voice_invites::VoiceInviteConnector {
+        &self.voice_invites
+    }
+
+    /// The owner's, once: each is a session to start, as `AccountView`'s `on_connect`.
+    pub(crate) fn take_connects(
+        &mut self,
+    ) -> Option<mpsc::UnboundedReceiver<crate::state::SessionMode>> {
+        self.connects.take()
     }
 
     /// What `f` spawns is the account's, and ends with it.

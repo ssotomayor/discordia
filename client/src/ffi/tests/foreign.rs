@@ -76,6 +76,9 @@ fn every_file_of_the_surface_answers_a_caller_without_a_runtime() {
         answers("chat_tools", block_on(core.file_limits(nil.clone())));
         answers("diagnostics", block_on(core.media_stats()));
         answers("events", block_on(core.guild_events(nil.clone())));
+        answers("guild_settings", block_on(core.guild_settings(nil.clone())));
+        answers("hub", block_on(core.guild_hub(String::new())));
+        answers("invites", block_on(core.guild_invite(nil.clone())));
         answers("mic", block_on(core.mic_test()));
         answers("polls", block_on(core.vote_poll(nil.clone(), 0)));
         answers("profile_editor", block_on(core.profile_editing()));
