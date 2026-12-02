@@ -91,6 +91,24 @@ impl Core {
         self.nostr(NostrCmd::Retry { message_id }).await
     }
 
+    /// The conversation a notification tap opened (`dm_alerts::open_inbox`), until handled.
+    pub async fn dm_notification_open(&self) -> Answer<Option<String>> {
+        self.read(None, |s, _| s.dm_notification_open.map(|c| c.to_string()))
+            .await
+    }
+
+    /// The front end shows the tapped conversation, as `MobileSocial` clears the mark.
+    pub async fn dm_notification_handled(&self) -> Answer<()> {
+        self.run(|inner| async move {
+            let mut state = inner.state()?;
+            if state.peek().dm_notification_open.is_some() {
+                state.write().dm_notification_open = None;
+            }
+            Ok(())
+        })
+        .await
+    }
+
     /// The DM home: DM mode on, the preferred conversation selected, as a phone's rail does.
     pub async fn select_dms(&self) -> Answer<()> {
         self.run(|inner| async move {

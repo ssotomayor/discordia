@@ -407,15 +407,40 @@ impl Core {
         .await
     }
 
-    pub async fn join_by_code(&self, code: String) -> Answer<()> {
+    /// `rendezvous` is where the code was listed; `None` asks the only one, else every one.
+    pub async fn join_by_code(&self, code: String, rendezvous: Option<String>) -> Answer<()> {
         self.run(move |inner| async move {
             let typed = code.trim().to_string();
-            let rendezvous = inner.settings()?.peek().rendezvous_servers.clone();
-            let mode = match crate::session_effects::only_rendezvous(&rendezvous) {
+            let known = inner.settings()?.peek().rendezvous_servers.clone();
+            let mode = match rendezvous.or_else(|| crate::session_effects::only_rendezvous(&known))
+            {
                 Some(r) => crate::session_effects::code_mode(r, typed),
-                None => crate::session_effects::find_code_mode(&rendezvous, typed).await?,
+                None => crate::session_effects::find_code_mode(&known, typed).await?,
             };
             inner.connect_from_home(mode).await
+        })
+        .await
+    }
+
+    /// In the order a code is looked up in.
+    pub async fn rendezvous_servers(&self) -> Answer<Vec<String>> {
+        self.read(Vec::new(), |_, settings| {
+            settings.rendezvous_servers.clone()
+        })
+        .await
+    }
+
+    /// `ClientSettings::add_rendezvous`: normalized, and kept once.
+    pub async fn add_rendezvous(&self, url: String) -> Answer<()> {
+        self.edit_settings(move |next| next.add_rendezvous(&url).is_some())
+            .await
+    }
+
+    /// The last one stays: without a rendezvous there is no list and no code.
+    pub async fn remove_rendezvous(&self, url: String) -> Answer<()> {
+        self.edit_settings(move |next| {
+            next.remove_rendezvous(&url);
+            true
         })
         .await
     }
@@ -878,6 +903,23 @@ impl Core {
     }
 
     /// A read with no account answers `empty`.
+    /// Saves what `edit` returns true for, as the account card's controls do.
+    async fn edit_settings(
+        &self,
+        edit: impl FnOnce(&mut ClientSettings) -> bool + Send + 'static,
+    ) -> Answer<()> {
+        self.run(move |inner| async move {
+            let mut settings = inner.settings()?;
+            let mut next = settings.peek().clone();
+            if edit(&mut next) {
+                *settings.write() = next.clone();
+                crate::settings::save(&next);
+            }
+            Ok(())
+        })
+        .await
+    }
+
     async fn read<R, F>(&self, empty: R, project: F) -> Answer<R>
     where
         R: Send + 'static,

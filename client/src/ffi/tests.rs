@@ -795,6 +795,21 @@ fn a_dm_goes_both_ways_through_the_exported_core() {
     let ana = signed_in(&front, &relay, "Ana");
     let ben = Peer::start(relay.clone(), "Ben");
 
+    let defaults = front.call(front.core.rendezvous_servers());
+    assert!(!defaults.is_empty());
+    front.call(front.core.add_rendezvous("rv.example:7000".into()));
+    let added = front.call(front.core.rendezvous_servers());
+    let extra = added.last().cloned().expect("added");
+    assert!(added.len() == defaults.len() + 1 && extra.contains("rv.example"));
+    for url in added {
+        front.call(front.core.remove_rendezvous(url));
+    }
+    assert_eq!(
+        front.call(front.core.rendezvous_servers()).len(),
+        1,
+        "one stays"
+    );
+
     let refused = front
         .runtime
         .block_on(front.core.start_dm("nsec1nope".into()));
@@ -832,6 +847,9 @@ fn a_dm_goes_both_ways_through_the_exported_core() {
             .find(|r| r.content == words && r.delivery == Some(Delivery::Accepted))
     });
     assert!(sent.mine && sent.can_edit && sent.can_delete && !sent.can_pin);
+    dm_rows(&front, "my message last in the list", |r| {
+        r.peer_pubkey == ben.pubkey && r.last_mine && !r.last_image
+    });
     let theirs = ben.until("Ana's message at Ben", {
         let (words, ana) = (words.clone(), ana.pubkey.clone());
         move |s| {
@@ -891,6 +909,7 @@ fn a_dm_goes_both_ways_through_the_exported_core() {
         r.peer_pubkey == ben.pubkey && r.unread == 1 && r.preview.as_deref() == Some(&reply)
     });
     assert_eq!(row_with_reply.name, "Ben");
+    assert!(!row_with_reply.last_mine);
     assert_eq!(front.call(front.core.rail()).dm_unread, 1);
     front.call(front.core.mark_read(channel.clone()));
     dm_rows(&front, "the read mark", |r| {

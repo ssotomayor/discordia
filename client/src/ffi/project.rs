@@ -630,6 +630,10 @@ pub struct DmRow {
     pub preview: Option<String>,
     /// The last message's time, by its sender's clock corrected (trap 18).
     pub last_at_millis: Option<i64>,
+    /// The last message is mine: the preview says "You:".
+    pub last_mine: bool,
+    /// The last message carries a picture.
+    pub last_image: bool,
     pub standing: DmStanding,
     pub is_contact: bool,
     pub avatar: Option<String>,
@@ -1183,6 +1187,13 @@ pub(crate) fn dms(s: &AppState, of: crate::dm_standing::DmStanding) -> Vec<DmRow
                 muted: s.channel_muted(dm.channel_id),
                 preview: last.map(|m| markup_parse::plain(&m.content)),
                 last_at_millis: last.map(|m| m.created_at.timestamp_millis()),
+                last_mine: last.is_some_and(|m| {
+                    s.self_user
+                        .as_ref()
+                        .is_some_and(|u| u.pubkey == m.author.pubkey)
+                }),
+                last_image: last
+                    .is_some_and(|m| m.image.is_some() || s.dm_images.contains_key(&m.id)),
                 standing: standing(s.dm_standing(&dm.other_pubkey)),
                 is_contact: s.contacts.contains(&dm.other_pubkey),
                 avatar: picture(s, &dm.other_pubkey, false, false),
