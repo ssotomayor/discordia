@@ -1,9 +1,11 @@
 package com.discordia.app.platform
 
+import android.Manifest
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
 import android.media.projection.MediaProjection
 import android.os.Build
@@ -342,8 +344,12 @@ class Capturers(private val app: Application, private val platform: AndroidPlatf
         if (Build.VERSION.SDK_INT >= 29 && screenSlot >= 0 && projection != null) openPlayback(slot, projection) else false
     }
 
+    // Recording another app's playback is still recording: without the microphone grant Android refuses it.
     @RequiresApi(29)
     private fun openPlayback(slot: Int, projection: MediaProjection): Boolean = try {
+        if (app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            throw SecurityException("Playback capture needs the microphone permission")
+        }
         playbackSlot = slot
         playback = PlaybackCapture.start(
             projection,

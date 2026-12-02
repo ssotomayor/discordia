@@ -1,11 +1,13 @@
 package com.discordia.app.platform
 
+import android.Manifest
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
 import android.media.projection.MediaProjection
 import androidx.annotation.RequiresApi
+import androidx.annotation.RequiresPermission
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** The share's playback, read 480 samples at a time on its own audio thread (`DioxusPlaybackCapture`). */
@@ -51,6 +53,7 @@ class PlaybackCapture private constructor(
 
     companion object {
         @RequiresApi(29)
+        @RequiresPermission(Manifest.permission.RECORD_AUDIO)
         fun start(
             projection: MediaProjection,
             onSamples: (ShortArray) -> Boolean,
