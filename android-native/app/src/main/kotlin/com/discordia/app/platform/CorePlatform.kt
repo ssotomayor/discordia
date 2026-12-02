@@ -7,9 +7,12 @@ import com.discordia.app.core.DmAlert
 import com.discordia.app.core.NotificationLabels
 import com.discordia.app.core.PlatformException
 import com.discordia.app.ffi.CoreException
+import com.discordia.app.ffi.ScreenSize
+import kotlinx.coroutines.CancellationException
 import com.discordia.app.ffi.AppPermission as FfiAppPermission
 import com.discordia.app.ffi.CallMedia as FfiCallMedia
 import com.discordia.app.ffi.CallNotice as FfiCallNotice
+import com.discordia.app.ffi.CameraDevice as FfiCameraDevice
 import com.discordia.app.ffi.DmAlert as FfiDmAlert
 import com.discordia.app.ffi.NotificationLabels as FfiNotificationLabels
 import com.discordia.app.ffi.Platform as FfiPlatform
@@ -62,10 +65,44 @@ class CorePlatform(private val platform: AndroidPlatform) : FfiPlatform {
 
     override fun cancelUpdate() = answered { platform.cancelUpdate() }
 
+    override fun cameraDevices(): List<FfiCameraDevice> =
+        captured { platform.capturers.cameraDevices().map { (id, label) -> FfiCameraDevice(id, label) } }
+
+    override suspend fun startCameraCapture(slot: UInt, device: String?, width: UInt, height: UInt, fps: UInt): Boolean =
+        captured { platform.capturers.startCamera(slot.toInt(), device, width.toInt(), height.toInt(), fps.toInt()) }
+
+    override fun stopCameraCapture(slot: UInt) = platform.capturers.stopCameraLater(slot.toInt())
+
+    override suspend fun stopCameraCaptureWait(slot: UInt) = platform.capturers.stopCameraNow(slot.toInt())
+
+    override fun displaySize(): ScreenSize =
+        platform.capturers.displaySize().let { (width, height) -> ScreenSize(width.coerceAtLeast(0).toUInt(), height.coerceAtLeast(0).toUInt()) }
+
+    override suspend fun requestScreenCapture(): Boolean = captured { platform.capturers.requestScreenCapture() }
+
+    override suspend fun startScreenShare(slot: UInt, width: UInt, height: UInt, fps: UInt): Boolean =
+        captured { platform.capturers.startScreen(slot.toInt(), width.toInt(), height.toInt(), fps.toInt()) }
+
+    override suspend fun resizeScreenShare(slot: UInt, width: UInt, height: UInt, fps: UInt): Boolean =
+        platform.capturers.resizeScreen(slot.toInt(), width.toInt(), height.toInt(), fps.toInt())
+
+    override fun stopScreenShare(slot: UInt) = platform.capturers.stopScreenLater(slot.toInt())
+
+    override fun screenCapturePressure(): UByte = platform.capturers.pressure().toUByte()
+
     // The core reads a failure as its English message, as `android.rs` returned them.
     private inline fun <T> answered(call: () -> T): T = try {
         call()
     } catch (error: PlatformException) {
+        throw CoreException.Failed(error.message ?: "Android system call failed.")
+    }
+
+    // Camera2 and MediaProjection throw their own exceptions; the core hears each as its message.
+    private inline fun <T> captured(call: () -> T): T = try {
+        call()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
         throw CoreException.Failed(error.message ?: "Android system call failed.")
     }
 }

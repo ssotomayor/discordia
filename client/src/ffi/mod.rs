@@ -4,6 +4,8 @@
 mod account_card;
 mod bookmarks;
 mod calls;
+#[cfg(target_os = "android")]
+mod capture;
 mod chat_tools;
 mod diagnostics;
 mod dms;

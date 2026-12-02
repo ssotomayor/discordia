@@ -37,6 +37,8 @@ mod bookmarks;
 mod call_notifications;
 mod camera_control;
 mod camera_quality;
+#[cfg(target_os = "android")]
+mod capture_sinks;
 mod channel_admin;
 mod channel_selection;
 mod chat_image;

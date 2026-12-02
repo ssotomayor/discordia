@@ -118,6 +118,11 @@ class AndroidPlatform(
     /** The consent [requestScreenCapture] got, handed over once: a projection starts from it only once. */
     fun takeScreenGrant(): Intent? = screenGrant.also { screenGrant = null }
 
+    fun hasScreenGrant(): Boolean = screenGrant != null
+
+    /** The camera and screen capturers the core starts and stops by slot. */
+    val capturers by lazy { Capturers(app, this) }
+
     override suspend fun startCallService(media: CallMedia, slot: Long): Boolean {
         holds.hold(media, slot)
         val started = CallService.hold(app, holds.media())

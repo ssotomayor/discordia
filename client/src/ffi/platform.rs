@@ -50,6 +50,51 @@ pub trait Platform: Send + Sync {
     /// True installed, false cancelled.
     async fn install_update(&self, path: String, version: i64) -> Result<bool, CoreError>;
     fn cancel_update(&self) -> Result<(), CoreError>;
+
+    /// Front-facing first, so the default camera is the one a person sees themselves in.
+    fn camera_devices(&self) -> Result<Vec<super::video::CameraDevice>, CoreError>;
+    /// The call service holds the camera, then the capturer feeds `slot`'s sink
+    /// (`ffi/capture.rs`); false when either could not start.
+    async fn start_camera_capture(
+        &self,
+        slot: u32,
+        device: Option<String>,
+        width: u32,
+        height: u32,
+        fps: u32,
+    ) -> Result<bool, CoreError>;
+    /// Returns before the capturer has stopped: a dropped publication must not wait.
+    fn stop_camera_capture(&self, slot: u32) -> Result<(), CoreError>;
+    async fn stop_camera_capture_wait(&self, slot: u32) -> Result<(), CoreError>;
+    fn display_size(&self) -> Result<ScreenSize, CoreError>;
+    /// MediaProjection's consent; true at once while an earlier grant is unused.
+    async fn request_screen_capture(&self) -> Result<bool, CoreError>;
+    /// Consent (the held grant, else asked), the call service for the projection,
+    /// then the capturer into `slot`'s sink; false when refused or it failed.
+    async fn start_screen_share(
+        &self,
+        slot: u32,
+        width: u32,
+        height: u32,
+        fps: u32,
+    ) -> Result<bool, CoreError>;
+    /// On Android's main thread, which may be waiting on the core: so never a blocking call.
+    async fn resize_screen_share(
+        &self,
+        slot: u32,
+        width: u32,
+        height: u32,
+        fps: u32,
+    ) -> Result<bool, CoreError>;
+    fn stop_screen_share(&self, slot: u32) -> Result<(), CoreError>;
+    /// The thermal status (0 to 6), plus 8 while memory is low.
+    fn screen_capture_pressure(&self) -> Result<u8, CoreError>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct ScreenSize {
+    pub width: u32,
+    pub height: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -268,6 +313,103 @@ impl crate::android::Host for Host {
 
     fn cancel_update(&self) -> Result<(), String> {
         self.0.cancel_update().map_err(|e| e.to_string())
+    }
+
+    fn camera_devices(&self) -> Result<Vec<crate::state::CameraDevice>, String> {
+        let devices = self.0.camera_devices().map_err(|e| e.to_string())?;
+        Ok(devices
+            .into_iter()
+            .map(|d| crate::state::CameraDevice {
+                id: d.id,
+                label: d.label,
+            })
+            .collect())
+    }
+
+    fn start_camera_capture(
+        &self,
+        slot: u32,
+        device: Option<String>,
+        width: u32,
+        height: u32,
+        fps: u32,
+    ) -> crate::android::Later<bool> {
+        let platform = self.0.clone();
+        Box::pin(async move {
+            platform
+                .start_camera_capture(slot, device, width, height, fps)
+                .await
+                .map_err(|e| e.to_string())
+        })
+    }
+
+    fn stop_camera_capture(&self, slot: u32) -> Result<(), String> {
+        self.0.stop_camera_capture(slot).map_err(|e| e.to_string())
+    }
+
+    fn stop_camera_capture_wait(&self, slot: u32) -> crate::android::Later<()> {
+        let platform = self.0.clone();
+        Box::pin(async move {
+            platform
+                .stop_camera_capture_wait(slot)
+                .await
+                .map_err(|e| e.to_string())
+        })
+    }
+
+    fn display_size(&self) -> Result<(u32, u32), String> {
+        let size = self.0.display_size().map_err(|e| e.to_string())?;
+        Ok((size.width, size.height))
+    }
+
+    fn request_screen_capture(&self) -> crate::android::Later<bool> {
+        let platform = self.0.clone();
+        Box::pin(async move {
+            platform
+                .request_screen_capture()
+                .await
+                .map_err(|e| e.to_string())
+        })
+    }
+
+    fn start_screen_share(
+        &self,
+        slot: u32,
+        width: u32,
+        height: u32,
+        fps: u32,
+    ) -> crate::android::Later<bool> {
+        let platform = self.0.clone();
+        Box::pin(async move {
+            platform
+                .start_screen_share(slot, width, height, fps)
+                .await
+                .map_err(|e| e.to_string())
+        })
+    }
+
+    fn resize_screen_share(
+        &self,
+        slot: u32,
+        width: u32,
+        height: u32,
+        fps: u32,
+    ) -> crate::android::Later<bool> {
+        let platform = self.0.clone();
+        Box::pin(async move {
+            platform
+                .resize_screen_share(slot, width, height, fps)
+                .await
+                .map_err(|e| e.to_string())
+        })
+    }
+
+    fn stop_screen_share(&self, slot: u32) -> Result<(), String> {
+        self.0.stop_screen_share(slot).map_err(|e| e.to_string())
+    }
+
+    fn screen_capture_pressure(&self) -> Result<u8, String> {
+        self.0.screen_capture_pressure().map_err(|e| e.to_string())
     }
 }
 

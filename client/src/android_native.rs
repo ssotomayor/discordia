@@ -1,12 +1,11 @@
 //! `crate::android` for the native app (#566): no Activity and no tao. The
 //! front end answers through `ffi::Platform`; `NativeRuntime.initialize` gives
-//! the process its JVM and application context. Capture is refused until a
-//! later step wires it.
+//! the process its JVM and application context. Its capturers' frames come back
+//! through `ffi/capture.rs` into `capture_sinks`, the slots `android.rs` uses too.
 
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -52,6 +51,23 @@ pub(crate) trait Host: Send + Sync {
     fn installed_version(&self) -> Result<Option<u64>, String>;
     fn install_update(&self, path: String, version: u64) -> Later<bool>;
     fn cancel_update(&self) -> Result<(), String>;
+    fn camera_devices(&self) -> Result<Vec<crate::state::CameraDevice>, String>;
+    fn start_camera_capture(
+        &self,
+        slot: u32,
+        device: Option<String>,
+        width: u32,
+        height: u32,
+        fps: u32,
+    ) -> Later<bool>;
+    fn stop_camera_capture(&self, slot: u32) -> Result<(), String>;
+    fn stop_camera_capture_wait(&self, slot: u32) -> Later<()>;
+    fn display_size(&self) -> Result<(u32, u32), String>;
+    fn request_screen_capture(&self) -> Later<bool>;
+    fn start_screen_share(&self, slot: u32, width: u32, height: u32, fps: u32) -> Later<bool>;
+    fn resize_screen_share(&self, slot: u32, width: u32, height: u32, fps: u32) -> Later<bool>;
+    fn stop_screen_share(&self, slot: u32) -> Result<(), String>;
+    fn screen_capture_pressure(&self) -> Result<u8, String>;
 }
 
 static HOST: parking_lot::RwLock<Option<Arc<dyn Host>>> = parking_lot::RwLock::new(None);
@@ -156,22 +172,9 @@ pub fn system_language() -> String {
         .unwrap_or_default()
 }
 
-static CAPTURE_SLOTS: AtomicU32 = AtomicU32::new(1);
-
-pub fn next_slot() -> u32 {
-    CAPTURE_SLOTS.fetch_add(1, Ordering::Relaxed)
-}
-
-pub fn register_frame_sink(
-    _slot: u32,
-    _sink: Arc<dyn Fn(crate::sysvideo::Frame) + Send + Sync>,
-    _fatal: tokio::sync::mpsc::UnboundedSender<String>,
-) {
-}
-
-pub fn filter_capture_frames(_slot: u32, _admit: Arc<dyn Fn() -> bool + Send + Sync>) {}
-
-pub fn unregister_frame_sink(_slot: u32) {}
+pub use crate::capture_sinks::{
+    filter_capture_frames, next_slot, register_frame_sink, unregister_frame_sink,
+};
 
 pub(crate) fn dispatch(_action: impl FnOnce(&mut JNIEnv<'_>, &JObject<'_>) + Send + 'static) {}
 
@@ -359,51 +362,103 @@ pub async fn install_update(path: &std::path::Path, version: u64) -> Result<bool
 }
 
 pub fn display_size() -> Result<(u32, u32), String> {
-    Err(NOT_YET.into())
+    host().ok_or(NO_APP)?.display_size()
 }
 
 pub fn camera_devices() -> Result<Vec<crate::state::CameraDevice>, String> {
-    Err(NOT_YET.into())
+    host().ok_or(NO_APP)?.camera_devices()
 }
 
 pub async fn start_screen_share(
-    _slot: u32,
-    _width: u32,
-    _height: u32,
-    _fps: u32,
+    slot: u32,
+    width: u32,
+    height: u32,
+    fps: u32,
 ) -> Result<(), String> {
-    Err(NOT_YET.into())
+    let started = host()
+        .ok_or(NO_APP)?
+        .start_screen_share(slot, width, height, fps);
+    if answered_within(SCREEN_CONSENT, started, SCREEN_TIMED_OUT).await? {
+        Ok(())
+    } else {
+        Err(SCREEN_REFUSED.into())
+    }
 }
 
+/// Asked on its own, before the app announces a share, as `android.rs` asks.
 pub async fn request_screen_capture() -> Result<(), String> {
-    Err(NOT_YET.into())
+    let granted = host().ok_or(NO_APP)?.request_screen_capture();
+    if answered_within(SCREEN_CONSENT, granted, SCREEN_TIMED_OUT).await? {
+        Ok(())
+    } else {
+        Err(SCREEN_REFUSED.into())
+    }
 }
 
 pub async fn screen_capture_pressure() -> Result<u8, String> {
-    Err(NOT_YET.into())
+    host().ok_or(NO_APP)?.screen_capture_pressure()
 }
 
 pub async fn resize_screen_share(
-    _slot: u32,
-    _settings: crate::sysvideo::Settings,
+    slot: u32,
+    settings: crate::sysvideo::Settings,
 ) -> Result<(), String> {
-    Err(NOT_YET.into())
+    let resized = host().ok_or(NO_APP)?.resize_screen_share(
+        slot,
+        settings.width,
+        settings.height,
+        settings.fps,
+    );
+    let applied = answered_within(CAMERA_START, resized, SCREEN_TIMED_OUT).await?;
+    if applied {
+        Ok(())
+    } else {
+        Err("Android screen capture could not change its budget".into())
+    }
 }
 
 pub async fn start_camera_capture(
-    _slot: u32,
-    _device: Option<String>,
-    _width: u32,
-    _height: u32,
-    _fps: u32,
+    slot: u32,
+    device: Option<String>,
+    width: u32,
+    height: u32,
+    fps: u32,
 ) -> Result<(), String> {
-    Err(NOT_YET.into())
+    let started = host()
+        .ok_or(NO_APP)?
+        .start_camera_capture(slot, device, width, height, fps);
+    if answered_within(CAMERA_START, started, CAMERA_TIMED_OUT).await? {
+        Ok(())
+    } else {
+        Err("The camera could not be opened.".into())
+    }
 }
 
-pub fn stop_screen_share(_slot: u32) {}
+/// Never waited on: callers may be dropping a publication.
+pub fn stop_screen_share(slot: u32) {
+    if let Some(Err(error)) = host().map(|host| host.stop_screen_share(slot)) {
+        tracing::warn!(%error, "Couldn't stop an Android capture");
+    }
+}
 
-pub fn stop_camera_capture(_slot: u32) {}
+pub fn stop_camera_capture(slot: u32) {
+    if let Some(Err(error)) = host().map(|host| host.stop_camera_capture(slot)) {
+        tracing::warn!(%error, "Couldn't stop an Android capture");
+    }
+}
 
-pub async fn stop_camera_capture_wait(_slot: u32) -> Result<(), String> {
-    Ok(())
+pub async fn stop_camera_capture_wait(slot: u32) -> Result<(), String> {
+    host().ok_or(NO_APP)?.stop_camera_capture_wait(slot).await
+}
+
+const SCREEN_CONSENT: Duration = Duration::from_secs(60);
+const CAMERA_START: Duration = Duration::from_secs(20);
+const SCREEN_TIMED_OUT: &str = "The screen capture request timed out.";
+const CAMERA_TIMED_OUT: &str = "The camera did not start in time.";
+const SCREEN_REFUSED: &str = "Screen sharing was refused.";
+
+async fn answered_within<T>(limit: Duration, answer: Later<T>, late: &str) -> Result<T, String> {
+    tokio::time::timeout(limit, answer)
+        .await
+        .map_err(|_| late.to_string())?
 }

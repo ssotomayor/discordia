@@ -114,6 +114,46 @@ impl Platform for Host {
     fn cancel_update(&self) -> Result<(), CoreError> {
         Ok(())
     }
+    fn camera_devices(&self) -> Result<Vec<video::CameraDevice>, CoreError> {
+        Ok(Vec::new())
+    }
+    async fn start_camera_capture(
+        &self,
+        _: u32,
+        _: Option<String>,
+        _: u32,
+        _: u32,
+        _: u32,
+    ) -> Result<bool, CoreError> {
+        Ok(false)
+    }
+    fn stop_camera_capture(&self, _: u32) -> Result<(), CoreError> {
+        Ok(())
+    }
+    async fn stop_camera_capture_wait(&self, _: u32) -> Result<(), CoreError> {
+        Ok(())
+    }
+    fn display_size(&self) -> Result<ScreenSize, CoreError> {
+        Ok(ScreenSize {
+            width: 1080,
+            height: 2400,
+        })
+    }
+    async fn request_screen_capture(&self) -> Result<bool, CoreError> {
+        Ok(false)
+    }
+    async fn start_screen_share(&self, _: u32, _: u32, _: u32, _: u32) -> Result<bool, CoreError> {
+        Ok(false)
+    }
+    async fn resize_screen_share(&self, _: u32, _: u32, _: u32, _: u32) -> Result<bool, CoreError> {
+        Ok(false)
+    }
+    fn stop_screen_share(&self, _: u32) -> Result<(), CoreError> {
+        Ok(())
+    }
+    fn screen_capture_pressure(&self) -> Result<u8, CoreError> {
+        Ok(0)
+    }
 }
 
 #[derive(Default)]
