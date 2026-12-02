@@ -4,27 +4,37 @@ import com.discordia.app.i18n.Language
 import com.discordia.app.model.AttachmentDraft
 import com.discordia.app.model.BackupSummary
 import com.discordia.app.model.BlobServers
+import com.discordia.app.model.Bookmarks
+import com.discordia.app.model.BotCommandSet
+import com.discordia.app.model.CameraPreview
 import com.discordia.app.model.Channel
 import com.discordia.app.model.ChannelAccess
 import com.discordia.app.model.ChannelKind
 import com.discordia.app.model.ChannelPosition
-import com.discordia.app.model.CameraPreview
 import com.discordia.app.model.ChatWindow
+import com.discordia.app.model.CommandArg
+import com.discordia.app.model.CommandNote
 import com.discordia.app.model.ConnectionStatus
 import com.discordia.app.model.Contact
+import com.discordia.app.model.CroppedImage
 import com.discordia.app.model.DirectoryAnswer
 import com.discordia.app.model.DividerStyle
 import com.discordia.app.model.DmCall
 import com.discordia.app.model.DmRow
+import com.discordia.app.model.EventDraft
+import com.discordia.app.model.FilePolicy
 import com.discordia.app.model.FoundIdentity
 import com.discordia.app.model.Gif
 import com.discordia.app.model.Guild
+import com.discordia.app.model.GuildEvents
 import com.discordia.app.model.Identity
 import com.discordia.app.model.IdentityDraft
 import com.discordia.app.model.KnownServer
 import com.discordia.app.model.LastSession
 import com.discordia.app.model.Member
 import com.discordia.app.model.MentionCandidate
+import com.discordia.app.model.MessageRow
+import com.discordia.app.model.MessageSearch
 import com.discordia.app.model.MyAccount
 import com.discordia.app.model.MyVoice
 import com.discordia.app.model.ProfileCard
@@ -33,6 +43,7 @@ import com.discordia.app.model.RelayCount
 import com.discordia.app.model.Role
 import com.discordia.app.model.RulesPrompt
 import com.discordia.app.model.Selection
+import com.discordia.app.model.ServerLimits
 import com.discordia.app.model.Session
 import com.discordia.app.model.SoundboardSound
 import com.discordia.app.model.StickerShelf
@@ -394,4 +405,48 @@ interface Core : SettingsCore {
     /** `error_toast`, in the core's English. */
     val errorToast: StateFlow<String?>
     fun dismissToast()
+
+    // Jumping to a message (`message_jump`): pages back until it is held, then [ChatWindow.jump] names it.
+    /** [atMillis] is a time the message is no later than; once older history is held without it, it is given up. */
+    fun jumpTo(channelId: String, messageId: String, atMillis: Long)
+    fun jumpHandled()
+
+    // Chat tools (`chat_tools.rs`), where [ChatWindow.stickers] (`server_chat_tools`).
+    /** `SearchMessages` from [offset], a page of up to 100 rows; no answer within 30 s is the failure. */
+    suspend fun searchMessages(channelId: String, search: MessageSearch, offset: Int): Result<List<MessageRow>>
+
+    /** The selected guild's, fetched with [refreshStickers]; the default until it answers. */
+    val filePolicy: StateFlow<FilePolicy>
+    val serverLimits: StateFlow<ServerLimits>
+    fun setGuildFilePolicy(guildId: String, policy: FilePolicy)
+
+    // Polls (`polls.rs`), where [ChatWindow.polls]. The core shows my vote before the server confirms it.
+    /** [durationSecs] null is "Until I end it". */
+    fun createPoll(channelId: String, question: String, options: List<String>, anonymous: Boolean, multiple: Boolean, changeable: Boolean, durationSecs: Int?)
+    fun votePoll(channelId: String, messageId: String, choices: List<Int>)
+    fun closePoll(channelId: String, messageId: String)
+
+    // Events (`events.rs`): the core fetches them once per guild and session (`use_guild_events`).
+    val guildEvents: StateFlow<GuildEvents>
+
+    /** [eventId] null creates one; the draft is already `validated`. */
+    fun saveGuildEvent(guildId: String, eventId: String?, draft: EventDraft)
+    fun deleteGuildEvent(guildId: String, eventId: String)
+
+    /** `read_file_with_limit` at the guild's avatar limit: a picture the core wrote, for [EventDraft.cover]. */
+    suspend fun prepareEventCover(guildId: String, path: String): Result<CroppedImage>
+
+    // Saved messages (`bookmarks.rs`): sealed on this device to the account; a row toggles with [toggleBookmark].
+    val bookmarks: StateFlow<Bookmarks>
+    fun removeBookmark(conversation: String, messageId: String)
+    fun reloadBookmarks()
+
+    // Bot commands (`bot_commands.rs`); who may run one is the server's to decide (traps 5, 37).
+    /** The selected guild's bots, each with the commands my permissions allow. */
+    val botCommands: StateFlow<List<BotCommandSet>>
+    fun invokeCommand(guildId: String, channelId: String, botPubkey: String, command: String, args: List<CommandArg>)
+
+    /** `command_notes`: bots' private answers, at most 20, oldest first. */
+    val commandNotes: StateFlow<List<CommandNote>>
+    fun dismissCommandNote(invocationId: String)
 }

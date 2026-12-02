@@ -98,6 +98,9 @@ import com.discordia.app.ui.media.mediaPanelVisible
 import com.discordia.app.ui.media.mediaStarted
 import com.discordia.app.ui.voice.SignalInfo
 import com.discordia.app.ui.voice.SoundboardPopover
+import com.discordia.app.ui.tools.BotCommandsSection
+import com.discordia.app.ui.tools.ToolsViewModel
+import com.discordia.app.ui.tools.commandChannel
 import com.discordia.app.ui.voice.VoiceInviteDialog
 import com.discordia.app.ui.voice.VoiceMenu
 import com.discordia.app.ui.voice.VoiceMenuActions
@@ -302,6 +305,8 @@ private fun WorkspaceOverlays(
     val toast by core.errorToast.collectAsStateWithLifecycle()
     val occupants by core.voiceOccupants.collectAsStateWithLifecycle()
     val video by core.video.collectAsStateWithLifecycle()
+    val commandSets by core.botCommands.collectAsStateWithLifecycle()
+    val tools: ToolsViewModel = viewModel(factory = AppViewModel.Factory)
     var origin by remember { mutableStateOf(Offset.Zero) }
     val close = { vm.show(null) }
     val overlay = vm.overlay
@@ -522,7 +527,16 @@ private fun WorkspaceOverlays(
                     core.startDm(card.pubkey)
                 },
                 onClose = core::closeProfile,
-            )
+            ) {
+                val set = commandSets.firstOrNull { it.botPubkey == card.pubkey }
+                val guildId = selection.guildId
+                if (set != null && guildId != null) {
+                    val channel = commandChannel(selection, channels)
+                    BotCommandsSection(set, channel?.name) { command ->
+                        channel?.let { tools.press(guildId, it.id, set.botPubkey, command) }
+                    }
+                }
+            }
         }
         switchPrompt?.let { SwitchConfirmDialog(it, onSwitch = core::confirmSwitch, onStay = core::cancelSwitch) }
         rules?.let { RulesPromptDialog(it, onAccept = core::acceptRules, onDecline = core::declineRules) }

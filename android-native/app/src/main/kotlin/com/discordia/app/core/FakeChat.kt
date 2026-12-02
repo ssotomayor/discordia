@@ -2,6 +2,7 @@ package com.discordia.app.core
 
 import android.graphics.BitmapFactory
 import com.discordia.app.model.AttachmentDraft
+import com.discordia.app.model.Bookmarks
 import com.discordia.app.model.CallOutcome
 import com.discordia.app.model.CallRecord
 import com.discordia.app.model.Channel
@@ -17,13 +18,20 @@ import com.discordia.app.model.ImageRef
 import com.discordia.app.model.MentionCandidate
 import com.discordia.app.model.MessageCard
 import com.discordia.app.model.MessageRow
+import com.discordia.app.model.MessageSearch
 import com.discordia.app.model.Node
+import com.discordia.app.model.Poll
 import com.discordia.app.model.Rank
 import com.discordia.app.model.ReactionChip
 import com.discordia.app.model.ReplyPreview
+import com.discordia.app.model.SavedMessage
 import com.discordia.app.model.Sticker
 import com.discordia.app.model.UnicodeEmoji
 import com.discordia.app.model.VoiceInviteCard
+import com.discordia.app.ui.chat.JumpStep
+import com.discordia.app.ui.chat.jumpStep
+import com.discordia.app.ui.tools.choose
+import com.discordia.app.ui.tools.searchPage
 import java.io.File
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +52,7 @@ internal class FakeChat(
     private val operator: () -> Boolean,
     private val media: FakeMedia,
     private val guildName: (String) -> String,
+    private val origin: () -> String?,
 ) {
     private val flow = MutableStateFlow<ChatWindow?>(null)
     val window: StateFlow<ChatWindow?> = flow.asStateFlow()
@@ -55,7 +64,10 @@ internal class FakeChat(
     private data class Stored(val row: MessageRow, val reactors: Map<String, List<String>>)
 
     private val histories = HashMap<String, History>()
-    private val bookmarks = HashSet<String>()
+    private val bookmarkFlow = MutableStateFlow(Bookmarks())
+    val bookmarks: StateFlow<Bookmarks> = bookmarkFlow.asStateFlow()
+    private var jump: Pair<String, String>? = null
+    private var jumpAt = 0L
     private val recentFlow = MutableStateFlow<List<String>>(emptyList())
     val recent: StateFlow<List<String>> = recentFlow.asStateFlow()
 
@@ -123,6 +135,7 @@ internal class FakeChat(
             delay(LOAD)
             histories[channel.id] = sample(channel)
             publish()
+            stepJump()
         }
     }
 
@@ -189,10 +202,108 @@ internal class FakeChat(
     fun pin(channelId: String, messageId: String, pinned: Boolean) =
         update(channelId, messageId) { it.copy(row = it.row.copy(pinned = pinned)) }
 
+    /** `bookmarks::toggle`: the newest saved goes first. */
     fun toggleBookmark(channelId: String, messageId: String) {
-        if (!bookmarks.add(messageId)) bookmarks.remove(messageId)
+        val row = histories[channelId]?.rows?.firstOrNull { it.row.id == messageId }?.row ?: return
+        val open = channel ?: return
+        val peer = dmPeers[channelId]
+        val key = peer?.let { "dm:${it.key}" } ?: "channel:${origin()}/${open.guildId}/$channelId"
+        val held = bookmarkFlow.value.messages
+        val next = if (held.any { it.conversation == key && it.id == messageId }) {
+            held.filterNot { it.conversation == key && it.id == messageId }
+        } else {
+            val label = peer?.let { "@${it.name}" } ?: "${guildName(open.guildId)} · #${open.name}"
+            val image = row.image?.media
+            listOf(
+                SavedMessage(key, label, origin().takeIf { peer == null }, row.id, row.authorName, row.content, row.createdAtMillis, image, image != null || row.dmImage != null, row.attachment?.name),
+            ) + held
+        }
+        bookmarkFlow.value = bookmarkFlow.value.copy(messages = next)
         publish()
     }
+
+    fun removeBookmark(conversation: String, messageId: String) {
+        bookmarkFlow.value = bookmarkFlow.value.copy(messages = bookmarkFlow.value.messages.filterNot { it.conversation == conversation && it.id == messageId })
+        publish()
+    }
+
+    /** The sealed store opens a moment after sign-in; rows offer Save only once it has. */
+    fun loadBookmarks() {
+        bookmarkFlow.value = bookmarkFlow.value.copy(busy = true, error = false)
+        publish()
+        scope.launch {
+            delay(LOAD)
+            bookmarkFlow.value = bookmarkFlow.value.copy(loaded = true, busy = false)
+            publish()
+        }
+    }
+
+    /** `ChatView`'s jump effect, run again whenever history changes. */
+    fun jumpTo(channelId: String, messageId: String, atMillis: Long) {
+        jump = channelId to messageId
+        jumpAt = atMillis
+        stepJump()
+    }
+
+    fun jumpHandled() {
+        if (jump != null && flow.value?.jump != null) jump = null
+        publish()
+    }
+
+    private fun stepJump() {
+        val (channelId, target) = jump ?: return
+        val history = histories[channelId]
+        val held = history?.rows?.map { it.row.id }.orEmpty()
+        val oldest = history?.let { h -> h.rows.getOrNull(h.from)?.row?.createdAtMillis }
+        val step = jumpStep(channel?.id == channelId, channelId in dmPeers, held.drop(history?.from ?: 0), oldest, target, jumpAt)
+        when (step) {
+            JumpStep.Show, JumpStep.Wait -> publish()
+            JumpStep.GiveUp -> {
+                jump = null
+                publish()
+            }
+            is JumpStep.Fetch -> {
+                if (history == null || history.from == 0) {
+                    jump = null
+                    return
+                }
+                history.from = (history.from - PAGE).coerceAtLeast(0)
+                stepJump()
+            }
+        }
+    }
+
+    /** The server's `search_messages`, over everything this fake holds for the channel. */
+    suspend fun search(channelId: String, search: MessageSearch, offset: Int): Result<List<MessageRow>> {
+        delay(GIF_SEARCH)
+        val history = histories[channelId] ?: return Result.success(emptyList())
+        val myKey = me()?.first
+        return Result.success(searchPage(history.rows.map { dress(it, myKey) }, search, offset))
+    }
+
+    fun createPoll(channelId: String, question: String, options: List<String>, anonymous: Boolean, multiple: Boolean, changeable: Boolean, durationSecs: Int?) {
+        val poll = Poll(
+            options = options,
+            anonymous = anonymous,
+            multiple = multiple,
+            changeable = changeable,
+            closesAtMillis = durationSecs?.let { System.currentTimeMillis() + it * 1000L },
+            closedAtMillis = null,
+            counts = options.map { 0 },
+            voters = if (anonymous) emptyList() else options.map { emptyList<String>() },
+            mine = emptyList(),
+            canEnd = true,
+        )
+        post(channelId, question, null) { it.copy(card = MessageCard.Poll, poll = poll, replyExcerpt = excerpt(question, false)) }
+    }
+
+    fun votePoll(channelId: String, messageId: String, choices: List<Int>) {
+        val myName = me()?.second ?: return
+        update(channelId, messageId) { stored -> stored.copy(row = stored.row.copy(poll = stored.row.poll?.let { choose(it, myName, choices) })) }
+    }
+
+    fun closePoll(channelId: String, messageId: String) =
+        update(channelId, messageId) { stored -> stored.copy(row = stored.row.copy(poll = stored.row.poll?.copy(closedAtMillis = System.currentTimeMillis()))) }
 
     fun retry(messageId: String) {
         val channelId = histories.entries.firstOrNull { (_, h) -> h.rows.any { it.row.id == messageId } }?.key ?: return
@@ -366,7 +477,8 @@ internal class FakeChat(
         val history = histories[open.id] ?: return
         val myKey = me()?.first
         val rows = history.rows.drop(history.from).map { stored -> dress(stored, myKey) }
-        flow.value = windowOf(open, loading = false, rows, history.from > 0, history.firstUnread, history.unread)
+        val target = jump?.takeIf { it.first == open.id }?.second?.takeIf { id -> rows.any { it.id == id } }
+        flow.value = windowOf(open, loading = false, rows, history.from > 0, history.firstUnread, history.unread).copy(jump = target)
     }
 
     /** What the real core computes per viewer: reactions as mine and names, permissions, bookmarks. */
@@ -381,8 +493,9 @@ internal class FakeChat(
             canEdit = mine && row.card != MessageCard.Poll,
             canDelete = mine || operator(),
             canPin = operator(),
-            canBookmark = true,
-            bookmarked = row.id in bookmarks,
+            canBookmark = bookmarkFlow.value.loaded && !bookmarkFlow.value.busy,
+            bookmarked = bookmarkFlow.value.messages.any { it.id == row.id },
+            poll = row.poll?.copy(canEnd = mine || operator()),
         )
     }
 
@@ -415,6 +528,8 @@ internal class FakeChat(
         gifs = true,
         stickers = channel.id !in dmPeers,
         dmPeer = dmPeers[channel.id]?.key,
+        polls = channel.id !in dmPeers,
+        manageGuild = channel.id !in dmPeers && operator(),
     )
 
     /** `quick_reactions`: the latest usable here, topped up from the defaults. */
@@ -513,7 +628,39 @@ internal class FakeChat(
             image = ImageRef(STICKERS[0].media, 160, 160, null, uploadPending = false, sticker = true)))
         add(row("${channel.id}-file", channel.id, bruno.first, bruno.second, 0, "",
             attachment = FileRef("notes.pdf", NOTES, 245_000, now + 6 * DAY)))
-        add(row("${channel.id}-poll", channel.id, chiara.first, chiara.second, 0, "Saturday or Sunday?", card = MessageCard.Poll))
+        add(
+            row("${channel.id}-poll", channel.id, chiara.first, chiara.second, 0, "Saturday or Sunday?", card = MessageCard.Poll).copy(
+                poll = Poll(
+                    options = listOf("Saturday", "Sunday", "Either"),
+                    anonymous = false,
+                    multiple = false,
+                    changeable = true,
+                    closesAtMillis = now + 26 * 60 * MINUTE,
+                    closedAtMillis = null,
+                    counts = listOf(2, 1, 0),
+                    voters = listOf(listOf(ana.second, bruno.second), listOf(chiara.second), emptyList()),
+                    mine = emptyList(),
+                    canEnd = false,
+                ),
+            ),
+        )
+        add(
+            row("${channel.id}-poll-closed", channel.id, ana.first, ana.second, 0, "Pizza toppings?", card = MessageCard.Poll).copy(
+                poll = Poll(
+                    options = listOf("Mushroom", "Pineapple", "Olives"),
+                    anonymous = true,
+                    multiple = true,
+                    changeable = false,
+                    closesAtMillis = null,
+                    closedAtMillis = now - MINUTE,
+                    counts = listOf(3, 1, 2),
+                    voters = emptyList(),
+                    mine = listOf(0, 2),
+                    canEnd = false,
+                ),
+            ),
+        )
+        add(row("${channel.id}-event", channel.id, BOT_KEY, "dice", 0, "Catan night", card = MessageCard.EventNotice, bot = true).copy(eventChannelId = "${channel.guildId}/voice"))
         add(row("${channel.id}-pinned", channel.id, ana.first, ana.second, 0, "house rules: be kind, no spoilers without bars", pinned = true))
         add(row("${channel.id}-bot", channel.id, BOT_KEY, "dice", 0, "rolled a 17", bot = true))
         add(row("${channel.id}-me", channel.id, bruno.first, bruno.second, 0, "@$myName you're up next", mentionsMe = true, rank = Rank("Regular", "⭐")))

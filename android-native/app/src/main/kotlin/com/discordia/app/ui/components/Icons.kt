@@ -196,6 +196,19 @@ object DxIcons {
     )
     val Check = stroke("check", "M20 6L9 17L4 12", width = 2.5f)
     val Search = stroke("search", "M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0", "M21 21L16.65 16.65")
+    val Pin = stroke(
+        "pin",
+        "M12 17L12 22",
+        "M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24z",
+    )
+    val Sliders = stroke(
+        "sliders",
+        "M4 21L4 14", "M4 10L4 3", "M12 21L12 12", "M12 8L12 3", "M20 21L20 16", "M20 12L20 3",
+        "M1 14L7 14", "M9 8L15 8", "M17 16L23 16",
+    )
+    val Calendar = stroke("calendar", "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2Z", "M16 3L16 7", "M8 3L8 7", "M3 11L21 11")
+    val Bookmark = stroke("bookmark", "M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z")
+    val Poll = stroke("poll", "M4 6L14 6", "M4 12L20 12", "M4 18L10 18")
     val SignalPoor = stroke("signal_poor","M5 20v-4", "M12 20v-9", "M19 20V5", faded = setOf(2))
     val SignalLost = stroke("signal_lost", "M5 20v-4", "M12 20v-9", "M19 20V5", faded = setOf(1, 2))
 

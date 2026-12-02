@@ -4,6 +4,8 @@ import com.discordia.app.i18n.Language
 import com.discordia.app.model.AttachmentDraft
 import com.discordia.app.model.BackupSummary
 import com.discordia.app.model.BlobServers
+import com.discordia.app.model.Bookmarks
+import com.discordia.app.model.BotCommandSet
 import com.discordia.app.model.CallOutcome
 import com.discordia.app.model.CallRecord
 import com.discordia.app.model.CameraPreview
@@ -12,8 +14,11 @@ import com.discordia.app.model.ChannelAccess
 import com.discordia.app.model.ChannelKind
 import com.discordia.app.model.ChannelPosition
 import com.discordia.app.model.ChatWindow
+import com.discordia.app.model.CommandArg
+import com.discordia.app.model.CommandNote
 import com.discordia.app.model.ConnectionStatus
 import com.discordia.app.model.Contact
+import com.discordia.app.model.CroppedImage
 import com.discordia.app.model.CustomEmoji
 import com.discordia.app.model.DirectoryAnswer
 import com.discordia.app.model.DividerStyle
@@ -21,9 +26,12 @@ import com.discordia.app.model.DmCall
 import com.discordia.app.model.DmImageStatus
 import com.discordia.app.model.DmLast
 import com.discordia.app.model.DmRow
+import com.discordia.app.model.EventDraft
+import com.discordia.app.model.FilePolicy
 import com.discordia.app.model.FoundIdentity
 import com.discordia.app.model.Gif
 import com.discordia.app.model.Guild
+import com.discordia.app.model.GuildEvents
 import com.discordia.app.model.Identity
 import com.discordia.app.model.IdentityDraft
 import com.discordia.app.model.KnownGuild
@@ -31,6 +39,8 @@ import com.discordia.app.model.KnownServer
 import com.discordia.app.model.LastSession
 import com.discordia.app.model.Member
 import com.discordia.app.model.MentionCandidate
+import com.discordia.app.model.MessageRow
+import com.discordia.app.model.MessageSearch
 import com.discordia.app.model.MyAccount
 import com.discordia.app.model.MyVoice
 import com.discordia.app.model.ProfileCard
@@ -39,6 +49,7 @@ import com.discordia.app.model.RelayCount
 import com.discordia.app.model.Role
 import com.discordia.app.model.RulesPrompt
 import com.discordia.app.model.Selection
+import com.discordia.app.model.ServerLimits
 import com.discordia.app.model.ServerReach
 import com.discordia.app.model.Session
 import com.discordia.app.model.SoundboardSound
@@ -152,6 +163,7 @@ class FakeCore private constructor(
     private var callScheduled = false
 
     private fun signedIn() {
+        fakeChat.loadBookmarks()
         if (callScheduled) return
         callScheduled = true
         call.scheduleIncoming(PEOPLE[1].pubkey, after = INCOMING_AFTER)
@@ -226,8 +238,23 @@ class FakeCore private constructor(
         operator = { sessionFlow.value?.isOperator == true },
         media = blobs,
         guildName = { id -> workspace.guilds.value.firstOrNull { it.id == id }?.name.orEmpty() },
+        origin = { sessionFlow.value?.server?.label },
     )
     override val chat: StateFlow<ChatWindow?> = fakeChat.window
+    override val bookmarks: StateFlow<Bookmarks> = fakeChat.bookmarks
+
+    private val tools = FakeTools(
+        scope,
+        me = { activeFlow.value?.pubkey },
+        operator = { sessionFlow.value?.isOperator == true },
+        members = { workspace.members.value },
+        media = blobs,
+    )
+    override val filePolicy: StateFlow<FilePolicy> = tools.filePolicy
+    override val serverLimits: StateFlow<ServerLimits> = tools.serverLimits
+    override val guildEvents: StateFlow<GuildEvents> = tools.guildEvents
+    override val botCommands: StateFlow<List<BotCommandSet>> = tools.botCommands
+    override val commandNotes: StateFlow<List<CommandNote>> = tools.notes
     override val recentEmoji: StateFlow<List<String>> = fakeChat.recent
 
     init {
@@ -423,6 +450,7 @@ class FakeCore private constructor(
         pendingSwitch = null
         media.left()
         fakeChat.close()
+        tools.clear()
         sessionFlow.value = null
         connectionFlow.value = ConnectionStatus.Disconnected
         workspace.clear()
@@ -442,6 +470,7 @@ class FakeCore private constructor(
             ?: channels.value.filter { it.guildId == guildId && it.kind == ChannelKind.Text }
                 .minWithOrNull(compareBy<Channel> { it.position }.thenBy { it.name })?.id
         workspace.select(guildId)
+        tools.select(guildId)
         selectionFlow.value = Selection(dmMode = false, guildId = guildId, channelId = null)
         dmProfileFlow.value = null
         channel?.let(this::selectChannel)
@@ -451,7 +480,10 @@ class FakeCore private constructor(
     override fun selectChannel(channelId: String) {
         val channel = channels.value.firstOrNull { it.id == channelId } ?: return
         remembered[channel.guildId] = channelId
-        if (selectionFlow.value.guildId != channel.guildId) workspace.select(channel.guildId)
+        if (selectionFlow.value.guildId != channel.guildId) {
+            workspace.select(channel.guildId)
+            tools.select(channel.guildId)
+        }
         selectionFlow.value = Selection(dmMode = false, guildId = channel.guildId, channelId = channelId)
         dmProfileFlow.value = null
         workspace.markRead(channelId)
@@ -492,6 +524,7 @@ class FakeCore private constructor(
     override fun sendGif(channelId: String, gifId: String, replyTo: String?): Result<Unit> = fakeChat.sendGif(channelId, gifId, replyTo)
 
     override fun refreshStickers() {
+        tools.publish()
         val guildId = selectionFlow.value.guildId ?: return
         val held = stickerFlow.value.takeIf { it.guildId == guildId }?.stickers ?: FakeChat.STICKERS
         stickerFlow.value = StickerShelf(guildId, held, canManage = sessionFlow.value?.isOperator == true, maxBytes = STICKER_BYTES)
@@ -904,6 +937,41 @@ class FakeCore private constructor(
     override fun dismissToast() {
         toastFlow.value = null
     }
+
+    // Jumps, chat tools, polls, events, bookmarks, bot commands.
+
+    override fun jumpTo(channelId: String, messageId: String, atMillis: Long) = fakeChat.jumpTo(channelId, messageId, atMillis)
+    override fun jumpHandled() = fakeChat.jumpHandled()
+
+    override suspend fun searchMessages(channelId: String, search: MessageSearch, offset: Int): Result<List<MessageRow>> =
+        fakeChat.search(channelId, search, offset)
+
+    override fun setGuildFilePolicy(guildId: String, policy: FilePolicy) = tools.setPolicy(guildId, policy)
+
+    override fun createPoll(
+        channelId: String,
+        question: String,
+        options: List<String>,
+        anonymous: Boolean,
+        multiple: Boolean,
+        changeable: Boolean,
+        durationSecs: Int?,
+    ) = fakeChat.createPoll(channelId, question, options, anonymous, multiple, changeable, durationSecs)
+
+    override fun votePoll(channelId: String, messageId: String, choices: List<Int>) = fakeChat.votePoll(channelId, messageId, choices)
+    override fun closePoll(channelId: String, messageId: String) = fakeChat.closePoll(channelId, messageId)
+
+    override fun saveGuildEvent(guildId: String, eventId: String?, draft: EventDraft) = tools.save(guildId, eventId, draft)
+    override fun deleteGuildEvent(guildId: String, eventId: String) = tools.delete(guildId, eventId)
+    override suspend fun prepareEventCover(guildId: String, path: String): Result<CroppedImage> = tools.prepareCover(guildId, path)
+
+    override fun removeBookmark(conversation: String, messageId: String) = fakeChat.removeBookmark(conversation, messageId)
+    override fun reloadBookmarks() = fakeChat.loadBookmarks()
+
+    override fun invokeCommand(guildId: String, channelId: String, botPubkey: String, command: String, args: List<CommandArg>) =
+        tools.invoke(channelId, botPubkey, command, args)
+
+    override fun dismissCommandNote(invocationId: String) = tools.dismissNote(invocationId)
 
     private class SampleServer(val known: KnownServer, val operator: Boolean)
 

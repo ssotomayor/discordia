@@ -336,11 +336,12 @@ private const val MAX_STICKER_NAME = 32
 
 /** The attach button's menu, above it: Image, and File where the server takes files. */
 @Composable
-fun AttachMenu(files: Boolean, onImage: () -> Unit, onFile: () -> Unit, modifier: Modifier = Modifier) {
+fun AttachMenu(files: Boolean, poll: Boolean, onImage: () -> Unit, onFile: () -> Unit, onPoll: () -> Unit, modifier: Modifier = Modifier) {
     val colors = Ember.colors
     Column(modifier.width(144.dp).popoverFrame(colors.panelSolid, colors.border).padding(4.dp)) {
         AttachItem(DxIcons.Image, t("Image"), onImage)
         if (files) AttachItem(DxIcons.Paperclip, t("File"), onFile)
+        if (poll) AttachItem(DxIcons.Poll, t("Poll"), onPoll)
     }
 }
 
