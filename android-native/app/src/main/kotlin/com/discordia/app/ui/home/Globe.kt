@@ -11,7 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -74,8 +74,9 @@ fun Globe(pins: List<GlobePin>, selected: String?, height: Dp, onPick: (String) 
     val latestPins by rememberUpdatedState(pins)
     val pick by rememberUpdatedState(onPick)
 
-    val dots by produceState(emptyList<SpherePoint>(), radiusDp) {
-        value = if (radiusDp <= 0.0) emptyList() else withContext(Dispatchers.Default) { GlobeGeometry.dots(radiusDp, GlobeLand.load(assets)) }
+    var dots by remember { mutableStateOf(emptyList<SpherePoint>()) }
+    LaunchedEffect(radiusDp) {
+        dots = if (radiusDp <= 0.0) emptyList() else withContext(Dispatchers.Default) { GlobeGeometry.dots(radiusDp, GlobeLand.load(assets)) }
     }
 
     LaunchedEffect(selected) {
