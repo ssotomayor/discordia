@@ -4,15 +4,13 @@ use dioxus_grid_layout::NoDrag;
 use serde_json::Value;
 
 use crate::chat_view::{
-    PAGE_SIZE, composer_locked, quick_reactions, rank_of, reply_excerpt, shown_quote,
-    spaced_mentions,
+    DeliveryMark, PAGE_SIZE, composer_locked, delivery_look, rank_of, shown_quote, spaced_mentions,
 };
+pub(crate) use crate::compose::EMOJIS;
+use crate::compose::{EMOJI_TABLE, guild_emojis_of, note_emoji_used, quick_reactions, react_in_dm};
 use crate::identity::discriminator;
 use crate::protocol::{ClientMessage, GuildEmoji, Id, Message};
 use crate::state::{use_app_state, use_gateway};
-
-use crate::emoji::EMOJI_TABLE;
-pub(crate) use crate::emoji::EMOJIS;
 
 /// Where each CLDR group starts and ends in `EMOJIS`.
 static EMOJI_GROUPS: std::sync::LazyLock<Vec<(emojis::Group, std::ops::Range<usize>)>> =
@@ -294,17 +292,12 @@ struct PendingImage {
 
 /// Who reacted, for the pill's hover label: names resolved now (trap 8), you first.
 fn reactors(state: &crate::state::AppState, users: &[String], me: Option<&str>) -> String {
-    const SHOWN: usize = 12;
+    let (you, others) = crate::chat_view::reactor_names(state, users, me);
     let mut names = Vec::new();
-    if me.is_some_and(|me| users.iter().any(|u| u == me)) {
+    if you {
         names.push(crate::i18n::text("You", &[]));
     }
-    let others = users.iter().filter(|u| Some(u.as_str()) != me);
-    names.extend(
-        others
-            .take(SHOWN.saturating_sub(names.len()))
-            .map(|u| state.display_name(u)),
-    );
+    names.extend(others);
     let rest = users.len().saturating_sub(names.len());
     let list = names.join(", ");
     if rest == 0 {
@@ -314,19 +307,7 @@ fn reactors(state: &crate::state::AppState, users: &[String], me: Option<&str>) 
     }
 }
 
-fn upload_limit(state: &crate::state::AppState, channel_id: Id) -> usize {
-    if state.dm_of(channel_id).is_some() {
-        return crate::chat_image::MAX_DM_BYTES;
-    }
-    state
-        .channels
-        .iter()
-        .find(|c| c.id == channel_id)
-        .map(|c| state.file_policy(c.guild_id))
-        .unwrap_or_default()
-        .max_bytes
-        .min(crate::protocol::MAX_GUILD_UPLOAD_BYTES as u64) as usize
-}
+use crate::compose::upload_limit;
 
 /// A dropped file: its path, and its bytes if they could be read during the drop.
 type Dropped = (std::path::PathBuf, Option<std::sync::Arc<Vec<u8>>>);
@@ -1047,30 +1028,6 @@ fn typing_label(typers: &[String]) -> Option<String> {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum DeliveryMark {
-    None,
-    Clock,
-    Check,
-    Failed,
-}
-
-/// What an outgoing DM shows of its delivery: the mark at the row's end, and whether its
-/// text is dimmed. A phone dims in place of the clock and the check; a failure always shows.
-fn delivery_look(
-    delivery: Option<crate::nostr::delivery::Delivery>,
-    phone: bool,
-) -> (DeliveryMark, bool) {
-    use crate::nostr::delivery::Delivery;
-    match (delivery, phone) {
-        (None, _) | (Some(Delivery::Accepted), true) => (DeliveryMark::None, false),
-        (Some(Delivery::Pending), true) => (DeliveryMark::None, true),
-        (Some(Delivery::Pending), false) => (DeliveryMark::Clock, false),
-        (Some(Delivery::Accepted), false) => (DeliveryMark::Check, false),
-        (Some(Delivery::Failed), _) => (DeliveryMark::Failed, false),
-    }
-}
-
 #[component]
 pub(super) fn MessageRow(
     message: Message,
@@ -1083,7 +1040,7 @@ pub(super) fn MessageRow(
     let delivery = state.read().dm_delivery.get(&message.id).copied();
     let mut show_react = use_signal(|| false);
     let mut confirm_delete = use_signal(|| false);
-    let expires_at = super::voice_invite::message_expiry(&message);
+    let expires_at = super::message_expiry(&message);
     // Only a message arriving now slides in: history mounting on open, or a page
     // remounting on the way back up, is already there.
     let arriving = use_hook(|| {
@@ -1114,11 +1071,7 @@ pub(super) fn MessageRow(
     });
 
     let self_pubkey = state.read().self_user.as_ref().map(|u| u.pubkey.clone());
-    let mentions_me = state
-        .read()
-        .self_user
-        .as_ref()
-        .is_some_and(|u| crate::protocol::mentions_name(&message.content, &u.username));
+    let mentions_me = crate::chat_view::mentions_me(&state.read(), &message.content);
     let mention_style = if mentions_me {
         "background: color-mix(in srgb, var(--accent) 6%, transparent); box-shadow: inset 2px 0 0 var(--accent);"
     } else {
@@ -1146,7 +1099,8 @@ pub(super) fn MessageRow(
     let author_name = state
         .read()
         .display_name_or(&message.author.pubkey, &message.author.username);
-    let content_for_reply = reply_excerpt(&display_content, message.image.is_some());
+    let content_for_reply =
+        crate::chat_view::reply_excerpt(&display_content, message.image.is_some());
     let quoted = shown_quote(&message).cloned();
 
     let guild_id = crate::chat_view::guild_of(&state.read(), channel_id);
@@ -1256,23 +1210,12 @@ pub(super) fn MessageRow(
                 );
                 gateway.send(edit);
             } else {
-                let emoji = {
-                    let s = state.read();
-                    let (list, urls) = guild_emojis_of(&s, channel_id);
-                    crate::emoji::dm_emoji_tags(&text, |code| {
-                        let e = list.iter().find(|e| e.shortcode == code)?;
-                        s.saved_emoji_of(&e.image)
-                            .and_then(|saved| saved.blossom_url.clone())
-                            .or_else(|| urls.get(&e.image).cloned())
-                    })
-                    .0
-                };
-                nostr.send(crate::nostr::service::NostrCmd::Edit {
+                nostr.send(crate::compose::dm_edit(
+                    &state.read(),
                     channel_id,
                     message_id,
                     text,
-                    emoji,
-                });
+                ));
             }
             editing.set(None);
         })
@@ -1693,79 +1636,6 @@ pub(super) fn MessageRow(
     }
 }
 
-/// A DM reaction with a saved emoji carries its picture (NIP-30): the one
-/// already drawn on the message, else the blob server's copy, uploaded on
-/// first use like a message's, else the picture inline if it is small enough.
-fn react_in_dm(
-    mut state: Signal<crate::state::AppState>,
-    settings: Signal<crate::settings::ClientSettings>,
-    nostr: crate::nostr::service::NostrTx,
-    secret: Option<secp256k1::SecretKey>,
-    channel_id: Id,
-    message_id: Id,
-    emoji: String,
-) {
-    let send = move |nostr: &crate::nostr::service::NostrTx, emoji: String, picture| {
-        nostr.send(crate::nostr::service::NostrCmd::React {
-            channel_id,
-            message_id,
-            emoji,
-            picture,
-        });
-    };
-    let Some(code) = crate::nostr::reactions::custom_code(&emoji).map(str::to_owned) else {
-        return send(&nostr, emoji, None);
-    };
-    let (held, saved) = {
-        let s = state.peek();
-        let held = s
-            .dm_reactions
-            .picture(channel_id, message_id, &emoji)
-            .map(str::to_owned);
-        let saved = s.saved_emoji.iter().find(|e| e.shortcode == code).map(|e| {
-            let data = s
-                .emoji_images
-                .get(&e.image)
-                .filter(|d| d.starts_with("data:"))
-                .cloned();
-            (e.image.clone(), e.blossom_url.clone(), data)
-        });
-        (held, saved)
-    };
-    let (image, data) = match (held, saved) {
-        (Some(url), _) | (None, Some((_, Some(url), _))) => return send(&nostr, emoji, Some(url)),
-        (None, Some((image, None, Some(data)))) => (image, data),
-        _ => return send(&nostr, emoji, None),
-    };
-    let inline = (data.len() <= crate::emoji::DM_INLINE_MAX).then(|| data.clone());
-    let server = settings.peek().emoji_blob_server.clone();
-    let (Some(server), Some(secret)) = (server, secret) else {
-        if inline.is_none() {
-            state.write().error_toast = Some(format!(
-                ":{code}: is too large to react with in a DM without a blob server."
-            ));
-        }
-        return send(&nostr, emoji, inline);
-    };
-    dioxus::core::spawn_forever(async move {
-        let now = chrono::Utc::now().timestamp();
-        let picture = match crate::nostr::blossom::upload(&server, &secret, &data, now).await {
-            Ok(url) => {
-                let mut s = state.write();
-                if let Some(e) = s.saved_emoji.iter_mut().find(|e| e.image == image) {
-                    e.blossom_url = Some(url.clone());
-                }
-                Some(url)
-            }
-            Err(why) => {
-                state.write().error_toast = Some(format!("Couldn't upload :{code}: — {why}."));
-                inline
-            }
-        };
-        send(&nostr, emoji, picture);
-    });
-}
-
 /// The full picker for a reaction, in the browser's top layer: the chat
 /// scroller would clip it above the first visible line (trap 22).
 #[component]
@@ -2028,16 +1898,7 @@ fn ChatImage(
             let s = state.read();
             let previews = crate::image_assets::preview_density()?;
             let data = if previews {
-                if let Some(preview) = preview.as_deref() {
-                    s.media_src_shared(preview)
-                } else if s.server_image_previews {
-                    match address.strip_prefix("media:") {
-                        Some(name) => s.emoji_images.get_shared(&format!("preview-v2:{name}")),
-                        None => s.media_src_shared(&address),
-                    }
-                } else {
-                    s.media_src_shared(&address)
-                }
+                crate::chat_view::chat_picture(&s, &address, preview.as_deref())
             } else {
                 s.media_src_shared(&address)
             }
@@ -2487,13 +2348,7 @@ fn MessageContent(content: String, channel_id: Id, message_id: Id) -> Element {
         .unwrap_or_default();
     let mentions = spaced_mentions(&state.read(), &content, channel_id);
     let gif = crate::giphy::message_gif(&content);
-    let jumbo = {
-        let s = state.read();
-        crate::emoji::jumbo(&content, |code| {
-            guild_id.is_some_and(|g| s.emoji_image(g, code).is_some())
-                || extra.iter().any(|(c, url)| c == code && !url.is_empty())
-        })
-    };
+    let jumbo = crate::chat_view::jumbo(&state.read(), &content, channel_id, message_id);
     let link = rsx! {
         super::markup::Markup { content, markdown, guild_id, extra, mentions }
     };
@@ -2802,45 +2657,6 @@ fn emoji_suggestions(
     out
 }
 
-/// The emoji a composer may offer: the guild's in a guild channel, the
-/// person's saved ones in a DM. The urls are whatever the media cache holds
-/// right now.
-fn guild_emojis_of(
-    s: &crate::state::AppState,
-    channel_id: Id,
-) -> (Vec<GuildEmoji>, std::collections::HashMap<String, String>) {
-    let gid = s
-        .channels
-        .iter()
-        .find(|c| c.id == channel_id)
-        .map(|c| c.guild_id);
-    let list = match gid {
-        Some(g) => s.emojis_of(g).to_vec(),
-        None if s.dm_of(channel_id).is_some() => s
-            .saved_emoji
-            .iter()
-            .map(|e| GuildEmoji {
-                id: e.guild_id,
-                guild_id: e.guild_id,
-                shortcode: e.shortcode.clone(),
-                image: e.image.clone(),
-                added_by: String::new(),
-                created_ms: 0,
-            })
-            .collect(),
-        None => Vec::new(),
-    };
-    let urls = list
-        .iter()
-        .filter_map(|e| {
-            s.emoji_images
-                .get(&e.image)
-                .map(|u| (e.image.clone(), u.clone()))
-        })
-        .collect();
-    (list, urls)
-}
-
 /// `guild_emojis_of` for drawing: page paths, not the bytes a DM carries.
 fn guild_emoji_uris_of(
     s: &crate::state::AppState,
@@ -2881,13 +2697,6 @@ fn pick_emoji(pick: &ComposerPick) -> Option<String> {
         ComposerPick::Custom { code, .. } => Some(format!(":{code}:")),
         ComposerPick::Mention { .. } => None,
     }
-}
-
-fn note_emoji_used(mut settings: Signal<crate::settings::ClientSettings>, emoji: &str) {
-    let mut next = settings.peek().clone();
-    next.note_emoji_used(emoji);
-    settings.set(next.clone());
-    crate::settings::save(&next);
 }
 
 /// The recent picks this conversation can still send, with their titles: a
@@ -3291,122 +3100,6 @@ fn insert_pick(id: &str, pick: &ComposerPick, replace_token: bool, space: bool) 
     }
 }
 
-/// Saved emoji used in `content` whose picture has no blob url yet and is
-/// loaded: `(code, image, data url)`, each once.
-fn uploads_needed(
-    s: &crate::state::AppState,
-    channel_id: Id,
-    content: &str,
-) -> Vec<(String, String, String)> {
-    let (list, urls) = guild_emojis_of(s, channel_id);
-    let mut out: Vec<(String, String, String)> = Vec::new();
-    for piece in crate::emoji::split_shortcodes(content) {
-        let crate::emoji::Piece::Shortcode(code) = piece else {
-            continue;
-        };
-        let Some(e) = list.iter().find(|e| e.shortcode == code) else {
-            continue;
-        };
-        if out.iter().any(|(_, image, _)| image == &e.image) {
-            continue;
-        }
-        let saved = s.saved_emoji_of(&e.image);
-        if saved.is_some_and(|saved| saved.blossom_url.is_some()) {
-            continue;
-        }
-        if let Some(data) = urls.get(&e.image).filter(|d| d.starts_with("data:")) {
-            out.push((code.to_string(), e.image.clone(), data.clone()));
-        }
-    }
-    out
-}
-
-/// What a held message draws its emoji with: the blob url once there is one,
-/// else the local picture, whatever its size — it is never sent.
-fn preview_emoji(
-    s: &crate::state::AppState,
-    channel_id: Id,
-    content: &str,
-) -> Vec<(String, String)> {
-    let (list, urls) = guild_emojis_of(s, channel_id);
-    let mut out: Vec<(String, String)> = Vec::new();
-    for piece in crate::emoji::split_shortcodes(content) {
-        let crate::emoji::Piece::Shortcode(code) = piece else {
-            continue;
-        };
-        if out.iter().any(|(c, _)| c == code) {
-            continue;
-        }
-        let Some(e) = list.iter().find(|e| e.shortcode == code) else {
-            continue;
-        };
-        let url = s
-            .saved_emoji_of(&e.image)
-            .and_then(|saved| saved.blossom_url.clone())
-            .or_else(|| urls.get(&e.image).cloned());
-        if let Some(url) = url {
-            out.push((code.to_string(), url));
-        }
-    }
-    out
-}
-
-/// One per conversation, outliving the composer: a send waiting on an upload
-/// still has to go first after the person switches chats.
-fn dm_send_queue(channel_id: Id) -> std::sync::Arc<tokio::sync::Mutex<()>> {
-    static QUEUES: std::sync::OnceLock<
-        parking_lot::Mutex<std::collections::HashMap<Id, std::sync::Arc<tokio::sync::Mutex<()>>>>,
-    > = std::sync::OnceLock::new();
-    QUEUES
-        .get_or_init(Default::default)
-        .lock()
-        .entry(channel_id)
-        .or_default()
-        .clone()
-}
-
-/// Builds the tags and hands the message to the Nostr service. True when it
-/// went; the caller clears the composer.
-fn send_dm(
-    mut state: Signal<crate::state::AppState>,
-    nostr: &crate::nostr::service::NostrTx,
-    channel_id: Id,
-    peer: String,
-    content: String,
-    reply_event: Option<String>,
-    replaces: Option<String>,
-) -> bool {
-    let (emoji, skipped) = {
-        let s = state.read();
-        let (list, urls) = guild_emojis_of(&s, channel_id);
-        crate::emoji::dm_emoji_tags(&content, |code| {
-            let e = list.iter().find(|e| e.shortcode == code)?;
-            s.saved_emoji_of(&e.image)
-                .and_then(|saved| saved.blossom_url.clone())
-                .or_else(|| urls.get(&e.image).cloned())
-        })
-    };
-    if !skipped.is_empty() {
-        let names: Vec<String> = skipped.iter().map(|c| format!(":{c}:")).collect();
-        state.write().error_toast = Some(format!(
-            "{} too large to send in a DM — sent as text.",
-            names.join(", ")
-        ));
-    }
-    if !nostr.try_send(crate::nostr::service::NostrCmd::Send {
-        peer,
-        text: content,
-        reply_to: reply_event,
-        emoji,
-        replaces,
-    }) {
-        state.write().error_toast =
-            Some("The message service is unavailable. Your draft has been kept.".into());
-        return false;
-    }
-    true
-}
-
 fn composer_focus_key(state: &crate::state::AppState, channel_id: Id) -> (bool, Option<(Id, u64)>) {
     let open = if state.dm_mode {
         state.dm_of(channel_id).is_some()
@@ -3641,53 +3334,38 @@ fn Composer(
             .dm_of(channel_id)
             .map(|d| d.other_pubkey.clone());
         if let Some(peer) = dm_peer {
-            if !crate::nostr::outbox::has_room(state.peek().dm_pending, 1) {
-                state.write().error_toast = Some("Too many messages await delivery. Your draft has been kept; retry a failed message first.".into());
+            if !crate::compose::dm_has_room(&state.peek()) {
+                state.write().error_toast = Some(crate::compose::DM_OUTBOX_FULL.into());
                 return false;
             }
             if let Some(data_url) = image {
-                let Some(server) = settings.peek().dm_blob_server.clone() else {
-                    attach_err.set(Some(
-                        "Choose a file server in your account settings to send encrypted images."
-                            .into(),
-                    ));
-                    return false;
-                };
                 let request = uuid::Uuid::new_v4();
-                let permit = match crate::nostr::dm_image::prepare_permit() {
-                    Ok(permit) => permit,
+                let current_generation = *generation.peek();
+                let sent_text = content.clone();
+                let reply_to =
+                    reply_to.and_then(|id| state.peek().nostr_event_ids.get(&id).cloned());
+                let completion = match crate::compose::queue_dm_image(
+                    &settings.peek(),
+                    &nostr_submit,
+                    peer,
+                    data_url,
+                    image_name,
+                    content,
+                    reply_to,
+                    *view_once.peek(),
+                ) {
+                    Ok(completion) => completion,
                     Err(error) => {
                         attach_err.set(Some(error));
                         return false;
                     }
                 };
-                let current_generation = *generation.peek();
-                let sent_text = content.clone();
-                let (queued, completion) = tokio::sync::oneshot::channel();
-                let reply_to =
-                    reply_to.and_then(|id| state.peek().nostr_event_ids.get(&id).cloned());
-                if !nostr_submit.try_send(crate::nostr::service::NostrCmd::Image {
-                    peer,
-                    server,
-                    data_url,
-                    file_name: image_name,
-                    text: content,
-                    reply_to,
-                    view_once: *view_once.peek(),
-                    queued,
-                    permit,
-                }) {
-                    attach_err.set(Some(
-                        "The message service is unavailable. Your draft has been kept.".into(),
-                    ));
-                    return false;
-                }
                 file_request.set(Some(request));
                 let mut finish_image = finish.clone();
                 spawn(async move {
-                    let result = completion.await.unwrap_or_else(|_| {
-                        Err("Could not queue the image. Your draft was kept.".into())
-                    });
+                    let result = completion
+                        .await
+                        .unwrap_or_else(|_| Err(crate::compose::IMAGE_NOT_QUEUED.into()));
                     if *file_request.peek() != Some(request) {
                         return;
                     }
@@ -3708,78 +3386,16 @@ fn Composer(
             }
             let reply_event =
                 reply_to.and_then(|id| state.read().nostr_event_ids.get(&id).cloned());
-            // With a blob server, a saved emoji's picture goes up once, on
-            // first use, and only then does the message go — the tag needs
-            // the url. Without one, or if the upload fails, inline as before.
-            let needed = settings
-                .peek()
-                .emoji_blob_server
-                .clone()
-                .map(|server| (server, uploads_needed(&state.peek(), channel_id, &content)))
-                .filter(|(_, needed)| !needed.is_empty());
-            let queue = dm_send_queue(channel_id);
-            if needed.is_none()
-                && let Ok(_turn) = queue.try_lock()
-            {
-                return send_dm(
-                    state,
-                    &nostr_submit,
-                    channel_id,
-                    peer,
-                    content,
-                    reply_event,
-                    None,
-                ) && finish();
-            }
-            // Shown now with the clock; anything typed meanwhile queues behind
-            // it, since restamping it later would read as a skewed clock (trap 18).
-            let key = uuid::Uuid::new_v4().to_string();
-            if !nostr_submit.try_send(crate::nostr::service::NostrCmd::Hold {
-                key: key.clone(),
-                peer: peer.clone(),
-                text: content.clone(),
-                reply_to: reply_event.clone(),
-                emoji: preview_emoji(&state.peek(), channel_id, &content),
-            }) {
-                state.write().error_toast =
-                    Some("The message service is unavailable. Your draft has been kept.".into());
-                return false;
-            }
-            let secret = identity.secret_key();
-            let nostr = nostr_submit.clone();
-            dioxus::core::spawn_forever(async move {
-                let _turn = queue.lock().await;
-                for (server, (code, image, data)) in
-                    needed.into_iter().flat_map(|(server, needed)| {
-                        needed.into_iter().map(move |n| (server.clone(), n))
-                    })
-                {
-                    let now = chrono::Utc::now().timestamp();
-                    match crate::nostr::blossom::upload(&server, &secret, &data, now).await {
-                        Ok(url) => {
-                            let mut s = state.write();
-                            if let Some(e) = s.saved_emoji.iter_mut().find(|e| e.image == image) {
-                                e.blossom_url = Some(url);
-                            }
-                        }
-                        Err(why) => {
-                            state.write().error_toast = Some(format!(
-                                "Couldn't upload :{code}: — {why}. Sending it inside the message instead."
-                            ));
-                        }
-                    }
-                }
-                send_dm(
-                    state,
-                    &nostr,
-                    channel_id,
-                    peer,
-                    content,
-                    reply_event,
-                    Some(key),
-                );
-            });
-            return finish();
+            return crate::compose::send_text_dm(
+                state,
+                settings,
+                &nostr_submit,
+                identity.secret_key(),
+                channel_id,
+                peer,
+                content,
+                reply_event,
+            ) && finish();
         } else {
             if !crate::chat_view::server_takes_messages(&state.peek()) {
                 state.write().error_toast = Some(crate::chat_view::RECONNECTING.into());
@@ -3800,12 +3416,10 @@ fn Composer(
                     reply_to,
                 });
                 spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+                    tokio::time::sleep(crate::compose::FILE_PATIENCE).await;
                     if *file_request.peek() == Some(request_id) {
                         file_request.set(None);
-                        attach_err.set(Some(
-                            "No upload confirmation. Check the chat before sending again.".into(),
-                        ));
+                        attach_err.set(Some(crate::compose::NO_UPLOAD_CONFIRMATION.into()));
                     }
                 });
                 return false;
@@ -3821,13 +3435,7 @@ fn Composer(
                 let gateway = gateway_submit.clone();
                 let mut finish_image = finish.clone();
                 spawn(async move {
-                    let source = image.clone();
-                    let preview = tokio::task::spawn_blocking(move || {
-                        crate::chat_image::preview_data_url(&source).ok().flatten()
-                    })
-                    .await
-                    .ok()
-                    .flatten();
+                    let preview = crate::compose::image_preview(image.clone()).await;
                     if *file_request.peek() != Some(request) {
                         return;
                     }
@@ -3836,31 +3444,20 @@ fn Composer(
                         return;
                     }
                     if state.peek().status != crate::state::ConnectionStatus::Ready {
-                        state.write().error_toast =
-                            Some("The server is reconnecting. Your draft has been kept.".into());
+                        state.write().error_toast = Some(crate::chat_view::RECONNECTING.into());
                         return;
                     }
-                    match preview {
-                        Some(preview) if state.peek().server_progressive_image_uploads => {
-                            let upload_id = crate::protocol::Id::new_v4();
-                            gateway.send(ClientMessage::BeginImageUpload {
-                                upload_id,
-                                channel_id,
-                                content,
-                                preview,
-                                image_name,
-                                reply_to,
-                            });
-                            gateway.send(ClientMessage::CompleteImageUpload { upload_id, image });
-                        }
-                        image_preview => gateway.send(ClientMessage::SendMessage {
-                            image_name,
-                            channel_id,
-                            content,
-                            image: Some(image),
-                            image_preview,
-                            reply_to,
-                        }),
+                    let progressive = state.peek().server_progressive_image_uploads;
+                    for message in crate::compose::guild_image(
+                        progressive,
+                        channel_id,
+                        content,
+                        image,
+                        preview,
+                        image_name,
+                        reply_to,
+                    ) {
+                        gateway.send(message);
                     }
                     if *draft.peek() == sent_text {
                         finish_image();
@@ -3883,33 +3480,11 @@ fn Composer(
         let nostr = nostr_gif;
         move |url: String| {
             let reply_to = replying_to.peek().as_ref().map(|r| r.message_id);
-            let dm_peer = state
-                .read()
-                .dm_of(channel_id)
-                .map(|d| d.other_pubkey.clone());
-            if let Some(peer) = dm_peer {
-                let reply_event =
-                    reply_to.and_then(|id| state.read().nostr_event_ids.get(&id).cloned());
-                let queue = dm_send_queue(channel_id);
-                let nostr = nostr.clone();
-                dioxus::core::spawn_forever(async move {
-                    let _turn = queue.lock().await;
-                    send_dm(state, &nostr, channel_id, peer, url, reply_event, None);
-                });
-            } else {
-                if state.peek().status != crate::state::ConnectionStatus::Ready {
-                    state.write().error_toast =
-                        Some("The server is reconnecting. Try the GIF again.".into());
-                    return;
-                }
-                gateway.send(ClientMessage::SendMessage {
-                    image_name: None,
-                    channel_id,
-                    content: url,
-                    image: None,
-                    image_preview: None,
-                    reply_to,
-                });
+            if let Err(why) =
+                crate::compose::send_gif(state, &gateway, &nostr, channel_id, url, reply_to)
+            {
+                state.write().error_toast = Some(why.into());
+                return;
             }
             follow_bottom();
             if reply_to.is_some() {
@@ -4511,31 +4086,6 @@ mod composer_tests {
 #[cfg(test)]
 mod reactor_tests {
     use super::*;
-
-    #[test]
-    fn a_phone_dims_what_a_wider_screen_marks_and_a_failure_always_shows() {
-        use crate::nostr::delivery::Delivery;
-        for (delivery, phone, expected) in [
-            (None, false, (DeliveryMark::None, false)),
-            (None, true, (DeliveryMark::None, false)),
-            (Some(Delivery::Pending), false, (DeliveryMark::Clock, false)),
-            (Some(Delivery::Pending), true, (DeliveryMark::None, true)),
-            (
-                Some(Delivery::Accepted),
-                false,
-                (DeliveryMark::Check, false),
-            ),
-            (Some(Delivery::Accepted), true, (DeliveryMark::None, false)),
-            (Some(Delivery::Failed), false, (DeliveryMark::Failed, false)),
-            (Some(Delivery::Failed), true, (DeliveryMark::Failed, false)),
-        ] {
-            assert_eq!(
-                delivery_look(delivery, phone),
-                expected,
-                "{delivery:?} phone={phone}"
-            );
-        }
-    }
 
     #[test]
     fn you_come_first_and_a_long_list_is_counted() {

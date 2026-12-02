@@ -2429,5 +2429,14 @@
   "Symbols": ["Símbolos", "Símbolos", "符号", "記号"],
   "Flags": ["Banderas", "Bandeiras", "旗帜", "旗"],
   "This app connects by itself, but this server has no address it could dial.": ["Esta app se conecta sola, pero este servidor no tiene una dirección a la que pueda llamar.", "Este app se conecta sozinho, mas este servidor não tem um endereço que ele possa discar.", "此应用会自行连接，但此服务器没有它可以拨入的地址。", "このアプリは自動で接続しますが、このサーバーには接続先にできるアドレスがありません。"],
-  "No relay took the notice telling the app where it was installed, so it will not connect by itself.": ["Ningún relay aceptó el aviso que le dice a la app dónde se instaló, así que no se conectará sola.", "Nenhum relay aceitou o aviso que diz ao app onde ele foi instalado, então ele não vai se conectar sozinho.", "没有中继接受告知应用其安装位置的通知，因此它不会自行连接。", "アプリにインストール先を知らせる通知をどのリレーも受け付けなかったため、アプリは自動で接続しません。"]
+  "No relay took the notice telling the app where it was installed, so it will not connect by itself.": ["Ningún relay aceptó el aviso que le dice a la app dónde se instaló, así que no se conectará sola.", "Nenhum relay aceitou o aviso que diz ao app onde ele foi instalado, então ele não vai se conectar sozinho.", "没有中继接受告知应用其安装位置的通知，因此它不会自行连接。", "アプリにインストール先を知らせる通知をどのリレーも受け付けなかったため、アプリは自動で接続しません。"],
+  "Another core is running in this process.": ["Ya hay otro núcleo en ejecución en este proceso.", "Já há outro núcleo em execução neste processo.", "此进程中已有另一个核心在运行。", "このプロセスでは別のコアがすでに動作しています。"],
+  "The core has stopped.": ["El núcleo se detuvo.", "O núcleo parou.", "核心已停止。", "コアは停止しました。"],
+  "Not connected to a server.": ["No estás conectado a un servidor.", "Você não está conectado a um servidor.", "未连接到服务器。", "サーバーに接続していません。"],
+  "That key is no longer waiting to be saved.": ["Esa clave ya no está esperando a guardarse.", "Essa chave não está mais aguardando para ser salva.", "该密钥已不再等待保存。", "そのキーはもう保存待ちではありません。"],
+  "That server is not in your list.": ["Ese servidor no está en tu lista.", "Esse servidor não está na sua lista.", "该服务器不在你的列表中。", "そのサーバーはあなたのリストにありません。"],
+  "That message is no longer here.": ["Ese mensaje ya no está aquí.", "Essa mensagem não está mais aqui.", "该消息已不在这里。", "そのメッセージはもうここにありません。"],
+  "That id is not valid.": ["Ese identificador no es válido.", "Esse identificador não é válido.", "该 ID 无效。", "その ID は無効です。"],
+  "That sound is not in this voice channel's guild.": ["Ese sonido no está en la comunidad de este canal de voz.", "Esse som não está na comunidade deste canal de voz.", "该音效不在此语音频道所属的社区中。", "そのサウンドはこのボイスチャンネルのコミュニティにありません。"],
+  "Files cannot be sent in direct messages.": ["No se pueden enviar archivos en mensajes directos.", "Não é possível enviar arquivos em mensagens diretas.", "无法在私信中发送文件。", "ダイレクトメッセージではファイルを送信できません。"]
 }

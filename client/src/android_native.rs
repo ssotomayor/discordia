@@ -21,6 +21,7 @@ const NO_HOST: &str = "The identity vault cannot be opened before the app has st
 const NO_APP: &str = "Not available before the app has started.";
 const MICROPHONE_REQUIRED: &str =
     "Microphone permission is required. Enable it in Android app settings.";
+const CAMERA_REQUIRED: &str = "Camera permission is required. Enable it in Android app settings.";
 /// The classes `android.rs` checks before it starts WebRTC: without them the
 /// first voice call fails in Java rather than here.
 const WEBRTC_CLASSES: [&str; 4] = [
@@ -40,6 +41,8 @@ pub(crate) trait Host: Send + Sync {
     fn system_language(&self) -> String;
     fn microphone_granted(&self) -> Result<bool, String>;
     fn request_microphone(&self) -> Later<bool>;
+    fn camera_granted(&self) -> Result<bool, String>;
+    fn request_camera(&self) -> Later<bool>;
     fn start_call_service(&self, slot: u32) -> Later<bool>;
     fn stop_call_service(&self, slot: u32) -> Result<(), String>;
     fn notification_command(&self, method: &str, payload: String) -> Result<(), String>;
@@ -205,8 +208,33 @@ pub fn check_microphone_permission() -> Result<(), String> {
     }
 }
 
+pub fn check_camera_permission() -> Result<(), String> {
+    if host().ok_or(NO_APP)?.camera_granted()? {
+        Ok(())
+    } else {
+        Err(CAMERA_REQUIRED.into())
+    }
+}
+
+pub fn camera_permission_granted() -> bool {
+    host().is_some_and(|host| host.camera_granted().unwrap_or(false))
+}
+
+/// Asked for on use, like the microphone: a camera starts only after the person agrees.
 pub async fn prepare_camera() -> Result<(), String> {
-    Err(NOT_YET.into())
+    let _guard = PERMISSION_LOCK.lock().await;
+    if check_camera_permission().is_ok() {
+        return Ok(());
+    }
+    let asked = host().ok_or(NO_APP)?.request_camera();
+    let granted = tokio::time::timeout(Duration::from_secs(60), asked)
+        .await
+        .map_err(|_| "Camera permission request timed out.".to_string())??;
+    if granted {
+        check_camera_permission()
+    } else {
+        Err(CAMERA_REQUIRED.into())
+    }
 }
 
 /// Asked for on use, as `android.rs` does: a refusal keeps nobody from chatting.
@@ -344,6 +372,10 @@ pub async fn start_screen_share(
     _height: u32,
     _fps: u32,
 ) -> Result<(), String> {
+    Err(NOT_YET.into())
+}
+
+pub async fn request_screen_capture() -> Result<(), String> {
     Err(NOT_YET.into())
 }
 

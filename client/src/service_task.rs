@@ -17,6 +17,18 @@ pub fn spawn(future: impl std::future::Future<Output = ()> + 'static) -> Task {
     headless::spawn(future)
 }
 
+/// Outlives the component that started it: the app's root owns it.
+#[cfg(feature = "ui")]
+pub fn spawn_forever(future: impl std::future::Future<Output = ()> + 'static) -> Task {
+    dioxus::core::spawn_forever(future)
+}
+
+/// No component scope to outlive here: the caller's owner (`owned_by`) keeps it.
+#[cfg(not(feature = "ui"))]
+pub fn spawn_forever(future: impl std::future::Future<Output = ()> + 'static) -> Task {
+    headless::spawn(future)
+}
+
 #[cfg(not(feature = "ui"))]
 mod headless {
     use std::cell::{Cell, RefCell};

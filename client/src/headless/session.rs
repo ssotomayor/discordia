@@ -46,6 +46,7 @@ pub(crate) struct Session {
     _handoff: Binding,
     #[cfg(target_os = "android")]
     _calls: crate::call_notifications::GuildBinding,
+    viewer: crate::video_viewer::Viewer,
 }
 
 /// Where leaving goes: `on_disconnect` or `on_switch`.
@@ -78,7 +79,7 @@ impl Session {
         let state = account.state();
         let owner = Owner::new();
         let (requests_tx, requests) = mpsc::unbounded_channel();
-        let (gateway, voice, shutdown, handoff) = service_task::owned_by(owner, || {
+        let (gateway, voice, shutdown, handoff, viewer) = service_task::owned_by(owner, || {
             let (voice_tx, playback) = start_voice_service(state);
             let lost = requests_tx.clone();
             let (gateway, shutdown) =
@@ -114,12 +115,15 @@ impl Session {
                     gains: (Vec::new(), None),
                     announced: None,
                     share: None,
+                    #[cfg(any(target_os = "android", target_os = "windows"))]
+                    camera: None,
                 },
             };
             service_task::spawn(watcher.run(state.changes(), account.settings().changes()));
             service_task::spawn(effects::expire_typing(state));
             service_task::spawn(crate::media_tokens::renew(state, gateway.clone()));
-            (gateway, voice, shutdown, handoff)
+            let viewer = crate::video_viewer::Viewer::start(state, gateway.clone());
+            (gateway, voice, shutdown, handoff, viewer)
         });
         #[cfg(target_os = "android")]
         let calls =
@@ -135,6 +139,7 @@ impl Session {
             _handoff: handoff,
             #[cfg(target_os = "android")]
             _calls: calls,
+            viewer,
         }
     }
 
@@ -150,6 +155,11 @@ impl Session {
         &self.voice
     }
 
+    /// The room that receives video in place of the webview's (trap 10).
+    pub(crate) fn viewer(&self) -> &crate::video_viewer::Viewer {
+        &self.viewer
+    }
+
     /// What the session asks of its owner; taken once.
     pub(crate) fn take_requests(&mut self) -> mpsc::UnboundedReceiver<Request> {
         std::mem::replace(&mut self.requests, mpsc::unbounded_channel().1)
@@ -163,7 +173,14 @@ impl Session {
     /// the session's tasks end as its view would unmount.
     pub(crate) async fn leave(self, then: Then) -> Left {
         self.gateway.send(ClientMessage::LeaveVoice);
-        effects::stop_media(&self.voice, crate::ports::stop_webview_media()).await;
+        let webview = crate::ports::stop_webview_media();
+        let viewer = self.viewer.stop();
+        let stopped: crate::ports::Stopped = Box::pin(async move {
+            let stopped = webview.await;
+            viewer.await;
+            stopped
+        });
+        effects::stop_media(&self.voice, stopped).await;
         if tokio::time::timeout(effects::LEAVE_TIMEOUT, self.shutdown.close())
             .await
             .is_err()
@@ -219,6 +236,9 @@ struct Media {
     gains: (Vec<(String, f32)>, Option<u64>),
     announced: Option<Id>,
     share: Option<ScreenBridgeState>,
+    /// `None` until the camera bridge's first pass, which is its mount.
+    #[cfg(any(target_os = "android", target_os = "windows"))]
+    camera: Option<Option<crate::camera_control::NativeCamera>>,
 }
 
 /// The effects `WorkspaceView` mounts that are logic, in its order, one pass per wake.
@@ -348,7 +368,8 @@ impl Effects {
         self.media_pass();
     }
 
-    /// `VoiceSounds`, `VoiceSpeakingBridge`, `ScreenShareBridge` and `MediaKeyBridge`, in mount order.
+    /// `VoiceSounds`, `VoiceSpeakingBridge`, `ScreenShareBridge`, `CameraBridge` and
+    /// `MediaKeyBridge`, in mount order.
     fn media_pass(&mut self) {
         let (state, settings) = (self.state, self.settings);
         let (memos, media) = (&mut self.memos, &mut self.media);
@@ -404,6 +425,23 @@ impl Effects {
             screen_capture::reconcile(state, settings, media.share.as_ref(), &media.voice)
         {
             media.share = Some(sent);
+        }
+        #[cfg(any(target_os = "android", target_os = "windows"))]
+        {
+            if media.camera.is_none() {
+                crate::camera_control::refresh_cameras(state);
+                let mut state = state;
+                state.write().camera_capture_available = true;
+            }
+            let last = media.camera.take().flatten();
+            let sent = crate::camera_control::sync_native_camera(
+                state,
+                settings,
+                last.as_ref(),
+                &media.voice,
+                &self.gateway,
+            );
+            media.camera = Some(sent.or(last));
         }
 
         crate::mediakey::rekey_if_pending(state, &self.gateway);

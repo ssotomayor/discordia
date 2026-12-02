@@ -17,7 +17,7 @@ use crate::state::{AppState, use_app_state, use_gateway};
 /// Under the gateway's thirty writes per ten seconds, with room for the
 /// person's other commands.
 const UPLOAD_SPACING: Duration = Duration::from_millis(400);
-const CHIP_SHOWN_FOR: Duration = Duration::from_secs(3);
+use crate::voice_controls::CHIP_SHOWN_FOR;
 
 #[component]
 pub fn SoundboardPanel() -> Element {

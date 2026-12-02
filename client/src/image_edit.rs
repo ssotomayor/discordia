@@ -3,8 +3,7 @@ use std::io::Cursor;
 use base64::Engine as _;
 use image::{AnimationDecoder, ImageDecoder, ImageReader, RgbaImage};
 
-pub(crate) const MAX_AVATAR_INPUT_BYTES: usize = 8_000_000;
-pub(crate) const MAX_BANNER_INPUT_BYTES: usize = 10_000_000;
+pub(crate) use crate::chat_image::{MAX_AVATAR_INPUT_BYTES, MAX_BANNER_INPUT_BYTES};
 const MAX_PIXELS: u64 = 16_000_000;
 const MAX_GIF_BYTES: usize = crate::protocol::MAX_IMAGE_BYTES;
 

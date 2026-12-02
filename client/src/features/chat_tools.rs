@@ -6,36 +6,7 @@ use crate::state::{use_app_state, use_gateway};
 
 use super::image_editor::{CropShape, ImageEditor};
 
-pub(super) fn read_file(
-    path: &std::path::Path,
-    max_bytes: usize,
-) -> Result<(String, String), String> {
-    use std::io::Read;
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .map_err(|e| e.to_string())?
-        .take((max_bytes.min(crate::protocol::MAX_GUILD_UPLOAD_BYTES) + 1) as u64)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    if bytes.is_empty() || bytes.len() > max_bytes.min(crate::protocol::MAX_GUILD_UPLOAD_BYTES) {
-        return Err(format!(
-            "Choose a nonempty file up to {} KB.",
-            max_bytes / 1000
-        ));
-    }
-    let name = path
-        .file_name()
-        .and_then(|s| s.to_str())
-        .ok_or("Invalid file name")?
-        .to_owned();
-    Ok((
-        name,
-        format!(
-            "data:application/octet-stream;base64,{}",
-            base64::engine::general_purpose::STANDARD.encode(bytes)
-        ),
-    ))
-}
+pub(super) use crate::compose::read_file;
 
 fn date_ms(value: &str, next_day: bool) -> Result<Option<i64>, String> {
     if value.is_empty() {
@@ -256,12 +227,7 @@ pub(super) fn ChatTools(channel_id: Id) -> Element {
     }
 }
 
-/// What a base64 data URL decodes to.
-fn data_url_bytes(url: &str) -> usize {
-    let payload = url.split_once(',').map_or("", |(_, payload)| payload);
-    let padding = payload.bytes().rev().take_while(|b| *b == b'=').count();
-    (payload.len() / 4 * 3).saturating_sub(padding)
-}
+use crate::chat_image::data_url_len as data_url_bytes;
 
 #[component]
 pub(super) fn StickerPicker(

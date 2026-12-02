@@ -56,10 +56,7 @@ fn ProfileActivity(pubkey: String) -> Element {
     rsx! { if let Some(activity) = activity() { ActivityCard { activity } } }
 }
 
-/// "Playing Factorio" — the one line a member row has space for.
-pub fn activity_line(a: &crate::protocol::Activity) -> String {
-    format!("{} {}", crate::i18n::label(a.kind.verb()), a.name)
-}
+pub use crate::member_list::activity_line;
 
 /// `1:04:12` past the hour mark, `04:12` under it, and nothing at all for a
 /// clock that has not started or that claims to start in the future.
@@ -236,19 +233,7 @@ fn use_profile_image(
         (&pubkey, &account),
         move |(pubkey, account)| {
             let s = state.read();
-            let personal = s
-                .account_pictures
-                .as_ref()
-                .filter(|(owner, _)| owner == &pubkey)
-                .and_then(|(_, pictures)| pictures.avatar.as_deref())
-                .map(String::as_str);
-            let address = if account {
-                personal.or_else(|| s.profiles.get(&pubkey)?.avatar.as_deref())
-            } else if banner {
-                s.banner_address(&pubkey)
-            } else {
-                s.avatar_address(&pubkey)
-            }?;
+            let address = crate::member_list::picture_address(&s, &pubkey, banner, account)?;
             let resolved = s.media_src(address)?;
             if let Some((owner, pictures)) = &s.account_pictures
                 && owner == &pubkey
@@ -368,76 +353,18 @@ pub fn ProfileCard(
     let profile = use_memo(move || {
         let snapshot = state.read();
         let pubkey = peer.clone().or_else(|| snapshot.profile_card.clone())?;
-        let name = snapshot.display_name(&pubkey);
-        let bio = snapshot.bio_of(&pubkey).map(str::to_owned);
-        let status = snapshot.presence_of(&pubkey).to_string();
-        let custom_status = snapshot
-            .profile_of(&pubkey)
-            .and_then(|p| p.custom_status.clone())
-            .filter(|s| !s.trim().is_empty());
-        let global = snapshot.global_xp_of(&pubkey).filter(|g| g.xp > 0);
-        let is_self = snapshot
-            .self_user
-            .as_ref()
-            .map(|u| u.pubkey == pubkey)
-            .unwrap_or(false);
-        drop(snapshot);
-
-        let is_contact = state.read().contacts.contains(&pubkey);
-        let xp = state
-            .read()
-            .selected_guild
-            .filter(|_| !embedded)
-            .and_then(|gid| {
-                state
-                    .read()
-                    .members
-                    .iter()
-                    .find(|m| m.guild_id == gid && m.user.pubkey == pubkey)
-                    .map(|m| m.xp)
-            })
-            .unwrap_or(0);
-        let rules = state
-            .read()
-            .selected_guild
-            .filter(|_| !embedded)
-            .map(|gid| state.read().leveling_of(gid))
-            .unwrap_or_default();
-        let progress = crate::features::leveling::progress(&rules, xp);
-        let member_roles: Vec<crate::protocol::Role> = {
-            let s = state.read();
-            s.selected_guild
-                .filter(|_| !embedded)
-                .map(|gid| {
-                    let assigned = s
-                        .members
-                        .iter()
-                        .find(|m| m.guild_id == gid && m.user.pubkey == pubkey)
-                        .map(|m| m.roles.clone())
-                        .unwrap_or_default();
-                    let mut held: Vec<_> = s
-                        .roles_of(gid)
-                        .iter()
-                        .filter(|r| assigned.contains(&r.id))
-                        .cloned()
-                        .collect();
-                    held.sort_by_key(|r| r.position);
-                    held
-                })
-                .unwrap_or_default()
-        };
-
+        let facts = crate::member_list::card_facts(&snapshot, pubkey, embedded);
         Some((
-            pubkey,
-            name,
-            bio,
-            status,
-            custom_status,
-            global,
-            is_self,
-            is_contact,
-            progress,
-            member_roles,
+            facts.pubkey,
+            facts.name,
+            facts.bio,
+            facts.status,
+            facts.custom_status,
+            facts.global,
+            facts.is_self,
+            facts.is_contact,
+            facts.progress,
+            facts.roles,
         ))
     });
     let Some((

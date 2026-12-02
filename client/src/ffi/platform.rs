@@ -200,6 +200,22 @@ impl crate::android::Host for Host {
         })
     }
 
+    fn camera_granted(&self) -> Result<bool, String> {
+        self.0
+            .permission_granted(AppPermission::Camera)
+            .map_err(|e| e.to_string())
+    }
+
+    fn request_camera(&self) -> crate::android::Later<bool> {
+        let platform = self.0.clone();
+        Box::pin(async move {
+            platform
+                .request_permission(AppPermission::Camera)
+                .await
+                .map_err(|e| e.to_string())
+        })
+    }
+
     fn start_call_service(&self, slot: u32) -> crate::android::Later<bool> {
         let platform = self.0.clone();
         Box::pin(async move {

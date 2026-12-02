@@ -8,39 +8,8 @@ use crate::net::Reach;
 use crate::protocol::Id;
 use crate::state::{AppState, ConnectionStatus, SessionMode, SessionParams, use_app_state};
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum Probe {
-    Checking,
-    Done(Reach),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Stage {
-    /// Asking the server before anything here is torn down.
-    Checking,
-    /// A call or a hosted server would be lost; the person decides.
-    Confirm,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Switch {
-    pub server: KnownServer,
-    pub guild: Option<Id>,
-    pub voice_invite: Option<crate::state::PendingVoiceInvite>,
-    stage: Stage,
-}
-
-#[cfg(test)]
-impl Switch {
-    pub(crate) fn to(server: KnownServer) -> Self {
-        Switch {
-            server,
-            guild: None,
-            voice_invite: None,
-            stage: Stage::Checking,
-        }
-    }
-}
+pub use crate::rail::{Probe, Switch};
+use crate::rail::{Stage, cost_of, learn_name};
 
 /// The servers beside the connected one. Lives in `WorkspaceView`, so it is
 /// re-read from disk on every session and never outlives one.
@@ -170,8 +139,7 @@ pub fn use_server_rail(params: &SessionParams, state: Signal<AppState>) -> Serve
     use_hook(move || {
         let here = known_servers::server_key(&current.peek());
         for server in known.peek().iter() {
-            let named = server.name.is_some() || !matches!(server.mode, SessionMode::ByCode { .. });
-            if server.key() != here || !named {
+            if crate::rail::probe_at_start(server, &here) {
                 rail.check(server.clone());
             }
         }
@@ -186,23 +154,6 @@ pub fn use_server_rail(params: &SessionParams, state: Signal<AppState>) -> Serve
     });
 
     rail
-}
-
-fn learn_name(mut known: Signal<Vec<KnownServer>>, key: &str, answer: &Reach) {
-    let Reach::Up { name: Some(name) } = answer else {
-        return;
-    };
-    let stale = known
-        .peek()
-        .iter()
-        .any(|s| s.key() == key && s.name.as_ref() != Some(name));
-    if stale {
-        let mut list = known.write();
-        if let Some(server) = list.iter_mut().find(|s| s.key() == key) {
-            server.name = Some(name.clone());
-        }
-        known_servers::save(&list);
-    }
 }
 
 /// Where the rail stands on one server, for its dot and its tooltip.
@@ -415,13 +366,7 @@ fn OtherGuildTile(
     }
 }
 
-fn cached_icon(root: &std::path::Path, image: &str) -> Option<String> {
-    match image.strip_prefix("media:") {
-        // A disconnected server's cache miss must not fetch from the current server.
-        Some(address) => crate::emoji::load_cached_in(root, address),
-        None => Some(image.to_owned()),
-    }
-}
+use crate::rail::cached_icon;
 
 #[component]
 pub fn AddServerButton() -> Element {
@@ -458,37 +403,12 @@ fn initials(name: &str) -> String {
         .to_uppercase()
 }
 
-/// What switching away would end, said before it does.
-struct Cost {
-    call: Option<String>,
-    hosting: Option<usize>,
-}
-
-fn cost_of(s: &AppState) -> Cost {
-    let call = s
-        .voice
-        .channel_id()
-        .or(s.voice.joining_channel_id())
-        .map(|id| {
-            s.channels
-                .iter()
-                .find(|c| c.id == id)
-                .map(|c| c.name.clone())
-                .unwrap_or_else(|| "voice".into())
-        });
-    let hosting = s
-        .host_info
-        .is_some()
-        .then(|| super::workspace::others_connected(s));
-    Cost { call, hosting }
-}
-
 /// Drives a switch from the rail: ask the server, then ask the person if
 /// something would be lost, then hand it to the workspace to leave.
 #[component]
 pub fn SwitchHost(on_go: EventHandler<Switch>) -> Element {
     let rail = use_context::<ServerRail>();
-    let mut state = use_app_state();
+    let state = use_app_state();
     let mut switch = rail.switch;
 
     use_effect(move || {
@@ -505,22 +425,13 @@ pub fn SwitchHost(on_go: EventHandler<Switch>) -> Element {
             learn_name(rail.known, &key, &answer);
             let mut reach = rail.reach;
             reach.write().insert(key, Probe::Done(answer.clone()));
-            if let Reach::Down(why) = answer {
-                switch.set(None);
-                state.write().error_toast = Some(format!(
-                    "{} isn't answering ({why}). You're still here.",
-                    asked.server.label()
-                ));
-                return;
-            }
-            let cost = cost_of(&state.peek());
-            if cost.call.is_some() || cost.hosting.is_some() {
-                switch.set(Some(Switch {
+            match crate::rail::probed(state, &asked.server, &answer) {
+                crate::rail::Verdict::Down => switch.set(None),
+                crate::rail::Verdict::Confirm => switch.set(Some(Switch {
                     stage: Stage::Confirm,
                     ..asked
-                }));
-            } else {
-                on_go.call(asked);
+                })),
+                crate::rail::Verdict::Go => on_go.call(asked),
             }
         });
     });

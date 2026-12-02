@@ -165,6 +165,11 @@ impl Account {
         &self.calls.1
     }
 
+    /// What `f` spawns is the account's, and ends with it.
+    pub(crate) fn owned<R>(&self, f: impl FnOnce() -> R) -> R {
+        service_task::owned_by(self.owner, f)
+    }
+
     pub(crate) fn running_tasks(&self) -> usize {
         service_task::running_owned(self.owner)
     }

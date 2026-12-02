@@ -18,33 +18,10 @@ pub(super) fn active_token(before: &str) -> Option<String> {
 }
 
 pub(super) fn suggestions(s: &AppState, channel: Id, query: &str) -> Vec<ComposerSuggestion> {
-    let mut candidates = Vec::new();
-    if let Some(peer) = s.dm_of(channel) {
-        if let Some(me) = &s.self_user {
-            candidates.push((me.pubkey.clone(), me.username.clone()));
-        }
-        let username = s
-            .members
-            .iter()
-            .find(|m| m.user.pubkey == peer.other_pubkey)
-            .map(|m| m.user.username.clone())
-            .unwrap_or_else(|| s.display_name(&peer.other_pubkey));
-        candidates.push((peer.other_pubkey.clone(), username));
-    } else if let Some(ch) = s.channels.iter().find(|ch| ch.id == channel) {
-        candidates.extend(
-            s.members
-                .iter()
-                .filter(|m| m.guild_id == ch.guild_id)
-                .map(|m| (m.user.pubkey.clone(), m.user.username.clone())),
-        );
-    }
-    let mut seen = std::collections::HashSet::new();
+    let candidates = crate::compose::mention_candidates(s, channel);
     let mut matches: Vec<_> = candidates
         .into_iter()
         .filter_map(|(pubkey, username)| {
-            if !seen.insert(pubkey.clone()) {
-                return None;
-            }
             let name = s.display_name(&pubkey);
             let (display, canonical) = (name.to_lowercase(), username.to_lowercase());
             if !display.contains(query) && !canonical.contains(query) {
