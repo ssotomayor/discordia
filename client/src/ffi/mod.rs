@@ -2,6 +2,8 @@
 //! one core thread and answered from there (trap 44): no `Store` is touched elsewhere.
 
 mod account_card;
+mod agents;
+mod apps;
 mod bookmarks;
 mod calls;
 mod chat_tools;
@@ -12,14 +14,17 @@ mod guild_settings;
 mod home;
 mod hub;
 mod invites;
+mod jump;
 mod media;
 mod mic;
 mod polls;
 mod profile;
 mod profile_editor;
 mod project;
+mod server_settings;
 mod settings;
 mod social;
+mod streams;
 #[cfg(test)]
 mod tests;
 mod updates;
@@ -45,6 +50,8 @@ use crate::settings::ClientSettings;
 use crate::state::{AppState, GatewayTx, ServerSession, SessionMode};
 use crate::store::Store;
 pub use account_card::*;
+pub use agents::*;
+pub use apps::*;
 pub use bookmarks::*;
 pub use chat_tools::*;
 pub use diagnostics::*;
@@ -53,13 +60,16 @@ pub use guild_settings::*;
 pub use home::*;
 pub use hub::*;
 pub use invites::*;
+pub use jump::*;
 pub use mic::*;
 pub use polls::*;
 pub use profile::*;
 pub use profile_editor::*;
 pub use project::*;
+pub use server_settings::*;
 pub use settings::*;
 pub use social::*;
+pub use streams::*;
 pub use updates::*;
 
 /// A burst of writes inside one frame is one `changed()`.
@@ -951,6 +961,9 @@ struct Inner {
     hub: hub::HubSlot,
     voice_invite: invites::VoiceInviteSlot,
     staged: guild_settings::StagedSounds,
+    app_lookup: apps::LookupSlot,
+    agent_consent: agents::AgentConsentSlot,
+    jump: jump::JumpSlot,
 }
 
 impl Inner {
@@ -982,6 +995,9 @@ impl Inner {
             hub: RefCell::default(),
             voice_invite: RefCell::default(),
             staged: RefCell::default(),
+            app_lookup: RefCell::default(),
+            agent_consent: RefCell::default(),
+            jump: RefCell::default(),
         }
     }
 
@@ -1124,6 +1140,8 @@ impl Inner {
         self.hub.borrow_mut().take();
         self.voice_invite.borrow_mut().take();
         self.staged.borrow_mut().clear();
+        self.app_lookup.borrow_mut().take();
+        self.agent_consent.borrow_mut().take();
         self.dm_viewers.borrow_mut().clear();
         self.backups.borrow_mut().clear();
         self.close_mic_panel();
@@ -1177,6 +1195,7 @@ impl Inner {
                     account.adopt_synced_name();
                 }
                 inner.observe_hub();
+                inner.observe_jump();
                 // Disarmed once the new server lets us in, as `AccountView` does.
                 if state.peek().server_session() == ServerSession::Live {
                     inner.fallback.borrow_mut().take();
@@ -1200,6 +1219,7 @@ impl Inner {
         self.typing.borrow_mut().clear();
         self.switch.borrow_mut().take();
         self.probes.borrow_mut().clear();
+        *self.jump.borrow_mut() = Default::default();
         self.session.borrow_mut().take()
     }
 

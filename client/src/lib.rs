@@ -15,6 +15,7 @@ mod activity_bundle;
 #[cfg(feature = "ui")]
 mod activity_window;
 mod agc;
+mod agent_editor;
 mod agents;
 #[cfg(target_os = "android")]
 mod android;
@@ -23,6 +24,7 @@ mod app;
 #[cfg(feature = "ui")]
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod app_badge;
+mod app_install;
 mod appearance_settings;
 mod audio_device;
 mod audio_diag;
@@ -30,6 +32,7 @@ mod audio_queue;
 mod audio_settings;
 mod avatar_cache;
 mod bookmarks;
+mod bot_command_form;
 #[cfg(feature = "ui")]
 #[cfg(any(target_os = "android", test))]
 mod call_notifications;
@@ -138,6 +141,7 @@ mod render_check;
 mod rendezvous;
 mod role_admin;
 mod route_reporting;
+mod server_settings_form;
 mod service_task;
 mod session;
 mod session_effects;

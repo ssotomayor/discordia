@@ -303,22 +303,8 @@ pub fn SoundChip(pubkey: String) -> Element {
     }
 }
 
-fn preview_sound(mut state: Signal<AppState>, sound: GuildSound) {
-    let Some((address, data_url)) = crate::voice_controls::blob_of(&state.peek(), &sound) else {
-        return;
-    };
-    spawn(async move {
-        let decoded =
-            tokio::task::spawn_blocking(move || crate::sound_decode::decoded(&address, &data_url))
-                .await;
-        match decoded {
-            Ok(Ok(pcm)) => preview(&state.peek(), pcm),
-            Ok(Err(e)) => {
-                state.write().error_toast = Some(format!("Couldn't play {}: {e}", sound.name));
-            }
-            Err(_) => {}
-        }
-    });
+fn preview_sound(state: Signal<AppState>, sound: GuildSound) {
+    spawn(sound_admin::preview_stored(state, sound));
 }
 
 /// Opens the emoji picker for one sound, anchored to itself.

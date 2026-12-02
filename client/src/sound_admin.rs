@@ -159,6 +159,23 @@ pub(crate) fn preview(state: &AppState, pcm: Arc<[f32]>) {
     crate::native_sounds::play_clip(pcm, crate::features::voice::SAMPLE_RATE, gain);
 }
 
+/// A stored sound's Preview: its blob decoded off the thread, or a toast naming why not.
+pub(crate) async fn preview_stored(mut state: Store<AppState>, sound: GuildSound) {
+    let Some((address, data_url)) = crate::voice_controls::blob_of(&state.peek(), &sound) else {
+        return;
+    };
+    let decoded =
+        tokio::task::spawn_blocking(move || crate::sound_decode::decoded(&address, &data_url))
+            .await;
+    match decoded {
+        Ok(Ok(pcm)) => preview(&state.peek(), pcm),
+        Ok(Err(e)) => {
+            state.write().error_toast = Some(format!("Couldn't play {}: {e}", sound.name));
+        }
+        Err(_) => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

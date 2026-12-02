@@ -5,7 +5,7 @@
 use dioxus::prelude::*;
 
 use crate::features::voice::use_voice_tx;
-use crate::protocol::{ClientMessage, Permission};
+use crate::protocol::ClientMessage;
 use crate::state::{VoiceMenu, use_app_state, use_gateway};
 
 const MENU_W: f64 = 232.0;
@@ -50,19 +50,7 @@ fn VoiceMenuPopover(menu: VoiceMenu) -> Element {
         let track_stats = s.voice_stats.get(&pubkey).copied();
         let health = s.voice_quality.get(&pubkey).copied();
         let ping_ms = s.voice_ping_ms;
-        // The server re-checks; this only hides a button that would be refused.
-        let disconnect_in = s
-            .voice_states
-            .iter()
-            .find(|v| v.user_pubkey == pubkey)
-            .map(|v| v.guild_id)
-            .filter(|gid| {
-                s.can(*gid, Permission::DisconnectMembers)
-                    && !s
-                        .guilds
-                        .iter()
-                        .any(|g| g.id == *gid && g.owner_pubkey == pubkey)
-            });
+        let disconnect_in = crate::voice_controls::disconnect_guild(&s, &pubkey);
         (volume, muted, disconnect_in, track_stats, health, ping_ms)
     };
 

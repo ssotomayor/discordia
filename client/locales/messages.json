@@ -2456,5 +2456,14 @@
   "That theme is not one of the app's.": ["Ese tema no es uno de los de la aplicación.", "Esse tema não é um dos temas do aplicativo.", "该主题不是应用自带的主题。", "そのテーマはアプリのテーマではありません。"],
   "That background is not one of the app's.": ["Ese fondo no es uno de los de la aplicación.", "Esse plano de fundo não é um dos do aplicativo.", "该背景不是应用自带的背景。", "その背景はアプリの背景ではありません。"],
   "Image too large (max 4 MB).": ["Imagen demasiado grande (máx. 4 MB).", "Imagem grande demais (máx. 4 MB).", "图片过大（最大 4 MB）。", "画像が大きすぎます（最大 4 MB）。"],
-  "Couldn't read that file.": ["No se pudo leer ese archivo.", "Não foi possível ler esse arquivo.", "无法读取该文件。", "そのファイルを読み込めませんでした。"]
+  "Couldn't read that file.": ["No se pudo leer ese archivo.", "Não foi possível ler esse arquivo.", "无法读取该文件。", "そのファイルを読み込めませんでした。"],
+  "Look that app up first.": ["Primero busca esa aplicación.", "Procure esse aplicativo primeiro.", "请先查找该应用。", "先にそのアプリを検索してください。"],
+  "That command is no longer offered.": ["Ese comando ya no está disponible.", "Esse comando não está mais disponível.", "该命令已不再提供。", "そのコマンドはもう提供されていません。"],
+  "That bot is offline.": ["Ese bot está desconectado.", "Esse bot está offline.", "该机器人已离线。", "そのボットはオフラインです。"],
+  "Open a text channel to use it.": ["Abre un canal de texto para usarlo.", "Abra um canal de texto para usá-lo.", "打开一个文字频道来使用它。", "使うにはテキストチャンネルを開いてください。"],
+  "That agent is no longer here.": ["Ese agente ya no está aquí.", "Esse agente não está mais aqui.", "该智能体已不在这里。", "そのエージェントはもうここにありません。"],
+  "Only this server's operator can do that.": ["Solo el operador de este servidor puede hacer eso.", "Só o operador deste servidor pode fazer isso.", "只有此服务器的运营者可以这样做。", "それができるのはこのサーバーの運営者だけです。"],
+  "This server has no address an agent could connect to.": ["Este servidor no tiene una dirección a la que un agente pueda conectarse.", "Este servidor não tem um endereço ao qual um agente possa se conectar.", "此服务器没有智能体可以连接的地址。", "このサーバーにはエージェントが接続できるアドレスがありません。"],
+  "The server has not sent its settings yet.": ["El servidor aún no ha enviado su configuración.", "O servidor ainda não enviou suas configurações.", "服务器尚未发送其设置。", "サーバーはまだ設定を送信していません。"],
+  "That deletes older messages. Confirm to save.": ["Eso elimina los mensajes más antiguos. Confirma para guardar.", "Isso apaga as mensagens mais antigas. Confirme para salvar.", "这会删除较早的消息。请确认以保存。", "古いメッセージが削除されます。保存するには確認してください。"]
 }

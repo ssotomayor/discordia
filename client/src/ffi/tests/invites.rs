@@ -134,6 +134,16 @@ fn a_guild_is_created_invited_to_rotated_and_its_voice_shared_by_dm() {
         |core| async move { core.voice().await },
         |v| (v.channel_id.as_deref() == Some(lounge.as_str())).then_some(()),
     );
+    // No SFU listens here: the dial fails whenever it gets there, and a failed call
+    // closes the dialog ("only from inside the call"). A room that is up outlives that failure.
+    let room: Id = lounge.parse().unwrap();
+    front.call(front.core.run(move |inner| async move {
+        let mut state = inner.state()?;
+        let mut s = state.write();
+        s.voice_event(crate::state::VoiceEvent::Granted(room));
+        s.voice_event(crate::state::VoiceEvent::RoomUp(room));
+        Ok(())
+    }));
     front.call(front.core.start_dm(pat.pubkey.clone()));
     front.call(front.core.open_voice_invite(lounge.clone()));
     let dialog = front.until(
@@ -155,18 +165,27 @@ fn a_guild_is_created_invited_to_rotated_and_its_voice_shared_by_dm() {
             .core
             .send_voice_invite(lounge.clone(), pat.pubkey.clone()),
     );
-    let dialog = front.call(
-        front
-            .core
-            .voice_invite_dialog(lounge.clone(), String::new()),
-    );
-    assert!(dialog.any_queued);
-    assert!(
-        dialog
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let seen = front.changes.seen();
+        let dialog = front.call(
+            front
+                .core
+                .voice_invite_dialog(lounge.clone(), String::new()),
+        );
+        let marked = dialog
             .people
             .iter()
-            .any(|p| p.pubkey == pat.pubkey && p.queued)
-    );
+            .any(|p| p.pubkey == pat.pubkey && p.queued);
+        if dialog.any_queued && marked {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "Pat never showed as queued: {dialog:?}"
+        );
+        front.changes.wait_past(seen, deadline);
+    }
     let ola_key = ola.pubkey.clone();
     let text = pat.until("the invitation at Pat", move |s| {
         s.messages

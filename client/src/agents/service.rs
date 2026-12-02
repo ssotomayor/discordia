@@ -4,13 +4,14 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use dioxus::prelude::*;
 use discordia_agent::{ApiKey, Http, Status};
 use discordia_bot::BotIdentity;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use super::store::{self, AgentEntry, Secrets, ServerRef};
+use crate::settings::ClientSettings;
 use crate::state::{AppState, SessionMode};
+use crate::store::{Store, prelude::*};
 
 /// Each running agent is one more connection the host charges to this
 /// address (trap 4), so a person cannot crowd out their own session.
@@ -28,8 +29,8 @@ pub enum RunState {
 #[derive(Clone)]
 pub struct Agents {
     pub owner: String,
-    pub list: Signal<Vec<AgentEntry>>,
-    pub runs: Signal<HashMap<RunKey, RunState>>,
+    pub list: Store<Vec<AgentEntry>>,
+    pub runs: Store<HashMap<RunKey, RunState>>,
     tx: UnboundedSender<Cmd>,
 }
 
@@ -50,6 +51,37 @@ enum Cmd {
 }
 
 impl Agents {
+    /// The service on `list` and `runs`, started as the hook starts it on mount.
+    pub(crate) fn launch(
+        owner: String,
+        list: Store<Vec<AgentEntry>>,
+        runs: Store<HashMap<RunKey, RunState>>,
+    ) -> Self {
+        let (tx, rx) = unbounded_channel();
+        crate::service_task::spawn(serve(owner.clone(), rx, runs));
+        Self {
+            owner,
+            list,
+            runs,
+            tx,
+        }
+    }
+
+    /// What runs, and where: sent whenever the list, the hosted address or the DM relays move.
+    pub(crate) fn sync(
+        &self,
+        agents: Vec<AgentEntry>,
+        self_host: Option<String>,
+        relays: Vec<String>,
+        owner_name: String,
+    ) {
+        let _ = self.tx.send(Cmd::Sync {
+            agents,
+            self_host,
+            dms: DmSetup { relays, owner_name },
+        });
+    }
+
     pub fn save(&self, agents: Vec<AgentEntry>) -> Result<(), String> {
         store::save(&self.owner, &agents)?;
         let mut list = self.list;
@@ -69,51 +101,41 @@ struct DmSetup {
     owner_name: String,
 }
 
+/// A hosted server's loopback address changes with each launch.
+pub(crate) fn self_host(s: &AppState) -> Option<String> {
+    s.host_info.as_ref().map(|h| h.local_url.clone())
+}
+
+pub(crate) fn dm_relays(settings: &ClientSettings) -> Vec<String> {
+    let saved = settings.dm_relays.clone();
+    if saved.is_empty() {
+        crate::nostr::relay::DEFAULT_RELAYS
+            .iter()
+            .map(|r| r.to_string())
+            .collect()
+    } else {
+        saved
+    }
+}
+
+#[cfg(feature = "ui")]
 pub fn use_agents(
     owner: String,
     owner_name: String,
-    state: Signal<AppState>,
-    settings: Signal<crate::settings::ClientSettings>,
+    state: Store<AppState>,
+    settings: Store<ClientSettings>,
 ) -> Agents {
+    use dioxus::prelude::*;
     let list = use_signal({
         let owner = owner.clone();
         move || store::load(&owner)
     });
     let runs = use_signal(HashMap::new);
-    let agents = use_hook(move || {
-        let (tx, rx) = unbounded_channel();
-        crate::service_task::spawn(serve(owner.clone(), rx, runs));
-        Agents {
-            owner,
-            list,
-            runs,
-            tx,
-        }
-    });
-    // A hosted server's loopback address changes with each launch.
-    let self_host = use_memo(move || state.read().host_info.as_ref().map(|h| h.local_url.clone()));
-    let relays = use_memo(move || {
-        let saved = settings.read().dm_relays.clone();
-        if saved.is_empty() {
-            crate::nostr::relay::DEFAULT_RELAYS
-                .iter()
-                .map(|r| r.to_string())
-                .collect()
-        } else {
-            saved
-        }
-    });
-    let tx = agents.tx.clone();
-    use_effect(move || {
-        let _ = tx.send(Cmd::Sync {
-            agents: list(),
-            self_host: self_host(),
-            dms: DmSetup {
-                relays: relays(),
-                owner_name: owner_name.clone(),
-            },
-        });
-    });
+    let agents = use_hook(move || Agents::launch(owner.clone(), list, runs));
+    let self_host = use_memo(move || self_host(&state.read()));
+    let relays = use_memo(move || dm_relays(&settings.read()));
+    let synced = agents.clone();
+    use_effect(move || synced.sync(list(), self_host(), relays(), owner_name.clone()));
     agents
 }
 
@@ -195,7 +217,7 @@ pub(crate) fn desired(agents: &[AgentEntry], self_host: Option<&str>) -> Vec<(Ru
 async fn serve(
     owner: String,
     mut rx: UnboundedReceiver<Cmd>,
-    mut runs: Signal<HashMap<RunKey, RunState>>,
+    mut runs: Store<HashMap<RunKey, RunState>>,
 ) {
     let (status_tx, mut status_rx) = unbounded_channel::<(RunKey, Status)>();
     let mut running: HashMap<RunKey, Running> = HashMap::new();

@@ -4,15 +4,10 @@
 use std::collections::HashSet;
 
 use dioxus::prelude::*;
-use discordia_agent::{ApiKey, Harness, Http, Prompt, Role, Status, Turn};
-use discordia_bot::BotIdentity;
-use zeroize::Zeroizing;
 
-use crate::agents::service::RunKey;
-use crate::agents::{AgentEntry, Agents, Preset, RunState, Secrets, ServerRef, store};
-use crate::protocol::{
-    AppManifest, AppsPolicy, ClientMessage, Id, Permission, ServerAgentSpec, ServerAgentView,
-};
+use crate::agent_editor::{Light, LookDraft, describe, light_of, preset_label};
+use crate::agents::{AgentEntry, Agents, Preset, ServerRef};
+use crate::protocol::{AppManifest, AppsPolicy, ClientMessage, Id, ServerAgentView};
 use crate::state::{ServerSession, SessionMode, use_app_state, use_gateway};
 
 const INPUT: &str = "w-full bg-transparent border border-[var(--border)] focus:border-[var(--accent)] rounded px-2 py-1 text-xs text-[var(--text)] outline-none transition-colors";
@@ -20,66 +15,12 @@ const LABEL: &str =
     "text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1";
 const BUTTON: &str = "rounded px-2.5 py-1 text-[11px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors disabled:opacity-50";
 
-fn preset_label(p: Preset) -> String {
-    match p {
-        Preset::Anthropic => "Anthropic".into(),
-        Preset::OpenAi => "OpenAI".into(),
-        Preset::OpenRouter => "OpenRouter".into(),
-        Preset::Groq => "Groq".into(),
-        Preset::Ollama => crate::i18n::text("Ollama (this computer)", &[]),
-        Preset::Custom => crate::i18n::text("Other (OpenAI-compatible)", &[]),
-        Preset::Acp => crate::i18n::text("Coding agent on this computer (ACP)", &[]),
-    }
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Light {
-    Off,
-    Busy,
-    On,
-    Failed,
-}
-
-fn light_of(runs: &std::collections::HashMap<RunKey, RunState>, agent: &str) -> Light {
-    let mut best = Light::Off;
-    for (key, run) in runs {
-        if key.0 != agent {
-            continue;
-        }
-        let light = match run {
-            RunState::Agent(Status::Online) => Light::On,
-            RunState::Agent(_) => Light::Busy,
-            RunState::Stopped(_) => Light::Failed,
-        };
-        best = match (best, light) {
-            (Light::On, _) | (_, Light::On) => Light::On,
-            (Light::Busy, _) | (_, Light::Busy) => Light::Busy,
-            (Light::Failed, _) | (_, Light::Failed) => Light::Failed,
-            _ => Light::Off,
-        };
-    }
-    best
-}
-
 fn dot(light: Light) -> &'static str {
     match light {
         Light::Off => "background-color: var(--text-dim);",
         Light::Busy => "background-color: var(--warn);",
         Light::On => "background-color: var(--success, #3ba55d);",
         Light::Failed => "background-color: var(--danger);",
-    }
-}
-
-fn describe(run: Option<&RunState>) -> String {
-    match run {
-        None => crate::i18n::text("Not running", &[]),
-        Some(RunState::Agent(Status::Connecting)) => crate::i18n::text("Connecting…", &[]),
-        Some(RunState::Agent(Status::Online)) => crate::i18n::text("Online", &[]),
-        Some(RunState::Agent(Status::Retrying { error, in_secs })) => crate::i18n::text(
-            "Retrying in {0}s: {1}",
-            &[in_secs.to_string(), error.clone()],
-        ),
-        Some(RunState::Stopped(why)) => why.clone(),
     }
 }
 
@@ -255,30 +196,6 @@ pub fn AgentsDialog() -> Element {
     }
 }
 
-/// The typed key, or else the one sealed on this device for this agent.
-/// `owner` is `None` for a server agent, whose key this device never sees.
-async fn api_key_for(
-    owner: Option<String>,
-    agent: String,
-    typed: String,
-    needs_key: bool,
-) -> Result<String, String> {
-    let typed = typed.trim().to_string();
-    match owner {
-        Some(owner) if typed.is_empty() && !agent.is_empty() => {
-            tokio::task::spawn_blocking(move || store::unseal(&owner, &agent))
-                .await
-                .map_err(|e| e.to_string())?
-                .map(|s| s.api_key.to_string())
-        }
-        None if typed.is_empty() && needs_key => Err(crate::i18n::text(
-            "Type the API key here to do this from this device.",
-            &[],
-        )),
-        _ => Ok(typed),
-    }
-}
-
 /// What both kinds of agent are made of; the caller owns saving.
 #[component]
 fn AgentFields(
@@ -302,25 +219,8 @@ fn AgentFields(
             busy.set(true);
             error.set(None);
             let draft = form.peek().clone();
-            let key = api_key_for(
-                owner,
-                draft.pubkey.clone(),
-                api_key.peek().clone(),
-                draft.preset.needs_key(),
-            )
-            .await;
-            let result = match key {
-                Ok(key) => Http::new(draft.model_config(ApiKey::new(key)))
-                    .models()
-                    .await
-                    .map_err(|e| e.to_string()),
-                Err(e) => Err(e),
-            };
-            match result {
-                Ok(list) if list.is_empty() => error.set(Some(crate::i18n::text(
-                    "The provider listed no models.",
-                    &[],
-                ))),
+            let typed = api_key.peek().clone();
+            match crate::agent_editor::models(owner, draft, typed).await {
                 Ok(list) => models.set(list),
                 Err(e) => error.set(Some(e)),
             }
@@ -476,7 +376,6 @@ fn TryIt(
     let mut reply = use_signal(|| None::<String>);
     let run = move |_| {
         let (owner, me) = (owner.clone(), identity.display_name.clone());
-        let owner_key = owner.clone().unwrap_or_default();
         let question = input.peek().trim().to_string();
         if question.is_empty() {
             return;
@@ -486,37 +385,8 @@ fn TryIt(
             error.set(None);
             reply.set(None);
             let draft = form.peek().clone();
-            let key = api_key_for(
-                owner,
-                draft.pubkey.clone(),
-                api_key.peek().clone(),
-                draft.preset.needs_key(),
-            )
-            .await;
-            let result = match key {
-                Ok(key) => {
-                    let config = draft.config(ApiKey::new(key));
-                    let prompt = Prompt {
-                        system: discordia_agent::system_prompt(&config),
-                        turns: vec![Turn {
-                            role: Role::User,
-                            text: format!("{me}: {question}"),
-                        }],
-                    };
-                    let reply = if draft.preset == Preset::Acp {
-                        let dir = store::work_dir(&owner_key, &draft.pubkey);
-                        match discordia_agent::Acp::new(&draft.acp_command, dir) {
-                            Ok(acp) => acp.reply(prompt).await,
-                            Err(e) => Err(discordia_agent::HarnessError::Network(e)),
-                        }
-                    } else {
-                        Http::new(config.model.clone()).reply(prompt).await
-                    };
-                    reply.map(|r| r.text).map_err(|e| e.to_string())
-                }
-                Err(e) => Err(e),
-            };
-            match result {
+            let typed = api_key.peek().clone();
+            match crate::agent_editor::try_reply(owner, me, draft, typed, question).await {
                 Ok(text) => reply.set(Some(text)),
                 Err(e) => error.set(Some(e)),
             }
@@ -541,73 +411,6 @@ fn TryIt(
             }
         }
     }
-}
-
-/// A picture is a `data:` URL just picked, or a `media:` address the server holds.
-#[derive(Debug, Clone, Default, PartialEq)]
-struct LookDraft {
-    avatar: Option<String>,
-    banner: Option<String>,
-    bio: String,
-}
-
-impl LookDraft {
-    /// Blocking: reads the device agent's pictures back from disk.
-    fn load(owner: &str, saved: &store::SavedLook) -> Self {
-        let read = |name: &Option<String>| {
-            let bytes = store::picture(owner, name.as_deref()?)?;
-            let mime = picture_mime(&bytes)?;
-            Some(crate::features::profiles::to_data_url(&bytes, mime))
-        };
-        Self {
-            avatar: read(&saved.avatar),
-            banner: read(&saved.banner),
-            bio: saved.bio.clone(),
-        }
-    }
-
-    fn wire(&self) -> crate::protocol::AgentLook {
-        crate::protocol::AgentLook {
-            avatar: self.avatar.clone(),
-            banner: self.banner.clone(),
-            bio: Some(self.bio.trim().to_string()).filter(|b| !b.is_empty()),
-        }
-    }
-}
-
-/// The kinds a bot may send as its picture (`discordia_bot::Bot::set_profile`).
-fn picture_mime(bytes: &[u8]) -> Option<&'static str> {
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        Some("image/png")
-    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        Some("image/jpeg")
-    } else if bytes.starts_with(b"GIF8") {
-        Some("image/gif")
-    } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-        Some("image/webp")
-    } else {
-        None
-    }
-}
-
-/// Blocking: stores what was picked and answers with what the list keeps.
-fn save_look(owner: &str, draft: &LookDraft) -> Result<store::SavedLook, String> {
-    let keep = |picture: &Option<String>| -> Result<Option<String>, String> {
-        let Some(url) = picture else { return Ok(None) };
-        let bytes = crate::features::profiles::data_url_bytes(url);
-        if picture_mime(&bytes).is_none() {
-            return Err(crate::i18n::text(
-                "A picture must be a PNG, JPEG, GIF or WebP.",
-                &[],
-            ));
-        }
-        store::put_picture(owner, &bytes).map(Some)
-    };
-    Ok(store::SavedLook {
-        avatar: keep(&draft.avatar)?,
-        banner: keep(&draft.banner)?,
-        bio: draft.bio.trim().to_string(),
-    })
 }
 
 #[component]
@@ -737,93 +540,29 @@ fn AgentEditor(
         move |_| {
             let agents = agents.clone();
             spawn(async move {
-                let mut next = form.peek().clone();
-                next.dm_allow = dm_raw
-                    .peek()
-                    .lines()
-                    .filter_map(|l| crate::identity::pubkey_from_input(l.trim()).ok())
-                    .collect();
                 let typed = api_key.peek().trim().to_string();
-                if let Some(problem) = next.problem(!typed.is_empty() || !is_new) {
-                    error.set(Some(problem));
-                    return;
-                }
+                let next = match crate::agent_editor::prepare(
+                    &form.peek(),
+                    &dm_raw.peek(),
+                    &typed,
+                    is_new,
+                ) {
+                    Ok(next) => next,
+                    Err(problem) => {
+                        error.set(Some(problem));
+                        return;
+                    }
+                };
                 busy.set(true);
                 error.set(None);
-                let owner = agents.owner.clone();
-                let rekeyed = !is_new && !typed.is_empty();
-                let sealed = if is_new {
-                    let id = BotIdentity::generate();
-                    next.pubkey = id.pubkey().to_string();
-                    let secrets = Secrets {
-                        identity: Zeroizing::new(id.secret_base58()),
-                        api_key: Zeroizing::new(typed),
-                    };
-                    let (owner, agent) = (owner.clone(), next.pubkey.clone());
-                    tokio::task::spawn_blocking(move || store::seal(&owner, &agent, &secrets)).await
-                } else if rekeyed {
-                    let (owner, agent) = (owner.clone(), next.pubkey.clone());
-                    tokio::task::spawn_blocking(move || {
-                        let old = store::unseal(&owner, &agent)?;
-                        let secrets = Secrets {
-                            identity: old.identity,
-                            api_key: Zeroizing::new(typed),
-                        };
-                        store::seal(&owner, &agent, &secrets)
-                    })
-                    .await
-                } else {
-                    Ok(Ok(()))
-                };
-                match sealed {
-                    Ok(Ok(())) => {}
-                    Ok(Err(e)) => {
-                        error.set(Some(e));
-                        busy.set(false);
-                        return;
-                    }
-                    Err(e) => {
-                        error.set(Some(e.to_string()));
-                        busy.set(false);
-                        return;
-                    }
-                }
                 let draft = look.peek().clone();
-                let owner_for_look = owner.clone();
-                match tokio::task::spawn_blocking(move || save_look(&owner_for_look, &draft)).await
-                {
-                    Ok(Ok(saved)) => next.look = saved,
-                    Ok(Err(e)) => {
-                        error.set(Some(e));
-                        busy.set(false);
-                        return;
+                match crate::agent_editor::commit(&agents, next, typed, is_new, draft).await {
+                    Ok(next) => {
+                        api_key.set(String::new());
+                        form.set(next.clone());
+                        on_saved.call(next.pubkey);
                     }
-                    Err(e) => {
-                        error.set(Some(e.to_string()));
-                        busy.set(false);
-                        return;
-                    }
-                }
-                let mut list = agents.list.peek().clone();
-                let previous = list.iter().find(|e| e.pubkey == next.pubkey).cloned();
-                next.manifest_version = next.next_version(previous.as_ref());
-                match list.iter_mut().find(|e| e.pubkey == next.pubkey) {
-                    Some(slot) => *slot = next.clone(),
-                    None => list.push(next.clone()),
-                }
-                let kept = list.clone();
-                if let Err(e) = agents.save(list) {
-                    error.set(Some(e));
-                } else {
-                    drop(tokio::task::spawn_blocking(move || {
-                        store::prune_pictures(&owner, &kept)
-                    }));
-                    if rekeyed {
-                        agents.rekeyed(&next.pubkey);
-                    }
-                    api_key.set(String::new());
-                    form.set(next.clone());
-                    on_saved.call(next.pubkey);
+                    Err(e) => error.set(Some(e)),
                 }
                 busy.set(false);
             });
@@ -834,21 +573,10 @@ fn AgentEditor(
         let agents = agents.clone();
         move |_| {
             let pubkey = form.peek().pubkey.clone();
-            let mut list = agents.list.peek().clone();
-            list.retain(|e| e.pubkey != pubkey);
-            if let Err(e) = agents.save(list) {
+            if let Err(e) = crate::agent_editor::delete(&agents, &pubkey) {
                 error.set(Some(e));
                 return;
             }
-            let owner = agents.owner.clone();
-            let kept = agents.list.peek().clone();
-            spawn(async move {
-                let _ = tokio::task::spawn_blocking(move || {
-                    store::forget(&owner, &pubkey);
-                    store::prune_pictures(&owner, &kept);
-                })
-                .await;
-            });
             on_deleted.call(());
         }
     };
@@ -857,12 +585,8 @@ fn AgentEditor(
         let agents = agents.clone();
         move |enabled: bool| {
             let pubkey = form.peek().pubkey.clone();
-            let mut list = agents.list.peek().clone();
-            if let Some(e) = list.iter_mut().find(|e| e.pubkey == pubkey) {
-                e.enabled = enabled;
-            }
             form.write().enabled = enabled;
-            if let Err(e) = agents.save(list) {
+            if let Err(e) = crate::agent_editor::set_enabled(&agents, &pubkey, enabled) {
                 error.set(Some(e));
             }
         }
@@ -872,22 +596,14 @@ fn AgentEditor(
         let agents = agents.clone();
         move |server: ServerRef| {
             let pubkey = form.peek().pubkey.clone();
-            let mut list = agents.list.peek().clone();
-            if let Some(e) = list.iter_mut().find(|e| e.pubkey == pubkey) {
-                e.servers.retain(|s| *s != server);
-            }
             form.write().servers.retain(|s| *s != server);
-            if let Err(e) = agents.save(list) {
+            if let Err(e) = crate::agent_editor::remove_server(&agents, &pubkey, &server) {
                 error.set(Some(e));
             }
         }
     };
 
-    let key_placeholder = if is_new || !f.preset.needs_key() {
-        crate::i18n::text("API key", &[])
-    } else {
-        crate::i18n::text("Saved on this device. Type to replace it.", &[])
-    };
+    let key_placeholder = crate::agent_editor::key_placeholder(is_new, f.preset);
 
     rsx! {
         div { class: "space-y-3",
@@ -968,12 +684,7 @@ fn AgentEditor(
                         div { class: "flex items-center gap-2 py-1",
                             span {
                                 class: "w-2 h-2 rounded-full shrink-0",
-                                style: dot(match runs.get(&(f.pubkey.clone(), ServerRef::Dms)) {
-                                    Some(RunState::Agent(Status::Online)) => Light::On,
-                                    Some(RunState::Agent(_)) => Light::Busy,
-                                    Some(RunState::Stopped(_)) => Light::Failed,
-                                    None => Light::Off,
-                                }),
+                                style: dot(crate::agent_editor::run_light(runs.get(&(f.pubkey.clone(), ServerRef::Dms)))),
                             }
                             div { class: "flex-1 min-w-0",
                                 div { class: "text-xs text-[var(--text)] truncate", {ServerRef::Dms.label()} }
@@ -987,12 +698,7 @@ fn AgentEditor(
                         div { key: "{server.label()}", class: "flex items-center gap-2 py-1",
                             span {
                                 class: "w-2 h-2 rounded-full shrink-0",
-                                style: dot(match runs.get(&(f.pubkey.clone(), server.clone())) {
-                                    Some(RunState::Agent(Status::Online)) => Light::On,
-                                    Some(RunState::Agent(_)) => Light::Busy,
-                                    Some(RunState::Stopped(_)) => Light::Failed,
-                                    None => Light::Off,
-                                }),
+                                style: dot(crate::agent_editor::run_light(runs.get(&(f.pubkey.clone(), server.clone())))),
                             }
                             div { class: "flex-1 min-w-0",
                                 div { class: "text-xs text-[var(--text)] truncate", {server.label()} }
@@ -1037,46 +743,33 @@ fn ServerAgentEditor(view: Option<ServerAgentView>, on_done: EventHandler<()>) -
     let mut error = use_signal(|| None::<String>);
     let mut confirm_delete = use_signal(|| false);
     // What the server holds; a save sends the look only when it moved from this.
-    let worn = use_signal(|| {
-        let s = state.peek();
-        let held = view.as_ref().and_then(|v| s.profile_of(&v.pubkey));
-        LookDraft {
-            avatar: held.and_then(|p| p.avatar.clone()),
-            banner: held.and_then(|p| p.banner.clone()),
-            bio: held.and_then(|p| p.bio.clone()).unwrap_or_default(),
-        }
-    });
+    let worn = use_signal(|| crate::agent_editor::worn_look(&state.peek(), view.as_ref()));
     let look = use_signal(|| worn.peek().clone());
 
-    let manageable: Vec<(Id, String)> = {
-        let s = state.read();
-        s.guilds
-            .iter()
-            .filter(|g| s.can(g.id, Permission::ManageGuild))
-            .map(|g| (g.id, g.name.clone()))
-            .collect()
-    };
+    let manageable: Vec<(Id, String)> = crate::agent_editor::manageable_guilds(&state.read());
     let pubkey = view.as_ref().map(|v| v.pubkey.clone());
     let save = {
         let (gateway, pubkey) = (gateway.clone(), pubkey.clone());
         move |_| {
-            let entry = form.peek().clone();
-            let typed = api_key.peek().trim().to_string();
-            if let Some(problem) = entry.problem(!typed.is_empty() || !is_new) {
-                error.set(Some(problem));
-                return;
-            }
+            let message = crate::agent_editor::server_save(
+                pubkey.clone(),
+                &form.peek(),
+                guilds.peek().clone(),
+                *offered.peek(),
+                *guild_tokens.peek(),
+                &api_key.peek(),
+                is_new,
+                (*look.peek() != *worn.peek()).then(|| look.peek().wire()),
+            );
+            let message = match message {
+                Ok(message) => message,
+                Err(problem) => {
+                    error.set(Some(problem));
+                    return;
+                }
+            };
             error.set(None);
-            gateway.send(ClientMessage::SaveServerAgent {
-                pubkey: pubkey.clone(),
-                spec: ServerAgentSpec {
-                    offered: *offered.peek(),
-                    guild_daily_tokens: *guild_tokens.peek(),
-                    ..entry.server_spec(guilds.peek().clone())
-                },
-                api_key: (!typed.is_empty()).then_some(typed),
-                look: (*look.peek() != *worn.peek()).then(|| look.peek().wire()),
-            });
+            gateway.send(message);
             let mut worn = worn;
             worn.set(look.peek().clone());
             api_key.set(String::new());
@@ -1094,20 +787,8 @@ fn ServerAgentEditor(view: Option<ServerAgentView>, on_done: EventHandler<()>) -
             on_done.call(());
         }
     };
-    let key_placeholder = match view.as_ref().map(|v| v.key_hint.as_str()) {
-        Some(hint) if !hint.is_empty() => crate::i18n::text(
-            "Saved on the server, ending in {0}. Type to replace it.",
-            &[hint.to_string()],
-        ),
-        _ => crate::i18n::text("API key", &[]),
-    };
-    let status = view.as_ref().map(|v| {
-        if v.online {
-            crate::i18n::text("Online", &[])
-        } else {
-            v.status.clone()
-        }
-    });
+    let key_placeholder = crate::agent_editor::server_key_placeholder(view.as_ref());
+    let status = crate::agent_editor::server_status(view.as_ref());
 
     rsx! {
         div { class: "space-y-3",
@@ -1241,13 +922,8 @@ pub fn MyAgentsSection(guild_id: Id) -> Element {
                                     let (owner, entry) = (owner.clone(), e.clone());
                                     spawn(async move {
                                         error.set(None);
-                                        let agent = entry.pubkey.clone();
                                         let signed = tokio::task::spawn_blocking(move || {
-                                            let keys = store::unseal(&owner, &agent)?;
-                                            let id = BotIdentity::from_base58_secret(&keys.identity).map_err(|e| e.to_string())?;
-                                            let manifest = entry.config(ApiKey::new("")).manifest();
-                                            let event = id.sign_manifest(&manifest);
-                                            Ok::<_, String>((entry.pubkey.clone(), manifest, event))
+                                            crate::agent_editor::sign_for_consent(&owner, &entry)
                                         })
                                         .await
                                         .map_err(|e| e.to_string())
@@ -1278,14 +954,7 @@ pub fn MyAgentsSection(guild_id: Id) -> Element {
                         let here = here.clone();
                         move |_| {
                             consent.set(None);
-                            let Some(here) = here.clone() else { return };
-                            let mut list = agents.list.peek().clone();
-                            if let Some(entry) = list.iter_mut().find(|e| e.pubkey == bot_pubkey)
-                                && !entry.servers.contains(&here)
-                            {
-                                entry.servers.push(here);
-                            }
-                            if let Err(e) = agents.save(list) {
+                            if let Err(e) = crate::agent_editor::added_here(&agents, &bot_pubkey, here.clone()) {
                                 error.set(Some(e));
                             }
                         }

@@ -50,6 +50,8 @@ fn every_file_of_the_surface_answers_a_caller_without_a_runtime() {
     std::thread::spawn(move || {
         answers("mod", block_on(core.guilds()));
         answers("account_card", block_on(core.blob_servers()));
+        answers("agents", block_on(core.agents()));
+        answers("apps", block_on(core.command_notes(Id::nil().to_string())));
         answers("calls", block_on(core.mic_volume()));
         answers("dms", block_on(core.dms()));
         answers("home", block_on(core.rendezvous_servers()));
@@ -78,10 +80,13 @@ fn every_file_of_the_surface_answers_a_caller_without_a_runtime() {
         answers("events", block_on(core.guild_events(nil.clone())));
         answers("guild_settings", block_on(core.guild_settings(nil.clone())));
         answers("hub", block_on(core.guild_hub(String::new())));
+        answers("jump", block_on(core.message_jump(nil.clone())));
+        answers("streams", block_on(core.stream_audio()));
         answers("invites", block_on(core.guild_invite(nil.clone())));
         answers("mic", block_on(core.mic_test()));
         answers("polls", block_on(core.vote_poll(nil.clone(), 0)));
         answers("profile_editor", block_on(core.profile_editing()));
+        answers("server_settings", block_on(core.server_settings()));
         answers("updates", block_on(core.updates()));
         // The three that once needed the caller's runtime.
         answers(

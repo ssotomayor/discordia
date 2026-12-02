@@ -66,6 +66,11 @@ impl CropShape {
 
 pub(crate) const EMBED_MAX_BYTES: usize = crate::protocol::MAX_IMAGE_BYTES;
 
+pub(crate) fn to_data_url(bytes: &[u8], mime: &str) -> String {
+    let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
+    format!("data:{mime};base64,{b64}")
+}
+
 pub(crate) fn data_url_bytes(url: &str) -> Vec<u8> {
     url.split_once(";base64,")
         .and_then(|(_, b64)| base64::engine::general_purpose::STANDARD.decode(b64).ok())

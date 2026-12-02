@@ -570,6 +570,10 @@ pub struct VoiceOccupant {
     /// The sound they just played, while its chip shows.
     pub recent_sound: Option<String>,
     pub avatar: Option<String>,
+    /// Their voice track's stats in my call (`media_stats` keeps them polled).
+    pub stats: Option<super::TrackStats>,
+    /// Disconnect from voice is offered (Disconnect Members, never the guild's owner).
+    pub can_disconnect: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -1760,6 +1764,11 @@ pub(crate) fn voice_occupants(
                 .filter(|(_, at)| now < *at + crate::voice_controls::CHIP_SHOWN_FOR)
                 .map(|(name, _)| name.clone()),
             avatar: picture(s, &v.user_pubkey, false, false),
+            stats: s
+                .voice_stats
+                .get(&v.user_pubkey)
+                .map(|t| super::diagnostics::track_stats(s.display_name(&v.user_pubkey), *t)),
+            can_disconnect: crate::voice_controls::disconnect_guild(s, &v.user_pubkey).is_some(),
         })
         .collect()
 }
@@ -2118,6 +2127,15 @@ mod tests {
         assert!(!peer.is_self && peer.streaming && peer.mobile && peer.camera);
         assert!(peer.muted && peer.speaking && !peer.deafened);
         assert_eq!((peer.volume, peer.health), (150, None));
+        assert!(peer.stats.is_none() && !peer.can_disconnect);
+        s.voice_stats
+            .insert("peer".into(), crate::state::TrackStats::Unavailable);
+        let list = voice_occupants(&s, channel, std::time::Instant::now());
+        let peer = list.iter().find(|o| o.pubkey == "peer").unwrap();
+        assert_eq!(
+            peer.stats,
+            Some(super::super::TrackStats::Unavailable { name: "Pat".into() })
+        );
         assert!(
             list.iter()
                 .any(|o| o.pubkey == "me" && o.is_self && !o.streaming)

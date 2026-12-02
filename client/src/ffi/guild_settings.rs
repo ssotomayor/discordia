@@ -253,7 +253,10 @@ pub struct SettingsLimits {
     pub shortcode_chars: u32,
     pub max_sounds: u32,
     pub sound_bytes: u64,
-    pub sound_secs: u32,
+    /// The length cap in milliseconds (5.5 s is 5500).
+    pub sound_millis: u32,
+    /// The cap as the soundboard's hint writes its `{1}` ("5.5").
+    pub sound_secs_text: String,
     pub sound_name_chars: u32,
 }
 
@@ -668,6 +671,24 @@ impl Core {
         .await
     }
 
+    /// A stored sound's Preview: only to this device, at the soundboard volume.
+    /// A decode failure is the toast (`error`), as in the dialog.
+    pub async fn preview_sound(&self, guild_id: String, sound_id: String) -> Answer<()> {
+        let (guild, sound) = (id(&guild_id)?, id(&sound_id)?);
+        self.run(move |inner| async move {
+            let state = inner.state()?;
+            let found = state
+                .peek()
+                .guild_sounds
+                .get(&guild)
+                .and_then(|list| list.iter().find(|x| x.id == sound).cloned())
+                .ok_or(NO_SUCH_SOUND)?;
+            crate::sound_admin::preview_stored(state, found).await;
+            Ok(())
+        })
+        .await
+    }
+
     /// The star on a soundboard tile: this device's favourites, listed first.
     pub async fn toggle_sound_favorite(&self, sound_id: String) -> Answer<()> {
         let sound = id(&sound_id)?;
@@ -928,7 +949,8 @@ pub(crate) fn guild_settings(
             shortcode_chars: crate::protocol::MAX_SHORTCODE_LEN as u32,
             max_sounds: MAX_SOUNDS_PER_GUILD as u32,
             sound_bytes: MAX_SOUND_BYTES as u64,
-            sound_secs: MAX_SOUND_SECS as u32,
+            sound_millis: (MAX_SOUND_SECS * 1000.0).round() as u32,
+            sound_secs_text: MAX_SOUND_SECS.to_string(),
             sound_name_chars: MAX_SOUND_NAME_LEN as u32,
         },
         image_help: format!(
@@ -1076,5 +1098,13 @@ mod tests {
         assert!(!form::changes(g, &s.server_info.limits, &draft).dirty());
         assert!(snap.permissions.iter().all(|p| !p.locked));
         assert_eq!(snap.gates.len(), 3);
+        assert_eq!(
+            (
+                snap.limits.sound_millis,
+                snap.limits.sound_secs_text.as_str()
+            ),
+            (5500, "5.5"),
+            "the half second survives"
+        );
     }
 }
