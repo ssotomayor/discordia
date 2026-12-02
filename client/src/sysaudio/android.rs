@@ -1,5 +1,5 @@
 use jni::JNIEnv;
-use jni::objects::{JObject, JShortArray, JString, JValue};
+use jni::objects::{JShortArray, JString};
 use jni::sys::{jboolean, jint};
 use std::sync::{
     Arc,
@@ -23,18 +23,7 @@ pub(super) struct AndroidCapture {
 
 impl AndroidCapture {
     pub(super) async fn is_active(&self) -> Result<bool, String> {
-        let slot = self.slot;
-        crate::android::on_ui(move |env, activity| {
-            env.call_method(
-                activity,
-                "playbackAudioActive",
-                "(I)Z",
-                &[JValue::Int(slot as jint)],
-            )
-            .and_then(|value| value.z())
-            .map_err(|error| error.to_string())
-        })
-        .await
+        crate::android::playback_audio_active(self.slot).await
     }
 
     pub(super) async fn start(
@@ -49,17 +38,7 @@ impl AndroidCapture {
             audible: Arc::new(AtomicBool::new(false)),
         });
         let capture = Self { slot };
-        let started = crate::android::on_ui(move |env, activity| {
-            env.call_method(
-                activity,
-                "startPlaybackAudio",
-                "(I)Z",
-                &[JValue::Int(slot as jint)],
-            )
-            .and_then(|value| value.z())
-            .map_err(|error| error.to_string())
-        })
-        .await?;
+        let started = crate::android::start_playback_audio(slot).await?;
         if !started {
             return Err(
                 "Android could not capture this app's playback audio. Video is still shared."
@@ -79,16 +58,7 @@ impl Drop for AndroidCapture {
                 *sink = None;
             }
         }
-        crate::android::dispatch(move |env, activity| {
-            if let Err(error) = env.call_method(
-                activity,
-                "stopPlaybackAudioSlot",
-                "(I)V",
-                &[JValue::Int(slot as jint)],
-            ) {
-                tracing::warn!(%error, "Android playback capture cleanup failed");
-            }
-        });
+        crate::android::stop_playback_audio(slot);
     }
 }
 
@@ -96,10 +66,15 @@ impl Drop for AndroidCapture {
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_dioxus_main_MainActivity_onPlaybackAudio(
     env: JNIEnv<'_>,
-    _activity: JObject<'_>,
+    _activity: jni::objects::JObject<'_>,
     slot: jint,
     buffer: JShortArray<'_>,
 ) -> jboolean {
+    playback_samples(env, slot, buffer)
+}
+
+/// `onPlaybackAudio`'s body: false tells the reader to stop.
+pub(crate) fn playback_samples(env: JNIEnv<'_>, slot: jint, buffer: JShortArray<'_>) -> jboolean {
     let audio = SINK
         .lock()
         .as_ref()
@@ -140,7 +115,6 @@ pub extern "system" fn Java_dev_dioxus_main_MainActivity_onPlaybackAudio(
     }
 }
 
-#[cfg(feature = "ui")]
 fn report_error(slot: u32, message: String) {
     let fatal = SINK
         .lock()
@@ -157,11 +131,15 @@ fn report_error(slot: u32, message: String) {
 #[cfg(feature = "ui")]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_dioxus_main_MainActivity_onPlaybackAudioError(
-    mut env: JNIEnv<'_>,
-    _activity: JObject<'_>,
+    env: JNIEnv<'_>,
+    _activity: jni::objects::JObject<'_>,
     slot: jint,
     message: JString<'_>,
 ) {
+    playback_error(env, slot, message);
+}
+
+pub(crate) fn playback_error(mut env: JNIEnv<'_>, slot: jint, message: JString<'_>) {
     let message = env
         .get_string(&message)
         .map(|value| value.to_string_lossy().into_owned())

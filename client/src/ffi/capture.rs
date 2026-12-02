@@ -2,7 +2,7 @@
 //! cross UniFFI. Called on a capturer's own thread, never the core's (trap 44).
 
 use jni::JNIEnv;
-use jni::objects::JObject;
+use jni::objects::{JObject, JShortArray, JString};
 use jni::sys::{jboolean, jint, jlong};
 
 /// Asked before `toI420`, so a frame the slot would drop is never converted.
@@ -57,4 +57,25 @@ pub extern "system" fn Java_com_discordia_app_platform_Capture_onCaptureStopped(
     slot: jint,
 ) {
     crate::capture_sinks::capture_stopped(slot);
+}
+
+/// 480 samples of the share's playback; false tells the reader to stop.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_discordia_app_platform_Capture_onPlaybackAudio(
+    env: JNIEnv<'_>,
+    _class: JObject<'_>,
+    slot: jint,
+    samples: JShortArray<'_>,
+) -> jboolean {
+    crate::sysaudio::playback_samples(env, slot, samples)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_discordia_app_platform_Capture_onPlaybackAudioError(
+    env: JNIEnv<'_>,
+    _class: JObject<'_>,
+    slot: jint,
+    message: JString<'_>,
+) {
+    crate::sysaudio::playback_error(env, slot, message);
 }

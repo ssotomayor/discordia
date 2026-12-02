@@ -154,6 +154,18 @@ impl Platform for Host {
     fn screen_capture_pressure(&self) -> Result<u8, CoreError> {
         Ok(0)
     }
+    fn playback_capture_supported(&self) -> Result<bool, CoreError> {
+        Ok(false)
+    }
+    async fn start_playback_audio(&self, _: u32) -> Result<bool, CoreError> {
+        Ok(false)
+    }
+    async fn playback_audio_active(&self, _: u32) -> Result<bool, CoreError> {
+        Ok(false)
+    }
+    fn stop_playback_audio(&self, _: u32) -> Result<(), CoreError> {
+        Ok(())
+    }
 }
 
 #[derive(Default)]

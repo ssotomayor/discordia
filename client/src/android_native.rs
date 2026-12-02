@@ -68,6 +68,10 @@ pub(crate) trait Host: Send + Sync {
     fn resize_screen_share(&self, slot: u32, width: u32, height: u32, fps: u32) -> Later<bool>;
     fn stop_screen_share(&self, slot: u32) -> Result<(), String>;
     fn screen_capture_pressure(&self) -> Result<u8, String>;
+    fn playback_capture_supported(&self) -> Result<bool, String>;
+    fn start_playback_audio(&self, slot: u32) -> Later<bool>;
+    fn playback_audio_active(&self, slot: u32) -> Later<bool>;
+    fn stop_playback_audio(&self, slot: u32) -> Result<(), String>;
 }
 
 static HOST: parking_lot::RwLock<Option<Arc<dyn Host>>> = parking_lot::RwLock::new(None);
@@ -175,8 +179,6 @@ pub fn system_language() -> String {
 pub use crate::capture_sinks::{
     filter_capture_frames, next_slot, register_frame_sink, unregister_frame_sink,
 };
-
-pub(crate) fn dispatch(_action: impl FnOnce(&mut JNIEnv<'_>, &JObject<'_>) + Send + 'static) {}
 
 pub(crate) async fn on_ui<T: Send + 'static>(
     _action: impl FnOnce(&mut JNIEnv<'_>, &JObject<'_>) -> Result<T, String> + Send + 'static,
@@ -324,8 +326,24 @@ fn system_error(error: jni::errors::Error) -> String {
     format!("Android system call failed: {error}")
 }
 
+/// Android 10 and later, whose projection can record other apps' playback.
 pub fn playback_capture_supported() -> bool {
-    false
+    host().is_some_and(|host| host.playback_capture_supported().unwrap_or(false))
+}
+
+/// The share's own projection, so no second consent; this app's sounds are left out.
+pub async fn start_playback_audio(slot: u32) -> Result<bool, String> {
+    host().ok_or(NO_APP)?.start_playback_audio(slot).await
+}
+
+pub async fn playback_audio_active(slot: u32) -> Result<bool, String> {
+    host().ok_or(NO_APP)?.playback_audio_active(slot).await
+}
+
+pub fn stop_playback_audio(slot: u32) {
+    if let Some(Err(error)) = host().map(|host| host.stop_playback_audio(slot)) {
+        tracing::warn!(%error, "Android playback capture cleanup failed");
+    }
 }
 
 pub fn read_clipboard_image() -> Result<Vec<u8>, String> {

@@ -504,7 +504,7 @@ jobs:
           # Voice needs WebRTC's Java classes in the DEX and the JNI doors in the library.
           python3 android-native/tools/webrtc_jar.py --apk "$apk"
           exports=$("$LLVM_BIN/llvm-nm" -D --defined-only android-native/app/src/main/jniLibs/arm64-v8a/libdiscordia.so)
-          for symbol in Java_com_discordia_app_platform_NativeRuntime_initialize Java_com_discordia_app_platform_VideoSurfaces_nativeAttach Java_com_discordia_app_platform_VideoSurfaces_nativeDetach Java_com_discordia_app_platform_Capture_shouldCaptureVideoFrame Java_com_discordia_app_platform_Capture_onVideoFrame Java_com_discordia_app_platform_Capture_onCaptureStopped Java_livekit_org_webrtc_; do
+          for symbol in Java_com_discordia_app_platform_NativeRuntime_initialize Java_com_discordia_app_platform_VideoSurfaces_nativeAttach Java_com_discordia_app_platform_VideoSurfaces_nativeDetach Java_com_discordia_app_platform_Capture_shouldCaptureVideoFrame Java_com_discordia_app_platform_Capture_onVideoFrame Java_com_discordia_app_platform_Capture_onCaptureStopped Java_com_discordia_app_platform_Capture_onPlaybackAudio Java_livekit_org_webrtc_; do
             if ! grep -q "$symbol" <<<"$exports"; then
               echo "libdiscordia.so exports no $symbol" >&2
               exit 1

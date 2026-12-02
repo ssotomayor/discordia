@@ -137,7 +137,7 @@ private fun SelfShare(vm: VoiceViewModel, myPubkey: String, tile: VideoTile?, sh
             StopButton { vm.toggleShare(sharing = true) }
         },
     ) {
-        VideoSurface(myPubkey, VideoKind.Screen, Modifier.weight(1f).fillMaxWidth())
+        VideoSurface(myPubkey, VideoKind.Screen, Modifier.weight(1f).fillMaxWidth(), local = true)
         val health = visibleHealthReason(tile?.health.orEmpty(), diagnostics = false)
         if (health.isNotEmpty()) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {

@@ -13,6 +13,7 @@ import android.os.PowerManager
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.Display
+import androidx.annotation.RequiresApi
 import com.discordia.app.core.CallMedia
 import java.nio.ByteBuffer
 import kotlinx.coroutines.CancellationException
@@ -48,6 +49,10 @@ object Capture {
     )
 
     @JvmStatic external fun onCaptureStopped(slot: Int)
+
+    @JvmStatic external fun onPlaybackAudio(slot: Int, samples: ShortArray): Boolean
+
+    @JvmStatic external fun onPlaybackAudioError(slot: Int, message: String)
 }
 
 /**
@@ -57,6 +62,9 @@ object Capture {
  */
 class Capturers(private val app: Application, private val platform: AndroidPlatform) {
     private val main = Handler(Looper.getMainLooper())
+
+    /** The strip's own-screen renderer, fed straight from the screen capturer. */
+    val screenPreview = ScreenPreview()
 
     private var cameraSlot = -1
     private var cameraCapturer: CameraVideoCapturer? = null
@@ -74,6 +82,9 @@ class Capturers(private val app: Application, private val platform: AndroidPlatf
     private var screenMaxHeight = 720
     private var capturedContentWidth = 0
     private var capturedContentHeight = 0
+
+    private var playback: PlaybackCapture? = null
+    private var playbackSlot = -1
 
     /** Front-facing first, so the default camera is the one a person sees themselves in. */
     fun cameraDevices(): List<Pair<String, String>> {
@@ -174,6 +185,7 @@ class Capturers(private val app: Application, private val platform: AndroidPlatf
         override fun onCapturerStopped() {}
 
         override fun onFrameCaptured(frame: VideoFrame) {
+            screenPreview.frame(slot, frame)
             if (!Capture.shouldCaptureVideoFrame(slot)) return
             val conversionStarted = System.nanoTime()
             val i420 = frame.buffer.toI420() ?: return
@@ -244,6 +256,7 @@ class Capturers(private val app: Application, private val platform: AndroidPlatf
         screenHeight = height
         val egl = EglBase.create()
         screenEgl = egl
+        screenPreview.start(slot, egl.eglBaseContext)
         val helper = SurfaceTextureHelper.create("discordia-screen", egl.eglBaseContext)
         screenHelper = helper
         val capturer = ScreenCapturerAndroid(grant, object : MediaProjection.Callback() {
@@ -306,6 +319,8 @@ class Capturers(private val app: Application, private val platform: AndroidPlatf
 
     private fun stopScreen(slot: Int) {
         if (screenSlot != slot) return
+        screenPreview.stop()
+        stopPlayback()
         screenSlot = -1
         capturedContentWidth = 0
         capturedContentHeight = 0
@@ -316,6 +331,44 @@ class Capturers(private val app: Application, private val platform: AndroidPlatf
         screenEgl?.release()
         screenEgl = null
         platform.stopCallService(CallMedia.MediaProjection, slot.toLong())
+    }
+
+    fun playbackSupported(): Boolean = Build.VERSION.SDK_INT >= 29
+
+    /** The share's own projection: a second one would ask for consent again. */
+    suspend fun startPlayback(slot: Int): Boolean = withContext(Dispatchers.Main) {
+        stopPlayback()
+        val projection = (screenCapturer as? ScreenCapturerAndroid)?.mediaProjection
+        if (Build.VERSION.SDK_INT >= 29 && screenSlot >= 0 && projection != null) openPlayback(slot, projection) else false
+    }
+
+    @RequiresApi(29)
+    private fun openPlayback(slot: Int, projection: MediaProjection): Boolean = try {
+        playbackSlot = slot
+        playback = PlaybackCapture.start(
+            projection,
+            { samples -> Capture.onPlaybackAudio(slot, samples) },
+            { error -> Capture.onPlaybackAudioError(slot, error) },
+        )
+        true
+    } catch (error: Exception) {
+        playbackSlot = -1
+        Log.w(TAG, "Could not start playback audio capture", error)
+        false
+    }
+
+    suspend fun playbackActive(slot: Int): Boolean = withContext(Dispatchers.Main) {
+        playbackSlot == slot && playback?.isActive() == true
+    }
+
+    fun stopPlaybackLater(slot: Int) {
+        main.post { if (playbackSlot == slot) stopPlayback() }
+    }
+
+    private fun stopPlayback() {
+        playbackSlot = -1
+        playback?.stop()
+        playback = null
     }
 
     /** The thermal status (0 to 6), plus 8 while memory is low. */

@@ -90,6 +90,14 @@ class CorePlatform(private val platform: AndroidPlatform) : FfiPlatform {
 
     override fun screenCapturePressure(): UByte = platform.capturers.pressure().toUByte()
 
+    override fun playbackCaptureSupported(): Boolean = platform.capturers.playbackSupported()
+
+    override suspend fun startPlaybackAudio(slot: UInt): Boolean = captured { platform.capturers.startPlayback(slot.toInt()) }
+
+    override suspend fun playbackAudioActive(slot: UInt): Boolean = platform.capturers.playbackActive(slot.toInt())
+
+    override fun stopPlaybackAudio(slot: UInt) = platform.capturers.stopPlaybackLater(slot.toInt())
+
     // The core reads a failure as its English message, as `android.rs` returned them.
     private inline fun <T> answered(call: () -> T): T = try {
         call()

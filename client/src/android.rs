@@ -367,6 +367,47 @@ fn with_env<T>(action: impl FnOnce(&mut JNIEnv<'_>) -> Result<T, String>) -> Res
     result.map_err(system_error)?
 }
 
+pub async fn start_playback_audio(slot: u32) -> Result<bool, String> {
+    on_ui(move |env, activity| {
+        env.call_method(
+            activity,
+            "startPlaybackAudio",
+            "(I)Z",
+            &[JValue::Int(slot as jint)],
+        )
+        .and_then(|value| value.z())
+        .map_err(|error| error.to_string())
+    })
+    .await
+}
+
+pub async fn playback_audio_active(slot: u32) -> Result<bool, String> {
+    on_ui(move |env, activity| {
+        env.call_method(
+            activity,
+            "playbackAudioActive",
+            "(I)Z",
+            &[JValue::Int(slot as jint)],
+        )
+        .and_then(|value| value.z())
+        .map_err(|error| error.to_string())
+    })
+    .await
+}
+
+pub fn stop_playback_audio(slot: u32) {
+    dispatch(move |env, activity| {
+        if let Err(error) = env.call_method(
+            activity,
+            "stopPlaybackAudioSlot",
+            "(I)V",
+            &[JValue::Int(slot as jint)],
+        ) {
+            tracing::warn!(%error, "Android playback capture cleanup failed");
+        }
+    });
+}
+
 pub fn playback_capture_supported() -> bool {
     static SUPPORTED: OnceLock<bool> = OnceLock::new();
     *SUPPORTED.get_or_init(|| {
