@@ -1493,7 +1493,8 @@ impl ActiveVoice {
         #[cfg(any(target_os = "android", target_os = "macos", target_os = "windows"))]
         {
             let guard = crate::media_tokens::CallGuard::new(&state.peek());
-            if let Some(channel) = state.peek().server_voice_channel() {
+            let channel = state.peek().server_voice_channel();
+            if let Some(channel) = channel {
                 crate::e2ee::ensure_channel_key(channel, state).await?;
             }
             if !guard.current(&state.peek()) {
@@ -1557,7 +1558,8 @@ impl ActiveVoice {
             return Ok(());
         };
         let guard = crate::media_tokens::CallGuard::new(&state.peek());
-        if let Some(channel) = state.peek().server_voice_channel() {
+        let channel = state.peek().server_voice_channel();
+        if let Some(channel) = channel {
             crate::e2ee::ensure_channel_key(channel, state).await?;
         }
         if !guard.current(&state.peek()) {
