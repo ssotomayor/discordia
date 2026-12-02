@@ -185,9 +185,12 @@ class StickerActions(
 /** A new sticker being put together: its name, the picked picture, and why it was refused. */
 data class StickerDraft(val name: String = "", val path: String? = null, val error: String? = null)
 
+/** A picked sticker picture in the crop editor: its size and the guild's limit decide "Use as is". */
+data class StickerCrop(val path: String, val bytes: Long, val limit: Long)
+
 /**
- * `StickerPicker`: the guild's stickers to send, and for a manager, delete and add. A picture over
- * the limit is refused; cropping it down is the image editor's, which this app does not have yet.
+ * `StickerPicker`: the guild's stickers to send, and for a manager, delete and add. A picked picture
+ * goes through the crop editor, which the workspace mounts above everything.
  */
 @Composable
 fun StickerPicker(shelf: StickerShelf, draft: StickerDraft, actions: StickerActions, onClose: () -> Unit, modifier: Modifier = Modifier) {

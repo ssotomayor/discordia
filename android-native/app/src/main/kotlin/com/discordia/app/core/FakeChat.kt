@@ -58,8 +58,11 @@ internal class FakeChat(
     private val recentFlow = MutableStateFlow<List<String>>(emptyList())
     val recent: StateFlow<List<String>> = recentFlow.asStateFlow()
 
-    /** My saved emoji, by picture: the name I gave each. */
+    /** My saved emoji, by picture: the name I gave each, and the guild each came from. */
     private val saved = LinkedHashMap<String, String>()
+    private val savedFrom = HashMap<String, String>()
+    private val savedFlow = MutableStateFlow<List<CustomEmoji>>(emptyList())
+    val savedEmoji: StateFlow<List<CustomEmoji>> = savedFlow.asStateFlow()
     private var channel: Channel? = null
     private var loadJob: Job? = null
     private var typingJob: Job? = null
@@ -211,7 +214,7 @@ internal class FakeChat(
     }
 
     /** `AppState::save_emoji`'s checks; the picture is always loaded here. */
-    fun saveEmoji(shortcode: String, picture: String): Result<Unit> {
+    fun saveEmoji(shortcode: String, picture: String, guildName: String): Result<Unit> {
         val code = shortcode.trim().lowercase()
         if (code.length !in 2..32 || !code.all { it in 'a'..'z' || it in '0'..'9' || it == '_' }) {
             return Result.failure(CoreError("A name is 2-32 lowercase letters, digits or _."))
@@ -220,13 +223,21 @@ internal class FakeChat(
             return Result.failure(CoreError(":$code: is already one of your emoji — pick another name."))
         }
         saved[picture] = code
+        savedFrom[picture] = guildName
+        publishSaved()
         publish()
         return Result.success(Unit)
     }
 
     fun removeSavedEmoji(picture: String) {
         saved.remove(picture)
+        savedFrom.remove(picture)
+        publishSaved()
         publish()
+    }
+
+    private fun publishSaved() {
+        savedFlow.value = saved.map { (picture, code) -> CustomEmoji(code, picture, guildName = savedFrom[picture].orEmpty(), savedAs = code) }
     }
 
     fun mentionCandidates(members: List<Pair<String, String>>): List<MentionCandidate> {

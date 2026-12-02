@@ -77,6 +77,13 @@ import com.discordia.app.ui.chat.ChatPane
 import com.discordia.app.ui.chat.ChatViewModel
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.social.DmMenu
+import com.discordia.app.model.CropShape
+import com.discordia.app.ui.appearance.AppearanceSheet
+import com.discordia.app.ui.appearance.AppearanceViewModel
+import com.discordia.app.ui.connection.ConnectionDialog
+import com.discordia.app.ui.profile.CropEditor
+import com.discordia.app.ui.profile.ProfileEditor
+import com.discordia.app.ui.profile.ProfileViewModel
 
 private val NAV_HEIGHT = 56.dp
 
@@ -96,10 +103,15 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
     val guilds by vm.guilds.collectAsStateWithLifecycle()
     val selection by vm.selection.collectAsStateWithLifecycle()
     val rail by core.rail.collectAsStateWithLifecycle()
-    val keepMyAccent by core.keepMyAccent.collectAsStateWithLifecycle()
+    val appearance by core.appearance.collectAsStateWithLifecycle()
+
+    val appearanceVm: AppearanceViewModel = viewModel(factory = AppViewModel.Factory)
+    val profile: ProfileViewModel = viewModel(factory = AppViewModel.Factory)
 
     var tab by rememberSaveable { mutableIntStateOf(MobileTab.Channels.ordinal) }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
+    var connectionOpen by rememberSaveable { mutableStateOf(false) }
+    val openConnection = { connectionOpen = true }
     val pager = rememberPagerState(initialPage = tab) { MobileTab.entries.size }
     var railPick by remember { mutableStateOf<String?>(null) }
     val guild = guilds.firstOrNull { it.id == selection.guildId }
@@ -121,7 +133,7 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
         }
     }
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val accent = guildAccentToApply(selection.dmMode, keepMyAccent, guild?.accent)
+    val accent = guildAccentToApply(selection.dmMode, appearance.keepMyAccent, guild?.accent)
 
     GuildAccent(accent?.let { Color(it) }) {
         Box(
@@ -204,13 +216,30 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
                         when (action) {
                             MoreAction.Disconnect -> vm.disconnect()
                             MoreAction.Settings -> onOpenSettings()
-                            // Appearance, Agents, Server Settings and the topology view arrive with phase 8 (#566).
-                            MoreAction.Appearance, MoreAction.Agents, MoreAction.ServerSettings, MoreAction.Connection -> Unit
+                            MoreAction.Appearance -> appearanceVm.show(true)
+                            MoreAction.Connection -> openConnection()
+                            // Agents and Server Settings arrive with phase 8 (#566).
+                            MoreAction.Agents, MoreAction.ServerSettings -> Unit
                         }
                     },
                 )
             }
             WorkspaceOverlays(workspace, guilds, selection, navReach = NAV_HEIGHT + navInset)
+            if (appearanceVm.open) AppearanceSheet(appearanceVm, navReach = NAV_HEIGHT + navInset)
+            ProfileEditor(profile)
+            chat.stickerCrop?.let { crop ->
+                CropEditor(
+                    core,
+                    crop.path,
+                    CropShape.Sticker,
+                    onCancel = chat::stickerCropCancelled,
+                    onApply = chat::stickerCropped,
+                    onOriginal = chat::stickerOriginal,
+                    originalBytes = crop.bytes,
+                    originalLimit = crop.limit,
+                )
+            }
+            if (connectionOpen) ConnectionDialog(core) { connectionOpen = false }
         }
     }
 }

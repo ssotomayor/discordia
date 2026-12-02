@@ -180,6 +180,11 @@ object DxIcons {
         "M19 8L19 14",
         "M22 11L16 11",
     )
+    val UpdateAvailable = stroke("update_available", "M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5")
+    val UpdateSuccess = stroke("update_success", "M5 12l4 4L19 6")
+    val UpdateError = stroke("update_error", "M12 7v6M12 17h.01M21 12a9 9 0 1 1-18 0a9 9 0 0 1 18 0")
+    val UpdateBusy = stroke("update_busy", "M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5")
+    val UpdateLocal = stroke("update_local", "M12 11v6M12 7h.01")
     val SignalPoor = stroke("signal_poor", "M5 20v-4", "M12 20v-9", "M19 20V5", faded = setOf(2))
     val SignalLost = stroke("signal_lost", "M5 20v-4", "M12 20v-9", "M19 20V5", faded = setOf(1, 2))
 

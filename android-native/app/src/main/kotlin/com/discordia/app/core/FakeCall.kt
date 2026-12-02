@@ -24,9 +24,6 @@ internal class FakeCall(
     private val flow = MutableStateFlow<DmCall?>(null)
     val call: StateFlow<DmCall?> = flow.asStateFlow()
 
-    private val micFlow = MutableStateFlow(100)
-    val micVolume: StateFlow<Int> = micFlow.asStateFlow()
-
     private var job: Job? = null
     private var calls = 0
 
@@ -62,10 +59,6 @@ internal class FakeCall(
         job?.cancel()
         flow.value = null
         onBusy(false)
-    }
-
-    fun setMic(percent: Int) {
-        micFlow.value = percent.coerceIn(0, 200)
     }
 
     fun setPeerVolume(pubkey: String, percent: Int) = flow.update { call ->

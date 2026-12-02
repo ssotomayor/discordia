@@ -13,6 +13,7 @@ import com.discordia.app.model.ChannelPosition
 import com.discordia.app.model.ChatWindow
 import com.discordia.app.model.ConnectionStatus
 import com.discordia.app.model.Contact
+import com.discordia.app.model.CustomEmoji
 import com.discordia.app.model.DirectoryAnswer
 import com.discordia.app.model.DividerStyle
 import com.discordia.app.model.DmCall
@@ -52,14 +53,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Sample data in memory, for building screens before the Rust core exists. Main thread only. */
-class FakeCore(private val scope: CoroutineScope) : Core {
+class FakeCore private constructor(
+    private val scope: CoroutineScope,
+    private val prefs: FakeSettings,
+) : Core, SettingsCore by prefs {
+    constructor(scope: CoroutineScope) : this(scope, FakeSettings(scope))
 
     private val languageFlow = MutableStateFlow(Language.System)
     override val language: StateFlow<Language> = languageFlow.asStateFlow()
@@ -198,7 +206,7 @@ class FakeCore(private val scope: CoroutineScope) : Core {
         onBusy = { busy -> workspace.updateVoice { it.copy(dmCall = busy) } },
     )
     override val dmCall: StateFlow<DmCall?> = call.call
-    override val micVolume: StateFlow<Int> = call.micVolume
+    override val micVolume: StateFlow<Int> = prefs.micConfig.map { it.volume }.stateIn(scope, SharingStarted.Eagerly, prefs.micConfig.value.volume)
 
     private val blobs = FakeMedia().apply {
         shape(FakeChat.SUNSET, 1600, 900)
@@ -217,6 +225,19 @@ class FakeCore(private val scope: CoroutineScope) : Core {
     override val chat: StateFlow<ChatWindow?> = fakeChat.window
     override val recentEmoji: StateFlow<List<String>> = fakeChat.recent
 
+    init {
+        prefs.start(object : FakeSettings.Host {
+            override val session: StateFlow<Session?> = sessionFlow
+            override val voice: StateFlow<MyVoice> = workspace.voice
+            override val dmCall: StateFlow<DmCall?> = call.call
+            override val savedEmoji: StateFlow<List<CustomEmoji>> = fakeChat.savedEmoji
+            override fun me(): Identity? = activeFlow.value
+            override fun rename(name: String) = this@FakeCore.rename(name)
+            override fun ownsGuild(): Boolean = activeFlow.value?.pubkey?.let { me -> workspace.guilds.value.any { it.ownerPubkey == me } } == true
+            override fun leaveSession() = leave()
+        })
+    }
+
     private val stickerFlow = MutableStateFlow(StickerShelf())
     override val stickers: StateFlow<StickerShelf> = stickerFlow.asStateFlow()
 
@@ -226,7 +247,6 @@ class FakeCore(private val scope: CoroutineScope) : Core {
     override val switchPrompt: StateFlow<SwitchPrompt?> = switchFlow.asStateFlow()
     private val rulesFlow = MutableStateFlow<RulesPrompt?>(null)
     override val rulesPrompt: StateFlow<RulesPrompt?> = rulesFlow.asStateFlow()
-    override val keepMyAccent: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
     private val profileFlow = MutableStateFlow<ProfileCard?>(null)
     override val profileCard: StateFlow<ProfileCard?> = profileFlow.asStateFlow()
     private val dmProfileFlow = MutableStateFlow<ProfileCard?>(null)
@@ -420,7 +440,8 @@ class FakeCore(private val scope: CoroutineScope) : Core {
 
     override fun unicodeEmoji(): List<UnicodeEmoji> = FakeChat.UNICODE
 
-    override fun saveEmoji(shortcode: String, media: String, guildId: String): Result<Unit> = fakeChat.saveEmoji(shortcode, media)
+    override fun saveEmoji(shortcode: String, media: String, guildId: String): Result<Unit> =
+        fakeChat.saveEmoji(shortcode, media, workspace.guilds.value.firstOrNull { it.id == guildId }?.name.orEmpty())
     override fun removeSavedEmoji(media: String) = fakeChat.removeSavedEmoji(media)
 
     // Pictures.
@@ -681,7 +702,7 @@ class FakeCore(private val scope: CoroutineScope) : Core {
     override fun acceptCall() = call.accept()
     override fun declineCall() = call.end()
     override fun endCall() = call.end()
-    override fun setMicVolume(percent: Int) = call.setMic(percent)
+    override fun setMicVolume(percent: Int) = prefs.applyMicrophone(prefs.micConfig.value.copy(volume = percent.coerceIn(0, 200)), persist = true)
     override fun setUserMuted(pubkey: String, muted: Boolean) = call.setPeerMuted(pubkey, muted)
 
     /** The sample inbox: a preview of every kind, newest first once sorted. */

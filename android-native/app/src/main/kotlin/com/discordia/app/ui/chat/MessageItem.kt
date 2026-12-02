@@ -91,6 +91,7 @@ import com.discordia.app.ui.components.Avatar
 import java.time.ZoneId
 import kotlin.math.abs
 import kotlinx.coroutines.delay
+import com.discordia.app.theme.LocalUiSizes
 
 /** What a row asks of the page; one instance for the whole list. */
 class RowActions(
@@ -514,7 +515,7 @@ private fun ReactionPill(reaction: ReactionChip, customEmoji: Set<String>, onCli
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        EmojiGlyph(reaction.emoji, customEmoji, size = 21.6f)
+        EmojiGlyph(reaction.emoji, customEmoji, size = 21.6f * LocalUiSizes.current.reactionScale)
         Text(
             reaction.count.toString(),
             color = if (reaction.mine) colors.accent else colors.textMuted,

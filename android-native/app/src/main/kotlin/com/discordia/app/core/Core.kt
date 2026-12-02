@@ -43,7 +43,7 @@ import kotlinx.coroutines.flow.StateFlow
  * Only what the shell's screens need: the UniFFI surface (#566) is adapted to this, not used directly.
  * A failure carries the core's English message, which the UI passes through `I18n.message`.
  */
-interface Core {
+interface Core : SettingsCore {
     val language: StateFlow<Language>
     fun setLanguage(language: Language)
 
@@ -235,9 +235,6 @@ interface Core {
 
     /** Sends nothing: the server re-challenges on a refusal, so answering would loop. */
     fun declineRules()
-
-    /** The appearance setting under which a guild's accent is not applied (trap 21). */
-    val keepMyAccent: StateFlow<Boolean>
 
     // The channel column (`channels.rs`).
     /** The selected guild's roles, by position. */

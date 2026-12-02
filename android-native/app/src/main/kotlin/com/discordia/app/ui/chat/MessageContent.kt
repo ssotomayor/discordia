@@ -44,6 +44,7 @@ import com.discordia.app.theme.BodyFamily
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
 import com.discordia.app.ui.components.DxIcons
+import com.discordia.app.theme.LocalUiSizes
 
 /** The inline content id of the clock an edit awaiting its echo shows after "(edited)". */
 const val SAVING_ID = "saving"
@@ -64,7 +65,7 @@ fun MessageContent(
     val spoilerLabel = t("Spoiler, press to show")
     val link by rememberUpdatedState(onLink)
     var revealed by remember(row.id) { mutableStateOf(emptySet<Int>()) }
-    val emojiEm = if (row.jumbo) JUMBO_EMOJI_EM else INLINE_EMOJI_EM
+    val emojiEm = (if (row.jumbo) JUMBO_EMOJI_EM else INLINE_EMOJI_EM) * LocalUiSizes.current.emojiScale
     val blocks = remember(row.nodes, customEmoji, row.spacedMentions, emojiEm, revealed, style, spoilerLabel) {
         render(
             row.nodes,

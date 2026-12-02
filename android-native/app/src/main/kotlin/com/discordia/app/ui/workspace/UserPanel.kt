@@ -46,6 +46,9 @@ import com.discordia.app.theme.colorMix
 import com.discordia.app.ui.components.Avatar
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.components.TouchTarget
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.discordia.app.ui.AppViewModel
+import com.discordia.app.ui.profile.ProfileViewModel
 
 /**
  * `UserPanel`: the call strip while a call is up, the audio buttons, and the account row.
@@ -55,6 +58,7 @@ import com.discordia.app.ui.components.TouchTarget
 fun UserPanel(vm: WorkspaceViewModel, voice: MyVoice) {
     val colors = Ember.colors
     val core = vm.core
+    val profile: ProfileViewModel = viewModel(factory = AppViewModel.Factory)
     val account by core.myAccount.collectAsStateWithLifecycle()
     val inCall = voice.phase != VoicePhase.Idle
     Column(Modifier.fillMaxWidth()) {
@@ -119,7 +123,7 @@ fun UserPanel(vm: WorkspaceViewModel, voice: MyVoice) {
             )
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.mobileLine))
-        account?.let { AccountRow(it) }
+        account?.let { AccountRow(it, profile::open) }
     }
 }
 
@@ -227,12 +231,9 @@ private fun RowScope.AudioButton(
     }
 }
 
-/**
- * `dxf-channel-account`: my face, server name, level and key, over the guild's XP bar. It opens
- * the profile editor, which is out of this step.
- */
+/** `dxf-channel-account`: my face, server name, level and key, over the guild's XP bar; it opens the profile editor. */
 @Composable
-private fun AccountRow(account: MyAccount) {
+private fun AccountRow(account: MyAccount, onEdit: () -> Unit) {
     val colors = Ember.colors
     val i18n = LocalI18n.current
     val shape = RoundedCornerShape(12.dp)
@@ -242,7 +243,7 @@ private fun AccountRow(account: MyAccount) {
                 .fillMaxWidth()
                 .fillMaxHeight()
                 .clip(shape)
-                .clickable(role = Role.Button, onClickLabel = t("Edit profile"), onClick = ProfileEditorSeam)
+                .clickable(role = Role.Button, onClickLabel = t("Edit your profile"), onClick = onEdit)
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -267,8 +268,6 @@ private fun AccountRow(account: MyAccount) {
         }
     }
 }
-
-private val ProfileEditorSeam: () -> Unit = {}
 
 @Composable
 fun XpBar(percent: Int, modifier: Modifier) {
