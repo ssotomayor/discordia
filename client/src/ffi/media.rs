@@ -32,8 +32,11 @@ impl Core {
 
     /// This device's copy only: another server's tile is never fetched through this one.
     pub async fn cached_media(&self, sentinel: String) -> Answer<Option<Vec<u8>>> {
-        let root = crate::identity::config_dir();
-        let held = tokio::task::spawn_blocking(move || crate::rail::cached_icon(&root, &sentinel))
+        let held = self
+            .blocking(move || {
+                let root = crate::identity::config_dir();
+                Ok(crate::rail::cached_icon(&root, &sentinel))
+            })
             .await
             .ok()
             .flatten();
@@ -183,14 +186,14 @@ impl Core {
         if name.trim().is_empty() {
             return Err(NAME_MISSING.into());
         }
-        let image = tokio::task::spawn_blocking(move || {
-            crate::chat_image::attach_file(
-                std::path::Path::new(&path),
-                crate::chat_image::MAX_BANNER_INPUT_BYTES,
-            )
-        })
-        .await
-        .map_err(|e| CoreError::from(e.to_string()))??;
+        let image = self
+            .blocking(move || {
+                Ok(crate::chat_image::attach_file(
+                    std::path::Path::new(&path),
+                    crate::chat_image::MAX_BANNER_INPUT_BYTES,
+                )?)
+            })
+            .await?;
         self.run(move |inner| async move {
             let limit = inner
                 .state()?
@@ -226,16 +229,16 @@ impl Core {
             .read(0, move |s, _| crate::compose::upload_limit(s, channel))
             .await?;
         let file = path.clone();
-        let read = tokio::task::spawn_blocking(move || {
-            let at = std::path::Path::new(&file);
-            if image {
-                crate::chat_image::attach_file(at, limit).map(|data| (None, data))
-            } else {
-                crate::compose::read_file(at, limit).map(|(name, data)| (Some(name), data))
-            }
-        })
-        .await
-        .map_err(|e| CoreError::from(e.to_string()))??;
+        let read = self
+            .blocking(move || {
+                let at = std::path::Path::new(&file);
+                Ok(if image {
+                    crate::chat_image::attach_file(at, limit).map(|data| (None, data))?
+                } else {
+                    crate::compose::read_file(at, limit).map(|(name, data)| (Some(name), data))?
+                })
+            })
+            .await?;
         let (read_name, data) = read;
         let name = name.or(read_name);
         let draft = AttachmentDraft {

@@ -30,12 +30,7 @@ pub fn use_channel_read_persistence(state: Signal<AppState>) {
 /// The one writer of `dm_pane_open`, mounted by the one component per screen
 /// that holds the conversation; a parent and a child both writing raced on Android.
 pub fn use_dm_pane(mut state: Signal<AppState>, open: impl Fn() -> bool + 'static) {
-    use_effect(move || {
-        let open = open();
-        if state.peek().dm_pane_open != open {
-            state.write().dm_pane_open = open;
-        }
-    });
+    use_effect(move || crate::account_state::show_dm_pane(state, open()));
     use_drop(move || {
         // The account's state may be gone first when the whole account unmounts.
         if let Ok(mut state) = state.try_write() {

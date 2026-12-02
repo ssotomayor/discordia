@@ -1,313 +1,335 @@
-//! What Android tells the core. Each event is a JNI native of the Dioxus APK and,
-//! like it, writes process state the running account reads, so it needs no `Core`
-//! and never waits for one: Kotlin may call it while the core is calling Kotlin.
+//! A guild's events (`events.rs`): the list, the form, a cover, delete. Asking for
+//! them is what makes `Guild::live_event` appear: the selected guild's are asked for.
 
-use std::collections::HashMap;
-use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::PathBuf;
-use std::sync::Arc;
+use chrono::NaiveDate;
 
-use super::platform::DmAlert;
+use super::*;
+use crate::guild_events::{Form, REPEATS};
+use crate::protocol::{EventRepeat as Repeat, Permission};
 
+const BAD_DATE: &str = "Pick a start and an end time.";
+const NO_EVENT: &str = "That event is no longer here.";
+
+/// `protocol::EventRepeat`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum CallAction {
-    Mute,
-    Unmute,
-    Deafen,
-    Undeafen,
-    Hangup,
+pub enum EventRepeat {
+    Never,
+    Daily,
+    Weekly,
+    Monthly,
+    Yearly,
 }
 
-impl CallAction {
-    /// The notification's codes, as `DioxusForegroundService` sends them.
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-    fn code(self) -> i32 {
-        match self {
-            Self::Mute => 1,
-            Self::Unmute => 2,
-            Self::Deafen => 3,
-            Self::Undeafen => 4,
-            Self::Hangup => 5,
-        }
-    }
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RepeatChoice {
+    pub repeat: EventRepeat,
+    pub label: String,
 }
 
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct PushPlatform {
-    pub token: String,
-    pub package_name: String,
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct EventHost {
+    pub channel_id: String,
+    /// `# name` or `🔊 name`.
+    pub label: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct EventRow {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    /// "Happening now · until 21:00", the next run, or "Ended", in the client's English.
+    pub when: String,
+    pub live: bool,
+    /// Has a current or next run.
+    pub upcoming: bool,
+    pub repeat: EventRepeat,
+    /// `None` for an event that does not repeat.
+    pub repeat_label: Option<String>,
+    pub host_channel_id: Option<String>,
+    pub host_label: Option<String>,
+    /// A `media:` sentinel or a data URL; `Core::media` resolves either.
+    pub cover: Option<String>,
+    pub all_day: bool,
+    pub created_by: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct EventList {
+    /// The server keeps events; without them the button is not shown.
     pub enabled: bool,
+    /// Manage Events: New, Edit and Delete are shown.
+    pub can_manage: bool,
+    /// The next to run first, ended ones last.
+    pub events: Vec<EventRow>,
+    /// The button's count: events with a current or next run.
+    pub upcoming: u32,
+    pub live: bool,
 }
 
-/// A DM notification's Reply (`reply` set) or Mark as read.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct DmAction {
-    pub account: String,
-    pub peer: String,
-    pub reply: Option<String>,
+/// The form in local time: dates `YYYY-MM-DD`, times as hour and minute.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct EventForm {
+    pub name: String,
+    pub description: String,
+    pub all_day: bool,
+    pub start_date: String,
+    pub start_hour: u32,
+    pub start_minute: u32,
+    /// For an all-day event, the last day it covers.
+    pub end_date: String,
+    pub end_hour: u32,
+    pub end_minute: u32,
+    pub repeat: EventRepeat,
+    pub host_channel_id: Option<String>,
+    /// A `media:` sentinel kept from the event, or what `event_cover` made.
+    pub cover: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct MentionTap {
-    pub account: String,
-    pub origin: String,
-    pub guild: String,
-    pub channel: String,
-    pub message: String,
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct EventFormChoices {
+    pub form: EventForm,
+    pub hosts: Vec<EventHost>,
+    pub repeats: Vec<RepeatChoice>,
+    pub cover_limit_bytes: u64,
+    pub name_chars: u32,
+    pub description_chars: u32,
 }
 
-/// A process the push may have started: no `Core`, no folders but this one (trap 40).
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct ColdContext {
-    pub config_dir: String,
-    pub language: String,
-}
-
-/// Reads the Keystore key and never creates one (trap 23): `None` when it is missing.
-#[uniffi::export(with_foreign)]
-pub trait ColdVault: Send + Sync {
-    fn passphrase(&self) -> Option<Vec<u8>>;
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum AlertKind {
-    Dm,
-    Mention,
-    Ping,
-}
-
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct MentionAlert {
-    pub account: String,
-    pub origin: String,
-    pub guild: String,
-    pub channel: String,
-    pub message_id: String,
-    pub author: String,
-    pub author_name: String,
-    pub guild_name: String,
-    pub channel_name: String,
-    pub text: String,
-    pub silent: bool,
-    pub at: i64,
-}
-
-/// `push::headless::Alert`: `dm` is set for a DM, `mention` for a mention.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct PushAlert {
-    pub kind: AlertKind,
-    pub dm: Option<DmAlert>,
-    pub mention: Option<MentionAlert>,
-}
-
-impl From<crate::push::headless::Alert> for PushAlert {
-    fn from(alert: crate::push::headless::Alert) -> Self {
-        use crate::push::headless::Alert;
-        match alert {
-            Alert::Dm {
-                account,
-                peer,
-                sender,
-                message,
-                public,
-                silent,
-                at,
-                id,
-            } => Self {
-                kind: AlertKind::Dm,
-                dm: Some(DmAlert {
-                    account,
-                    peer,
-                    sender,
-                    message,
-                    public_text: public,
-                    silent,
-                    at,
-                    id,
-                }),
-                mention: None,
-            },
-            Alert::Mention {
-                account,
-                origin,
-                guild,
-                channel,
-                message_id,
-                author,
-                author_name,
-                guild_name,
-                channel_name,
-                text,
-                silent,
-                at,
-            } => Self {
-                kind: AlertKind::Mention,
-                dm: None,
-                mention: Some(MentionAlert {
-                    account,
-                    origin,
-                    guild: guild.to_string(),
-                    channel: channel.to_string(),
-                    message_id: message_id.to_string(),
-                    author,
-                    author_name,
-                    guild_name,
-                    channel_name,
-                    text,
-                    silent,
-                    at,
-                }),
-            },
-            Alert::Ping => Self {
-                kind: AlertKind::Ping,
-                dm: None,
-                mention: None,
-            },
-        }
-    }
-}
-
-/// `onDmNotificationOpened`: the account the notification was posted for opens it.
 #[uniffi::export]
-pub fn on_dm_notification_opened(account: String, peer: String) {
-    #[cfg(any(target_os = "android", test))]
-    crate::dm_notifications::tapped(account, peer);
-    #[cfg(not(any(target_os = "android", test)))]
-    let _ = (account, peer);
-}
-
-/// `onMentionNotificationOpened`.
-#[uniffi::export]
-pub fn on_mention_notification_opened(tap: MentionTap) {
-    if let Some(tap) = crate::push::tap::from_parts(
-        &tap.account,
-        &tap.origin,
-        &tap.guild,
-        &tap.channel,
-        &tap.message,
-    ) {
-        crate::push::tap::open_mention(tap);
-    }
-}
-
-/// `onDmNotificationVisibility`: false may be the last word, since Android can
-/// end the process any time after a pause.
-#[uniffi::export]
-pub fn on_app_visibility_changed(resumed: bool) {
-    #[cfg(target_os = "android")]
-    crate::dm_notifications::visibility(resumed);
-    #[cfg(not(target_os = "android"))]
-    super::app_visibility(resumed);
-}
-
-/// `onDmNotificationSettingsChanged`.
-#[uniffi::export]
-pub fn on_notification_settings_changed() {
-    #[cfg(any(target_os = "android", test))]
-    crate::dm_notifications::settings_changed();
-}
-
-/// `onProcessEnding`, on the way to `killProcess`.
-#[uniffi::export]
-pub fn on_process_ending(restarting: bool) {
-    #[cfg(target_os = "android")]
-    crate::wakeups::process_ending(restarting);
-    #[cfg(not(target_os = "android"))]
-    let _ = restarting;
-}
-
-/// `DioxusForegroundService.onCallAction`: a button of the ongoing call's notification.
-#[uniffi::export]
-pub fn on_call_action(token: String, action: CallAction) {
-    #[cfg(target_os = "android")]
-    crate::call_notifications::act(token, action.code());
-    #[cfg(not(target_os = "android"))]
-    let _ = (token, action);
-}
-
-/// `DioxusNotifier.onPushPlatform`: only updates `device::platform()`; the
-/// running account's loop acts on it.
-#[uniffi::export]
-pub fn on_push_platform(platform: PushPlatform) {
-    crate::push::device::set_platform(crate::push::device::platform_from(
-        &platform.token,
-        &platform.package_name,
-        platform.enabled,
-    ));
-}
-
-/// `DioxusDmActions.onLiveAction`: a notification button while its account runs.
-#[uniffi::export]
-pub fn on_dm_action(action: DmAction) {
-    #[cfg(any(target_os = "android", test))]
-    crate::dm_notifications::live_action(action.account, action.peer, action.reply);
-    #[cfg(not(any(target_os = "android", test)))]
-    let _ = action;
-}
-
-fn cold_passphrase(vault: &dyn ColdVault) -> Result<String, String> {
-    let bytes = vault
-        .passphrase()
-        .ok_or("The Android Keystore key is missing.")?;
-    super::platform::hex_passphrase(zeroize::Zeroizing::new(bytes))
-        .map(|mut secret| std::mem::take(&mut *secret))
-}
-
-/// `DioxusPushService.handlePush`: at most one alert from the files on disk
-/// alone. The vault is asked only once every check that needs no key passed.
-#[uniffi::export]
-pub fn handle_push(
-    context: ColdContext,
-    data: HashMap<String, String>,
-    vault: Arc<dyn ColdVault>,
-) -> Option<PushAlert> {
-    catch_unwind(AssertUnwindSafe(|| {
-        let dir = PathBuf::from(context.config_dir);
-        if !dir.is_absolute() {
-            return None;
-        }
-        let data = serde_json::to_string(&data).ok()?;
-        crate::push::headless::handle_push(
-            &dir,
-            &data,
-            &context.language,
-            crate::push::unix_now(),
-            || cold_passphrase(&*vault),
-            crate::push::headless::fetch_event_blocking,
-        )
-    }))
-    .ok()
-    .flatten()
-    .map(PushAlert::from)
-}
-
-/// `DioxusDmActions.handleAction`: a notification button with no account
-/// running, under `handle_push`'s rules. True when done.
-#[uniffi::export]
-pub fn handle_dm_action(config_dir: String, action: DmAction, vault: Arc<dyn ColdVault>) -> bool {
-    let done = catch_unwind(AssertUnwindSafe(|| -> Result<(), String> {
-        let dir = PathBuf::from(config_dir);
-        if !dir.is_absolute()
-            || crate::identity::active_in(&dir).as_deref() != Some(&action.account)
-        {
-            return Err("not this device's account".into());
-        }
-        let now = crate::push::unix_now();
-        match action.reply {
-            None => crate::push::actions::mark_read(&dir, &action.peer, now),
-            Some(text) => {
-                crate::push::actions::reply(&dir, &action.account, &action.peer, &text, now, || {
-                    cold_passphrase(&*vault)
-                })
+impl Core {
+    /// The events button and dialog; asks the server once per guild and session.
+    pub async fn guild_events(&self, guild_id: String) -> Answer<EventList> {
+        let guild = id(&guild_id)?;
+        self.run(move |inner| async move {
+            let state = inner.state()?;
+            if let Ok(gateway) = inner.gateway() {
+                crate::guild_events::request(state, &gateway, guild);
             }
-        }
-    }));
-    match done {
-        Ok(Ok(())) => true,
-        Ok(Err(error)) => {
-            tracing::warn!(%error, "notification action not done");
-            false
-        }
-        Err(_) => false,
+            Ok(event_list(&state.read(), guild, chrono::Utc::now()))
+        })
+        .await
+    }
+
+    /// The form for a new event (`event_id` null) or one to edit.
+    pub async fn event_form(
+        &self,
+        guild_id: String,
+        event_id: Option<String>,
+    ) -> Answer<EventFormChoices> {
+        let guild = id(&guild_id)?;
+        let event = event_id.as_deref().map(id).transpose()?;
+        self.run(move |inner| async move {
+            let state = inner.state()?;
+            let s = state.read();
+            let editing = match event {
+                Some(event) => Some(find(&s, guild, event)?.clone()),
+                None => None,
+            };
+            Ok(EventFormChoices {
+                form: form_record(&Form::of(editing.as_ref())),
+                hosts: crate::guild_events::hosts(&s, guild)
+                    .into_iter()
+                    .map(|(id, label)| EventHost {
+                        channel_id: id.to_string(),
+                        label,
+                    })
+                    .collect(),
+                repeats: REPEATS
+                    .iter()
+                    .map(|(repeat, label)| RepeatChoice {
+                        repeat: repeat_record(*repeat),
+                        label: label.to_string(),
+                    })
+                    .collect(),
+                cover_limit_bytes: crate::guild_events::cover_limit(&s, guild) as u64,
+                name_chars: crate::protocol::EVENT_NAME_CHARS as u32,
+                description_chars: crate::protocol::EVENT_DESCRIPTION_CHARS as u32,
+            })
+        })
+        .await
+    }
+
+    /// The form's Save: a new event when `event_id` is null.
+    pub async fn save_event(
+        &self,
+        guild_id: String,
+        event_id: Option<String>,
+        form: EventForm,
+    ) -> Answer<()> {
+        let guild = id(&guild_id)?;
+        let editing = event_id.as_deref().map(id).transpose()?;
+        let form = form_of(form)?;
+        self.run(move |inner| async move {
+            crate::guild_events::save(&inner.gateway()?, guild, editing, &form)?;
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn delete_event(&self, guild_id: String, event_id: String) -> Answer<()> {
+        let (guild, event) = (id(&guild_id)?, id(&event_id)?);
+        self.run(move |inner| async move {
+            crate::guild_events::delete(&inner.gateway()?, guild, event);
+            Ok(())
+        })
+        .await
+    }
+
+    /// "Cover image…": the picked file as a data URL, within the guild's avatar limit.
+    pub async fn event_cover(&self, guild_id: String, path: String) -> Answer<String> {
+        let guild = id(&guild_id)?;
+        let limit = self
+            .read(
+                crate::protocol::DEFAULT_GUILD_AVATAR_BYTES as usize,
+                move |s, _| crate::guild_events::cover_limit(s, guild),
+            )
+            .await?;
+        self.blocking(move || {
+            Ok(crate::chat_image::read_file_with_limit(
+                std::path::Path::new(&path),
+                limit,
+            )?)
+        })
+        .await
+    }
+}
+
+fn find(s: &AppState, guild: Id, event: Id) -> Answer<&crate::protocol::GuildEvent> {
+    s.guild_events
+        .get(&guild)
+        .and_then(|events| events.iter().find(|e| e.id == event))
+        .ok_or_else(|| NO_EVENT.into())
+}
+
+pub(crate) fn repeat_record(repeat: Repeat) -> EventRepeat {
+    match repeat {
+        Repeat::Never => EventRepeat::Never,
+        Repeat::Daily => EventRepeat::Daily,
+        Repeat::Weekly => EventRepeat::Weekly,
+        Repeat::Monthly => EventRepeat::Monthly,
+        Repeat::Yearly => EventRepeat::Yearly,
+    }
+}
+
+fn repeat_of(repeat: EventRepeat) -> Repeat {
+    match repeat {
+        EventRepeat::Never => Repeat::Never,
+        EventRepeat::Daily => Repeat::Daily,
+        EventRepeat::Weekly => Repeat::Weekly,
+        EventRepeat::Monthly => Repeat::Monthly,
+        EventRepeat::Yearly => Repeat::Yearly,
+    }
+}
+
+fn day(raw: &str) -> Answer<NaiveDate> {
+    NaiveDate::parse_from_str(raw, "%Y-%m-%d").map_err(|_| BAD_DATE.into())
+}
+
+fn form_of(f: EventForm) -> Answer<Form> {
+    Ok(Form {
+        name: f.name,
+        description: f.description,
+        all_day: f.all_day,
+        start_date: day(&f.start_date)?,
+        start_time: (f.start_hour, f.start_minute),
+        end_date: day(&f.end_date)?,
+        end_time: (f.end_hour, f.end_minute),
+        repeat: repeat_of(f.repeat),
+        host: f.host_channel_id.as_deref().map(id).transpose()?,
+        cover: f.cover,
+    })
+}
+
+pub(crate) fn form_record(f: &Form) -> EventForm {
+    EventForm {
+        name: f.name.clone(),
+        description: f.description.clone(),
+        all_day: f.all_day,
+        start_date: f.start_date.format("%Y-%m-%d").to_string(),
+        start_hour: f.start_time.0,
+        start_minute: f.start_time.1,
+        end_date: f.end_date.format("%Y-%m-%d").to_string(),
+        end_hour: f.end_time.0,
+        end_minute: f.end_time.1,
+        repeat: repeat_record(f.repeat),
+        host_channel_id: f.host.map(|h| h.to_string()),
+        cover: f.cover.as_deref().map(project::sentinel),
+    }
+}
+
+pub(crate) fn event_list(s: &AppState, guild: Id, now: chrono::DateTime<chrono::Utc>) -> EventList {
+    let events: Vec<EventRow> = crate::guild_events::rows(s, guild, now)
+        .into_iter()
+        .map(|(event, run, host, _)| EventRow {
+            id: event.id.to_string(),
+            name: event.name.clone(),
+            description: event.description.clone(),
+            when: crate::guild_events::when(&event, run, now),
+            live: run.is_some_and(|(start, _)| start <= now),
+            upcoming: run.is_some(),
+            repeat: repeat_record(event.repeat),
+            repeat_label: (event.repeat != Repeat::Never)
+                .then(|| crate::guild_events::repeat_label(event.repeat)),
+            host_channel_id: event.channel_id.map(|c| c.to_string()),
+            host_label: host,
+            cover: event.cover.as_deref().map(project::sentinel),
+            all_day: event.all_day,
+            created_by: event.created_by.clone(),
+        })
+        .collect();
+    EventList {
+        enabled: s.server_events,
+        can_manage: s.can(guild, Permission::ManageEvents),
+        upcoming: events.iter().filter(|e| e.upcoming).count() as u32,
+        live: events.iter().any(|e| e.live),
+        events,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_list_puts_the_live_event_first_and_ended_ones_last() {
+        let guild = Id::new_v4();
+        let now = chrono::Utc::now();
+        let event = |name: &str, starts: i64, hours: i64| crate::protocol::GuildEvent {
+            id: Id::new_v4(),
+            guild_id: guild,
+            name: name.into(),
+            description: String::new(),
+            starts_at: now + chrono::Duration::hours(starts),
+            ends_at: now + chrono::Duration::hours(starts + hours),
+            channel_id: None,
+            repeat: Repeat::Never,
+            cover: None,
+            created_by: "ab".into(),
+            all_day: false,
+        };
+        let mut s = AppState::empty();
+        s.server_events = true;
+        s.guild_events.insert(
+            guild,
+            vec![
+                event("past", -5, 1),
+                event("later", 3, 1),
+                event("now", -1, 2),
+            ],
+        );
+        let list = event_list(&s, guild, now);
+        let names: Vec<_> = list.events.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["now", "later", "past"]);
+        assert!(list.live && list.events[0].live);
+        assert_eq!(list.upcoming, 2);
+        assert_eq!(list.events[2].when, "Ended");
+        assert!(list.events[0].when.starts_with("Happening now"));
+        let form = form_record(&Form::of(Some(&s.guild_events[&guild][1])));
+        assert_eq!(form.name, "later");
+        assert_eq!(form_of(form.clone()).unwrap().name, "later");
+        let mut bad = form;
+        bad.start_date = "soon".into();
+        assert!(form_of(bad).is_err());
     }
 }

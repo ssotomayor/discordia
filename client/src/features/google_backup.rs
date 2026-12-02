@@ -1,6 +1,7 @@
 use dioxus::prelude::*;
 use zeroize::Zeroizing;
 
+use crate::drive::{Found, open};
 use crate::google_drive;
 use crate::identity::{Identity, IdentitySource};
 use crate::identity_backup::{self, Summary};
@@ -38,12 +39,7 @@ async fn back_up(
     password: Option<Zeroizing<String>>,
     done_page: String,
 ) -> Result<(), String> {
-    let name = identity_backup::file_name(&identity.pubkey);
-    let content = tokio::task::spawn_blocking(move || {
-        identity_backup::seal(&identity, password.as_ref().map(|p| p.as_str()))
-    })
-    .await
-    .map_err(|_| "Couldn't prepare the backup.".to_string())??;
+    let (name, content) = crate::drive::sealed(identity, password).await?;
     let session = google_drive::sign_in(done_page).await?;
     session.put(&name, &content).await
 }
@@ -218,12 +214,6 @@ pub fn GoogleBackup(identity: Identity) -> Element {
 }
 
 #[derive(Clone)]
-struct Found {
-    summary: Summary,
-    content: Zeroizing<String>,
-}
-
-#[derive(Clone)]
 enum Restore {
     Working,
     Empty,
@@ -233,44 +223,9 @@ enum Restore {
     Failed(String),
 }
 
-const MAX_BACKUPS: usize = 20;
-
 async fn fetch(done_page: String) -> Result<Vec<Found>, String> {
     let session = google_drive::sign_in(done_page).await?;
-    let mut found = Vec::new();
-    let remotes = session.list().await?;
-    for remote in remotes
-        .iter()
-        .filter(|r| identity_backup::is_backup_name(&r.name))
-        .take(MAX_BACKUPS)
-    {
-        let content = session
-            .download(remote, identity_backup::MAX_BYTES)
-            .await
-            .map(Zeroizing::new);
-        match content.and_then(|c| identity_backup::summary(&c).map(|s| (s, c))) {
-            Ok((summary, content)) => found.push(Found { summary, content }),
-            Err(error) => tracing::warn!(%error, "a file in the Drive app folder was skipped"),
-        }
-    }
-    found.sort_by(|a, b| {
-        a.summary
-            .display_name
-            .to_lowercase()
-            .cmp(&b.summary.display_name.to_lowercase())
-    });
-    Ok(found)
-}
-
-async fn open(found: Found, password: Option<Zeroizing<String>>) -> Result<Identity, String> {
-    tokio::task::spawn_blocking(move || {
-        let identity =
-            identity_backup::open(&found.content, password.as_ref().map(|p| p.as_str()))?;
-        identity.save()?;
-        Ok(identity)
-    })
-    .await
-    .map_err(|_| "Couldn't open the backup.".to_string())?
+    crate::drive::fetch(&session).await
 }
 
 async fn choose(found: Found, mut phase: Signal<Restore>, on_done: EventHandler<Identity>) {

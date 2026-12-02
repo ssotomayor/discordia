@@ -1,30 +1,12 @@
 use base64::Engine as _;
 use dioxus::prelude::*;
 
-use crate::protocol::{Attachment, ClientMessage, FilePolicy, Id, MessageSearch, Permission};
+use crate::protocol::{Attachment, ClientMessage, FilePolicy, Id, Permission};
 use crate::state::{use_app_state, use_gateway};
 
 use super::image_editor::{CropShape, ImageEditor};
 
 pub(super) use crate::compose::read_file;
-
-fn date_ms(value: &str, next_day: bool) -> Result<Option<i64>, String> {
-    if value.is_empty() {
-        return Ok(None);
-    }
-    let date = chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").map_err(|_| "Invalid date")?;
-    let date = if next_day {
-        date.succ_opt().ok_or("Invalid date")?
-    } else {
-        date
-    };
-    Ok(Some(
-        date.and_hms_opt(0, 0, 0)
-            .ok_or("Invalid date")?
-            .and_utc()
-            .timestamp_millis(),
-    ))
-}
 
 #[component]
 pub(super) fn ChatTools(channel_id: Id) -> Element {
@@ -58,57 +40,37 @@ pub(super) fn ChatTools(channel_id: Id) -> Element {
     });
     let search_gateway = gateway.clone();
     let search = move |page: u32, only_pins: bool| {
-        let dates = date_ms(&after(), false)
-            .and_then(|start| date_ms(&before(), true).map(|end| (start, end)));
-        let (after_ms, before_ms) = match dates {
-            Ok(dates) => dates,
+        let form = crate::message_search::Form {
+            text: text(),
+            author: author(),
+            after: after(),
+            before: before(),
+            files: files(),
+            pins: pins(),
+        };
+        let query = match crate::message_search::query(&form, only_pins) {
+            Ok(query) => query,
             Err(e) => {
                 error.set(Some(e));
                 return;
             }
         };
-        if after_ms.zip(before_ms).is_some_and(|(a, b)| a >= b) {
-            error.set(Some("The end date must follow the start date.".into()));
-            return;
-        }
         let id = uuid::Uuid::new_v4();
         request.set(Some(id));
         offset.set(page);
         error.set(None);
-        search_gateway.send(ClientMessage::SearchMessages {
-            channel_id,
-            request_id: id,
-            offset: page,
-            query: MessageSearch {
-                text: if only_pins { String::new() } else { text() },
-                author: (!only_pins && !author().is_empty()).then_some(author()),
-                after_ms: if only_pins { None } else { after_ms },
-                before_ms: if only_pins { None } else { before_ms },
-                has_attachment: !only_pins && files(),
-                pinned_only: only_pins || pins(),
-            },
-        });
+        search_gateway.send(crate::message_search::request(channel_id, id, page, query));
         spawn(async move {
-            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
-            let finished = state
-                .read()
-                .message_search
-                .as_ref()
-                .is_some_and(|(cid, req, _)| *cid == channel_id && *req == id);
+            tokio::time::sleep(crate::message_search::PATIENCE).await;
+            let finished = crate::message_search::results(&state.read(), channel_id, id).is_some();
             if request() == Some(id) && !finished {
                 request.set(None);
-                error.set(Some(
-                    "Search did not finish. Reconnect and try again.".into(),
-                ));
+                error.set(Some(crate::message_search::STALLED.into()));
             }
         });
     };
-    let results = state
-        .read()
-        .message_search
-        .as_ref()
-        .filter(|(cid, id, _)| *cid == channel_id && Some(*id) == request())
-        .map(|(_, _, m)| m.clone());
+    let results =
+        request().and_then(|id| crate::message_search::results(&state.read(), channel_id, id));
     let members: Vec<_> = state
         .read()
         .members_of(guild_id)
@@ -211,10 +173,10 @@ pub(super) fn ChatTools(channel_id: Id) -> Element {
                                     }
                                 }
                             }
-                            if offset() > 0 || results.len() == 100 {
+                            if offset() > 0 || results.len() == crate::message_search::PAGE as usize {
                                 div { class: "flex justify-center gap-2",
                                     if offset() > 0 { button { class: SECONDARY, onclick: { let mut search = search.clone(); move |_| search(offset().saturating_sub(100), panel() == "pins") }, {crate::i18n::text("Newer", &[])} } }
-                                    if results.len() == 100 { button { class: SECONDARY, onclick: { let mut search = search.clone(); move |_| search(offset() + 100, panel() == "pins") }, {crate::i18n::text("Older", &[])} } }
+                                    if results.len() == crate::message_search::PAGE as usize { button { class: SECONDARY, onclick: { let mut search = search.clone(); move |_| search(offset() + 100, panel() == "pins") }, {crate::i18n::text("Older", &[])} } }
                                 }
                             }
                         } else if request().is_some() {
@@ -435,33 +397,18 @@ fn FileLimits(guild_id: Id, policy: FilePolicy, limits: crate::protocol::ServerL
         form { class: "flex flex-col gap-2.5",
             onsubmit: move |e: FormEvent| {
                 e.prevent_default();
-                match (
-                    files_kb().parse::<u64>(),
-                    avatars_kb().parse::<u64>(),
-                    stickers_kb().parse::<u64>(),
-                    days().parse::<u32>(),
+                match crate::message_search::file_policy(
+                    files_kb().parse::<u64>().ok(),
+                    avatars_kb().parse::<u64>().ok(),
+                    stickers_kb().parse::<u64>().ok(),
+                    days().parse::<u32>().ok(),
+                    &limits,
                 ) {
-                    (Ok(f_kb), Ok(a_kb), Ok(s_kb), Ok(d))
-                        if (1..=max_upload_kb).contains(&f_kb)
-                            && (1..=max_avatar_kb).contains(&a_kb)
-                            && (1..=max_sticker_kb).contains(&s_kb)
-                            && (1..=max_days).contains(&d) =>
-                    {
+                    Ok(policy) => {
                         error.set(None);
-                        gateway.send(ClientMessage::SetGuildFilePolicy {
-                            guild_id,
-                            policy: FilePolicy {
-                                max_bytes: f_kb * 1000,
-                                retention_days: d,
-                                max_avatar_bytes: a_kb * 1000,
-                                max_sticker_bytes: s_kb * 1000,
-                            },
-                        });
+                        gateway.send(ClientMessage::SetGuildFilePolicy { guild_id, policy });
                     }
-                    _ => error.set(Some(crate::i18n::text(
-                        "This server allows at most {0} KB for files, {1} KB for avatars, {2} KB for stickers and {3} days.",
-                        &[max_upload_kb.to_string(), max_avatar_kb.to_string(), max_sticker_kb.to_string(), max_days.to_string()],
-                    ))),
+                    Err(message) => error.set(Some(message)),
                 }
             },
             div { class: "grid grid-cols-2 gap-2",

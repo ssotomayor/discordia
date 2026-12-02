@@ -135,6 +135,13 @@ fn renamed(mut local: LocalProfile, name: &str, now_ms: i64) -> LocalProfile {
     local
 }
 
+/// Another device's newer rename, when the synced profile holds one this key lacks.
+pub(crate) fn synced_rename(pubkey: &str, current: &str) -> Option<String> {
+    load(pubkey)
+        .and_then(|p| p.name)
+        .filter(|name| name != current)
+}
+
 pub fn load(pubkey: &str) -> Option<LocalProfile> {
     load_at(&profile_path(&config_dir(), pubkey)?)
 }

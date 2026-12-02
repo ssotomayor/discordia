@@ -7,10 +7,16 @@ use std::time::{Duration, Instant};
 use super::platform::passphrase_from;
 use super::*;
 
+mod account;
+mod chat_tools;
+mod foreign;
+mod preferences;
+mod profile;
+
 const PATIENCE: Duration = Duration::from_secs(30);
 
 /// A core is one per process, and the tests in this binary run in parallel.
-static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+static ONE_AT_A_TIME: &Mutex<()> = &crate::identity::PROCESS_DIRS_IN_USE;
 
 struct Host {
     dir: PathBuf,
@@ -162,9 +168,13 @@ impl Front {
         }
     }
 
+    /// As Kotlin calls: the caller's thread polls the future and has no Tokio runtime.
+    fn ask<T>(&self, call: impl Future<Output = Answer<T>>) -> Answer<T> {
+        foreign::block_on(call)
+    }
+
     fn call<T>(&self, call: impl Future<Output = Answer<T>>) -> T {
-        self.runtime
-            .block_on(call)
+        self.ask(call)
             .unwrap_or_else(|e| panic!("core call failed: {e}"))
     }
 
@@ -202,7 +212,7 @@ fn text_of(row: &MessageRow) -> String {
 
 #[test]
 fn a_front_end_signs_in_connects_and_chats_through_the_exported_core() {
-    let _one = locked(&ONE_AT_A_TIME);
+    let _one = locked(ONE_AT_A_TIME);
     let front = Front::start();
     crate::settings::save(&ClientSettings {
         // Nothing listens there: no test reaches a public relay (trap 33).
@@ -214,9 +224,7 @@ fn a_front_end_signs_in_connects_and_chats_through_the_exported_core() {
 
     let draft = front.call(front.core.draft_identity());
     assert_eq!(draft.phrase.split_whitespace().count(), 12);
-    let refused = front
-        .runtime
-        .block_on(front.core.confirm_identity(draft.clone(), "  ".into()));
+    let refused = front.ask(front.core.confirm_identity(draft.clone(), "  ".into()));
     assert!(matches!(refused, Err(CoreError::Failed { detail }) if detail == NAME_MISSING));
     front.call(front.core.confirm_identity(draft.clone(), "Ana".into()));
     let me = front.call(front.core.active_identity()).expect("signed in");
@@ -363,13 +371,13 @@ fn a_front_end_signs_in_connects_and_chats_through_the_exported_core() {
 
     front.core.shutdown();
     assert_eq!(*locked(&TASKS_AT_STOP), Some(0), "tasks outlived the core");
-    let after = front.runtime.block_on(front.core.guilds());
+    let after = front.ask(front.core.guilds());
     assert!(matches!(after, Err(CoreError::Failed { detail }) if detail == STOPPED));
 }
 
 #[test]
 fn another_test_never_sees_a_running_core_s_folders() {
-    let _one = locked(&ONE_AT_A_TIME);
+    let _one = locked(ONE_AT_A_TIME);
     let front = Front::start();
     assert!(crate::identity::config_dir().starts_with(&front.dir));
     let dir = front.dir.clone();
@@ -383,7 +391,7 @@ fn another_test_never_sees_a_running_core_s_folders() {
 
 #[test]
 fn a_second_core_waits_for_the_first_to_shut_down() {
-    let _one = locked(&ONE_AT_A_TIME);
+    let _one = locked(ONE_AT_A_TIME);
     let first = Front::start();
     let second = Core::new(
         Arc::new(Host::at(first.dir.clone())),
@@ -412,9 +420,10 @@ fn a_vault_passphrase_is_taken_only_as_android_made_it() {
     assert_eq!(missing.unwrap_err(), "The Android Keystore key is missing.");
 }
 
-// No core here: one sets the process's folders, which other tests in this binary read.
+// The wakeups are process-wide, and a core's test may wake them too.
 #[test]
 fn the_platform_wakes_the_sockets_as_the_jni_natives_did() {
+    let _one = locked(ONE_AT_A_TIME);
     let (mut network, mut nostr, resumes) = (
         crate::wakeups::network_changes(),
         crate::wakeups::nostr_wakeups(),
@@ -434,7 +443,7 @@ fn the_platform_wakes_the_sockets_as_the_jni_natives_did() {
 
 #[test]
 fn mute_and_deafen_reach_the_server_and_come_back_through_the_exported_core() {
-    let _one = locked(&ONE_AT_A_TIME);
+    let _one = locked(ONE_AT_A_TIME);
     let front = Front::start();
     crate::settings::save(&ClientSettings {
         dm_relays: vec!["ws://127.0.0.1:9".into()],
@@ -787,7 +796,7 @@ fn window_until<R>(
 
 #[test]
 fn a_dm_goes_both_ways_through_the_exported_core() {
-    let _one = locked(&ONE_AT_A_TIME);
+    let _one = locked(ONE_AT_A_TIME);
     let front = Front::start();
     let relay = front
         .runtime
@@ -795,24 +804,7 @@ fn a_dm_goes_both_ways_through_the_exported_core() {
     let ana = signed_in(&front, &relay, "Ana");
     let ben = Peer::start(relay.clone(), "Ben");
 
-    let defaults = front.call(front.core.rendezvous_servers());
-    assert!(!defaults.is_empty());
-    front.call(front.core.add_rendezvous("rv.example:7000".into()));
-    let added = front.call(front.core.rendezvous_servers());
-    let extra = added.last().cloned().expect("added");
-    assert!(added.len() == defaults.len() + 1 && extra.contains("rv.example"));
-    for url in added {
-        front.call(front.core.remove_rendezvous(url));
-    }
-    assert_eq!(
-        front.call(front.core.rendezvous_servers()).len(),
-        1,
-        "one stays"
-    );
-
-    let refused = front
-        .runtime
-        .block_on(front.core.start_dm("nsec1nope".into()));
+    let refused = front.ask(front.core.start_dm("nsec1nope".into()));
     assert!(refused.is_err(), "a private key is not a peer");
     let npub = crate::identity::npub_of(&ben.pubkey);
     assert_eq!(
@@ -848,7 +840,7 @@ fn a_dm_goes_both_ways_through_the_exported_core() {
     });
     assert!(sent.mine && sent.can_edit && sent.can_delete && !sent.can_pin);
     dm_rows(&front, "my message last in the list", |r| {
-        r.peer_pubkey == ben.pubkey && r.last_mine && !r.last_image
+        r.peer_pubkey == ben.pubkey && r.last.as_ref().is_some_and(|l| l.mine && !l.image)
     });
     let theirs = ben.until("Ana's message at Ben", {
         let (words, ana) = (words.clone(), ana.pubkey.clone());
@@ -909,7 +901,7 @@ fn a_dm_goes_both_ways_through_the_exported_core() {
         r.peer_pubkey == ben.pubkey && r.unread == 1 && r.preview.as_deref() == Some(&reply)
     });
     assert_eq!(row_with_reply.name, "Ben");
-    assert!(!row_with_reply.last_mine);
+    assert!(!row_with_reply.last.as_ref().is_some_and(|l| l.mine));
     assert_eq!(front.call(front.core.rail()).dm_unread, 1);
     front.call(front.core.mark_read(channel.clone()));
     dm_rows(&front, "the read mark", |r| {
@@ -988,7 +980,7 @@ fn named<'a>(list: &'a [Channel], name: &str) -> Option<&'a Channel> {
 
 #[test]
 fn an_operator_runs_channels_and_members_through_the_exported_core() {
-    let _one = locked(&ONE_AT_A_TIME);
+    let _one = locked(ONE_AT_A_TIME);
     let front = Front::start();
     let relay = front
         .runtime
@@ -1270,7 +1262,7 @@ fn an_operator_runs_channels_and_members_through_the_exported_core() {
 
 #[test]
 fn a_switch_asks_first_can_be_cancelled_and_then_goes() {
-    let _one = locked(&ONE_AT_A_TIME);
+    let _one = locked(ONE_AT_A_TIME);
     let front = Front::start();
     let relay = front
         .runtime
@@ -1309,6 +1301,12 @@ fn a_switch_asks_first_can_be_cancelled_and_then_goes() {
         .find(|c| c.kind == ChannelKind::Voice)
         .expect("a voice channel");
     front.call(front.core.join_voice(voice.id.clone()));
+    // The join is only sent here; with no SFU the server soon takes it back.
+    front.until(
+        "the join sent",
+        |core| async move { core.voice().await },
+        |v| (v.joining_channel_id.is_some() || v.channel_id.is_some()).then_some(()),
+    );
     front.call(front.core.request_switch(there_key.clone(), None));
     let prompt = front.until(
         "the switch to ask",
@@ -1348,7 +1346,7 @@ fn a_switch_asks_first_can_be_cancelled_and_then_goes() {
 
 #[test]
 fn a_gated_guild_asks_and_its_rules_are_accepted_through_the_exported_core() {
-    let _one = locked(&ONE_AT_A_TIME);
+    let _one = locked(ONE_AT_A_TIME);
     let front = Front::start();
     let relay = front
         .runtime
@@ -1441,7 +1439,7 @@ fn newest_row(
 
 #[test]
 fn pictures_files_gifs_and_stickers_go_through_the_exported_core() {
-    let _one = locked(&ONE_AT_A_TIME);
+    let _one = locked(ONE_AT_A_TIME);
     let front = Front::start();
     let relay = front
         .runtime
@@ -1524,11 +1522,11 @@ fn pictures_files_gifs_and_stickers_go_through_the_exported_core() {
     assert_eq!(shelf.guild_id.as_deref(), Some(guild.id.as_str()));
     assert!(shelf.can_manage);
     let wave = picture_file(&files, "wave.png", 30);
-    let unnamed = front.runtime.block_on(front.core.create_sticker(
-        guild.id.clone(),
-        " ".into(),
-        wave.clone(),
-    ));
+    let unnamed = front.ask(
+        front
+            .core
+            .create_sticker(guild.id.clone(), " ".into(), wave.clone()),
+    );
     assert!(matches!(unnamed, Err(CoreError::Failed { detail }) if detail == NAME_MISSING));
     front.call(
         front

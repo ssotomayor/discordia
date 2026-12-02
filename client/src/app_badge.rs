@@ -18,11 +18,7 @@ pub(crate) fn use_foreground(mut state: Signal<AppState>) {
         }
     });
     let unread_on_screen = use_memo(move || state.read().unread_on_screen());
-    use_effect(move || {
-        if let Some(channel) = unread_on_screen() {
-            state.write().mark_dm_read(channel);
-        }
-    });
+    use_effect(move || crate::account_state::read_on_screen(state, unread_on_screen()));
 }
 
 pub(crate) fn use_badge(state: Signal<AppState>) {

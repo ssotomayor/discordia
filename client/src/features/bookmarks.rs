@@ -46,23 +46,10 @@ pub(super) fn BookmarksDialog() -> Element {
         return rsx! {};
     }
     let state = bookmarks.state.read();
-    let mut groups: Vec<(Conversation, String, usize)> = Vec::new();
-    for message in &state.messages {
-        if let Some(group) = groups
-            .iter_mut()
-            .find(|(key, _, _)| *key == message.conversation)
-        {
-            group.2 += 1;
-        } else {
-            let label = match &message.conversation {
-                Conversation::Dm { peer } => format!("@{}", app.read().display_name(peer)),
-                Conversation::Channel { .. } => {
-                    format!("{} · #{}", message.guild_name, message.channel_name)
-                }
-            };
-            groups.push((message.conversation.clone(), label, 1));
-        }
-    }
+    let groups: Vec<(Conversation, String, usize)> = crate::bookmarks::groups(&state, &app.read())
+        .into_iter()
+        .map(|g| (g.conversation, g.label, g.count))
+        .collect();
     let active = selected()
         .filter(|key| groups.iter().any(|(group, _, _)| group == key))
         .or_else(|| groups.first().map(|(key, _, _)| key.clone()));

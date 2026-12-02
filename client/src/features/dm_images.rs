@@ -1,10 +1,10 @@
 use crate::{
     nostr::{
-        dm_image::{Status, finish_load},
+        dm_image::Status,
         service::{NostrCmd, NostrTx},
     },
     protocol::Id,
-    state::{DmStanding, use_app_state},
+    state::use_app_state,
 };
 use dioxus::prelude::*;
 
@@ -14,57 +14,27 @@ pub(super) fn EncryptedImage(channel_id: Id, message_id: Id) -> Element {
     let identity = use_context::<crate::identity::Identity>();
     let nostr = use_context::<NostrTx>();
     let viewer = use_hook(uuid::Uuid::new_v4);
-    let allowed = move |s: &crate::state::AppState| {
-        s.dm_of(channel_id)
-            .is_some_and(|dm| s.dm_standing(&dm.other_pubkey) == DmStanding::Inbox)
-    };
     use_effect(move || {
         let Some(previews) = crate::image_assets::preview_density() else {
             return;
         };
-        let changed = state
-            .read()
-            .dm_images
-            .get(&message_id)
-            .is_some_and(|image| image.wants(viewer) != Some(!previews));
-        if changed && let Some(image) = state.write().dm_images.get_mut(&message_id) {
-            image.see(viewer, !previews);
-        }
+        crate::dm_image_view::see(state, message_id, viewer, !previews);
     });
     let effect_owner = identity.pubkey.clone();
     use_effect(move || {
         if crate::image_assets::preview_density().is_none() {
             return;
         }
-        let due = {
-            let s = state.read();
-            allowed(&s)
-                && s.dm_images
-                    .get(&message_id)
-                    .is_some_and(|image| *image.status() == Status::Waiting)
-        };
-        if !due {
-            return;
+        let load = crate::dm_image_view::due_load(
+            state,
+            effect_owner.clone(),
+            channel_id,
+            message_id,
+            viewer,
+        );
+        if let Some(load) = load {
+            spawn(load);
         }
-        let started = state
-            .write()
-            .dm_images
-            .get_mut(&message_id)
-            .and_then(|image| Some((image.start(viewer)?, image.descriptor.clone())));
-        let Some(((token, original), descriptor)) = started else {
-            return;
-        };
-        let account = effect_owner.clone();
-        spawn(async move {
-            let result = if original {
-                crate::nostr::dm_image::load_original(&account, &descriptor).await
-            } else {
-                crate::nostr::dm_image::receive(&account, &descriptor).await
-            };
-            let mut s = state.write();
-            let allowed = allowed(&s);
-            finish_load(&mut s.dm_images, message_id, token, allowed, result);
-        });
     });
     use_drop(move || {
         if let Ok(mut s) = state.try_write()
@@ -143,11 +113,7 @@ pub(super) fn EncryptedImage(channel_id: Id, message_id: Id) -> Element {
                     r#type: "button",
                     class: "text-[var(--accent)] hover:underline whitespace-nowrap",
                     onclick: move |_| {
-                        if upload {
-                            retry_nostr.send(NostrCmd::Retry { message_id });
-                        } else if let Some(image) = state.write().dm_images.get_mut(&message_id) {
-                            image.retry();
-                        }
+                        crate::dm_image_view::retry(&mut state.write(), &retry_nostr, message_id);
                     },
                     {crate::i18n::text(if status == Status::Evicted { "Load image" } else { "Retry" }, &[])}
                 }
@@ -175,18 +141,12 @@ pub(super) fn ViewOnce(channel_id: Id, message_id: Id) -> Element {
     let Some(image) = state.read().dm_images.get(&message_id).cloned() else {
         return rsx! {};
     };
-    let (mine, accepted) = {
-        let s = state.read();
-        let mine = s.messages.get(&channel_id).is_some_and(|messages| {
-            messages
-                .iter()
-                .any(|m| m.id == message_id && m.author.pubkey == identity.pubkey)
-        });
-        let accepted = s
-            .dm_of(channel_id)
-            .is_some_and(|dm| s.dm_standing(&dm.other_pubkey) == DmStanding::Inbox);
-        (mine, accepted)
-    };
+    let (mine, accepted) = crate::dm_image_view::view_once_standing(
+        &state.read(),
+        &identity.pubkey,
+        channel_id,
+        message_id,
+    );
     let status = image.status().clone();
     let upload = image.is_upload();
     if mine {
@@ -225,17 +185,16 @@ pub(super) fn ViewOnce(channel_id: Id, message_id: Id) -> Element {
                 let descriptor = descriptor.clone();
                 let nostr = nostr.clone();
                 spawn(async move {
-                    match crate::nostr::dm_image::open_once(&descriptor).await {
-                        Ok(data) => {
-                            let view = super::image_viewer::ImageView::new(std::sync::Arc::new(data), None);
-                            state.write().image_viewer = Some(view);
-                            // Deleting is what makes it once; the viewer holds the only copy left.
-                            nostr.send(NostrCmd::Delete { channel_id, message_id });
-                        }
-                        Err(error) => {
-                            opening.set(false);
-                            state.write().error_toast = Some(error);
-                        }
+                    let show = move |data: String| {
+                        let view = super::image_viewer::ImageView::new(std::sync::Arc::new(data), None);
+                        state.write().image_viewer = Some(view);
+                    };
+                    let opened = crate::dm_image_view::open_view_once(
+                        state, nostr, channel_id, message_id, descriptor, show,
+                    )
+                    .await;
+                    if opened.is_err() {
+                        opening.set(false);
                     }
                 });
             },
@@ -278,8 +237,7 @@ pub(crate) fn FileServerField() -> Element {
             select { class: "rounded border border-[var(--border)] bg-[var(--panel)] text-[var(--text)] p-1 w-full", aria_label: crate::i18n::text("File server", &[]),
                 onchange: move |event| {
                     let mut next = settings.peek().clone();
-                    let value = event.value();
-                    next.dm_blob_server = (!value.is_empty()).then_some(value);
+                    crate::account_card::select_dm_file_server(&mut next, Some(event.value()));
                     crate::settings::save(&next); settings.set(next);
                 },
                 option { value: "", selected: current.is_none(), {crate::i18n::text("Off", &[])} }
@@ -288,12 +246,10 @@ pub(crate) fn FileServerField() -> Element {
             div { class: "flex gap-1 mt-1",
                 input { class: "min-w-0 flex-1 rounded border border-[var(--border)] bg-transparent p-1", placeholder: "https://blossom.example", value: "{custom}", oninput: move |event| custom.set(event.value()) }
                 button { r#type: "button", class: "text-[var(--accent)]", onclick: move |_| {
-                    match crate::nostr::dm_image::public_url(&custom()) {
-                        Ok(url) => {
-                            let mut next = settings.peek().clone();
-                            let url = url.as_str().trim_end_matches('/').to_owned();
-                            if !next.blob_servers.contains(&url) { next.blob_servers.push(url.clone()); next.blob_servers.truncate(8); }
-                            next.dm_blob_server = Some(url); crate::settings::save(&next); settings.set(next); custom.set(String::new()); error.set(None);
+                    let mut next = settings.peek().clone();
+                    match crate::account_card::add_dm_file_server(&mut next, &custom()) {
+                        Ok(()) => {
+                            crate::settings::save(&next); settings.set(next); custom.set(String::new()); error.set(None);
                         }
                         Err(why) => error.set(Some(why)),
                     }

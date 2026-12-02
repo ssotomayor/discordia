@@ -136,6 +136,39 @@ pub struct State {
     pub error: bool,
 }
 
+/// A conversation of the saved-messages dialog: how it is labelled and how many it holds.
+pub(crate) struct Group {
+    pub conversation: Conversation,
+    pub label: String,
+    pub count: usize,
+}
+
+/// The dialog's conversations, in the order their newest saved message was kept.
+pub(crate) fn groups(saved: &State, app: &AppState) -> Vec<Group> {
+    let mut groups: Vec<Group> = Vec::new();
+    for message in &saved.messages {
+        if let Some(group) = groups
+            .iter_mut()
+            .find(|g| g.conversation == message.conversation)
+        {
+            group.count += 1;
+        } else {
+            let label = match &message.conversation {
+                Conversation::Dm { peer } => format!("@{}", app.display_name(peer)),
+                Conversation::Channel { .. } => {
+                    format!("{} · #{}", message.guild_name, message.channel_name)
+                }
+            };
+            groups.push(Group {
+                conversation: message.conversation.clone(),
+                label,
+                count: 1,
+            });
+        }
+    }
+    groups
+}
+
 pub(crate) enum Command {
     Toggle(Box<SavedMessage>),
     Remove(Conversation, Id),

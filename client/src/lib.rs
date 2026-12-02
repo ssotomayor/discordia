@@ -7,6 +7,8 @@ pub(crate) use dioxus::desktop as platform;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 pub(crate) use dioxus::mobile as platform;
 
+mod accent_color;
+mod account_card;
 mod account_state;
 #[cfg(feature = "ui")]
 mod activity_bundle;
@@ -24,9 +26,11 @@ mod app;
 #[cfg(feature = "ui")]
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod app_badge;
+mod appearance_settings;
 mod audio_device;
 mod audio_diag;
 mod audio_queue;
+mod audio_settings;
 mod avatar_cache;
 mod bookmarks;
 #[cfg(any(target_os = "android", test))]
@@ -44,6 +48,7 @@ mod connection_routes;
 mod denoise;
 mod e2ee;
 mod echo;
+mod message_search;
 mod mic_profile;
 #[cfg(feature = "ui")]
 mod mobile_back;
@@ -51,11 +56,14 @@ mod mobile_back;
 mod text_menu;
 #[macro_use]
 mod devlog;
+mod directory;
 #[cfg(any(target_os = "android", target_os = "windows", test))]
 mod dm_alerts;
+mod dm_image_view;
 #[cfg(any(target_os = "android", target_os = "windows", test))]
 mod dm_notifications;
 mod dm_standing;
+mod drive;
 mod emoji;
 mod features;
 #[cfg(feature = "ffi")]
@@ -77,6 +85,7 @@ mod file_dialog;
 mod giphy;
 #[cfg(feature = "ui")]
 mod google_drive;
+mod guild_events;
 #[cfg(not(feature = "ui"))]
 mod headless;
 #[cfg(all(test, not(feature = "ui")))]
@@ -88,7 +97,6 @@ mod identity_backup;
 mod identity_flow;
 #[cfg(feature = "ui")]
 mod image_assets;
-#[cfg(feature = "ui")]
 mod image_edit;
 mod keyvault;
 mod known_servers;
@@ -110,10 +118,12 @@ mod native_sounds;
 mod net;
 mod nostr;
 mod playback_limiter;
+mod poll_card;
 mod portmap;
 mod ports;
 mod presence;
 mod profile;
+mod profile_editor;
 mod protocol;
 pub mod push;
 mod push_relay;
@@ -144,6 +154,8 @@ mod stream_placement;
 mod sysaudio;
 mod syscamera;
 mod sysvideo;
+mod themes;
+mod topology_legs;
 mod tzgeo;
 mod ui_size;
 mod update;

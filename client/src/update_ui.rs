@@ -1,112 +1,12 @@
 use std::path::PathBuf;
 #[cfg(not(target_os = "android"))]
 use std::time::Duration;
-use std::time::SystemTime;
 
 use dioxus::prelude::*;
 use futures_util::StreamExt;
 
+pub use super::state::{Check, Phase, State};
 use crate::version::Update;
-
-#[derive(Clone, Debug, PartialEq, Default)]
-pub enum Check {
-    #[default]
-    Idle,
-    Searching,
-    Current,
-    Local,
-    Failed(String),
-}
-
-#[derive(Clone, Debug, PartialEq, Default)]
-pub enum Phase {
-    #[default]
-    Offered,
-    Downloading,
-    Ready(PathBuf),
-    Leaving(PathBuf),
-    Installing,
-    Finished,
-    Opened,
-    Failed(String),
-}
-
-impl Phase {
-    /// An install under way: the app must not close before it does.
-    pub fn prevents_close(&self) -> bool {
-        matches!(
-            self,
-            Phase::Leaving(_) | Phase::Installing | Phase::Finished
-        )
-    }
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct State {
-    pub offer: Option<Update>,
-    pub check: Check,
-    pub phase: Phase,
-    pub progress: (u64, Option<u64>),
-    pub checked: Option<SystemTime>,
-    pub dismissed: bool,
-    pub in_call: bool,
-    pub install_error: Option<String>,
-}
-
-impl State {
-    #[cfg(any(target_os = "android", test))]
-    fn android_install_finished(&mut self, path: PathBuf, result: Result<bool, String>) {
-        match result {
-            Ok(true) => self.phase = Phase::Finished,
-            result => {
-                self.install_error = Some(match result {
-                    Ok(false) => "Installation cancelled. The verified download is ready to retry."
-                        .to_owned(),
-                    Err(error) => error,
-                    Ok(true) => unreachable!(),
-                });
-                self.phase = Phase::Ready(path);
-            }
-        }
-    }
-
-    fn can_check(&self) -> bool {
-        self.check != Check::Searching
-            && matches!(
-                self.phase,
-                Phase::Offered | Phase::Failed(_) | Phase::Opened
-            )
-    }
-
-    fn download_finished(&mut self, result: Option<Result<PathBuf, String>>) {
-        self.phase = match result {
-            Some(Ok(path)) => Phase::Ready(path),
-            Some(Err(error)) => Phase::Failed(error),
-            None => {
-                self.progress = (0, None);
-                Phase::Offered
-            }
-        };
-    }
-
-    fn checked(&mut self, result: Result<crate::version::CheckResult, String>) {
-        self.checked = Some(SystemTime::now());
-        match result {
-            Ok(crate::version::CheckResult::Available(offer)) => {
-                if self.offer.as_ref() != Some(&offer) {
-                    self.dismissed = false;
-                    self.phase = Phase::Offered;
-                    self.install_error = None;
-                }
-                self.offer = Some(offer);
-                self.check = Check::Idle;
-            }
-            Ok(crate::version::CheckResult::Current) => self.check = Check::Current,
-            Ok(crate::version::CheckResult::Local) => self.check = Check::Local,
-            Err(message) => self.check = Check::Failed(message),
-        }
-    }
-}
 
 enum Command {
     Check,
@@ -127,32 +27,16 @@ impl Updates {
         if !self.state.peek().can_check() {
             return;
         }
-        self.state.write().check = Check::Searching;
+        self.state.write().begin_check();
         self.commands.send(Command::Check);
     }
 
     fn download(mut self) {
-        let offer = {
-            let current = self.state.peek();
-            if current.check == Check::Searching
-                || !matches!(current.phase, Phase::Offered | Phase::Failed(_))
-            {
-                return;
-            }
-            current
-                .offer
-                .clone()
-                .filter(|offer| offer.download.is_some())
-        };
+        let offer = self.state.peek().download_offer();
         if let Some(offer) = offer {
             let (cancel, cancelled) = tokio::sync::oneshot::channel();
             self.cancellation.set(Some(cancel));
-            let mut state = self.state.write();
-            state.phase = Phase::Downloading;
-            state.install_error = None;
-            state.progress = (0, None);
-            state.dismissed = false;
-            drop(state);
+            self.state.write().start_download();
             self.commands.send(Command::Download(offer, cancelled));
         }
     }
@@ -166,27 +50,16 @@ impl Updates {
     }
 
     fn request_install(mut self) {
-        let path = {
-            let state = self.state.peek();
-            if state.in_call {
-                return;
-            }
-            match &state.phase {
-                Phase::Ready(path) => path.clone(),
-                _ => return,
-            }
+        let Some(path) = self.state.peek().install_path() else {
+            return;
         };
         self.state.write().install_error = None;
         self.state.write().phase = Phase::Leaving(path);
     }
 
     pub fn install_after_disconnect(mut self) {
-        if self.state.peek().in_call {
+        let Some(path) = self.state.peek().leaving_path() else {
             return;
-        }
-        let path = match &self.state.peek().phase {
-            Phase::Leaving(path) => path.clone(),
-            _ => return,
         };
         self.state.write().phase = Phase::Installing;
         self.commands.send(Command::Install(path));
@@ -220,25 +93,12 @@ pub fn use_updates() -> Updates {
                     state.write().checked(result);
                 }
                 Command::Download(offer, cancelled) => {
-                    let Some(download) = offer.download else {
+                    let Some(download) = offer.download.as_ref() else {
                         continue;
                     };
-                    let mut painted = 0;
-                    let result = download_or_cancel(
-                        cancelled,
-                        super::fetch_verified(
-                            &offer.tag,
-                            &download.asset,
-                            &download.asset_url,
-                            &download.signature_url,
-                            move |got, total| {
-                                if super::should_paint(got, painted, total) {
-                                    painted = got;
-                                    state.write().progress = (got, total);
-                                }
-                            },
-                        ),
-                    )
+                    let result = super::state::fetch(&offer, download, cancelled, |got, total| {
+                        state.write().progress = (got, total);
+                    })
                     .await;
                     cancellation.write().take();
                     state.write().download_finished(result);
@@ -287,17 +147,6 @@ pub fn use_updates() -> Updates {
     use_context_provider(|| updates);
     use_effect(move || updates.check());
     updates
-}
-
-async fn download_or_cancel<T>(
-    cancelled: tokio::sync::oneshot::Receiver<()>,
-    operation: impl std::future::Future<Output = T>,
-) -> Option<T> {
-    tokio::select! {
-        biased;
-        _ = cancelled => None,
-        result = operation => Some(result),
-    }
 }
 
 #[component]
@@ -354,60 +203,10 @@ fn UpdateStatusIcon(kind: &'static str) -> Element {
 pub fn UpdatePanel() -> Element {
     let updates = use_context::<Updates>();
     let state = updates.state.read().clone();
-    let title = match &state.phase {
-        Phase::Downloading => "Downloading update…",
-        Phase::Ready(_) => "Ready to install",
-        Phase::Leaving(_) => "Closing your session…",
-        Phase::Installing => "Installing update…",
-        Phase::Finished if cfg!(target_os = "android") => {
-            "Update installed. Open Discordia to continue."
-        }
-        Phase::Finished => "Installed — restarting Discordia.",
-        Phase::Opened => "Verified — finish in the installer window.",
-        Phase::Failed(_) => "Update failed",
-        _ if state.offer.is_some() => "A new version is available",
-        _ if state.check == Check::Searching => "Checking for updates…",
-        _ if matches!(state.check, Check::Failed(_)) => "Could not check for updates",
-        _ if state.check == Check::Current => "You're up to date",
-        _ if state.check == Check::Local => "Local build",
-        _ => "Keep Discordia up to date",
-    };
-    let detail = match &state.phase {
-        Phase::Ready(_) if cfg!(target_os = "android") => {
-            "Android will ask you to confirm installation. Your account and settings are kept."
-        }
-        Phase::Ready(_) => "The app restarts only when you choose.",
-        Phase::Downloading => "You can keep using Discordia.",
-        Phase::Leaving(_) | Phase::Installing | Phase::Finished => {
-            if cfg!(target_os = "android") {
-                "Allow updates from Discordia if Android asks, then confirm installation."
-            } else {
-                "Do not close Discordia while the update is installed."
-            }
-        }
-        _ if state.check == Check::Local && state.offer.is_none() => {
-            "This is a local build. Automatic updates are available in published releases."
-        }
-        _ if state.offer.is_some() && cfg!(target_os = "android") => {
-            "Download now and install when it suits you."
-        }
-        _ if state.offer.is_some() => "Download now and restart when it suits you.",
-        _ if state.check == Check::Current => "You're using the latest available version.",
-        _ if matches!(state.check, Check::Failed(_)) => "Check your connection and try again.",
-        _ => "Check for a new version whenever you want.",
-    };
-    let kind = match &state.phase {
-        _ if state.install_error.is_some() => "error",
-        Phase::Failed(_) => "error",
-        Phase::Downloading | Phase::Leaving(_) | Phase::Installing => "busy",
-        Phase::Ready(_) | Phase::Finished | Phase::Opened => "success",
-        _ if state.offer.is_some() => "available",
-        _ if state.check == Check::Searching => "busy",
-        _ if matches!(state.check, Check::Failed(_)) => "error",
-        _ if state.check == Check::Current => "success",
-        _ if state.check == Check::Local => "local",
-        _ => "available",
-    };
+    let android = cfg!(target_os = "android");
+    let title = super::state::title(&state, android);
+    let detail = super::state::detail(&state, android);
+    let kind = super::state::kind(&state);
     let checked = state
         .checked
         .map(chrono::DateTime::<chrono::Local>::from)
@@ -455,7 +254,7 @@ pub fn UpdatePanel() -> Element {
                     }
                   }
                 }
-                if matches!(state.phase, Phase::Ready(_)) && state.in_call { p { {crate::i18n::text(if cfg!(target_os = "android") { "Finish your call before installing. The download is ready." } else { "Finish your call before restarting. The download is ready." }, &[])} } }
+                if matches!(state.phase, Phase::Ready(_)) && state.in_call { p { {crate::i18n::text(super::state::call_note(android), &[])} } }
                 if let Check::Failed(message) = &state.check {
                     p { class: "dxf-update-error", role: "alert", {crate::i18n::text("Could not check for updates. Try again.", &[])} }
                     details { summary { {crate::i18n::text("Details", &[])} } {crate::i18n::message(message)} }
@@ -478,130 +277,11 @@ pub fn UpdatePanel() -> Element {
 
 #[cfg(test)]
 mod tests {
+    use super::super::state::offer;
     use super::*;
     use crate::render_check::Checked;
     use dioxus::core::{AttributeValue, Mutation};
     use std::{cell::RefCell, rc::Rc};
-
-    fn offer(tag: &str) -> Update {
-        Update {
-            tag: tag.into(),
-            url: "https://github.com/ssotomayor/discordia/releases".into(),
-            download: Some(crate::version::Download {
-                asset: "test".into(),
-                asset_url: "https://example.invalid/test".into(),
-                signature_url: "https://example.invalid/test.minisig".into(),
-            }),
-        }
-    }
-
-    #[tokio::test]
-    async fn cancellation_drops_an_active_download_and_skips_a_cancelled_one() {
-        let (cancel, cancelled) = tokio::sync::oneshot::channel();
-        cancel.send(()).unwrap();
-        let result =
-            download_or_cancel(cancelled, async { panic!("cancelled download started") }).await;
-        assert_eq!(result, None::<()>);
-
-        struct Dropped(Rc<std::cell::Cell<bool>>);
-        impl Drop for Dropped {
-            fn drop(&mut self) {
-                self.0.set(true);
-            }
-        }
-        let dropped = Rc::new(std::cell::Cell::new(false));
-        let guard = Dropped(dropped.clone());
-        let (cancel, cancelled) = tokio::sync::oneshot::channel();
-        let (started, active) = tokio::sync::oneshot::channel();
-        let operation = async move {
-            let _guard = guard;
-            started.send(()).unwrap();
-            std::future::pending::<()>().await;
-        };
-        let cancellation = async move {
-            active.await.unwrap();
-            cancel.send(()).unwrap();
-        };
-        let (result, ()) = tokio::join!(download_or_cancel(cancelled, operation), cancellation);
-        assert_eq!(result, None);
-        assert!(dropped.get());
-    }
-
-    #[test]
-    fn cancelling_a_download_resets_progress_and_retains_the_offer_for_retry() {
-        let mut state = State {
-            offer: Some(offer("v1")),
-            phase: Phase::Downloading,
-            progress: (30, Some(46)),
-            ..Default::default()
-        };
-        state.download_finished(None);
-        assert_eq!(state.phase, Phase::Offered);
-        assert_eq!(state.progress, (0, None));
-        assert_eq!(state.offer, Some(offer("v1")));
-        state.download_finished(Some(Err("offline".into())));
-        assert_eq!(state.phase, Phase::Failed("offline".into()));
-        state.download_finished(Some(Ok("verified.apk".into())));
-        assert_eq!(state.phase, Phase::Ready("verified.apk".into()));
-    }
-
-    #[test]
-    fn a_failed_check_keeps_the_offer_and_a_new_release_restores_the_banner() {
-        let mut state = State::default();
-        state.checked(Ok(crate::version::CheckResult::Available(offer("v1"))));
-        state.dismissed = true;
-        state.checked(Err("offline".into()));
-        assert_eq!(state.offer, Some(offer("v1")));
-        assert!(state.dismissed);
-        assert!(state.checked.is_some());
-        assert!(state.can_check());
-        state.checked(Ok(crate::version::CheckResult::Available(offer("v1"))));
-        assert!(state.dismissed);
-        state.checked(Ok(crate::version::CheckResult::Available(offer("v2"))));
-        assert!(!state.dismissed);
-        assert_eq!(state.offer, Some(offer("v2")));
-    }
-
-    #[test]
-    fn android_cancel_and_failure_preserve_the_verified_download_for_retry() {
-        let path = PathBuf::from("verified.apk");
-        let mut state = State {
-            phase: Phase::Installing,
-            ..Default::default()
-        };
-        state.android_install_finished(path.clone(), Ok(false));
-        assert_eq!(state.phase, Phase::Ready(path.clone()));
-        assert!(state.install_error.as_ref().unwrap().contains("cancelled"));
-        state.android_install_finished(path.clone(), Err("permission denied".into()));
-        assert_eq!(state.phase, Phase::Ready(path.clone()));
-        assert_eq!(state.install_error.as_deref(), Some("permission denied"));
-        state.android_install_finished(path, Ok(true));
-        assert_eq!(state.phase, Phase::Finished);
-    }
-
-    #[test]
-    fn checks_distinguish_local_current_and_failure_and_wait_for_downloads() {
-        let mut state = State::default();
-        state.checked(Ok(crate::version::CheckResult::Local));
-        assert_eq!(state.check, Check::Local);
-        state.checked(Ok(crate::version::CheckResult::Current));
-        assert_eq!(state.check, Check::Current);
-        state.checked(Err("offline".into()));
-        assert_eq!(state.check, Check::Failed("offline".into()));
-        for phase in [
-            Phase::Downloading,
-            Phase::Ready("verified".into()),
-            Phase::Leaving("verified".into()),
-            Phase::Installing,
-            Phase::Finished,
-        ] {
-            state.phase = phase;
-            assert!(!state.can_check());
-        }
-        state.phase = Phase::Offered;
-        state.check = Check::Searching;
-        assert!(!state.can_check());
-    }
 
     type Export = Rc<RefCell<Option<Updates>>>;
 

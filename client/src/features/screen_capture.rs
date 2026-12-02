@@ -465,6 +465,13 @@ pub(crate) fn set_share_audio(mut settings: Store<ClientSettings>, on: bool) {
     crate::settings::save(&next);
 }
 
+pub(crate) fn set_adaptive_quality(mut settings: Store<ClientSettings>, on: bool) {
+    let mut next = settings.read().clone();
+    next.screenshare_adaptive_quality = on;
+    settings.set(next.clone());
+    crate::settings::save(&next);
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

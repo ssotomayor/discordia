@@ -3787,7 +3787,7 @@ fn Composer(
                                         {crate::i18n::text("File", &[])}
                                     }
                                 }
-                                if let Some(super::polls::PollTarget(mut target)) = poll_target.filter(|_| !is_dm && state.read().server_polls) {
+                                if let Some(super::polls::PollTarget(mut target)) = poll_target.filter(|_| crate::poll_card::polls_allowed(&state.read(), is_dm)) {
                                     button {
                                         r#type: "button",
                                         class: "w-full flex items-center gap-2 px-2 h-8 rounded text-left text-[var(--text-muted)] hover:bg-white/[0.04] hover:text-[var(--text)]",

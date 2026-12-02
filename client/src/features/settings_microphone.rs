@@ -1,5 +1,5 @@
 use super::settings_mobile::AudioSection;
-use crate::features::voice::{VoiceCmd, use_voice_tx};
+use crate::features::voice::use_voice_tx;
 use crate::mic_profile::{Config, Profile};
 use crate::state::use_app_state;
 use dioxus::prelude::*;
@@ -7,20 +7,13 @@ use dioxus::prelude::*;
 #[component]
 pub(super) fn MicrophoneSettings() -> Element {
     let section = use_signal(|| AudioSection::Microphone);
-    let mut state = use_app_state();
+    let state = use_app_state();
     let voice = use_voice_tx();
-    let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
+    let settings = use_context::<Signal<crate::settings::ClientSettings>>();
     let exclusive = use_signal(|| false);
     let config = Config::from_state(&state.read());
     let apply = use_callback(move |(config, persist): (Config, bool)| {
-        let mut next = settings.peek().clone();
-        config.apply_settings(&mut next);
-        settings.set(next.clone());
-        if persist {
-            crate::settings::save(&next);
-        }
-        config.apply_state(&mut state.write());
-        voice.send(VoiceCmd::ApplyMicrophone { config });
+        crate::audio_settings::apply(state, settings, &voice, config, persist);
     });
     let commit = move |config: Config| apply.call((config, true));
     let slide = move |mut config: Config| {
@@ -41,41 +34,16 @@ pub(super) fn MicrophoneSettings() -> Element {
         .selected_input_device
         .clone()
         .unwrap_or_default();
-    let reconnecting = state.read().voice.phase() == crate::state::VoicePhase::Connecting
-        || state.read().dm_call.as_ref().is_some_and(|c| {
-            matches!(
-                c.phase,
-                crate::features::dm_call::Phase::Connecting
-                    | crate::features::dm_call::Phase::Reconnecting
-            )
-        });
+    let reconnecting = crate::audio_settings::reconnecting(&state.read());
     let disabled = exclusive() || reconnecting;
     let (active, input_used, output_used, fallback) = {
-        let current = state.read();
-        let active = current.mic_test_active
-            || current.voice.phase() == crate::state::VoicePhase::Connected
-            || current
-                .dm_call
-                .as_ref()
-                .is_some_and(|c| c.phase == crate::features::dm_call::Phase::Connected);
-        let input = current.active_input_device.clone().filter(|_| active);
-        let output = current.active_output_device.clone().filter(|_| active);
-        let fallback = input
-            .as_ref()
-            .filter(|actual| {
-                current
-                    .selected_input_device
-                    .as_ref()
-                    .is_some_and(|wanted| wanted != *actual)
-            })
-            .cloned();
+        let used = crate::audio_settings::in_use(&state.read());
         (
-            active,
-            input,
-            output
-                .or_else(|| current.selected_output_device.clone())
+            used.active,
+            used.input,
+            used.output
                 .unwrap_or_else(|| crate::i18n::text("System default", &[])),
-            fallback,
+            used.fallback,
         )
     };
 
@@ -92,13 +60,7 @@ pub(super) fn MicrophoneSettings() -> Element {
                         select { class: "w-full mt-1 bg-[var(--panel-solid)] text-[var(--text)] border border-[var(--border)] rounded px-2 py-1 text-sm", value: "{selected_input}", id: "mic-input", aria_label: crate::i18n::text("Microphone", &[]),
                             onchange: move |e| {
                                 let value = e.value(); let input = (!value.is_empty()).then_some(value);
-                                let mut next = settings.peek().clone(); next.selected_input_device = input.clone();
-                                let mut mic = Config::from_state(&state.peek()); mic.processing.profile = Profile::Custom;
-                                mic.apply_settings(&mut next);
-                                settings.set(next.clone()); crate::settings::save(&next);
-                                { let mut current = state.write(); current.selected_input_device = input.clone(); mic.apply_state(&mut current); }
-                                v_devices.send(VoiceCmd::ApplyMicrophone { config: mic });
-                                v_devices.send(VoiceCmd::SetDevices { input, output: None });
+                                crate::audio_settings::select_input(state, settings, &v_devices, input);
                             },
                             option { value: "", {crate::i18n::text("System default", &[])} }
                             if !selected_input.is_empty() && !inputs.contains(&selected_input) {
@@ -129,11 +91,7 @@ pub(super) fn MicrophoneSettings() -> Element {
                 for profile in Profile::ALL {
                     button { class: "dxf-mic-profile", r#type: "button", aria_label: crate::i18n::label(profile.label()), "aria-pressed": config.processing.profile == profile,
                         onclick: move |_| {
-                            let mut next = Config::from_state(&state.peek()).select_profile(profile, &settings.peek());
-                            if profile != Profile::Custom
-                                && let Ok(context) = crate::features::voice::microphone_context(&state.peek())
-                                && let Some(saved) = settings.peek().mic_calibrations.iter().rev().find(|saved| saved.version == 1 && saved.context == context && saved.config.processing.profile == profile)
-                            { next = saved.config; }
+                            let next = crate::audio_settings::chosen_profile(&state.peek(), &settings.peek(), profile);
                             commit(next);
                         },
                         {crate::i18n::label(profile.label())}
@@ -195,10 +153,7 @@ pub(super) fn MicrophoneSettings() -> Element {
                                 }
                             }
                             button { class: "shrink-0 px-2 py-1 rounded border border-[var(--border)] text-[var(--text)]", r#type: "button",
-                                onclick: move |_| {
-                                    { let mut s = state.write(); s.denoise_fallback = None; s.denoise_retry = s.denoise_retry.wrapping_add(1); }
-                                    v_retry.send(VoiceCmd::RetryNoiseCancellation);
-                                },
+                                onclick: move |_| crate::audio_settings::retry_denoise(state, &v_retry),
                                 {crate::i18n::text("Retry", &[])}
                             }
                         }
@@ -208,11 +163,7 @@ pub(super) fn MicrophoneSettings() -> Element {
                 label { class: "dxf-settings-check", input { r#type: "checkbox", checked: config.processing.high_pass, aria_label: crate::i18n::text("Reduce low-frequency rumble", &[]), onchange: move |e| { let mut next = Config::from_state(&state.peek()); next.processing.high_pass = e.checked(); manual(next); } } {crate::i18n::text("Reduce low-frequency rumble", &[])} }
                 if crate::rawmic::supported() {
                     label { class: "dxf-settings-check", input { r#type: "checkbox", checked: state.read().bypass_system_audio_processing, aria_label: crate::i18n::text("Bypass system audio processing", &[]),
-                        onchange: move |e| {
-                            let enabled = e.checked(); let mut next = settings.peek().clone(); next.bypass_system_audio_processing = enabled;
-                            settings.set(next.clone()); crate::settings::save(&next); state.write().bypass_system_audio_processing = enabled;
-                            v_bypass.send(VoiceCmd::SetBypassSystemProcessing { enabled });
-                        } } {crate::i18n::text("Bypass system audio processing", &[])} }
+                        onchange: move |e| crate::audio_settings::set_bypass(state, settings, &v_bypass, e.checked()) } {crate::i18n::text("Bypass system audio processing", &[])} }
                     if let Some(error) = state.read().mic_bypass_error.clone() { p { class: "text-[12px]", style: "color: var(--danger);", {crate::i18n::text("Couldn't bypass it: {0}. The microphone is open the usual way.", &[error])} } }
                 }
             }
@@ -229,8 +180,8 @@ pub(super) fn MicrophoneSettings() -> Element {
 
 #[component]
 fn VoiceQualitySettings() -> Element {
-    let mut state = use_app_state();
-    let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
+    let state = use_app_state();
+    let settings = use_context::<Signal<crate::settings::ClientSettings>>();
     let voice = use_voice_tx();
     let bitrate = state.read().voice_bitrate_kbps;
     rsx! {
@@ -238,9 +189,7 @@ fn VoiceQualitySettings() -> Element {
             label { class: "dxf-voice-quality-row", {crate::i18n::text("Voice quality", &[])}
                 select { class: "w-full mt-2 bg-[var(--panel-solid)] text-[var(--text)] border border-[var(--border)] rounded px-2 py-1 text-sm", value: "{bitrate}", aria_label: crate::i18n::text("Voice quality", &[]), title: crate::i18n::text("Higher sounds better on low voices and background music, and costs more upload.", &[]),
                     onchange: move |e| {
-                        let kbps = crate::settings::normalize_voice_bitrate(e.value().parse().unwrap_or(48));
-                        let mut next = settings.peek().clone(); next.voice_bitrate_kbps = kbps; settings.set(next.clone()); crate::settings::save(&next);
-                        state.write().voice_bitrate_kbps = kbps; voice.send(VoiceCmd::SetVoiceBitrate { kbps });
+                        crate::audio_settings::set_bitrate(state, settings, &voice, e.value().parse().unwrap_or(48));
                     },
                     option { value: "24", {crate::i18n::text("Standard — 24 kbit/s", &[])} }
                     option { value: "48", {crate::i18n::text("High — 48 kbit/s", &[])} }

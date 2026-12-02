@@ -119,8 +119,7 @@ pub mod server_settings;
 mod settings_audio;
 #[cfg(feature = "ui")]
 pub mod settings_dialog;
-#[cfg(feature = "ui")]
-mod settings_mic_status;
+pub(crate) mod settings_mic_status;
 #[cfg(feature = "ui")]
 mod settings_microphone;
 #[cfg(feature = "ui")]
