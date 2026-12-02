@@ -87,7 +87,7 @@ devtools = ["ui", "dioxus/devtools", "dioxus-desktop?/devtools"]
 mobile = ["ui", "dioxus/mobile"]
 web = ["ui", "dioxus/web"]
 # The UniFFI surface for a native front end (#566); only without `ui`.
-ffi = ["dep:uniffi", "dep:async-trait"]
+ffi = ["dep:uniffi", "dep:async-trait", "dep:ndk"]
 
 [lib]
 name = "discordia"
@@ -143,6 +143,8 @@ webkit2gtk = { version = "2.0", optional = true }
 jni = "=0.21.1"
 ndk-context = "=0.1.1"
 libc = "0.2"
+# cpal's; the native app draws remote video into a `Surface` through it.
+ndk = { version = "=0.9.0", default-features = false, features = ["nativewindow", "api-level-26"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

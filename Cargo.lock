@@ -2565,6 +2565,7 @@ dependencies = [
  "log",
  "minisign-verify",
  "natpmp",
+ "ndk",
  "ndk-context",
  "nnnoiseless",
  "objc2",

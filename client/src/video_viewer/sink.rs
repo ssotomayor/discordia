@@ -63,9 +63,11 @@ struct Attached {
 
 #[derive(Default)]
 struct Registry {
-    next: u64,
     attached: BTreeMap<u64, Attached>,
 }
+
+/// Process-wide, so a front end holding an id from an ended session detaches nothing of the next.
+static NEXT_SINK: AtomicU64 = AtomicU64::new(1);
 
 /// The session's surfaces. A frame is delivered under the lock, so once `detach`
 /// returns the sink is never called again.
@@ -98,8 +100,7 @@ impl Sinks {
     pub fn attach(&self, pubkey: &str, kind: VideoKind, sink: Box<dyn FrameSink>) -> SinkId {
         let id = {
             let mut registry = self.lock();
-            registry.next += 1;
-            let id = registry.next;
+            let id = NEXT_SINK.fetch_add(1, Ordering::Relaxed);
             registry.attached.insert(
                 id,
                 Attached {

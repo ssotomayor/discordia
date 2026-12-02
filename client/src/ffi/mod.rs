@@ -6,6 +6,8 @@ mod events;
 mod media;
 mod platform;
 mod project;
+#[cfg(target_os = "android")]
+mod surface;
 #[cfg(test)]
 mod tests;
 pub mod video;
@@ -53,6 +55,15 @@ static TASKS_AT_STOP: Mutex<Option<usize>> = Mutex::new(None);
 
 /// Folders and language are the process's (`identity::set_process_dirs`, `i18n`).
 static ALIVE: AtomicBool = AtomicBool::new(false);
+
+/// What a raw JNI entry reaches the core through, since a `Surface` cannot cross UniFFI.
+#[cfg(target_os = "android")]
+static RUNNING: Mutex<std::sync::Weak<Core>> = Mutex::new(std::sync::Weak::new());
+
+#[cfg(target_os = "android")]
+fn running() -> Option<Arc<Core>> {
+    locked(&RUNNING).upgrade()
+}
 
 #[derive(Debug, uniffi::Error)]
 pub enum CoreError {
@@ -178,10 +189,15 @@ impl Core {
                 return Err(format!("core thread: {error}").into());
             }
         };
-        Ok(Arc::new(Self {
+        let core = Arc::new(Self {
             jobs: Mutex::new(Some(jobs)),
             thread: Mutex::new(Some(thread)),
-        }))
+        });
+        #[cfg(target_os = "android")]
+        {
+            *locked(&RUNNING) = Arc::downgrade(&core);
+        }
+        Ok(core)
     }
 
     /// Leaves the session, stops the account and joins the core thread.
