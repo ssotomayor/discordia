@@ -308,6 +308,9 @@ internal class FakeSettings(private val scope: CoroutineScope) : SettingsCore {
     }
 
     override fun setCamera(id: String?) = settingsFlow.update { it.copy(cameraDeviceId = id) }
+    override fun setCameraQuality(height: Int, fps: Int) = settingsFlow.update {
+        it.copy(cameraHeight = if (height in CAMERA_HEIGHTS) height else 720, cameraFps = if (fps in CAMERA_RATES) fps else 30)
+    }
     override fun setScreenshareQuality(id: String) = settingsFlow.update { it.copy(screenshareQuality = id) }
     override fun setScreenshareAudio(on: Boolean) = settingsFlow.update { it.copy(screenshareAudio = on) }
     override fun setScreenshareAdaptiveQuality(on: Boolean) = settingsFlow.update { it.copy(screenshareAdaptiveQuality = on) }
@@ -611,6 +614,8 @@ internal class FakeSettings(private val scope: CoroutineScope) : SettingsCore {
     }
 
     private companion object {
+        val CAMERA_HEIGHTS = listOf(480, 720, 1080)
+        val CAMERA_RATES = listOf(15, 30, 60)
         const val SHORT = 250L
         const val TICK = 30L
         const val IDLE_TICK = 250L

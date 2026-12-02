@@ -84,6 +84,9 @@ interface SettingsCore {
     /** Null is the system default; a camera that is on restarts on the new one. */
     fun setCamera(id: String?)
 
+    /** `camera_quality`, normalized by the core; applies at the next start. */
+    fun setCameraQuality(height: Int, fps: Int)
+
     /** A `QUALITY_PRESETS` id; clears the saved frame rate. */
     fun setScreenshareQuality(id: String)
     fun setScreenshareAudio(on: Boolean)

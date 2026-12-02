@@ -14,6 +14,9 @@ data class AppSettings(
     val sfxVolume: Int = 70,
     val soundboardVolume: Int = 60,
     val cameraDeviceId: String? = null,
+    /** `CameraQuality`, normalized: 480, 720 or 1080 lines at 15, 30 or 60 frames. */
+    val cameraHeight: Int = 720,
+    val cameraFps: Int = 30,
     val screenshareQuality: String = "720",
     val screenshareAudio: Boolean = true,
     val screenshareAdaptiveQuality: Boolean = false,

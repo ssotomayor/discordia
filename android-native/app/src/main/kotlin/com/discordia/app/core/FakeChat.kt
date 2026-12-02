@@ -23,6 +23,7 @@ import com.discordia.app.model.ReactionChip
 import com.discordia.app.model.ReplyPreview
 import com.discordia.app.model.Sticker
 import com.discordia.app.model.UnicodeEmoji
+import com.discordia.app.model.VoiceInviteCard
 import java.io.File
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
@@ -316,6 +317,22 @@ internal class FakeChat(
         return Result.success(Unit)
     }
 
+    private val arrivals = HashMap<String, MutableList<MessageRow>>()
+
+    /** A voice invite from [authorKey] at the bottom of [channelId], held until that history is first loaded. */
+    fun receiveInvite(channelId: String, authorKey: String, authorName: String, invite: VoiceInviteCard) {
+        val now = System.currentTimeMillis()
+        val row = row("$channelId-invite-${sent++}", channelId, authorKey, authorName, now, inviteText(invite), expires = now + INVITE_LIFETIME)
+            .copy(voiceInvite = invite)
+        val history = histories[channelId]
+        if (history == null) {
+            arrivals.getOrPut(channelId) { mutableListOf() } += row
+            return
+        }
+        history.rows.add(Stored(row, emptyMap()))
+        publish()
+    }
+
     private fun quote(row: MessageRow) =
         ReplyPreview(row.id, row.authorPubkey, row.authorName, row.nameColor, row.replyExcerpt, row.authorAvatar)
 
@@ -501,7 +518,8 @@ internal class FakeChat(
         add(row("${channel.id}-bot", channel.id, BOT_KEY, "dice", 0, "rolled a 17", bot = true))
         add(row("${channel.id}-me", channel.id, bruno.first, bruno.second, 0, "@$myName you're up next", mentionsMe = true, rank = Rank("Regular", "⭐")))
         add(row("${channel.id}-failed", channel.id, myKey, myName, 0, "did this go through?", delivery = Delivery.Failed))
-        add(row("${channel.id}-invite", channel.id, chiara.first, chiara.second, 0, "join me in Hangout", expires = now + 90_000))
+        val hangout = VoiceInviteCard(channel.guildId, "${channel.guildId}/voice", guildName(channel.guildId), "Hangout")
+        add(row("${channel.id}-invite", channel.id, chiara.first, chiara.second, 0, inviteText(hangout), expires = now + 90_000).copy(voiceInvite = hangout))
         val general = channel.name == "general"
         return History(
             rows,
@@ -542,6 +560,9 @@ internal class FakeChat(
         add(row("$channelId-accepted", channelId, myKey, myName, 0, "see you at eight"))
         add(row("$channelId-failed", channelId, myKey, myName, 0, "did this go through?", delivery = Delivery.Failed))
         add(row("$channelId-pending", channelId, myKey, myName, 0, "bringing snacks", delivery = Delivery.Pending))
+        val makers = VoiceInviteCard("g-makers", "g-makers/voice", "Makers", "Hangout")
+        add(row("$channelId-invite", channelId, peer.key, peer.name, 0, inviteText(makers), expires = now + INVITE_LIFETIME / 2).copy(voiceInvite = makers))
+        arrivals.remove(channelId)?.forEach { rows.add(Stored(it, emptyMap())) }
         return History(rows, from = (rows.size - PAGE).coerceAtLeast(0), unread = false, firstUnread = null)
     }
 
@@ -709,6 +730,13 @@ internal class FakeChat(
         )
 
         /** `REPLY_EXCERPT_CHARS`, over the text with its whitespace folded. */
+        const val INVITE_LIFETIME = 24 * 60 * 60 * 1000L
+
+        /** `invitation`'s text for a member, which is what remains once the link is stripped. */
+        fun inviteText(invite: VoiceInviteCard): String =
+            "You're invited to voice channel ${invite.channelName} in ${invite.guildName} on Discordia.\n" +
+                "Open ${invite.guildName}, then select voice channel ${invite.channelName}."
+
         fun excerpt(content: String, image: Boolean): String {
             val flat = content.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
             return when {

@@ -119,6 +119,8 @@ class RowActions(
     val viewOnceOpening: (String) -> Boolean = { false },
     /** The conversation's call button, redialling, for a call-history row. */
     val callBack: @Composable () -> Unit = {},
+    /** A voice invite's card, which reads the call I am in. */
+    val voiceInvite: @Composable (MessageRow) -> Unit = {},
 )
 
 /** One history row with the dividers above it: `MessagePage`'s loop body and `MessageRow`. */
@@ -426,6 +428,7 @@ private fun Body(row: MessageRow, customEmoji: Set<String>, zone: ZoneId, action
     row.attachment?.let { FileCard(it, zone, actions.downloadOf(it.media), actions.onDownload) }
     row.image?.let { ChatImage(it, actions.onImage) }
     row.dmImage?.let { DmPicture(row, it, actions) }
+    if (row.voiceInvite != null) actions.voiceInvite(row)
     if (row.reactions.isNotEmpty()) Reactions(row, customEmoji, actions)
 }
 

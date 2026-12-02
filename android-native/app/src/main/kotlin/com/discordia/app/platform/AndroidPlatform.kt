@@ -1,12 +1,14 @@
 package com.discordia.app.platform
 
 import android.Manifest
+import android.app.Activity
 import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -52,6 +54,7 @@ class AndroidPlatform(
 
     @Volatile private var permissionPending = false
     @Volatile private var settingsPending = false
+    @Volatile private var screenGrant: Intent? = null
 
     private fun privateDir(base: File): String = File(base, "discordia").apply { mkdirs() }.absolutePath
 
@@ -102,6 +105,18 @@ class AndroidPlatform(
         if (notifications) Notifier.reportPlatform(app, events())
         return granted
     }
+
+    // Asked on its own, before the capture starts, so a share reads as live only once the person agreed.
+    override suspend fun requestScreenCapture(): Boolean {
+        val manager = app.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        val result = bridge.startForResult(manager.createScreenCaptureIntent())
+        val grant = result.data?.takeIf { result.resultCode == Activity.RESULT_OK }
+        screenGrant = grant
+        return grant != null
+    }
+
+    /** The consent [requestScreenCapture] got, handed over once: a projection starts from it only once. */
+    fun takeScreenGrant(): Intent? = screenGrant.also { screenGrant = null }
 
     override suspend fun startCallService(media: CallMedia, slot: Long): Boolean {
         holds.hold(media, slot)

@@ -28,6 +28,17 @@ sealed interface Overlay {
 
     /** `DmMenuPopover`, at a conversation's long press. */
     data class DmMenu(val channelId: String, val at: Offset) : Overlay
+
+    /** `VoiceMenuPopover` on someone in a call. */
+    data class VoiceMenu(val pubkey: String, val at: Offset) : Overlay
+
+    /** The diagnostics a tap on someone's signal bars shows. */
+    data class VoiceDiagnostics(val pubkey: String, val at: Offset) : Overlay
+
+    data class VoiceInvite(val channelId: String) : Overlay
+
+    /** [channelId] is the call the camera button was pressed in; another call starts nothing. */
+    data class CameraSetup(val channelId: String) : Overlay
 }
 
 /** The pages' reads and commands, and which overlay is up, kept across process death. */
@@ -58,17 +69,27 @@ class WorkspaceViewModel(
             is Overlay.GuildMenu -> arrayListOf("guild", overlay.guildId, overlay.at.x.toString(), overlay.at.y.toString(), overlay.mode.name)
             is Overlay.ChannelAccess -> arrayListOf("access", overlay.channelId)
             is Overlay.DmMenu -> arrayListOf("dm", overlay.channelId, overlay.at.x.toString(), overlay.at.y.toString(), "")
+            is Overlay.VoiceMenu -> arrayListOf("voice", overlay.pubkey, overlay.at.x.toString(), overlay.at.y.toString(), "")
+            is Overlay.VoiceDiagnostics -> arrayListOf("signal", overlay.pubkey, overlay.at.x.toString(), overlay.at.y.toString(), "")
+            is Overlay.VoiceInvite -> arrayListOf("invite", overlay.channelId)
+            is Overlay.CameraSetup -> arrayListOf("camera", overlay.channelId)
         }
 
         fun decode(parts: List<String>): Overlay? {
             val id = parts.getOrNull(1) ?: return null
-            if (parts[0] == "access") return Overlay.ChannelAccess(id)
+            when (parts[0]) {
+                "access" -> return Overlay.ChannelAccess(id)
+                "invite" -> return Overlay.VoiceInvite(id)
+                "camera" -> return Overlay.CameraSetup(id)
+            }
             val x = parts.getOrNull(2)?.toFloatOrNull() ?: return null
             val y = parts.getOrNull(3)?.toFloatOrNull() ?: return null
             val mode = parts.getOrNull(4) ?: return null
             val at = Offset(x, y)
             return when (parts[0]) {
                 "dm" -> Overlay.DmMenu(id, at)
+                "voice" -> Overlay.VoiceMenu(id, at)
+                "signal" -> Overlay.VoiceDiagnostics(id, at)
                 "channel" -> Overlay.ChannelMenu.Mode.entries.firstOrNull { it.name == mode }?.let { Overlay.ChannelMenu(id, at, it) }
                 "member" -> Overlay.MemberMenu.Mode.entries.firstOrNull { it.name == mode }?.let { Overlay.MemberMenu(id, at, it) }
                 "guild" -> Overlay.GuildMenu.Mode.entries.firstOrNull { it.name == mode }?.let { Overlay.GuildMenu(id, at, it) }

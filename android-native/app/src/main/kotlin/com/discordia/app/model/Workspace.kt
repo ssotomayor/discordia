@@ -69,7 +69,29 @@ data class VoiceOccupant(
     /** Null unless they are in my call. */
     val signal: VoiceSignal?,
     val avatar: String? = null,
+    /** `voice_menu.rs`'s `disconnect_in`: DisconnectMembers in their guild, and they do not own it. */
+    val canDisconnect: Boolean = false,
+    /** `voice_stats` for them, in my call only: my own outbound audio when [isSelf]. */
+    val stats: TrackStats? = null,
 )
+
+/** `state::TrackStats`; `Unavailable` is a null [VoiceOccupant.stats]. */
+sealed interface TrackStats {
+    data class Inbound(
+        val lossPct: Float,
+        val recentLossPct: Float?,
+        val jitterMs: Float,
+        val bufferMs: Float,
+        val concealedPct: Float?,
+    ) : TrackStats
+
+    data class Outbound(
+        val bitrateKbps: Int?,
+        val packetsPerSec: Int?,
+        val targetKbps: Int,
+        val lossPct: Float?,
+    ) : TrackStats
+}
 
 /** `state::VoicePhase`. */
 enum class VoicePhase { Idle, Connecting, Connected, Error }
@@ -92,6 +114,7 @@ data class MyVoice(
     val cameraAvailable: Boolean = false,
     val sharing: Boolean = false,
     val screenAvailable: Boolean = false,
+    /** `soundboard_open`: the popover, closed by the core when the call ends. */
     val soundboardOpen: Boolean = false,
     /** The core's English message (`I18n.message`). */
     val error: String? = null,

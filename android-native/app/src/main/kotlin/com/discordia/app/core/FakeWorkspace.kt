@@ -23,6 +23,7 @@ import com.discordia.app.model.MyVoice
 import com.discordia.app.model.Presence
 import com.discordia.app.model.ProfileCard
 import com.discordia.app.model.Role
+import com.discordia.app.model.TrackStats
 import com.discordia.app.model.VoiceOccupant
 import com.discordia.app.model.VoicePhase
 import com.discordia.app.model.VoiceSignal
@@ -272,8 +273,10 @@ internal class FakeWorkspace(
             guildName = "",
             pingMs = null,
             cameraOn = false,
+            cameraStarting = false,
             sharing = false,
             soundboardOpen = false,
+            error = null,
         )
         publishVoice()
     }
@@ -284,6 +287,43 @@ internal class FakeWorkspace(
         val mine = me()?.pubkey
         val i = seated.indexOfFirst { it.pubkey == mine }
         if (i >= 0) seated[i] = seated[i].copy(muted = v.muted, deafened = v.deafened, camera = v.cameraOn, sharing = v.sharing)
+        publishVoice()
+    }
+
+    /** Everyone else in my call, for the script to move. */
+    fun othersInCall(): List<String> {
+        val mine = me()?.pubkey
+        val channel = seated.firstOrNull { it.pubkey == mine }?.channelId ?: return emptyList()
+        return seated.filter { it.channelId == channel && it.pubkey != mine }.map { it.pubkey }
+    }
+
+    fun isSharing(pubkey: String): Boolean = seated.any { it.pubkey == pubkey && it.sharing }
+
+    fun hasCamera(pubkey: String): Boolean = seated.any { it.pubkey == pubkey && it.camera }
+
+    fun setSpeaking(pubkey: String, speaking: Boolean) = seat(pubkey) { it.copy(speaking = speaking) }
+
+    fun setSharing(pubkey: String, on: Boolean) {
+        if (!on) watchingScreen -= pubkey
+        seat(pubkey) { it.copy(sharing = on) }
+    }
+
+    fun setCamera(pubkey: String, on: Boolean) {
+        if (!on) watchingCamera -= pubkey
+        seat(pubkey) { it.copy(camera = on) }
+    }
+
+    fun setSound(pubkey: String, sound: String?) = seat(pubkey) { it.copy(sound = sound) }
+
+    fun setLocalMute(pubkey: String, muted: Boolean) {
+        if (muted) localMutes += pubkey else localMutes -= pubkey
+        publishVoice()
+    }
+
+    private fun seat(pubkey: String, change: (Seated) -> Seated) {
+        val i = seated.indexOfFirst { it.pubkey == pubkey }
+        if (i < 0) return
+        seated[i] = change(seated[i])
         publishVoice()
     }
 
@@ -476,6 +516,9 @@ internal class FakeWorkspace(
         val inCall = voice.value.phase == VoicePhase.Connected
         occupantsFlow.value = seated.map { s ->
             val same = inCall && s.channelId == myChannel
+            val guild = guildSeeds.firstOrNull { seed -> channelStore.any { it.id == s.channelId && it.guildId == seed.id } }
+            val owner = guild?.owner ?: mine
+            val mayDisconnect = guild != null && (owner == mine || Perm.Disconnect in guild.perms)
             VoiceOccupant(
                 channelId = s.channelId,
                 pubkey = s.pubkey,
@@ -493,11 +536,30 @@ internal class FakeWorkspace(
                 recentSound = s.sound,
                 signal = if (same) SIGNALS[s.pubkey.hashCode().mod(SIGNALS.size)] else null,
                 avatar = FakeMedia.avatarOf(s.pubkey),
+                canDisconnect = mayDisconnect && s.pubkey != mine && s.pubkey != owner,
+                stats = if (same) statsFor(s.pubkey, s.pubkey == mine) else null,
             )
         }
         val v = voice.value
         if (v.channelId != null) voice.value = v.copy(connected = seated.count { it.channelId == v.channelId })
         publishMembers()
+    }
+
+    /** Believable numbers that differ per person and drift a little with the clock. */
+    private fun statsFor(pubkey: String, self: Boolean): TrackStats {
+        val seed = pubkey.hashCode().mod(7)
+        val tick = (System.currentTimeMillis() / 2_000).mod(5).toInt()
+        return if (self) {
+            TrackStats.Outbound(bitrateKbps = 58 + tick, packetsPerSec = 50, targetKbps = voice.value.bitrateKbps, lossPct = null)
+        } else {
+            TrackStats.Inbound(
+                lossPct = 0.4f * seed,
+                recentLossPct = if (seed == 3) 2.6f else 0.2f * tick,
+                jitterMs = 8f + 3 * seed,
+                bufferMs = 40f + 10 * tick,
+                concealedPct = if (seed > 4) 1.2f else null,
+            )
+        }
     }
 
     private fun publishAccount() {

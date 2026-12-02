@@ -8,6 +8,7 @@ import com.discordia.app.model.Channel
 import com.discordia.app.model.ChannelAccess
 import com.discordia.app.model.ChannelKind
 import com.discordia.app.model.ChannelPosition
+import com.discordia.app.model.CameraPreview
 import com.discordia.app.model.ChatWindow
 import com.discordia.app.model.ConnectionStatus
 import com.discordia.app.model.Contact
@@ -33,9 +34,12 @@ import com.discordia.app.model.Role
 import com.discordia.app.model.RulesPrompt
 import com.discordia.app.model.Selection
 import com.discordia.app.model.Session
+import com.discordia.app.model.SoundboardSound
 import com.discordia.app.model.StickerShelf
 import com.discordia.app.model.SwitchPrompt
 import com.discordia.app.model.UnicodeEmoji
+import com.discordia.app.model.VideoState
+import com.discordia.app.model.VoiceInviteTarget
 import com.discordia.app.model.VoiceOccupant
 import kotlinx.coroutines.flow.StateFlow
 
@@ -305,19 +309,64 @@ interface Core : SettingsCore {
     /** `user_muted`: I stop hearing them; they are not told. */
     fun setUserMuted(pubkey: String, muted: Boolean)
 
-    // Voice: the state is drawn now; the calls behind these commands come with the voice step.
+    // Voice (`channels.rs` `UserPanel`, `voice_menu.rs`). Permissions are asked by the UI first (`Platform`).
     val voiceOccupants: StateFlow<List<VoiceOccupant>>
     val myVoice: StateFlow<MyVoice>
+    /** `join_voice`; without the microphone the call still joins and [MyVoice.error] says why. */
     fun joinVoice(channelId: String)
     fun leaveVoice()
     fun toggleMute()
     fun toggleDeafen()
+
+    /** Off while on or starting; on uses the saved camera and `camera_quality`. */
     fun toggleCamera()
-    fun toggleScreenShare()
+
+    /** `toggle_screen_share`: starts only after `Platform.requestScreenCapture` was granted; [preset] is a `QUALITY_PRESETS` id. */
+    fun toggleScreenShare(preset: String, withAudio: Boolean)
     fun toggleSoundboard()
     fun toggleWatchScreen(pubkey: String)
     fun toggleWatchCamera(pubkey: String)
+
+    /** 0 to 200, as `voice_gain_of` reads it. */
     fun setUserVolume(pubkey: String, percent: Int)
+
+    // Video (`camera.rs`, `screenshare.rs`): frames are drawn by `VideoSurface`, never passed here.
+    val video: StateFlow<VideoState>
+
+    /** `setMediaPanelVisibility`: the strip is on screen; hidden, watched video stops being received. */
+    fun setVideoVisible(visible: Boolean)
+
+    /** 0 to 100, mine only (`stream_volumes`). */
+    fun setStreamVolume(pubkey: String, percent: Int)
+    fun setStreamMuted(pubkey: String, muted: Boolean)
+
+    /** The setup dialog's preview, null until [startCameraPreview]; none yet in the FFI. */
+    val cameraPreview: StateFlow<CameraPreview?>
+
+    /** `PreviewCommand::Configure`; [deviceId] null is the default camera. */
+    fun startCameraPreview(deviceId: String?, height: Int, fps: Int)
+
+    /** Releases the device before a start can open it (`PreviewCommand::Stop`). */
+    fun stopCameraPreview()
+
+    // The soundboard (`soundboard.rs`): the sounds of the guild my call is in.
+    val soundboard: StateFlow<List<SoundboardSound>>
+
+    /** `play_sound`: the core decodes and plays it, and a failure is [errorToast]. */
+    fun playSound(soundId: String)
+    fun setSoundFavorite(soundId: String, favorite: Boolean)
+
+    // Voice invites (`voice_invite.rs`).
+    /** Opens [voiceInvite] for a channel and asks for the invite code (`CreateInvite`). */
+    fun openVoiceInvite(channelId: String)
+    fun closeVoiceInvite()
+    val voiceInvite: StateFlow<VoiceInviteTarget?>
+
+    /** Queues the DM (`NostrCmd::Send`); false when it could not be queued. */
+    fun sendVoiceInvite(channelId: String, pubkey: String): Boolean
+
+    /** The card's Join: `invite_route`, then joins here or switches server first; a refusal is [errorToast]. */
+    fun acceptVoiceInvite(conversationId: String, messageId: String)
 
     /** Null outside a session. */
     val myAccount: StateFlow<MyAccount?>

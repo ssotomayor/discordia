@@ -15,6 +15,12 @@ interface Platform {
     fun permissionGranted(permission: AppPermission): Boolean
     suspend fun requestPermission(permission: AppPermission): Boolean
 
+    /**
+     * `MediaProjectionManager`'s consent, asked before a share reads as live: true granted. The
+     * grant stays inside the platform layer for the capture that follows.
+     */
+    suspend fun requestScreenCapture(): Boolean
+
     /** True once Android runs the service in the foreground for [media]; [slot] guards a stale stop. */
     suspend fun startCallService(media: CallMedia, slot: Long): Boolean
     fun stopCallService(media: CallMedia, slot: Long)

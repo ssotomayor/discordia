@@ -95,6 +95,8 @@ data class MessageRow(
     val dmImage: DmImage? = null,
     /** A call-history entry (`CallHistoryRow`): the row draws only this. */
     val call: CallRecord? = null,
+    /** `parse_voice_invite`: the card drawn under the text, which [content] no longer carries. */
+    val voiceInvite: VoiceInviteCard? = null,
 )
 
 /** `LevelTier`: drawn as its emoji beside the name. */

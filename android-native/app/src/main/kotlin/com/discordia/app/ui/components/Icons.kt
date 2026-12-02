@@ -185,7 +185,18 @@ object DxIcons {
     val UpdateError = stroke("update_error", "M12 7v6M12 17h.01M21 12a9 9 0 1 1-18 0a9 9 0 0 1 18 0")
     val UpdateBusy = stroke("update_busy", "M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5")
     val UpdateLocal = stroke("update_local", "M12 11v6M12 7h.01")
-    val SignalPoor = stroke("signal_poor", "M5 20v-4", "M12 20v-9", "M19 20V5", faded = setOf(2))
+    val Eye = stroke("eye", "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0")
+    val Expand = stroke("expand", "M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5")
+    val Contract = stroke("contract", "M3 8h5V3m8 0v5h5M8 21v-5H3m13 5v-5h5")
+    val Layout = stroke(
+        "layout",
+        "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2Z",
+        "M9 3L9 21",
+        "M9 12L21 12",
+    )
+    val Check = stroke("check", "M20 6L9 17L4 12", width = 2.5f)
+    val Search = stroke("search", "M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0", "M21 21L16.65 16.65")
+    val SignalPoor = stroke("signal_poor","M5 20v-4", "M12 20v-9", "M19 20V5", faded = setOf(2))
     val SignalLost = stroke("signal_lost", "M5 20v-4", "M12 20v-9", "M19 20V5", faded = setOf(1, 2))
 
     /** `SMARTPHONE`: a filled 10×14 outline with a cut-out screen. */

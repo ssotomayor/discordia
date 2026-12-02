@@ -6,6 +6,7 @@ import com.discordia.app.model.BackupSummary
 import com.discordia.app.model.BlobServers
 import com.discordia.app.model.CallOutcome
 import com.discordia.app.model.CallRecord
+import com.discordia.app.model.CameraPreview
 import com.discordia.app.model.Channel
 import com.discordia.app.model.ChannelAccess
 import com.discordia.app.model.ChannelKind
@@ -40,10 +41,14 @@ import com.discordia.app.model.RulesPrompt
 import com.discordia.app.model.Selection
 import com.discordia.app.model.ServerReach
 import com.discordia.app.model.Session
+import com.discordia.app.model.SoundboardSound
 import com.discordia.app.model.Sticker
 import com.discordia.app.model.StickerShelf
 import com.discordia.app.model.SwitchPrompt
 import com.discordia.app.model.UnicodeEmoji
+import com.discordia.app.model.VideoState
+import com.discordia.app.model.VoiceInviteCard
+import com.discordia.app.model.VoiceInviteTarget
 import com.discordia.app.model.VoiceOccupant
 import java.io.File
 import java.security.MessageDigest
@@ -254,6 +259,19 @@ class FakeCore private constructor(
     private val toastFlow = MutableStateFlow<String?>(null)
     override val errorToast: StateFlow<String?> = toastFlow.asStateFlow()
 
+    private val media = FakeVoice(
+        scope,
+        workspace,
+        myName = { activeFlow.value?.displayName },
+        contacts = { contacts.value.map { it.pubkey } },
+        toast = { toastFlow.value = it },
+    )
+    override val video: StateFlow<VideoState> = media.video
+    override val cameraPreview: StateFlow<CameraPreview?> = media.preview
+    override val soundboard: StateFlow<List<SoundboardSound>> = media.sounds
+    override val voiceInvite: StateFlow<VoiceInviteTarget?> = media.invite
+    private var pendingVoice: String? = null
+
     private val remembered = mutableMapOf<String, String>()
     private var sessionJob: Job? = null
     private var switchJob: Job? = null
@@ -289,9 +307,28 @@ class FakeCore private constructor(
             }
             val target = guildId?.takeIf { id -> workspace.guilds.value.any { it.id == id } } ?: workspace.defaultGuildId
             target?.let { selectGuild(it) }
+            pendingVoice?.let {
+                pendingVoice = null
+                joinVoice(it)
+            }
+            if (index == 0) scheduleInvite()
             if (index == 1) {
                 rulesFlow.value = RulesPrompt("Makers", "1. Be kind.\n2. Share what you make, credit what you borrow.\n3. No spam or self-promotion.")
             }
+        }
+    }
+
+    /** An invite to the Hangout arrives by DM a while into the session, as a friend would send one. */
+    private fun scheduleInvite() {
+        val sender = PEOPLE[2]
+        val channelId = "dm-" + sender.pubkey.take(8)
+        val session = sessionJob
+        scope.launch {
+            delay(INVITE_AFTER)
+            if (sessionJob !== session || connectionFlow.value != ConnectionStatus.Ready) return@launch
+            val invite = VoiceInviteCard("g-night", "g-night/voice", "Friday Game Night", "Hangout")
+            fakeChat.receiveInvite(channelId, sender.pubkey, sender.name, invite)
+            workspace.dms.update { rows -> rows.map { if (it.channelId == channelId) it.copy(unread = it.unread + 1) else it } }
         }
     }
 
@@ -384,6 +421,7 @@ class FakeCore private constructor(
         sessionJob?.cancel()
         switchJob?.cancel()
         pendingSwitch = null
+        media.left()
         fakeChat.close()
         sessionFlow.value = null
         connectionFlow.value = ConnectionStatus.Disconnected
@@ -571,7 +609,7 @@ class FakeCore private constructor(
             fakeChat.close()
             selectionFlow.update { it.copy(channelId = null) }
         }
-        if (workspace.voice.value.channelId == channelId) workspace.leave()
+        if (workspace.voice.value.channelId == channelId) leaveVoice()
     }
 
     override fun reorderChannels(guildId: String, positions: List<ChannelPosition>) = workspace.reorder(positions)
@@ -703,7 +741,10 @@ class FakeCore private constructor(
     override fun declineCall() = call.end()
     override fun endCall() = call.end()
     override fun setMicVolume(percent: Int) = prefs.applyMicrophone(prefs.micConfig.value.copy(volume = percent.coerceIn(0, 200)), persist = true)
-    override fun setUserMuted(pubkey: String, muted: Boolean) = call.setPeerMuted(pubkey, muted)
+    override fun setUserMuted(pubkey: String, muted: Boolean) {
+        call.setPeerMuted(pubkey, muted)
+        workspace.setLocalMute(pubkey, muted)
+    }
 
     /** The sample inbox: a preview of every kind, newest first once sorted. */
     private fun sampleInbox(held: List<DmRow>): List<DmRow> {
@@ -750,31 +791,71 @@ class FakeCore private constructor(
         dmProfileFlow.value = dm?.let { workspace.profile(it.peerPubkey, inGuild = false) }
     }
 
-    // Voice: enough state to see the panel and the rows change.
+    // Voice: a call connects, people talk, streams and cameras come and go (`FakeVoice`).
 
     override fun joinVoice(channelId: String) {
         if (workspace.voice.value.dmCall) {
             toastFlow.value = "End your DM call before joining a voice channel."
             return
         }
+        if (workspace.voice.value.channelId != null) leaveVoice()
         workspace.join(channelId)
         scope.launch {
             delay(SHORT * 2)
             workspace.connected()
+            if (workspace.voice.value.channelId == channelId) media.connected()
         }
     }
 
-    override fun leaveVoice() = workspace.leave()
+    override fun leaveVoice() {
+        workspace.leave()
+        media.left()
+    }
+
     override fun toggleMute() = workspace.updateVoice { it.copy(muted = !it.muted) }
     override fun toggleDeafen() = workspace.updateVoice { it.copy(deafened = !it.deafened) }
-    override fun toggleCamera() = workspace.updateVoice { it.copy(cameraOn = !it.cameraOn, cameraStarting = false) }
-    override fun toggleScreenShare() = workspace.updateVoice { it.copy(sharing = !it.sharing) }
+    override fun toggleCamera() = media.toggleCamera()
+    override fun toggleScreenShare(preset: String, withAudio: Boolean) = media.toggleShare(preset)
     override fun toggleSoundboard() = workspace.updateVoice { it.copy(soundboardOpen = !it.soundboardOpen) }
     override fun toggleWatchScreen(pubkey: String) = workspace.toggleWatch(screen = true, pubkey)
     override fun toggleWatchCamera(pubkey: String) = workspace.toggleWatch(screen = false, pubkey)
     override fun setUserVolume(pubkey: String, percent: Int) {
         workspace.setVolume(pubkey, percent)
         call.setPeerVolume(pubkey, percent)
+    }
+
+    override fun setVideoVisible(visible: Boolean) = Unit
+    override fun setStreamVolume(pubkey: String, percent: Int) = media.setStreamVolume(pubkey, percent)
+    override fun setStreamMuted(pubkey: String, muted: Boolean) = media.setStreamMuted(pubkey, muted)
+    override fun startCameraPreview(deviceId: String?, height: Int, fps: Int) = media.startPreview(deviceId, height)
+    override fun stopCameraPreview() = media.stopPreview()
+    override fun playSound(soundId: String) = media.playSound(soundId)
+    override fun setSoundFavorite(soundId: String, favorite: Boolean) = media.setFavorite(soundId, favorite)
+    override fun openVoiceInvite(channelId: String) = media.openInvite(channelId)
+    override fun closeVoiceInvite() = media.closeInvite()
+    override fun sendVoiceInvite(channelId: String, pubkey: String): Boolean = voiceInvite.value?.available == true
+
+    override fun acceptVoiceInvite(conversationId: String, messageId: String) {
+        val row = fakeChat.rowOf(messageId) ?: return
+        val invite = row.voiceInvite ?: return
+        when {
+            row.expiresAtMillis?.let { System.currentTimeMillis() >= it } == true -> toastFlow.value = "This invitation has expired."
+            workspace.voice.value.dmCall -> toastFlow.value = "End your DM call before joining a voice channel."
+            workspace.voice.value.channelId == invite.channelId -> Unit
+            channels.value.any { it.id == invite.channelId } -> {
+                if (selectionFlow.value.guildId != invite.guildId || selectionFlow.value.dmMode) selectGuild(invite.guildId)
+                joinVoice(invite.channelId)
+            }
+            else -> {
+                val server = SERVERS.firstOrNull { s -> s.known.guilds.any { it.id == invite.guildId } }
+                if (server == null) {
+                    toastFlow.value = "Server connection details are missing from this invitation."
+                } else {
+                    pendingVoice = invite.channelId
+                    requestSwitch(server.known.key, invite.guildId)
+                }
+            }
+        }
     }
 
     // Members.
@@ -836,6 +917,7 @@ class FakeCore private constructor(
         const val MINUTE = 60_000L
         const val HOUR = 3_600_000L
         const val INCOMING_AFTER = 25_000L
+        const val INVITE_AFTER = 40_000L
         const val SAMPLE_PHRASE = "ember forest garden harbor island jungle kettle lantern meadow orbit pepper quartz"
         const val HEX_DIGITS = "0123456789abcdefABCDEF"
 
