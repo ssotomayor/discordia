@@ -439,7 +439,7 @@ private fun Body(row: MessageRow, customEmoji: Set<String>, zone: ZoneId, action
     row.attachment?.let { FileCard(it, zone, actions.downloadOf(it.media), actions.onDownload) }
     row.image?.let { ChatImage(it, actions.onImage) }
     row.dmImage?.let { DmPicture(row, it, actions) }
-    if (row.voiceInvite != null) actions.voiceInvite(row)
+    if (row.voiceInvite && row.voiceInviteCard != null) actions.voiceInvite(row)
     if (row.reactions.isNotEmpty()) Reactions(row, customEmoji, actions)
 }
 

@@ -39,9 +39,13 @@ import com.discordia.app.ui.components.PopupMenu
 import com.discordia.app.ui.components.PopupNote
 import com.discordia.app.ui.components.TouchTarget
 
-/** What the guild menu asks of the workspace; the dialogs it opens come with later steps. */
+/** What the guild menu asks of the workspace; Integrations opens with the apps step (#566). */
 class GuildMenuActions(
     val onMode: (Overlay.GuildMenu.Mode) -> Unit,
+    val onInvite: () -> Unit,
+    val onAccent: () -> Unit,
+    val onSettings: () -> Unit,
+    val onRoles: () -> Unit,
     val onMute: (Boolean) -> Unit,
     val onDefault: (Boolean) -> Unit,
     val onTransfer: (String) -> Unit,
@@ -87,10 +91,9 @@ private fun MenuItems(guild: Guild, actions: GuildMenuActions) {
     val colors = Ember.colors
     for (item in guildMenuItems(guild)) {
         when (item) {
-            // Invite, accent, settings, integrations and roles open dialogs of the settings step (#566).
-            GuildMenuItem.Invite -> PopupItem(t("Invite people"), colors.accent, actions.onClose)
-            GuildMenuItem.Accent -> AccentItem(guild.accent?.let { Color(it) } ?: colors.accent, actions.onClose)
-            GuildMenuItem.Settings -> PopupItem(t("Guild settings"), onClick = actions.onClose)
+            GuildMenuItem.Invite -> PopupItem(t("Invite people"), colors.accent, actions.onInvite)
+            GuildMenuItem.Accent -> AccentItem(guild.accent?.let { Color(it) } ?: colors.accent, actions.onAccent)
+            GuildMenuItem.Settings -> PopupItem(t("Guild settings"), onClick = actions.onSettings)
             GuildMenuItem.Integrations -> PopupItem(t("Integrations"), onClick = actions.onClose)
             GuildMenuItem.Mute -> PopupItem(if (guild.muted) t("Unmute server") else t("Mute server")) {
                 actions.onMute(!guild.muted)
@@ -98,7 +101,7 @@ private fun MenuItems(guild: Guild, actions: GuildMenuActions) {
             GuildMenuItem.Default -> PopupItem(
                 if (guild.can.isDefault) t("Unset server default") else t("Make server default"),
             ) { actions.onDefault(!guild.can.isDefault) }
-            GuildMenuItem.Roles -> PopupItem(t("Roles"), onClick = actions.onClose)
+            GuildMenuItem.Roles -> PopupItem(t("Roles"), onClick = actions.onRoles)
             GuildMenuItem.Transfer -> PopupItem(t("Transfer ownership"), colors.warn) {
                 actions.onMode(Overlay.GuildMenu.Mode.Transfer)
             }

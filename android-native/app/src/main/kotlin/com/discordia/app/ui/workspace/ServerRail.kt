@@ -92,6 +92,7 @@ fun ServerRail(
     onPickGuild: (String) -> Unit,
     onGuildMenu: (String, Offset) -> Unit,
     onSwitch: (KnownServer, String?) -> Unit,
+    onAddGuild: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val index = known.indexOfFirst { it.key == current.key }
@@ -125,7 +126,7 @@ fun ServerRail(
                 )
             }
         }
-        DashedTile(t("Add a guild on this server"), "+", onClick = AddGuildSeam)
+        DashedTile(t("Add a guild on this server"), "+", onClick = onAddGuild)
         for (server in after) {
             key(server.key) {
                 Separator()
@@ -137,8 +138,7 @@ fun ServerRail(
     }
 }
 
-// The add-guild and add-server dialogs come with the settings step (#566).
-private val AddGuildSeam: () -> Unit = {}
+// The add-server dialog comes with the server settings step (#566).
 private val AddServerSeam: () -> Unit = {}
 
 /** `status_of`'s dot: its colour, whether it is a ring, whether it pulses, and what it says. */

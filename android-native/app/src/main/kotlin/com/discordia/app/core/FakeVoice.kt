@@ -7,23 +7,27 @@ import android.graphics.Paint
 import com.discordia.app.model.BroadcasterRates
 import com.discordia.app.model.CameraPreview
 import com.discordia.app.model.ChannelKind
-import com.discordia.app.model.InvitePeer
+import com.discordia.app.model.InviteCandidate
 import com.discordia.app.model.MyShare
 import com.discordia.app.model.SoundboardSound
 import com.discordia.app.model.VideoKind
 import com.discordia.app.model.VideoState
 import com.discordia.app.model.VideoTile
-import com.discordia.app.model.VoiceInviteTarget
+import com.discordia.app.model.VoiceInviteDialog
 import com.discordia.app.model.VoiceOccupant
 import com.discordia.app.model.VoicePhase
+import com.discordia.app.ui.voice.invitePeers
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -56,8 +60,10 @@ internal class FakeVoice(
     val preview: StateFlow<CameraPreview?> = previewFlow.asStateFlow()
     private val soundsFlow = MutableStateFlow<List<SoundboardSound>>(emptyList())
     val sounds: StateFlow<List<SoundboardSound>> = soundsFlow.asStateFlow()
-    private val inviteFlow = MutableStateFlow<VoiceInviteTarget?>(null)
-    val invite: StateFlow<VoiceInviteTarget?> = inviteFlow.asStateFlow()
+    /** The open invitation dialog's channel, who it queued, and whether the last send was refused. */
+    private data class Inviting(val channelId: String?, val queued: Set<String>, val error: Boolean, val codeKnown: Boolean)
+
+    private val inviting = MutableStateFlow(Inviting(null, emptySet(), error = false, codeKnown = false))
 
     private var script: Job? = null
     private var previewJob: Job? = null
@@ -210,47 +216,74 @@ internal class FakeVoice(
 
     fun openInvite(channelId: String) {
         inviteJob?.cancel()
-        inviteFlow.value = inviteTarget(channelId, codeKnown = false)
+        inviting.value = Inviting(channelId, emptySet(), error = false, codeKnown = false)
         inviteJob = scope.launch {
             delay(INVITE_CODE)
-            inviteFlow.value = inviteTarget(channelId, codeKnown = true)
+            inviting.value = inviting.value.copy(codeKnown = true)
         }
     }
 
-    fun closeInvite() {
-        inviteJob?.cancel()
-        inviteFlow.value = null
+    fun inviteDialog(channelId: String, query: String): StateFlow<VoiceInviteDialog> =
+        combine(inviting, workspace.voice, workspace.channels) { state, _, _ -> inviteDialogOf(channelId, query, state) }
+            .stateIn(scope, SharingStarted.WhileSubscribed(), inviteDialogOf(channelId, query, inviting.value))
+
+    /** Jun's relays never take an invitation here, so the dialog's refusal can be seen. */
+    fun sendInvite(channelId: String, pubkey: String): Result<Unit> {
+        val state = inviting.value.takeIf { it.channelId == channelId } ?: Inviting(channelId, emptySet(), error = false, codeKnown = true)
+        if (pubkey in state.queued) return Result.success(Unit)
+        val person = inviteDialogOf(channelId, "", state).people.firstOrNull { it.pubkey == pubkey && it.canSend }
+            ?: return Result.success(Unit)
+        if (person.name == UNREACHABLE_PEER) {
+            inviting.value = state.copy(error = true)
+            return Result.failure(CoreError("Could not queue the invitation. Try again."))
+        }
+        inviting.value = state.copy(queued = state.queued + pubkey, error = false)
+        return Result.success(Unit)
     }
 
-    private fun inviteTarget(channelId: String, codeKnown: Boolean): VoiceInviteTarget {
+    /** `voice_invite_dialog`: contacts, DMs and members who may enter, never me or a bot. */
+    private fun inviteDialogOf(channelId: String, query: String, state: Inviting): VoiceInviteDialog {
+        val mine = state.takeIf { it.channelId == channelId } ?: Inviting(channelId, emptySet(), error = false, codeKnown = false)
         val channel = workspace.channel(channelId)
         val members = channel?.let { workspace.membersOf(it.guildId) }.orEmpty()
         val self = members.firstOrNull { it.isSelf }
         val available = channel != null && channel.kind == ChannelKind.Voice &&
             workspace.voice.value.channelId == channelId && self != null && !self.bot
-        val access = channel?.access
-        val guild = channel?.let { c -> workspace.guilds.value.firstOrNull { it.id == c.guildId } }
+        if (channel == null || !available) return VoiceInviteDialog(anyQueued = mine.queued.isNotEmpty(), error = mine.error)
+        val access = channel.access
+        val guild = workspace.guilds.value.firstOrNull { it.id == channel.guildId }
+        val code = INVITE_CODE_TEXT.takeIf { mine.codeKnown }
         val keys = (contacts() + workspace.dms.value.map { it.peerPubkey } + members.filter { !it.bot }.map { it.pubkey })
             .distinct()
             .filter { it != self?.pubkey }
-        val peers = keys.mapNotNull { key ->
+        val candidates = keys.mapNotNull { key ->
             val member = members.firstOrNull { it.pubkey == key }
             val allowed = when {
                 member == null -> access == null && guild?.can?.invite == true
                 access == null -> true
                 else -> key in access.users || member.roles.any { it in access.roles } || key == guild?.ownerPubkey
             }
-            if (allowed) InvitePeer(key, workspace.nameOf(key), member != null, FakeMedia.avatarOf(key)) else null
+            if (!allowed) return@mapNotNull null
+            InviteCandidate(
+                pubkey = key,
+                name = workspace.nameOf(key),
+                discriminator = key.takeLast(4),
+                avatar = FakeMedia.avatarOf(key),
+                canSend = member != null || code != null,
+                queued = key in mine.queued,
+            )
         }
-        return VoiceInviteTarget(
-            channelId = channelId,
-            channelName = channel?.name.orEmpty(),
-            available = available,
+        return VoiceInviteDialog(
+            available = true,
+            channelName = channel.name,
             restricted = access != null,
-            peers = peers,
-            addressKnown = true,
-            codeKnown = codeKnown,
-            canCreateInvite = guild?.can?.invite == true,
+            people = invitePeers(candidates, query),
+            address = INVITE_ADDRESS,
+            code = code,
+            needsAddress = false,
+            fetchingCode = code == null && guild?.can?.invite == true,
+            anyQueued = mine.queued.isNotEmpty(),
+            error = mine.error,
         )
     }
 
@@ -387,6 +420,9 @@ internal class FakeVoice(
         const val SOUND_LOAD = 1_500L
         const val CHIP_SHOWN_FOR = 3_000L
         const val INVITE_CODE = 900L
+        const val INVITE_CODE_TEXT = "amber-otter-17"
+        const val INVITE_ADDRESS = "purple-fox-42"
+        const val UNREACHABLE_PEER = "jun"
         const val SLOW = "drumroll"
         const val BROKEN = "dial-up"
 

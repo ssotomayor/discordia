@@ -101,8 +101,9 @@ data class MessageRow(
     val dmImage: DmImage? = null,
     /** A call-history entry (`CallHistoryRow`): the row draws only this. */
     val call: CallRecord? = null,
-    /** `parse_voice_invite`: the card drawn under the text, which [content] no longer carries. */
-    val voiceInvite: VoiceInviteCard? = null,
+    /** A voice invitation: [voiceInviteCard] is drawn under the text, which no longer carries the link. */
+    val voiceInvite: Boolean = false,
+    val voiceInviteCard: VoiceInviteCard? = null,
     /** With [card] `Poll`: the question is [content]. */
     val poll: Poll? = null,
     /** With [card] `EventNotice`: `EventNotice::channel_id`, the event's host. */

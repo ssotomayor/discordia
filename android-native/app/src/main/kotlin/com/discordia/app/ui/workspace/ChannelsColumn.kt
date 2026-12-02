@@ -108,7 +108,7 @@ fun ChannelsColumn(
             guild = guild,
             dmMode = dmMode,
             canManage = canManage,
-            onInvite = InviteSeam,
+            onInvite = { guild?.let { vm.show(Overlay.Invite(it.id)) } },
             onCreate = { creating = !creating },
         )
         val guildId = guild?.id
@@ -149,9 +149,6 @@ fun ChannelsColumn(
         UserPanel(vm, myVoice)
     }
 }
-
-// Opens `GuildDialog::Invite`, which comes with the settings step (#566).
-private val InviteSeam: () -> Unit = {}
 
 /** `dxf-channels-heading`: 56 dp, the guild's name and the live event, then invite and create. */
 @Composable

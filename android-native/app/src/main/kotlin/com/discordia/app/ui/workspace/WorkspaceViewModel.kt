@@ -6,8 +6,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.discordia.app.core.Core
 import com.discordia.app.core.Platform
+import com.discordia.app.model.GuildTab
+import kotlinx.coroutines.launch
 
 /** A menu or dialog over the whole workspace: mounted at its root, never inside a page (trap 22). */
 sealed interface Overlay {
@@ -39,6 +42,18 @@ sealed interface Overlay {
 
     /** [channelId] is the call the camera button was pressed in; another call starts nothing. */
     data class CameraSetup(val channelId: String) : Overlay
+
+    /** `GuildDialog::Invite`. */
+    data class Invite(val guildId: String) : Overlay
+
+    /** `GuildDialog::AddGuild`, from the rail's dashed tile. */
+    data object AddGuild : Overlay
+
+    /** Guild settings; Roles and the soundboard's Add sounds open it on their tab. */
+    data class Settings(val guildId: String, val openOn: GuildTab) : Overlay
+
+    /** `GuildDialog::Accent`. */
+    data class Accent(val guildId: String) : Overlay
 }
 
 /** The pages' reads and commands, and which overlay is up, kept across process death. */
@@ -58,6 +73,11 @@ class WorkspaceViewModel(
 
     fun copy(text: String) = platform.copyText(text)
 
+    /** Out of the dialog's scope: Apply closes it before the core has answered. */
+    fun setGuildAccent(guildId: String, hex: String?) {
+        viewModelScope.launch { core.setGuildAccent(guildId, hex) }
+    }
+
     private fun restore(): Overlay? = saved.get<ArrayList<String>>(OVERLAY)?.let { decode(it) }
 
     private companion object {
@@ -73,6 +93,10 @@ class WorkspaceViewModel(
             is Overlay.VoiceDiagnostics -> arrayListOf("signal", overlay.pubkey, overlay.at.x.toString(), overlay.at.y.toString(), "")
             is Overlay.VoiceInvite -> arrayListOf("invite", overlay.channelId)
             is Overlay.CameraSetup -> arrayListOf("camera", overlay.channelId)
+            is Overlay.Invite -> arrayListOf("guildInvite", overlay.guildId)
+            Overlay.AddGuild -> arrayListOf("addGuild", "")
+            is Overlay.Settings -> arrayListOf("settings", overlay.guildId, overlay.openOn.name)
+            is Overlay.Accent -> arrayListOf("accent", overlay.guildId)
         }
 
         fun decode(parts: List<String>): Overlay? {
@@ -81,6 +105,10 @@ class WorkspaceViewModel(
                 "access" -> return Overlay.ChannelAccess(id)
                 "invite" -> return Overlay.VoiceInvite(id)
                 "camera" -> return Overlay.CameraSetup(id)
+                "guildInvite" -> return Overlay.Invite(id)
+                "addGuild" -> return Overlay.AddGuild
+                "accent" -> return Overlay.Accent(id)
+                "settings" -> return GuildTab.entries.firstOrNull { it.name == parts.getOrNull(2) }?.let { Overlay.Settings(id, it) }
             }
             val x = parts.getOrNull(2)?.toFloatOrNull() ?: return null
             val y = parts.getOrNull(3)?.toFloatOrNull() ?: return null

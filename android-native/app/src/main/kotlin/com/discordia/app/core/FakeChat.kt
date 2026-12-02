@@ -53,6 +53,7 @@ internal class FakeChat(
     private val media: FakeMedia,
     private val guildName: (String) -> String,
     private val origin: () -> String?,
+    private val connectedVoice: () -> String?,
 ) {
     private val flow = MutableStateFlow<ChatWindow?>(null)
     val window: StateFlow<ChatWindow?> = flow.asStateFlow()
@@ -434,7 +435,7 @@ internal class FakeChat(
     fun receiveInvite(channelId: String, authorKey: String, authorName: String, invite: VoiceInviteCard) {
         val now = System.currentTimeMillis()
         val row = row("$channelId-invite-${sent++}", channelId, authorKey, authorName, now, inviteText(invite), expires = now + INVITE_LIFETIME)
-            .copy(voiceInvite = invite)
+            .withInvite(invite)
         val history = histories[channelId]
         if (history == null) {
             arrivals.getOrPut(channelId) { mutableListOf() } += row
@@ -472,6 +473,9 @@ internal class FakeChat(
         publish()
     }
 
+    /** Again with the same rows: a card's Connected follows my call. */
+    fun refresh() = publish()
+
     private fun publish() {
         val open = channel ?: return
         val history = histories[open.id] ?: return
@@ -496,6 +500,7 @@ internal class FakeChat(
             canBookmark = bookmarkFlow.value.loaded && !bookmarkFlow.value.busy,
             bookmarked = bookmarkFlow.value.messages.any { it.id == row.id },
             poll = row.poll?.copy(canEnd = mine || operator()),
+            voiceInviteCard = row.voiceInviteCard?.let { it.copy(connected = connectedVoice() == it.channelId) },
         )
     }
 
@@ -666,7 +671,7 @@ internal class FakeChat(
         add(row("${channel.id}-me", channel.id, bruno.first, bruno.second, 0, "@$myName you're up next", mentionsMe = true, rank = Rank("Regular", "⭐")))
         add(row("${channel.id}-failed", channel.id, myKey, myName, 0, "did this go through?", delivery = Delivery.Failed))
         val hangout = VoiceInviteCard(channel.guildId, "${channel.guildId}/voice", guildName(channel.guildId), "Hangout")
-        add(row("${channel.id}-invite", channel.id, chiara.first, chiara.second, 0, inviteText(hangout), expires = now + 90_000).copy(voiceInvite = hangout))
+        add(row("${channel.id}-invite", channel.id, chiara.first, chiara.second, 0, inviteText(hangout), expires = now + 90_000).withInvite(hangout))
         val general = channel.name == "general"
         return History(
             rows,
@@ -708,7 +713,7 @@ internal class FakeChat(
         add(row("$channelId-failed", channelId, myKey, myName, 0, "did this go through?", delivery = Delivery.Failed))
         add(row("$channelId-pending", channelId, myKey, myName, 0, "bringing snacks", delivery = Delivery.Pending))
         val makers = VoiceInviteCard("g-makers", "g-makers/voice", "Makers", "Hangout")
-        add(row("$channelId-invite", channelId, peer.key, peer.name, 0, inviteText(makers), expires = now + INVITE_LIFETIME / 2).copy(voiceInvite = makers))
+        add(row("$channelId-invite", channelId, peer.key, peer.name, 0, inviteText(makers), expires = now + INVITE_LIFETIME / 2).withInvite(makers))
         arrivals.remove(channelId)?.forEach { rows.add(Stored(it, emptyMap())) }
         return History(rows, from = (rows.size - PAGE).coerceAtLeast(0), unread = false, firstUnread = null)
     }
@@ -878,6 +883,10 @@ internal class FakeChat(
 
         /** `REPLY_EXCERPT_CHARS`, over the text with its whitespace folded. */
         const val INVITE_LIFETIME = 24 * 60 * 60 * 1000L
+
+        /** The card `voice_invite_card` reads from the link, ending when the row does. */
+        fun MessageRow.withInvite(invite: VoiceInviteCard): MessageRow =
+            copy(voiceInvite = true, voiceInviteCard = invite.copy(expiresAtMillis = expiresAtMillis))
 
         /** `invitation`'s text for a member, which is what remains once the link is stripped. */
         fun inviteText(invite: VoiceInviteCard): String =

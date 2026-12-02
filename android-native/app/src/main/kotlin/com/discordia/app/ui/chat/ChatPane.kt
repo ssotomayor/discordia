@@ -144,7 +144,7 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, modifier: Modifi
             onViewOnce = { row -> vm.openViewOnce(row) { bytes -> viewer.open(ViewerTarget.Held(bytes)) } },
             viewOnceOpening = { it in vm.viewOnce.opening },
             callBack = { window.dmPeer?.let { CallButton(calls, it, redial = true) } },
-            voiceInvite = { row -> VoiceInviteRowCard(voice, window.channelId, row) },
+            voiceInvite = { row -> VoiceInviteRowCard(voice, row) },
             onVote = vm::vote,
             onEndPoll = vm::endPoll,
             eventHost = { hostLabel(hosts, it) },

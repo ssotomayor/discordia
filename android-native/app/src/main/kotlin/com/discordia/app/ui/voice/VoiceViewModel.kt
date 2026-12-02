@@ -40,8 +40,13 @@ class VoiceViewModel(
     // A refusal still joins: the core reports the microphone error in the panel, as `prepare_voice` does.
     fun join(channelId: String) = withPermission(AppPermission.Microphone) { core.joinVoice(channelId) }
 
-    fun acceptInvite(conversationId: String, messageId: String) =
-        withPermission(AppPermission.Microphone) { core.acceptVoiceInvite(conversationId, messageId) }
+    /** A refusal is the card's toast ("This invitation has expired.", …), shown as [notice]. */
+    fun followInvite(messageId: String) {
+        viewModelScope.launch {
+            ensure(AppPermission.Microphone)
+            core.followVoiceInvite(messageId).onFailure { notice = it.message }
+        }
+    }
 
     fun dismissNotice() {
         notice = null

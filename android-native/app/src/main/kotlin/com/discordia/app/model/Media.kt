@@ -71,31 +71,46 @@ data class SoundboardSound(
 /** One frame of the setup dialog's preview (`PreviewFrame`): a JPEG, about five a second. */
 class CameraPreview(val image: ByteArray?, val width: Int?, val height: Int?, val error: String?)
 
-/** `VoiceInviteInfo` on a chat row, whose text is already `strip_voice_invite`d. */
+/** `VoiceInviteCard` on a chat row, whose text has the link taken out; names already fall back. */
 @Immutable
 data class VoiceInviteCard(
     val guildId: String,
     val channelId: String,
     val guildName: String,
     val channelName: String,
+    /** The server address it carries, for someone not on it. */
+    val server: String? = null,
+    val expiresAtMillis: Long? = null,
+    /** My call in that channel is up: "Connected" instead of Join. */
+    val connected: Boolean = false,
 )
 
-/** Someone `recipients` lists: [member] of the channel's guild needs no address or code. */
+/** `InviteCandidate`: [queued] from this dialog, so the row offers Open DM instead. */
 @Immutable
-data class InvitePeer(val pubkey: String, val name: String, val member: Boolean, val avatar: String? = null)
+data class InviteCandidate(
+    val pubkey: String,
+    val name: String,
+    val discriminator: String,
+    val avatar: String?,
+    /** An invitation can be written for them now: access, address and code allowing. */
+    val canSend: Boolean,
+    val queued: Boolean,
+)
 
-/** `VoiceInviteDialog`'s inputs; [available] false is "no longer available". */
+/** `VoiceInviteDialog`, searched and sorted by the core; [available] false is "no longer available". */
 @Immutable
-data class VoiceInviteTarget(
-    val channelId: String,
-    val channelName: String,
-    val available: Boolean,
-    /** The channel has `access`: only people who may enter are listed. */
-    val restricted: Boolean,
-    /** Every `eligible` peer, unfiltered and unsorted. */
-    val peers: List<InvitePeer>,
-    val addressKnown: Boolean,
-    val codeKnown: Boolean,
-    /** `invite::can_invite`: the code is being fetched rather than unavailable. */
-    val canCreateInvite: Boolean,
+data class VoiceInviteDialog(
+    val available: Boolean = false,
+    val channelName: String = "",
+    /** The channel has access rules: only people who may enter are listed. */
+    val restricted: Boolean = false,
+    val people: List<InviteCandidate> = emptyList(),
+    val address: String? = null,
+    val code: String? = null,
+    /** No public address: people outside the guild cannot be invited. */
+    val needsAddress: Boolean = false,
+    val fetchingCode: Boolean = false,
+    val anyQueued: Boolean = false,
+    /** The last send was refused. */
+    val error: Boolean = false,
 )

@@ -195,6 +195,35 @@ object DxIcons {
         "M9 12L21 12",
     )
     val Check = stroke("check", "M20 6L9 17L4 12", width = 2.5f)
+    val Copy = stroke(
+        "copy",
+        "M11 9h9a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-9a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2Z",
+        "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1",
+    )
+    val UserX = stroke(
+        "user_x",
+        "M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2",
+        "M4.5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0",
+        "M18 8L23 13",
+        "M23 8L18 13",
+    )
+    val Award = stroke("award", "M5 8a7 7 0 1 0 14 0a7 7 0 1 0 -14 0", "M8.21 13.89L7 23L12 20L17 23L15.79 13.88")
+    val Play: ImageVector = ImageVector.Builder(
+        name = "play",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        addPath(
+            pathData = addPathNodes("M6 4L20 12L6 20Z"),
+            fill = SolidColor(Color.Black),
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        )
+    }.build()
     val Search = stroke("search", "M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0", "M21 21L16.65 16.65")
     val Pin = stroke(
         "pin",
