@@ -44,6 +44,7 @@ import com.discordia.app.model.StickerShelf
 import com.discordia.app.model.SwitchPrompt
 import com.discordia.app.model.UnicodeEmoji
 import com.discordia.app.model.VoiceOccupant
+import com.discordia.app.model.VideoTile
 import java.io.File
 import java.security.MessageDigest
 import kotlin.random.Random
@@ -268,7 +269,7 @@ class FakeCore(private val scope: CoroutineScope) : Core {
                 )
             }
             val target = guildId?.takeIf { id -> workspace.guilds.value.any { it.id == id } } ?: workspace.defaultGuildId
-            target?.let { selectGuild(it) }
+            target?.let { pickGuild(it) }
             if (index == 1) {
                 rulesFlow.value = RulesPrompt("Makers", "1. Be kind.\n2. Share what you make, credit what you borrow.\n3. No spam or self-promotion.")
             }
@@ -382,7 +383,9 @@ class FakeCore(private val scope: CoroutineScope) : Core {
         toastFlow.value = null
     }
 
-    override suspend fun selectGuild(guildId: String): String? {
+    override suspend fun selectGuild(guildId: String): String? = pickGuild(guildId)
+
+    private fun pickGuild(guildId: String): String? {
         val channel = remembered[guildId]
             ?: channels.value.filter { it.guildId == guildId && it.kind == ChannelKind.Text }
                 .minWithOrNull(compareBy<Channel> { it.position }.thenBy { it.name })?.id
@@ -523,7 +526,7 @@ class FakeCore(private val scope: CoroutineScope) : Core {
         if (selectionFlow.value.guildId == guildId) {
             fakeChat.close()
             val next = workspace.defaultGuildId
-            if (next != null) selectGuild(next) else selectionFlow.value = Selection(dmMode = false, guildId = null, channelId = null)
+            if (next != null) pickGuild(next) else selectionFlow.value = Selection(dmMode = false, guildId = null, channelId = null)
         }
     }
 
@@ -758,6 +761,9 @@ class FakeCore(private val scope: CoroutineScope) : Core {
         workspace.setVolume(pubkey, percent)
         call.setPeerVolume(pubkey, percent)
     }
+
+    override val videoTiles: StateFlow<List<VideoTile>> = MutableStateFlow<List<VideoTile>>(emptyList()).asStateFlow()
+    override fun setVideoVisible(visible: Boolean) = Unit
 
     // Members.
 
