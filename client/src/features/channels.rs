@@ -1822,7 +1822,6 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
     };
 
     let screen_capture_available = state.read().screen_capture_available;
-    let native_capture = crate::sysvideo::supported();
     let camera_capture_available = state.read().camera_capture_available;
     let voice_bitrate_kbps = state.read().voice_bitrate_kbps;
     let self_npub = use_context::<crate::identity::Identity>().npub();
@@ -2004,28 +2003,8 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
                                 crate::i18n::text("Screen capture isn't available in this webview — pressing this will explain why.", &[])
                             } else if sharing { crate::i18n::text("Stop sharing your screen", &[]) } else { crate::i18n::text("Share your screen", &[]) },
                             onclick: move |_| {
-                                let now = !sharing;
-                                if !now {
-                                    state.write().screen_share.on(crate::local_share::ShareEvent::Stopped);
-                                }
-
-                                                            if native_capture {
-                                                                if now && state.peek().screen_video_token.is_none() {
-                                                                    state.write().error_toast = Some(
-                                                                        "This server is too old to accept a natively \
-                                                                         captured screen share.".into()
-                                                                    );
-                                                                } else if now {
-                                                                    crate::features::screenshare::open_screen_picker(state, settings);
-                                                                }
-                                                            } else if now {
-                                                                let quality = settings.read().screenshare_quality.clone();
-                                                                let audio = settings.read().screenshare_audio;
-                                                                let _ = document::eval(&crate::features::screenshare::share_js(true, &quality, audio));
-                                                            } else {
-                                                                let _ = document::eval(&crate::features::screenshare::share_js(false, "", true));
-                                                            }
-                                                        },
+                                crate::features::screen_capture::press_share(state, settings, sharing);
+                            },
                             dangerous_inner_html: crate::features::icons::SCREEN,
                         }
                         button {

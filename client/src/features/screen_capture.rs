@@ -292,6 +292,179 @@ pub(crate) fn apply_stream_gains(
     }
 }
 
+fn native_audio_mode() -> &'static str {
+    match crate::sysaudio::scope() {
+        crate::sysaudio::NativeScope::Always => "always",
+        crate::sysaudio::NativeScope::MonitorOnly => "monitor",
+        crate::sysaudio::NativeScope::Never => "never",
+    }
+}
+
+pub(crate) fn js_str(s: &str) -> String {
+    serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into())
+}
+
+pub fn share_js(on: bool, quality: &str, audio: bool) -> String {
+    if !on {
+        return "window.dxScreen.stopShare();".into();
+    }
+    let (w, h, fps, bitrate, hint, degradation) = quality_preset(quality);
+    let mode = native_audio_mode();
+    let (hint, degradation, mode) = (js_str(hint), js_str(degradation), js_str(mode));
+    format!(
+        "window.dxScreen.requestAndStartShare({{width:{w},height:{h},fps:{fps},\
+         bitrate:{bitrate},hint:{hint},degradation:{degradation},audio:{audio},nativeAudio:{mode}}});"
+    )
+}
+
+pub(crate) fn screen_connection_target(
+    s: &crate::state::AppState,
+) -> Option<super::video_lifecycle::Target> {
+    let channel = s.voice.channel_id()?;
+    let needed = !crate::sysvideo::supported()
+        || s.screen_share.is_live()
+        || !s.screen_viewing.is_empty()
+        || s.camera.wanted()
+        || s.voice_states
+            .iter()
+            .any(|v| v.channel_id == Some(channel) && v.camera_on);
+    if !needed {
+        return None;
+    }
+    s.screen_token
+        .as_ref()
+        .map(|(url, token)| super::video_lifecycle::Target {
+            url: url.clone(),
+            token: token.clone(),
+            voice_epoch: s.voice_session_epoch,
+            ice_servers: s.ice_servers.clone(),
+        })
+}
+
+pub(crate) fn choose_source(
+    mut state: Store<AppState>,
+    settings: Store<ClientSettings>,
+    target: crate::sysvideo::Target,
+) {
+    let audio = settings.read().screenshare_audio && crate::sysaudio::supported_for(Some(target));
+    state
+        .write()
+        .screen_share
+        .on(crate::local_share::ShareEvent::Chosen { target, audio });
+}
+
+#[cfg(any(target_os = "android", test))]
+fn screen_consent_matches(
+    call: (crate::protocol::Id, u32),
+    channel: Option<crate::protocol::Id>,
+    route: u32,
+) -> bool {
+    channel == Some(call.0) && route == call.1
+}
+
+pub fn open_screen_picker(state: Store<AppState>, settings: Store<ClientSettings>) {
+    // Android's consent dialog is the picker: one screen, and no thumbnail can
+    // be taken without starting the projection. It is asked for first, so the
+    // share only reads as live once the person agreed.
+    #[cfg(target_os = "android")]
+    {
+        crate::service_task::spawn(async move {
+            let mut state = state;
+            let call = {
+                let current = state.peek();
+                let Some(channel) = current.server_voice_channel() else {
+                    return;
+                };
+                (channel, current.voice_route_revision)
+            };
+            if let Err(error) = crate::android::request_screen_capture().await {
+                state.write().error_toast = Some(format!("Couldn't share your screen: {error}"));
+                return;
+            }
+            {
+                let current = state.peek();
+                if !screen_consent_matches(
+                    call,
+                    current.server_voice_channel(),
+                    current.voice_route_revision,
+                ) {
+                    return;
+                }
+            }
+            choose_source(state, settings, crate::sysvideo::Target::AndroidScreen);
+        });
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = settings;
+        let mut state = state;
+        state
+            .write()
+            .screen_share
+            .on(crate::local_share::ShareEvent::PickerOpened);
+        if !crate::sysvideo::supported() {
+            return;
+        }
+        crate::service_task::spawn(async move {
+            let found = tokio::task::spawn_blocking(crate::sysvideo::sources)
+                .await
+                .unwrap_or_else(|e| Err(format!("listing screens failed: {e}")));
+            let listed = crate::local_share::ShareEvent::SourcesListed(found);
+            if state.peek().screen_share.clone().on(listed.clone()) {
+                state.write().screen_share.on(listed);
+            }
+        });
+    }
+}
+
+/// The voice bar's share button: a native capture opens the picker, the webview's asks the page.
+pub(crate) fn press_share(
+    mut state: Store<AppState>,
+    settings: Store<ClientSettings>,
+    sharing: bool,
+) {
+    let now = !sharing;
+    if !now {
+        state
+            .write()
+            .screen_share
+            .on(crate::local_share::ShareEvent::Stopped);
+    }
+
+    if crate::sysvideo::supported() {
+        if now && state.peek().screen_video_token.is_none() {
+            state.write().error_toast = Some(
+                "This server is too old to accept a natively \
+                 captured screen share."
+                    .into(),
+            );
+        } else if now {
+            open_screen_picker(state, settings);
+        }
+    } else if now {
+        let quality = settings.read().screenshare_quality.clone();
+        let audio = settings.read().screenshare_audio;
+        crate::ports::webview_js(&share_js(true, &quality, audio));
+    } else {
+        crate::ports::webview_js(&share_js(false, "", true));
+    }
+}
+
+pub(crate) fn set_quality(mut settings: Store<ClientSettings>, quality: String) {
+    let mut next = settings.read().clone();
+    next.screenshare_quality = quality;
+    next.screenshare_fps = None;
+    settings.set(next.clone());
+    crate::settings::save(&next);
+}
+
+pub(crate) fn set_share_audio(mut settings: Store<ClientSettings>, on: bool) {
+    let mut next = settings.read().clone();
+    next.screenshare_audio = on;
+    settings.set(next.clone());
+    crate::settings::save(&next);
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -394,5 +567,65 @@ mod tests {
             super::selected_capture_settings(&settings).priority,
             crate::sysvideo::Priority::Detail
         );
+    }
+
+    #[test]
+    fn screen_consent_survives_media_setup_but_not_a_changed_call() {
+        let channel = crate::protocol::Id::new_v4();
+        let call = (channel, 7);
+        assert!(super::screen_consent_matches(call, Some(channel), 7));
+        assert!(!super::screen_consent_matches(call, None, 7));
+        assert!(!super::screen_consent_matches(
+            call,
+            Some(crate::protocol::Id::new_v4()),
+            7
+        ));
+        assert!(!super::screen_consent_matches(call, Some(channel), 8));
+    }
+    #[test]
+    fn voice_only_join_keeps_video_idle_until_capture_or_viewing_needs_it() {
+        let mut state = crate::state::AppState::empty();
+        let channel = uuid::Uuid::new_v4();
+        state.voice.force_channel(Some(channel));
+        state.screen_token = Some(("wss://video.invalid".into(), "token".into()));
+        if !crate::sysvideo::supported() {
+            assert!(super::screen_connection_target(&state).is_some());
+            return;
+        }
+        assert!(super::screen_connection_target(&state).is_none());
+        state.screen_viewing.watch("publisher");
+        assert!(super::screen_connection_target(&state).is_some());
+        state.screen_viewing.clear();
+        assert!(super::screen_connection_target(&state).is_none());
+        state.screen_share.on(crate::state::ShareEvent::Chosen {
+            target: crate::sysvideo::Target::Display(0),
+            audio: false,
+        });
+        assert!(super::screen_connection_target(&state).is_some());
+        state.screen_share.on(crate::state::ShareEvent::Stopped);
+        let _ = state.camera.on(crate::state::CameraEvent::StartRequested);
+        assert!(super::screen_connection_target(&state).is_some());
+        let _ = state.camera.on(crate::state::CameraEvent::Started);
+        assert!(super::screen_connection_target(&state).is_some());
+        let _ = state.camera.on(crate::state::CameraEvent::Released);
+        let peer = crate::protocol::VoiceState {
+            user_pubkey: "peer".into(),
+            guild_id: uuid::Uuid::new_v4(),
+            channel_id: Some(channel),
+            camera_on: true,
+            muted: false,
+            deafened: false,
+            speaking: false,
+            screen_sharing: false,
+            screen_watching: Vec::new(),
+            camera_watching: Vec::new(),
+        };
+        state.voice_states.push(peer);
+        assert!(super::screen_connection_target(&state).is_some());
+        state.voice_states[0].channel_id = Some(uuid::Uuid::new_v4());
+        assert!(super::screen_connection_target(&state).is_none());
+        state.voice.force_channel(None);
+        let _ = state.camera.on(crate::state::CameraEvent::Started);
+        assert!(super::screen_connection_target(&state).is_none());
     }
 }

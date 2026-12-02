@@ -6,6 +6,7 @@ mod media;
 mod project;
 #[cfg(test)]
 mod tests;
+pub mod video;
 mod workspace;
 
 use std::cell::{Cell, RefCell};

@@ -29,6 +29,7 @@ mod bookmarks;
 #[cfg(feature = "ui")]
 #[cfg(any(target_os = "android", test))]
 mod call_notifications;
+mod camera_control;
 mod camera_quality;
 mod channel_admin;
 mod channel_selection;
@@ -146,6 +147,8 @@ mod tzgeo;
 mod ui_size;
 mod update;
 mod version;
+#[cfg(not(feature = "ui"))]
+mod video_viewer;
 mod voice_cmd;
 mod voice_controls;
 mod voice_handoff;

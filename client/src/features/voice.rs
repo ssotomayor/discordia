@@ -92,7 +92,7 @@ const GATE_RAMP_SAMPLES: usize = 120;
 /// Krisp VAD's activation threshold in Discord (`vadKrispActivationThreshold`).
 const SPEECH_PROBABILITY: f32 = 0.5;
 
-const ROOM_CLOSE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+pub(crate) const ROOM_CLOSE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// The constructor demands one and nothing reads it: `set_options` stores it
 /// and only `options()` reads it back. Issue #170 traces that.
@@ -1951,7 +1951,7 @@ struct NativeVideoRoom {
     camera_starting: bool,
 }
 
-fn screen_room_options(ice_servers: &[IceServer]) -> RoomOptions {
+pub(crate) fn screen_room_options(ice_servers: &[IceServer]) -> RoomOptions {
     let mut options = RoomOptions::default();
     options.auto_subscribe = false;
     options.encryption = crate::e2ee::room_options();
