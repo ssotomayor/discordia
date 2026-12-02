@@ -69,6 +69,7 @@ fn every_file_of_the_surface_answers_a_caller_without_a_runtime() {
         );
         answers("settings", block_on(core.general_settings()));
         answers("social", block_on(core.contacts()));
+        answers("soundboard", block_on(core.soundboard()));
         answers("video", block_on(core.video()));
         answers("workspace", block_on(core.rail()));
         let nil = Id::nil().to_string();

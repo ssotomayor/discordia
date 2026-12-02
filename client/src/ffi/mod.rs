@@ -19,6 +19,7 @@ mod profile_editor;
 mod project;
 mod settings;
 mod social;
+mod soundboard;
 #[cfg(target_os = "android")]
 mod surface;
 #[cfg(test)]
@@ -60,6 +61,7 @@ pub use profile_editor::*;
 pub use project::*;
 pub use settings::*;
 pub use social::*;
+pub use soundboard::*;
 pub use updates::*;
 
 /// A burst of writes inside one frame is one `changed()`.
