@@ -47,6 +47,17 @@ pub fn resumes(saved: &SavedSession, mobile: bool) -> bool {
     mobile && saved.live && !matches!(saved.mode, SessionMode::SelfHost { .. })
 }
 
+/// The session a start goes back into, if any. Cleared first and set again only
+/// once it has held (`RESUME_SETTLE`), or a start that dies here loops.
+pub fn resume_at_start(saved: Option<SavedSession>, mobile: bool) -> Option<SessionMode> {
+    let saved = saved?;
+    if !resumes(&saved, mobile) {
+        return None;
+    }
+    let _ = set_live(false);
+    Some(saved.mode)
+}
+
 /// A connect is remembered as live until the session is left (trap 41).
 pub fn begin(mode: &SessionMode) -> Result<(), String> {
     save(&SavedSession {
@@ -133,6 +144,20 @@ mod tests {
             },
             live,
         }
+    }
+
+    #[test]
+    fn a_start_resumes_only_a_live_phone_session_and_clears_its_mark_first() {
+        let _root = crate::identity::test_config_dir();
+        assert_eq!(resume_at_start(Some(remote(true)), false), None);
+        assert_eq!(resume_at_start(Some(remote(false)), true), None);
+        assert_eq!(resume_at_start(None, true), None);
+        save(&remote(true)).unwrap();
+        assert_eq!(
+            resume_at_start(Some(remote(true)), true),
+            Some(remote(true).mode)
+        );
+        assert!(!load().unwrap().unwrap().live);
     }
 
     #[test]

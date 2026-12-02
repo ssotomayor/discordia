@@ -3,6 +3,7 @@
 use std::time::{Duration, Instant};
 
 use crate::protocol::{ClientMessage, GuildSound, Id};
+use crate::settings::ClientSettings;
 use crate::state::{AppState, GatewayTx, MuteChange, VoicePhase};
 use crate::store::{Store, prelude::*};
 use crate::voice_cmd::{VoiceCmd, VoiceTx};
@@ -43,6 +44,37 @@ pub(crate) fn set_user_volume(mut state: Store<AppState>, voice: &VoiceTx, pubke
         pubkey: pubkey.to_string(),
         gain,
     });
+}
+
+/// How loud I am to others, 0 to 200; saving it is the caller's, once the slider settles.
+pub(crate) fn set_mic_volume(s: &mut AppState, settings: &mut ClientSettings, volume: u16) {
+    let volume = volume.min(200);
+    s.mic_volume = volume;
+    settings.mic_volume = volume;
+}
+
+/// Only what I hear; a guild call's mixer is told, a DM call's audio reads it itself.
+pub(crate) fn set_user_muted(
+    mut state: Store<AppState>,
+    voice: Option<&VoiceTx>,
+    pubkey: &str,
+    muted: bool,
+) {
+    {
+        let mut s = state.write();
+        if muted {
+            s.user_muted.insert(pubkey.to_string());
+        } else {
+            s.user_muted.remove(pubkey);
+        }
+    }
+    if let Some(voice) = voice {
+        let gain = state.read().voice_gain_of(pubkey);
+        voice.send(VoiceCmd::SetUserVolume {
+            pubkey: pubkey.to_string(),
+            gain,
+        });
+    }
 }
 
 pub(crate) fn stats_polling(s: &AppState) -> VoiceCmd {

@@ -697,6 +697,10 @@ pub(crate) fn process_dirs() -> Option<Dirs> {
         .clone()
 }
 
+/// Held by a test that reads the platform's folders while a core may set the process's.
+#[cfg(test)]
+pub(crate) static PROCESS_DIRS_IN_USE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn overridden() -> Option<Dirs> {
     #[cfg(test)]
     if let Some(dirs) = TEST_CONFIG_DIR.with(|d| d.borrow().clone()) {

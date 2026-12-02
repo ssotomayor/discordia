@@ -2438,5 +2438,14 @@
   "That message is no longer here.": ["Ese mensaje ya no está aquí.", "Essa mensagem não está mais aqui.", "该消息已不在这里。", "そのメッセージはもうここにありません。"],
   "That id is not valid.": ["Ese identificador no es válido.", "Esse identificador não é válido.", "该 ID 无效。", "その ID は無効です。"],
   "That sound is not in this voice channel's guild.": ["Ese sonido no está en la comunidad de este canal de voz.", "Esse som não está na comunidade deste canal de voz.", "该音效不在此语音频道所属的社区中。", "そのサウンドはこのボイスチャンネルのコミュニティにありません。"],
-  "Files cannot be sent in direct messages.": ["No se pueden enviar archivos en mensajes directos.", "Não é possível enviar arquivos em mensagens diretas.", "无法在私信中发送文件。", "ダイレクトメッセージではファイルを送信できません。"]
+  "Files cannot be sent in direct messages.": ["No se pueden enviar archivos en mensajes directos.", "Não é possível enviar arquivos em mensagens diretas.", "无法在私信中发送文件。", "ダイレクトメッセージではファイルを送信できません。"],
+  "The recovery phrase is shown only on Home, from the account card.": ["La frase de recuperación solo se muestra en Inicio, desde la tarjeta de la cuenta.", "A frase de recuperação só aparece no Início, no cartão da conta.", "恢复短语只会在主页的账户卡片中显示。", "リカバリーフレーズはホームのアカウントカードでのみ表示されます。"],
+  "That identity is not in your Google Drive backups.": ["Esa identidad no está entre tus copias de seguridad de Google Drive.", "Essa identidade não está nos seus backups do Google Drive.", "你的 Google 云端硬盘备份中没有这个身份。", "その ID は Google ドライブのバックアップにありません。"],
+  "Only the person it was sent to can open it.": ["Solo puede abrirla la persona a quien se envió.", "Só a pessoa para quem foi enviada pode abri-la.", "只有接收者才能打开它。", "開けるのは送信先の相手だけです。"],
+  "That picture is not a view-once picture.": ["Esa imagen no es de visualización única.", "Essa imagem não é de visualização única.", "这张图片不是仅限查看一次的图片。", "その画像は一度だけ表示の画像ではありません。"],
+  "That isn't a colour: use six hex digits, like #e0a06a.": ["Eso no es un color: usa seis dígitos hexadecimales, como #e0a06a.", "Isso não é uma cor: use seis dígitos hexadecimais, como #e0a06a.", "这不是颜色：请使用六位十六进制数字，例如 #e0a06a。", "色ではありません。#e0a06a のように 16 進数 6 桁で指定してください。"],
+  "That theme is not one of the app's.": ["Ese tema no es uno de los de la aplicación.", "Esse tema não é um dos temas do aplicativo.", "该主题不是应用自带的主题。", "そのテーマはアプリのテーマではありません。"],
+  "That background is not one of the app's.": ["Ese fondo no es uno de los de la aplicación.", "Esse plano de fundo não é um dos do aplicativo.", "该背景不是应用自带的背景。", "その背景はアプリの背景ではありません。"],
+  "Image too large (max 4 MB).": ["Imagen demasiado grande (máx. 4 MB).", "Imagem grande demais (máx. 4 MB).", "图片过大（最大 4 MB）。", "画像が大きすぎます（最大 4 MB）。"],
+  "Couldn't read that file.": ["No se pudo leer ese archivo.", "Não foi possível ler esse arquivo.", "无法读取该文件。", "そのファイルを読み込めませんでした。"]
 }

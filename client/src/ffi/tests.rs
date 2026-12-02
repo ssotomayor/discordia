@@ -6,10 +6,13 @@ use std::time::{Duration, Instant};
 
 use super::*;
 
+mod account;
+mod preferences;
+
 const PATIENCE: Duration = Duration::from_secs(30);
 
 /// A core is one per process, and the tests in this binary run in parallel.
-static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+static ONE_AT_A_TIME: &Mutex<()> = &crate::identity::PROCESS_DIRS_IN_USE;
 
 struct Host {
     dir: PathBuf,
@@ -118,7 +121,7 @@ fn text_of(row: &MessageRow) -> String {
 
 #[test]
 fn a_front_end_signs_in_connects_and_chats_through_the_exported_core() {
-    let _one = locked(&ONE_AT_A_TIME);
+    let _one = locked(ONE_AT_A_TIME);
     let front = Front::start();
     crate::settings::save(&ClientSettings {
         // Nothing listens there: no test reaches a public relay (trap 33).
@@ -285,7 +288,7 @@ fn a_front_end_signs_in_connects_and_chats_through_the_exported_core() {
 
 #[test]
 fn a_second_core_waits_for_the_first_to_shut_down() {
-    let _one = locked(&ONE_AT_A_TIME);
+    let _one = locked(ONE_AT_A_TIME);
     let first = Front::start();
     let second = Core::new(
         Arc::new(Host {
@@ -304,7 +307,7 @@ fn a_second_core_waits_for_the_first_to_shut_down() {
 
 #[test]
 fn mute_and_deafen_reach_the_server_and_come_back_through_the_exported_core() {
-    let _one = locked(&ONE_AT_A_TIME);
+    let _one = locked(ONE_AT_A_TIME);
     let front = Front::start();
     crate::settings::save(&ClientSettings {
         dm_relays: vec!["ws://127.0.0.1:9".into()],
@@ -606,7 +609,7 @@ fn window_until<R>(
 
 #[test]
 fn a_dm_goes_both_ways_through_the_exported_core() {
-    let _one = locked(&ONE_AT_A_TIME);
+    let _one = locked(ONE_AT_A_TIME);
     let front = Front::start();
     let relay = front
         .runtime
@@ -788,7 +791,7 @@ fn named<'a>(list: &'a [Channel], name: &str) -> Option<&'a Channel> {
 
 #[test]
 fn an_operator_runs_channels_and_members_through_the_exported_core() {
-    let _one = locked(&ONE_AT_A_TIME);
+    let _one = locked(ONE_AT_A_TIME);
     let front = Front::start();
     let relay = front
         .runtime
@@ -1070,7 +1073,7 @@ fn an_operator_runs_channels_and_members_through_the_exported_core() {
 
 #[test]
 fn a_switch_asks_first_can_be_cancelled_and_then_goes() {
-    let _one = locked(&ONE_AT_A_TIME);
+    let _one = locked(ONE_AT_A_TIME);
     let front = Front::start();
     let relay = front
         .runtime
@@ -1148,7 +1151,7 @@ fn a_switch_asks_first_can_be_cancelled_and_then_goes() {
 
 #[test]
 fn a_gated_guild_asks_and_its_rules_are_accepted_through_the_exported_core() {
-    let _one = locked(&ONE_AT_A_TIME);
+    let _one = locked(ONE_AT_A_TIME);
     let front = Front::start();
     let relay = front
         .runtime
@@ -1241,7 +1244,7 @@ fn newest_row(
 
 #[test]
 fn pictures_files_gifs_and_stickers_go_through_the_exported_core() {
-    let _one = locked(&ONE_AT_A_TIME);
+    let _one = locked(ONE_AT_A_TIME);
     let front = Front::start();
     let relay = front
         .runtime

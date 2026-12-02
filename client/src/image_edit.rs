@@ -7,6 +7,87 @@ pub(crate) use crate::chat_image::{MAX_AVATAR_INPUT_BYTES, MAX_BANNER_INPUT_BYTE
 const MAX_PIXELS: u64 = 16_000_000;
 const MAX_GIF_BYTES: usize = crate::protocol::MAX_IMAGE_BYTES;
 
+const OUT_LONG_EDGE: u32 = 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum CropShape {
+    Square,
+    Banner,
+    /// Square, and may zoom out past the picture: what it does not cover is transparent.
+    Sticker,
+}
+
+impl CropShape {
+    pub(crate) fn input_limit(self) -> usize {
+        match self {
+            Self::Square => MAX_AVATAR_INPUT_BYTES,
+            Self::Banner | Self::Sticker => MAX_BANNER_INPUT_BYTES,
+        }
+    }
+
+    /// The zoom that shows the whole picture, for a shape that may pad, else the one
+    /// that fills the frame.
+    pub(crate) fn least_zoom(self, frame: (f64, f64), picture: (f64, f64)) -> f64 {
+        let (across, down) = (frame.0 / picture.0, frame.1 / picture.1);
+        if self == Self::Sticker {
+            across.min(down)
+        } else {
+            across.max(down)
+        }
+    }
+
+    pub(crate) fn aspect(self) -> f64 {
+        match self {
+            CropShape::Square | CropShape::Sticker => 1.0,
+            CropShape::Banner => 3.0,
+        }
+    }
+
+    pub(crate) fn output(self) -> (u32, u32) {
+        match self {
+            CropShape::Square => (512, 512),
+            CropShape::Sticker => (
+                crate::protocol::MAX_STICKER_SIDE,
+                crate::protocol::MAX_STICKER_SIDE,
+            ),
+            CropShape::Banner => (OUT_LONG_EDGE, (OUT_LONG_EDGE as f64 / 3.0) as u32),
+        }
+    }
+
+    /// The frame's region `rect` (x, y, width, height in the picture's pixels) at
+    /// this shape's size: a banner as JPEG, a sticker padded with transparency.
+    pub(crate) fn crop(self, image: &DecodedImage, rect: [f64; 4]) -> Result<String, String> {
+        match self {
+            CropShape::Sticker => crop_padded(image, rect, self.output()),
+            _ => crop_image(image, rect, self.output(), self == CropShape::Banner),
+        }
+    }
+}
+
+pub(crate) const EMBED_MAX_BYTES: usize = crate::protocol::MAX_IMAGE_BYTES;
+
+pub(crate) fn data_url_bytes(url: &str) -> Vec<u8> {
+    url.split_once(";base64,")
+        .and_then(|(_, b64)| base64::engine::general_purpose::STANDARD.decode(b64).ok())
+        .unwrap_or_default()
+}
+
+/// The server stores the picture and hands back an address, so the only
+/// thing a client ever sends is the bytes themselves — never a link for every
+/// other member's webview to go and fetch.
+pub(crate) fn embed_image(cropped: String) -> (Option<String>, Option<String>) {
+    let n = data_url_bytes(&cropped).len();
+    if n > EMBED_MAX_BYTES {
+        return (
+            None,
+            Some(format!(
+                "This image is {n} bytes after cropping — the limit is 2 MiB (2,097,152 bytes)."
+            )),
+        );
+    }
+    (Some(cropped), None)
+}
+
 pub struct DecodedImage {
     pub pixels: RgbaImage,
     pub preview: String,
@@ -407,12 +488,9 @@ mod tests {
         let mut bytes = vec![0; crate::protocol::MAX_IMAGE_BYTES];
         bytes[..6].copy_from_slice(b"GIF89a");
         let url = data_url("image/gif", &bytes);
-        assert_eq!(
-            crate::features::profiles::embed_image(url.clone()),
-            (Some(url), None)
-        );
+        assert_eq!(embed_image(url.clone()), (Some(url), None));
         bytes.push(0);
-        let (image, error) = crate::features::profiles::embed_image(data_url("image/gif", &bytes));
+        let (image, error) = embed_image(data_url("image/gif", &bytes));
         assert!(image.is_none());
         assert!(error.unwrap().contains("2,097,152 bytes"));
     }

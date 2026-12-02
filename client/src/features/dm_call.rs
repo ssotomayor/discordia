@@ -241,9 +241,7 @@ pub fn CallPanel(#[props(default)] embedded: bool) -> Element {
                             aria_label: crate::i18n::text("Microphone volume", &[]), aria_valuetext: "{mic_volume} percent",
                             oninput: move |event| {
                                 if let Ok(value) = event.value().parse::<u16>() {
-                                    let volume = value.min(200);
-                                    state.write().mic_volume = volume;
-                                    settings.write().mic_volume = volume;
+                                    crate::voice_controls::set_mic_volume(&mut state.write(), &mut settings.write(), value);
                                 }
                             },
                             onchange: move |_| crate::settings::save(&settings.peek()),
@@ -263,8 +261,8 @@ pub fn CallPanel(#[props(default)] embedded: bool) -> Element {
                                 aria_label: if locally_muted { crate::i18n::text("Unmute contact", &[]) } else { crate::i18n::text("Mute contact", &[]) }, aria_pressed: locally_muted.to_string(),
                                 style: "display: flex; padding: 5px; border-radius: 5px; color: var(--text-muted);",
                                 onclick: move |_| {
-                                    let mut s = state.write();
-                                    if !s.user_muted.remove(&audio_peer) { s.user_muted.insert(audio_peer.clone()); }
+                                    let muted = !state.peek().user_muted.contains(&audio_peer);
+                                    crate::voice_controls::set_user_muted(state, None, &audio_peer, muted);
                                 },
                                 span { aria_hidden: "true", dangerous_inner_html: if locally_muted || deafened { super::icons::SPEAKER_OFF } else { super::icons::SPEAKER } }
                             }

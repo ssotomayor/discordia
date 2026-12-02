@@ -61,9 +61,7 @@ pub fn AccountView(
     let rename_owner = identity.pubkey.clone();
     let rename_nostr = nostr.clone();
     let rename = use_callback(move |name: String| {
-        let name = crate::protocol::canonical_username(&name);
-        let local =
-            crate::profile::save_name(&rename_owner, &name, chrono::Utc::now().timestamp_millis())?;
+        let (name, local) = crate::account_card::save_rename(&rename_owner, &name)?;
         on_rename.call(name)?;
         rename_nostr.send(crate::nostr::service::NostrCmd::PublishProfile(local));
         Ok(())

@@ -95,6 +95,22 @@ pub(crate) fn save_channel_read_marks(state: Store<AppState>, mut settings: Stor
     }
 }
 
+/// The one writer of `dm_pane_open`: whatever holds the conversation on screen says so.
+pub(crate) fn show_dm_pane(mut state: Store<AppState>, open: bool) {
+    if state.peek().dm_pane_open != open {
+        state.write().dm_pane_open = open;
+    }
+}
+
+/// A conversation read in front is read, whatever count it held when it came on screen.
+// Android's Dioxus build marks it read from `dm_notifications` instead.
+#[cfg_attr(all(feature = "ui", target_os = "android"), allow(dead_code))]
+pub(crate) fn read_on_screen(mut state: Store<AppState>, on_screen: Option<crate::protocol::Id>) {
+    if let Some(channel) = on_screen {
+        state.write().mark_dm_read(channel);
+    }
+}
+
 pub(crate) fn has_guild_mates_to_accept(state: &AppState) -> bool {
     state.guild_mates_to_accept().next().is_some()
 }

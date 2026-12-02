@@ -4,8 +4,8 @@ use dioxus::prelude::*;
 
 #[component]
 pub(super) fn OutputDevice(disabled: bool) -> Element {
-    let mut state = use_app_state();
-    let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
+    let state = use_app_state();
+    let settings = use_context::<Signal<crate::settings::ClientSettings>>();
     let v_for_output_change = use_voice_tx();
     let available_output_devices = state.read().available_output_devices.clone();
     let selected_output_device = state.read().selected_output_device.clone();
@@ -19,20 +19,8 @@ pub(super) fn OutputDevice(disabled: bool) -> Element {
                                 value: selected_output_device.clone().unwrap_or_default(),
                                 onchange: move |e| {
                                     let val = e.value();
-                                    let val_cloned = val.clone();
-                                    let mut next = settings.read().clone();
-                                    if val_cloned.is_empty() { next.selected_output_device = None; } else { next.selected_output_device = Some(val_cloned.clone()); }
-                                    let mic = (next.selected_output_device != settings.peek().selected_output_device)
-                                        .then(|| crate::mic_profile::Config::from_state(&state.peek()).for_new_output());
-                                    if let Some(config) = mic { config.apply_settings(&mut next); }
-                                    settings.set(next.clone());
-                                    crate::settings::save(&next);
-
-                                    let mut s = state.write();
-                                    s.selected_output_device = if val_cloned.is_empty() { None } else { Some(val_cloned.clone()) };
-                                    let v = v_for_output_change.clone();
-                                    if let Some(config) = mic { config.apply_state(&mut s); v.send(crate::features::voice::VoiceCmd::ApplyMicrophone { config }); }
-                                    v.send(crate::features::voice::VoiceCmd::SetDevices { input: None, output: s.selected_output_device.clone() });
+                                    let output = (!val.is_empty()).then_some(val);
+                                    crate::audio_settings::select_output(state, settings, &v_for_output_change, output);
                                 },
                                 option { value: "", selected: selected_output_device.is_none(), {crate::i18n::text("System default", &[])} }
                                 if let Some(name) = selected_output_device.as_ref().filter(|name| !available_output_devices.contains(name)) {

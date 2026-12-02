@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use dioxus::prelude::*;
 
-use crate::features::voice::{VoiceCmd, use_voice_tx};
+use crate::features::voice::use_voice_tx;
 use crate::protocol::{
     ClientMessage, GuildSound, Id, MAX_SOUND_BYTES, MAX_SOUND_NAME_LEN, MAX_SOUND_SECS,
     MAX_SOUNDS_PER_GUILD, Permission,
@@ -266,9 +266,9 @@ fn sound_groups(
 
 #[component]
 pub fn SoundboardVolume() -> Element {
-    let mut state = use_app_state();
+    let state = use_app_state();
     let voice = use_voice_tx();
-    let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
+    let settings = use_context::<Signal<crate::settings::ClientSettings>>();
     let pct = state.read().soundboard_volume;
     rsx! {
         div { class: "flex items-center gap-2",
@@ -281,10 +281,8 @@ pub fn SoundboardVolume() -> Element {
                 title: crate::i18n::text("Soundboard volume — only changes what you hear", &[]),
                 aria_label: crate::i18n::text("Soundboard playback volume", &[]),
                 oninput: move |e| {
-                    let v: u32 = e.value().parse().unwrap_or(pct).min(100);
-                    state.write().soundboard_volume = v;
-                    settings.write().soundboard_volume = v as u8;
-                    voice.send(VoiceCmd::SetSoundboardVolume { percent: v });
+                    let v: u32 = e.value().parse().unwrap_or(pct);
+                    crate::audio_settings::set_soundboard_volume(state, settings, &voice, v);
                 },
                 onchange: move |_| crate::settings::save(&settings.read()),
             }

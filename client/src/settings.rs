@@ -427,6 +427,19 @@ pub fn normalize_rendezvous(text: &str) -> Option<String> {
     Some(rendezvous_url(secure, &parts.host, port))
 }
 
+/// Explicit parts of what was typed in the address box beat the other fields,
+/// so a pasted `wss://…` is right even before it is split out.
+pub(crate) fn compose_rendezvous(host: &str, secure: bool, port: &str) -> Option<String> {
+    let parts = split_rendezvous(host)?;
+    let secure = parts.secure.unwrap_or(secure);
+    let port = match parts.port {
+        Some(p) => p,
+        None if port.trim().is_empty() => default_rendezvous_port(secure),
+        None => port.trim().parse().ok().filter(|p| *p != 0)?,
+    };
+    Some(rendezvous_url(secure, &parts.host, port))
+}
+
 fn default_rendezvous_servers() -> Vec<String> {
     vec![default_rendezvous_url()]
 }
@@ -763,6 +776,24 @@ fn write_to(path: &std::path::Path, settings: &ClientSettings) -> Result<(), Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_add_form_fills_in_what_was_left_out() {
+        assert_eq!(
+            compose_rendezvous("r.example", false, "7700").as_deref(),
+            Some("ws://r.example:7700")
+        );
+        assert_eq!(
+            compose_rendezvous("r.example", true, "").as_deref(),
+            Some("wss://r.example")
+        );
+        assert_eq!(
+            compose_rendezvous("wss://r.example:8443", false, "7700").as_deref(),
+            Some("wss://r.example:8443")
+        );
+        assert_eq!(compose_rendezvous("r.example", false, "0"), None);
+        assert_eq!(compose_rendezvous("", false, "7700"), None);
+    }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_background_write_never_lands_after_a_newer_one() {

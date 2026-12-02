@@ -55,10 +55,18 @@ pub enum ConnectionStatus {
     Disconnected,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct RelayCount {
     pub up: u32,
     pub total: u32,
+    pub links: Vec<RelayLink>,
+}
+
+/// A configured DM relay, and whether it is connected now.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RelayLink {
+    pub url: String,
+    pub connected: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -348,9 +356,13 @@ pub struct FileRef {
     pub expires_at_millis: Option<i64>,
 }
 
-/// An encrypted DM picture: it has no sentinel, and its bytes are not exported yet.
+/// An encrypted DM picture: it has no sentinel; `Core::dm_image` has its bytes.
+/// `accepted` is whether its conversation is in my inbox, the only standing that loads.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct DmImage {
+    pub status: super::social::DmImageStatus,
+    pub mine: bool,
+    pub accepted: bool,
     pub name: Option<String>,
     pub width: Option<u32>,
     pub height: Option<u32>,
@@ -404,6 +416,8 @@ pub struct MessageRow {
     pub image: Option<ImageRef>,
     pub attachment: Option<FileRef>,
     pub dm_image: Option<DmImage>,
+    /// A call-history entry: the row draws only this.
+    pub call: Option<super::social::CallRecord>,
     pub card: Option<MessageCard>,
     pub voice_invite: bool,
     pub pinned: bool,
@@ -571,6 +585,10 @@ pub struct DmCall {
     /// Unix milliseconds the call first connected.
     pub since: Option<i64>,
     pub microphone_error: Option<String>,
+    /// This device's volume for the peer, 0 to 200, and whether I muted them.
+    pub peer_volume: u32,
+    pub peer_muted: bool,
+    pub peer_avatar: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -633,6 +651,8 @@ pub struct DmRow {
     pub standing: DmStanding,
     pub is_contact: bool,
     pub avatar: Option<String>,
+    /// `None` until a message is held.
+    pub last: Option<super::social::DmLast>,
 }
 
 /// Where someone stands on a guild's bar. `rank` is the reached tier's name, else
@@ -760,7 +780,7 @@ pub(crate) fn identity(id: &crate::identity::Identity, s: Option<&AppState>) -> 
 
 /// A person's picture as `Avatar` draws it: a `media:` sentinel, or a data URL
 /// for the account's own; `Core::media` resolves either.
-fn picture(s: &AppState, pubkey: &str, banner: bool, account: bool) -> Option<String> {
+pub(super) fn picture(s: &AppState, pubkey: &str, banner: bool, account: bool) -> Option<String> {
     crate::member_list::picture_address(s, pubkey, banner, account).map(str::to_owned)
 }
 
@@ -819,6 +839,13 @@ pub(crate) fn relays(s: &AppState, configured: &[String]) -> RelayCount {
             .filter(|r| s.nostr_relays_up.contains(*r))
             .count() as u32,
         total: configured.len() as u32,
+        links: configured
+            .iter()
+            .map(|url| RelayLink {
+                url: url.clone(),
+                connected: s.nostr_relays_up.contains(url),
+            })
+            .collect(),
     }
 }
 
@@ -1171,7 +1198,7 @@ fn standing(st: crate::dm_standing::DmStanding) -> DmStanding {
 }
 
 /// `dms_by_recency` for one standing: the Inbox is the DM list, Request the requests.
-pub(crate) fn dms(s: &AppState, of: crate::dm_standing::DmStanding) -> Vec<DmRow> {
+pub(crate) fn dms(s: &AppState, of: crate::dm_standing::DmStanding, now: i64) -> Vec<DmRow> {
     s.dms_by_recency(of)
         .into_iter()
         .map(|dm| {
@@ -1186,6 +1213,7 @@ pub(crate) fn dms(s: &AppState, of: crate::dm_standing::DmStanding) -> Vec<DmRow
                 standing: standing(s.dm_standing(&dm.other_pubkey)),
                 is_contact: s.contacts.contains(&dm.other_pubkey),
                 avatar: picture(s, &dm.other_pubkey, false, false),
+                last: super::social::dm_last(s, dm.channel_id, now),
                 peer_pubkey: dm.other_pubkey,
             }
         })
@@ -1358,10 +1386,22 @@ fn color_or_signature(color: Option<&str>, pubkey: &str) -> i64 {
         .unwrap_or(0xFF00_0000)
 }
 
-fn dm_image(image: &crate::nostr::dm_image::Image) -> DmImage {
+fn dm_image(
+    s: &AppState,
+    m: &crate::protocol::Message,
+    image: &crate::nostr::dm_image::Image,
+) -> DmImage {
     use crate::nostr::dm_image::Status;
     let d = &image.descriptor;
+    let me = s
+        .self_user
+        .as_ref()
+        .map(|u| u.pubkey.as_str())
+        .unwrap_or_default();
     DmImage {
+        status: super::social::dm_image_status(image.status()),
+        mine: m.author.pubkey == me,
+        accepted: crate::dm_image_view::allowed(s, image.channel_id),
         name: d.name.clone(),
         width: d.width,
         height: d.height,
@@ -1469,7 +1509,8 @@ pub(crate) fn message_row(
             bytes: file.bytes,
             expires_at_millis: file.expires_ms,
         }),
-        dm_image: s.dm_images.get(&m.id).map(dm_image),
+        dm_image: s.dm_images.get(&m.id).map(|image| dm_image(s, m, image)),
+        call: super::social::row_call(s, m, chrono::Utc::now().timestamp()),
         card: if m.event_notice.is_some() {
             Some(MessageCard::EventNotice)
         } else if m.poll.is_some() {
@@ -1748,6 +1789,14 @@ pub(crate) fn dm_call(s: &AppState, since: CallSince) -> Option<DmCall> {
             .filter(|(id, _)| *id == call.call_id)
             .map(|(_, at)| at),
         microphone_error: call.microphone_error.clone(),
+        peer_volume: s
+            .user_volumes
+            .get(&call.peer)
+            .copied()
+            .unwrap_or(100)
+            .min(200),
+        peer_muted: s.user_muted.contains(&call.peer),
+        peer_avatar: picture(s, &call.peer, false, false),
     })
 }
 
@@ -2372,19 +2421,22 @@ mod tests {
             ..message(&peer, "hello **there**")
         };
         s.messages.insert(channel, vec![incoming]);
-        assert!(dms(&s, crate::dm_standing::DmStanding::Inbox).is_empty());
-        let requests = dms(&s, crate::dm_standing::DmStanding::Request);
+        assert!(dms(&s, crate::dm_standing::DmStanding::Inbox, 0).is_empty());
+        let requests = dms(&s, crate::dm_standing::DmStanding::Request, 0);
         assert_eq!(requests.len(), 1);
         assert_eq!(requests[0].standing, DmStanding::Request);
         assert_eq!(requests[0].preview.as_deref(), Some("hello there"));
 
         s.accept_dm(&peer);
         s.change_dm_unread(channel, crate::state::UnreadChange::Arrived);
-        let inbox = dms(&s, crate::dm_standing::DmStanding::Inbox);
+        let inbox = dms(&s, crate::dm_standing::DmStanding::Inbox, 0);
         assert_eq!((inbox.len(), inbox[0].unread), (1, 1));
         assert_eq!(rail(&s, &Default::default(), None).dm_unread, 1);
         s.mark_dm_read(channel);
-        assert_eq!(dms(&s, crate::dm_standing::DmStanding::Inbox)[0].unread, 0);
+        assert_eq!(
+            dms(&s, crate::dm_standing::DmStanding::Inbox, 0)[0].unread,
+            0
+        );
     }
 
     #[test]

@@ -82,7 +82,7 @@ pub fn status_color(status: &str) -> &'static str {
     }
 }
 
-pub(crate) const EMBED_MAX_BYTES: usize = crate::protocol::MAX_IMAGE_BYTES;
+pub(crate) use crate::image_edit::{data_url_bytes, embed_image};
 
 pub(crate) const IMAGE_HELP: &str = "PNG, JPEG, GIF or WebP. Originals: avatars up to 8 MB, banners up to 10 MB. Up to 2 MiB once cropped.";
 
@@ -105,12 +105,6 @@ pub(crate) fn check_image(bytes: &[u8], mime: &str, max_bytes: usize) -> Result<
 pub(crate) fn to_data_url(bytes: &[u8], mime: &str) -> String {
     let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
     format!("data:{mime};base64,{b64}")
-}
-
-pub(crate) fn data_url_bytes(url: &str) -> Vec<u8> {
-    url.split_once(";base64,")
-        .and_then(|(_, b64)| base64::engine::general_purpose::STANDARD.decode(b64).ok())
-        .unwrap_or_default()
 }
 
 pub(crate) fn image_mime(reported: Option<String>) -> String {
@@ -204,22 +198,6 @@ async fn load_profile_image<T, R: std::future::Future<Output = Result<String, St
         }
         Err(message) => error.set(Some(message)),
     }
-}
-
-/// The server stores the picture and hands back an address, so the only
-/// thing a client ever sends is the bytes themselves — never a link for every
-/// other member's webview to go and fetch.
-pub(crate) fn embed_image(cropped: String) -> (Option<String>, Option<String>) {
-    let n = data_url_bytes(&cropped).len();
-    if n > EMBED_MAX_BYTES {
-        return (
-            None,
-            Some(format!(
-                "This image is {n} bytes after cropping — the limit is 2 MiB (2,097,152 bytes)."
-            )),
-        );
-    }
-    (Some(cropped), None)
 }
 
 fn use_profile_image(

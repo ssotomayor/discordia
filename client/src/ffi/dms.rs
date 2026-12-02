@@ -9,14 +9,18 @@ use crate::nostr::service::NostrCmd;
 impl Core {
     /// The Inbox, most recent first.
     pub async fn dms(&self) -> Answer<Vec<DmRow>> {
-        self.read(Vec::new(), |s, _| project::dms(s, Standing::Inbox))
-            .await
+        self.read(Vec::new(), |s, _| {
+            project::dms(s, Standing::Inbox, chrono::Utc::now().timestamp())
+        })
+        .await
     }
 
     /// Messages from people you share no server with and have not added.
     pub async fn dm_requests(&self) -> Answer<Vec<DmRow>> {
-        self.read(Vec::new(), |s, _| project::dms(s, Standing::Request))
-            .await
+        self.read(Vec::new(), |s, _| {
+            project::dms(s, Standing::Request, chrono::Utc::now().timestamp())
+        })
+        .await
     }
 
     pub async fn dm_request_count(&self) -> Answer<u32> {

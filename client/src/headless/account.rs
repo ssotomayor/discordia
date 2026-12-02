@@ -121,6 +121,16 @@ impl Account {
         &self.identity
     }
 
+    /// As the account card's rename: the synced profile, then the key's file, then Nostr.
+    pub(crate) fn rename(&mut self, name: &str) -> Result<(), String> {
+        let (name, local) = crate::account_card::save_rename(&self.identity.pubkey, name)?;
+        self.identity
+            .set_display_name(crate::protocol::canonical_username(&name))?;
+        self.nostr.send(NostrCmd::PublishProfile(local));
+        self.nostr.send(NostrCmd::PublishName(name));
+        Ok(())
+    }
+
     pub(crate) fn push_relay(&self) -> Option<RelayClient> {
         self.push_relay.clone()
     }
@@ -209,6 +219,7 @@ struct Memos {
     peers: Memo<crate::push::peers::Snapshot>,
     relays: Memo<Vec<String>>,
     focused: Memo<bool>,
+    on_screen: Memo<Option<crate::protocol::Id>>,
     saved_emoji: Memo<Vec<crate::settings::SavedEmoji>>,
     volumes: Memo<effects::Volumes>,
 }
@@ -304,6 +315,10 @@ impl Effects {
         let focused = state.read().attending();
         if let Some(focused) = memos.focused.changed(focused) {
             crate::push::replace(&self.lease, focused);
+        }
+        let on_screen = state.read().unread_on_screen();
+        if let Some(on_screen) = memos.on_screen.changed(on_screen) {
+            effects::read_on_screen(state, on_screen);
         }
         let saved = state.read().saved_emoji.clone();
         if let Some(saved) = memos.saved_emoji.changed(saved) {

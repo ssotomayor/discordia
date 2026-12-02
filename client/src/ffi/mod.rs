@@ -1,9 +1,15 @@
 //! The UniFFI surface for a native front end (#566). Every call is posted to the
 //! one core thread and answered from there (trap 44): no `Store` is touched elsewhere.
 
+mod account_card;
+mod calls;
 mod dms;
+mod home;
 mod media;
+mod profile;
 mod project;
+mod settings;
+mod social;
 #[cfg(test)]
 mod tests;
 pub mod video;
@@ -27,7 +33,12 @@ use crate::session_effects::Fallback;
 use crate::settings::ClientSettings;
 use crate::state::{AppState, GatewayTx, ServerSession, SessionMode};
 use crate::store::Store;
+pub use account_card::*;
+pub use home::*;
+pub use profile::*;
 pub use project::*;
+pub use settings::*;
+pub use social::*;
 
 /// A burst of writes inside one frame is one `changed()`.
 const QUIET: Duration = Duration::from_millis(16);
@@ -313,7 +324,12 @@ impl Core {
     }
 
     pub async fn relays(&self) -> Answer<RelayCount> {
-        self.read(RelayCount { up: 0, total: 0 }, |s, settings| {
+        let none = RelayCount {
+            up: 0,
+            total: 0,
+            links: Vec::new(),
+        };
+        self.read(none, |s, settings| {
             project::relays(s, &crate::nostr::dm_relays(settings))
         })
         .await
@@ -375,19 +391,6 @@ impl Core {
                 .find(|s| s.key() == server_key)
                 .ok_or(UNKNOWN_SERVER)?;
             inner.switch(server, None).await
-        })
-        .await
-    }
-
-    pub async fn join_by_code(&self, code: String) -> Answer<()> {
-        self.run(move |inner| async move {
-            let typed = code.trim().to_string();
-            let rendezvous = inner.settings()?.peek().rendezvous_servers.clone();
-            let mode = match crate::session_effects::only_rendezvous(&rendezvous) {
-                Some(r) => crate::session_effects::code_mode(r, typed),
-                None => crate::session_effects::find_code_mode(&rendezvous, typed).await?,
-            };
-            inner.connect_from_home(mode).await
         })
         .await
     }
@@ -894,6 +897,13 @@ struct Inner {
     probes: RefCell<HashMap<String, crate::rail::Probe>>,
     switch: RefCell<Option<crate::rail::Switch>>,
     attachments: media::Drafts,
+    /// Why the last session ended, as Home shows it until the next connect.
+    connect_error: RefCell<Option<String>>,
+    resume_tried: Cell<bool>,
+    dm_viewers: social::Viewers,
+    opening: social::Opening,
+    backups: RefCell<Vec<crate::drive::Found>>,
+    home_voice: settings::HomeVoice,
 }
 
 impl Inner {
@@ -912,6 +922,12 @@ impl Inner {
             probes: RefCell::default(),
             switch: RefCell::default(),
             attachments: media::Drafts::default(),
+            connect_error: RefCell::default(),
+            resume_tried: Cell::new(false),
+            dm_viewers: RefCell::default(),
+            opening: RefCell::default(),
+            backups: RefCell::default(),
+            home_voice: RefCell::default(),
         }
     }
 
@@ -1024,6 +1040,7 @@ impl Inner {
             account.bookmarks().state,
         );
         *self.account.borrow_mut() = Some(account);
+        home::resume_once(self);
         self.listener.changed();
     }
 
@@ -1045,6 +1062,9 @@ impl Inner {
         if let Some(notifier) = self.notifier.borrow_mut().take() {
             notifier.abort();
         }
+        self.dm_viewers.borrow_mut().clear();
+        self.backups.borrow_mut().clear();
+        self.stop_home_voice().await;
         let account = self.account.borrow_mut().take();
         if let Some(account) = account {
             let left = account.stop().await;
@@ -1111,6 +1131,8 @@ impl Inner {
     }
 
     fn start_session(self: &Rc<Self>, mode: SessionMode) -> Answer<()> {
+        self.connect_error.borrow_mut().take();
+        self.cancel_home_voice();
         let here = crate::known_servers::server_key(&mode);
         let mut live = Live::start(&*self.account()?, mode);
         let requests = live.take_requests();
@@ -1150,14 +1172,22 @@ impl Inner {
             return;
         };
         let fallback = self.fallback.borrow_mut().take().map(Box::new);
-        let left = live.leave(Then::Home { fallback, reason }).await;
+        let left = live
+            .leave(Then::Home {
+                fallback,
+                reason: reason.clone(),
+            })
+            .await;
         if left.tasks > 0 {
             tracing::warn!(left = left.tasks, "session tasks outlived the session");
         }
-        if let Some(back) = left.back
-            && let Err(error) = self.start_session(back.mode)
-        {
-            tracing::warn!(%error, "could not go back to the previous server");
+        match left.back {
+            Some(back) => {
+                if let Err(error) = self.start_session(back.mode) {
+                    tracing::warn!(%error, "could not go back to the previous server");
+                }
+            }
+            None => home::note_ended(self, &reason),
         }
         self.listener.changed();
     }
