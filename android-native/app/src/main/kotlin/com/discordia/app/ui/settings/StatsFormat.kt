@@ -8,9 +8,11 @@ import java.util.Locale
 /** One figure of `ConnectionStats`: its text, and whether it is drawn as a warning. */
 data class StatChip(val text: String, val warn: Boolean = false)
 
-private fun one(value: Double) = String.format(Locale.ROOT, "%.1f", value)
+/** Rust's `{:.1}`, for every stat drawn with one decimal (the voice menu's too). */
+fun oneDecimal(value: Double): String = String.format(Locale.ROOT, "%.1f", value)
 
-private fun whole(value: Double) = String.format(Locale.ROOT, "%.0f", value)
+/** Rust's `{:.0}`. */
+fun wholeNumber(value: Double): String = String.format(Locale.ROOT, "%.0f", value)
 
 /** `rate_or_dash`. */
 fun rateOrDash(value: Int?, unit: String): String = if (value != null) "$value $unit" else "— $unit"
@@ -19,15 +21,15 @@ fun rateOrDash(value: Int?, unit: String): String = if (value != null) "$value $
 fun trackChips(stats: TrackStats, i18n: I18n): List<StatChip> = when (stats) {
     is TrackStats.Unavailable -> listOf(StatChip(i18n.label("Audio statistics temporarily unavailable")))
     is TrackStats.Inbound -> listOf(
-        StatChip(i18n.t("{0}% loss", stats.recentLossPct?.let(::one) ?: "—"), warn = (stats.recentLossPct ?: 0.0) >= 1.0),
+        StatChip(i18n.t("{0}% loss", stats.recentLossPct?.let(::oneDecimal) ?: "—"), warn = (stats.recentLossPct ?: 0.0) >= 1.0),
         StatChip(i18n.t("{0} discarded", stats.discardedPackets?.toString() ?: "—")),
-        StatChip(i18n.t("{0}% concealed", stats.concealedPct?.let(::one) ?: "—"), warn = (stats.concealedPct ?: 0.0) >= 1.0),
-        StatChip(i18n.t("{0}ms jit", whole(stats.jitterMs))),
-        StatChip(i18n.t("{0}ms buf", whole(stats.bufferMs))),
+        StatChip(i18n.t("{0}% concealed", stats.concealedPct?.let(::oneDecimal) ?: "—"), warn = (stats.concealedPct ?: 0.0) >= 1.0),
+        StatChip(i18n.t("{0}ms jit", wholeNumber(stats.jitterMs))),
+        StatChip(i18n.t("{0}ms buf", wholeNumber(stats.bufferMs))),
         StatChip(i18n.t("{0} conc", stats.concealmentEvents.toString())),
     )
     is TrackStats.Outbound -> listOfNotNull(
-        stats.lossPct?.let { StatChip(i18n.t("{0}% loss", one(it)), warn = it >= 1.0) },
+        stats.lossPct?.let { StatChip(i18n.t("{0}% loss", oneDecimal(it)), warn = it >= 1.0) },
         StatChip(rateOrDash(stats.bitrateKbps, "kbit/s out")),
         StatChip(rateOrDash(stats.packetsPerSec, "pkt/s")),
     )
@@ -57,16 +59,16 @@ fun screenChips(stats: ScreenStats, i18n: I18n): List<String> {
     val notReported = i18n.label("not reported")
     val out = stats.outbound
     val chips = mutableListOf<String>()
-    if (out) chips += i18n.t("capture {0} @ {1} fps", size(stats.captureWidth, stats.captureHeight), stats.captureFps?.let(::whole) ?: "—")
-    stats.captureProcessingMs?.let { chips += i18n.t("capture processing {0} ms/frame", one(it)) }
-    stats.captureConversionMs?.let { chips += i18n.t("image conversion {0} ms/frame", one(it)) }
-    stats.captureCopyMs?.let { chips += i18n.t("image copy {0} ms/frame", one(it)) }
-    stats.encodeMs?.let { chips += i18n.t("encode {0} ms/frame", one(it)) }
-    stats.captureCallbacksFps?.let { chips += i18n.t("source callbacks {0} fps", one(it)) }
+    if (out) chips += i18n.t("capture {0} @ {1} fps", size(stats.captureWidth, stats.captureHeight), stats.captureFps?.let(::wholeNumber) ?: "—")
+    stats.captureProcessingMs?.let { chips += i18n.t("capture processing {0} ms/frame", oneDecimal(it)) }
+    stats.captureConversionMs?.let { chips += i18n.t("image conversion {0} ms/frame", oneDecimal(it)) }
+    stats.captureCopyMs?.let { chips += i18n.t("image copy {0} ms/frame", oneDecimal(it)) }
+    stats.encodeMs?.let { chips += i18n.t("encode {0} ms/frame", oneDecimal(it)) }
+    stats.captureCallbacksFps?.let { chips += i18n.t("source callbacks {0} fps", oneDecimal(it)) }
     stats.capturePacedOut?.let { chips += i18n.t("capture pacing skipped {0} total", it.toString()) }
     stats.adapterDroppedFrames?.let { chips += i18n.t("WebRTC adapter dropped {0} total", it.toString()) }
     val encoded = size(stats.encodedWidth, stats.encodedHeight)
-    val encodedFps = stats.encodedFps?.let(::whole) ?: "—"
+    val encodedFps = stats.encodedFps?.let(::wholeNumber) ?: "—"
     chips += if (out) i18n.t("encoded {0} @ {1} fps", encoded, encodedFps) else i18n.t("received {0} @ {1} fps", encoded, encodedFps)
     chips += stats.codec ?: "—"
     chips += rateOrDash(stats.bitrateKbps, if (out) i18n.label("kbit/s out") else i18n.label("kbit/s in"))
@@ -86,7 +88,7 @@ fun screenChips(stats: ScreenStats, i18n: I18n): List<String> {
     val packets = stats.packets?.toString() ?: "—"
     val lost = stats.packetsLost?.toString() ?: "—"
     chips += if (out) i18n.t("{0} packets sent / {1} lost", packets, lost) else i18n.t("{0} packets received / {1} lost", packets, lost)
-    stats.jitterMs?.let { chips += i18n.t("{0} ms jitter", one(it)) }
+    stats.jitterMs?.let { chips += i18n.t("{0} ms jitter", oneDecimal(it)) }
     return chips
 }
 
@@ -102,5 +104,5 @@ fun receptionLine(stats: ScreenStats, i18n: I18n): String {
         "frozen {0} ms" to r.frozenMs,
         "video buffer {0} ms" to r.bufferMs,
         "frame assembly {0} ms" to r.assemblyMs,
-    ).mapNotNull { (label, value) -> value?.let { i18n.t(label, one(it)) } }.joinToString(" · ")
+    ).mapNotNull { (label, value) -> value?.let { i18n.t(label, oneDecimal(it)) } }.joinToString(" · ")
 }

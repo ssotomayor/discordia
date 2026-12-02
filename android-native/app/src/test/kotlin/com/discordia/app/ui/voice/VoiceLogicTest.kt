@@ -15,8 +15,10 @@ class VoiceLogicTest {
     private fun text(lines: List<Line>): String =
         lines.joinToString("\n") { I18n.English.t(it.key, *it.args.toTypedArray()) }
 
-    private fun inbound(recent: Float?, concealed: Float? = null) =
-        TrackStats.Inbound(lossPct = 0f, recentLossPct = recent, jitterMs = 1f, bufferMs = 32f, concealedPct = concealed)
+    private fun inbound(loss: Double, recent: Double?, jitter: Double, buffer: Double, concealed: Double?) =
+        TrackStats.Inbound("ana", loss, recent, discardedPackets = null, concealedPct = concealed, jitterMs = jitter, bufferMs = buffer, concealmentEvents = 0)
+
+    private fun outbound(bitrate: Int?, packets: Int?, target: Int, loss: Double?) = TrackStats.Outbound("me", bitrate, packets, target, loss)
 
     @Test
     fun theBannerDotFollowsThePhase() {
@@ -53,18 +55,18 @@ class VoiceLogicTest {
 
     @Test
     fun theMenuStatsPreferRecentLossAndWarnFromOnePercent() {
-        val stats = menuStats(TrackStats.Inbound(1.5f, 2.4f, 24f, 0f, null), 32)
+        val stats = menuStats(inbound(1.5, 2.4, 24.0, 0.0, null), 32)
         assertEquals(listOf("Loss: 2.4%", "Jit: 24ms", "Your ping: 32ms"), stats.map { I18n.English.t(it.line.key, *it.line.args.toTypedArray()) })
         assertTrue(stats[0].warn)
-        assertFalse(menuStats(TrackStats.Inbound(1.5f, null, 24f, 0f, null), null)[0].warn)
-        val out = menuStats(TrackStats.Outbound(null, null, 64, null), null)
+        assertFalse(menuStats(inbound(1.5, null, 24.0, 0.0, null), null)[0].warn)
+        val out = menuStats(outbound(null, null, 64, null), null)
         assertEquals(listOf("Out: 0 kbps", "0 pkt/s"), out.map { I18n.English.t(it.line.key, *it.line.args.toTypedArray()) })
         assertTrue(menuStats(null, 40).isEmpty())
     }
 
     @Test
     fun inboundStatsAreFormattedAsTheTooltipDid() {
-        val text = text(occupantDiagnostics(VoiceSignal.Good, TrackStats.Inbound(1.5f, 0.8f, 24f, 12f, 1.2f), 32, isSelf = false))
+        val text = text(occupantDiagnostics(VoiceSignal.Good, inbound(1.5, 0.8, 24.0, 12.0, 1.2), 32, isSelf = false))
         assertTrue(text.contains("Connection: Good"))
         assertTrue(text.contains("Server ping: 32 ms"))
         assertTrue(text.contains("Loss: 0.8% recent · 1.5% total"))
@@ -75,7 +77,7 @@ class VoiceLogicTest {
 
     @Test
     fun outboundStatsAreFormattedAsTheTooltipDid() {
-        val text = text(occupantDiagnostics(VoiceSignal.Excellent, TrackStats.Outbound(64, 50, 64, 0f), 18, isSelf = true))
+        val text = text(occupantDiagnostics(VoiceSignal.Excellent, outbound(64, 50, 64, 0.0), 18, isSelf = true))
         assertTrue(text.contains("Connection: Excellent"))
         assertTrue(text.contains("Server ping: 18 ms"))
         assertTrue(text.contains("Loss: 0.0%"))
@@ -90,7 +92,7 @@ class VoiceLogicTest {
 
     @Test
     fun diagnosticsDoNotClaimHealthyQualityOrZeroLossWithoutFeedback() {
-        val text = text(occupantDiagnostics(null, TrackStats.Outbound(null, null, 64, null), null, isSelf = true))
+        val text = text(occupantDiagnostics(null, outbound(null, null, 64, null), null, isSelf = true))
         assertTrue(text.contains("Connection: Unavailable"))
         assertFalse(text.contains("Loss:"))
         assertFalse(text.contains("ping"))
@@ -98,7 +100,7 @@ class VoiceLogicTest {
 
     @Test
     fun receivingAudioDoesNotRequireAServerQualityRating() {
-        val stats = inbound(0f, 0f)
+        val stats = inbound(0.0, 0.0, 1.0, 32.0, 0.0)
         val text = text(occupantDiagnostics(VoiceSignal.Unknown, stats, 41, isSelf = false))
         assertTrue(text.contains("Connection: Receiving audio"))
         assertTrue(text.contains("Quality rating: Not reported by server"))
@@ -111,16 +113,26 @@ class VoiceLogicTest {
     }
 
     @Test
+    fun unavailableStatsShowNothingAndClaimNoConnection() {
+        val unavailable = TrackStats.Unavailable("ana")
+        assertTrue(menuStats(unavailable, 30).isEmpty())
+        val text = text(occupantDiagnostics(null, unavailable, 30, isSelf = false))
+        assertTrue(text.contains("Connection: Unavailable"))
+        assertTrue(text.contains("Server ping: 30 ms"))
+        assertFalse(text.contains("Loss:"))
+    }
+
+    @Test
     fun cumulativeCountersAndServerPingDoNotProveCurrentReception() {
-        for (recent in listOf(null, Float.NaN, -1f, 100f, 101f)) {
-            assertTrue(text(occupantDiagnostics(null, inbound(recent), 41, isSelf = false)).contains("Connection: Unavailable"))
+        for (recent in listOf(null, Double.NaN, -1.0, 100.0, 101.0)) {
+            assertTrue(text(occupantDiagnostics(null, inbound(0.0, recent, 1.0, 32.0, null), 41, isSelf = false)).contains("Connection: Unavailable"))
         }
     }
 
     @Test
     fun sendingAudioDoesNotClaimADeliveryOrQualityRating() {
         for (packets in listOf(null, 0, 50)) {
-            val text = text(occupantDiagnostics(null, TrackStats.Outbound(64, packets, 64, null), 41, isSelf = true))
+            val text = text(occupantDiagnostics(null, outbound(64, packets, 64, null), 41, isSelf = true))
             assertTrue(text.contains(if (packets == 50) "Connection: Sending audio" else "Connection: Unavailable"))
             assertTrue(text.contains("Quality rating: Not reported by server"))
             assertFalse(text.contains("Connection: Good"))

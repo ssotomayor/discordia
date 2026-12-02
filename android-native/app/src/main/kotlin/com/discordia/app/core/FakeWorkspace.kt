@@ -545,19 +545,23 @@ internal class FakeWorkspace(
         publishMembers()
     }
 
-    /** Believable numbers that differ per person and drift a little with the clock. */
+    /** Believable numbers that differ per person and drift a little with the clock; one voice has none yet. */
     private fun statsFor(pubkey: String, self: Boolean): TrackStats {
         val seed = pubkey.hashCode().mod(7)
-        val tick = (System.currentTimeMillis() / 2_000).mod(5).toInt()
-        return if (self) {
-            TrackStats.Outbound(bitrateKbps = 58 + tick, packetsPerSec = 50, targetKbps = voice.value.bitrateKbps, lossPct = null)
-        } else {
-            TrackStats.Inbound(
-                lossPct = 0.4f * seed,
-                recentLossPct = if (seed == 3) 2.6f else 0.2f * tick,
-                jitterMs = 8f + 3 * seed,
-                bufferMs = 40f + 10 * tick,
-                concealedPct = if (seed > 4) 1.2f else null,
+        val tick = (System.currentTimeMillis() / 2_000).mod(5)
+        val name = nameOf(pubkey)
+        return when {
+            self -> TrackStats.Outbound(name, bitrateKbps = 58 + tick, packetsPerSec = 50, targetKbps = voice.value.bitrateKbps, lossPct = null)
+            seed == 6 -> TrackStats.Unavailable(name)
+            else -> TrackStats.Inbound(
+                name = name,
+                lossPct = 0.4 * seed,
+                recentLossPct = if (seed == 3) 2.6 else 0.2 * tick,
+                discardedPackets = seed.toLong(),
+                concealedPct = if (seed > 4) 1.2 else null,
+                jitterMs = 8.0 + 3 * seed,
+                bufferMs = 40.0 + 10 * tick,
+                concealmentEvents = (seed * tick).toLong(),
             )
         }
     }

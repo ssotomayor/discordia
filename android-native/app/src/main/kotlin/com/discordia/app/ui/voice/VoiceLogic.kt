@@ -4,7 +4,8 @@ import com.discordia.app.i18n.StringKey
 import com.discordia.app.model.TrackStats
 import com.discordia.app.model.VoicePhase
 import com.discordia.app.model.VoiceSignal
-import java.util.Locale
+import com.discordia.app.ui.settings.oneDecimal
+import com.discordia.app.ui.settings.wholeNumber
 
 /** The theme colour a voice label is drawn in. */
 enum class VoiceTone { Dim, Warn, Success, Danger }
@@ -55,9 +56,9 @@ fun menuStats(stats: TrackStats?, pingMs: Int?): List<Stat> {
         is TrackStats.Inbound -> listOfNotNull(
             Stat(
                 Line(StringKey("Loss: {0}%"), listOf(oneDecimal(stats.recentLossPct ?: stats.lossPct))),
-                warn = (stats.recentLossPct ?: 0f) >= 1f,
+                warn = (stats.recentLossPct ?: 0.0) >= 1.0,
             ),
-            Stat(Line(StringKey("Jit: {0}ms"), listOf(noDecimals(stats.jitterMs)))),
+            Stat(Line(StringKey("Jit: {0}ms"), listOf(wholeNumber(stats.jitterMs)))),
             ping,
         )
         is TrackStats.Outbound -> listOfNotNull(
@@ -66,7 +67,7 @@ fun menuStats(stats: TrackStats?, pingMs: Int?): List<Stat> {
             Stat(Line(StringKey("{0} pkt/s"), listOf((stats.packetsPerSec ?: 0).toString()))),
             ping,
         )
-        null -> emptyList()
+        is TrackStats.Unavailable, null -> emptyList()
     }
 }
 
@@ -80,7 +81,7 @@ fun occupantDiagnostics(signal: VoiceSignal?, stats: TrackStats?, pingMs: Int?, 
         VoiceSignal.Poor -> Line(if (isSelf) StringKey("Connection: Reduced (your audio)") else StringKey("Connection: Reduced"))
         VoiceSignal.Lost -> Line(StringKey("Connection: Disrupted"))
         VoiceSignal.Unknown, null -> when {
-            stats is TrackStats.Inbound && stats.recentLossPct?.let { it.isFinite() && it >= 0f && it < 100f } == true ->
+            stats is TrackStats.Inbound && stats.recentLossPct?.let { it.isFinite() && it >= 0.0 && it < 100.0 } == true ->
                 Line(StringKey("Connection: Receiving audio"))
             stats is TrackStats.Outbound && isSelf && (stats.packetsPerSec ?: 0) > 0 -> Line(StringKey("Connection: Sending audio"))
             else -> Line(StringKey("Connection: Unavailable"))
@@ -96,20 +97,16 @@ fun occupantDiagnostics(signal: VoiceSignal?, stats: TrackStats?, pingMs: Int?, 
             } else {
                 Line(StringKey("Loss: {0}%"), listOf(oneDecimal(stats.lossPct)))
             }
-            lines += Line(StringKey("Jitter: {0} ms"), listOf(noDecimals(stats.jitterMs)))
-            if (stats.bufferMs > 0f) lines += Line(StringKey("Buffer delay: {0} ms"), listOf(noDecimals(stats.bufferMs)))
-            stats.concealedPct?.takeIf { it >= 0.5f }?.let { lines += Line(StringKey("Concealed speech: {0}%"), listOf(oneDecimal(it))) }
+            lines += Line(StringKey("Jitter: {0} ms"), listOf(wholeNumber(stats.jitterMs)))
+            if (stats.bufferMs > 0.0) lines += Line(StringKey("Buffer delay: {0} ms"), listOf(wholeNumber(stats.bufferMs)))
+            stats.concealedPct?.takeIf { it >= 0.5 }?.let { lines += Line(StringKey("Concealed speech: {0}%"), listOf(oneDecimal(it))) }
         }
         is TrackStats.Outbound -> {
             stats.lossPct?.let { lines += Line(StringKey("Loss: {0}%"), listOf(oneDecimal(it))) }
             stats.bitrateKbps?.let { lines += Line(StringKey("Send: {0} / {1} kbps"), listOf(it.toString(), stats.targetKbps.toString())) }
             stats.packetsPerSec?.let { lines += Line(StringKey("Packets: {0}/s"), listOf(it.toString())) }
         }
-        null -> Unit
+        is TrackStats.Unavailable, null -> Unit
     }
     return lines
 }
-
-fun oneDecimal(value: Float): String = String.format(Locale.ROOT, "%.1f", value)
-
-fun noDecimals(value: Float): String = String.format(Locale.ROOT, "%.0f", value)
