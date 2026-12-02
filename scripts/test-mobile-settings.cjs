@@ -67,7 +67,7 @@ const fixture = (language, large) => {
     console.log(`Mobile settings geometry: ${checked} viewport/language/text-size combinations passed`);
     const camera = fs.readFileSync('client/src/features/camera_setup.rs', 'utf8');
     const startClass = camera.match(/id: "camera-setup-start",[\s\S]*?class: "([^"]+)"/)[1];
-    const themes = [...fs.readFileSync('client/src/app.rs', 'utf8').matchAll(/ThemeDef \{\s*id: "([^"]+)",[\s\S]*?vars: "([\s\S]*?)",\s*\}/g)];
+    const themes = [...fs.readFileSync('client/src/themes.rs', 'utf8').matchAll(/ThemeDef \{\s*id: "([^"]+)",[\s\S]*?vars: "([\s\S]*?)",\s*\}/g)];
     assert.ok(themes.length >= 10);
     await page.setViewportSize({width:360,height:740});
     let contrastCases = 0;
