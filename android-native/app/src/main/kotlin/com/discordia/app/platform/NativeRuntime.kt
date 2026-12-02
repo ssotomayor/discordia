@@ -13,9 +13,14 @@ object NativeRuntime {
     @Volatile var voice = false
         private set
 
+    /** The library is in the process: its raw JNI entries ([VideoSurfaces]) may be called. */
+    @Volatile var loaded = false
+        private set
+
     fun start(context: Context) {
         voice = try {
             System.loadLibrary("discordia")
+            loaded = true
             initialize(context)
         } catch (error: UnsatisfiedLinkError) {
             Log.e(TAG, "The core library is not in this APK", error)

@@ -9,6 +9,7 @@ import com.discordia.app.model.MemberSort
 import com.discordia.app.model.MessageCard
 import com.discordia.app.model.Node
 import com.discordia.app.model.ServerReach
+import com.discordia.app.model.VideoKind
 import com.discordia.app.model.VoicePhase
 import com.discordia.app.model.VoiceSignal
 import com.discordia.app.ffi.ChannelKind as FfiChannelKind
@@ -34,6 +35,8 @@ import com.discordia.app.ffi.RailState as FfiRailState
 import com.discordia.app.ffi.ReactionChip as FfiReactionChip
 import com.discordia.app.ffi.ServerReach as FfiServerReach
 import com.discordia.app.ffi.Video as FfiVideo
+import com.discordia.app.ffi.VideoKind as FfiVideoKind
+import com.discordia.app.ffi.VideoTile as FfiVideoTile
 import com.discordia.app.ffi.Voice as FfiVoice
 import com.discordia.app.ffi.VoiceOccupant as FfiVoiceOccupant
 import com.discordia.app.ffi.VoicePhase as FfiVoicePhase
@@ -234,5 +237,18 @@ class MappingTest {
         val call = dmCall(FfiDmCall("call", "cd", "Ben", FfiCallPhase.RINGING, null, null))
         assertEquals(CallPhase.Ringing, call.phase)
         assertEquals(100, call.peerVolume)
+    }
+
+    @Test
+    fun aVideoTileSaysWhatThisDeviceReceives() {
+        val tile = FfiVideoTile(
+            pubkey = "ab", name = "Ana", kind = FfiVideoKind.SCREEN, isSelf = false, watching = true, hasTrack = true,
+            stalled = false, width = 1280u, height = 720u, fps = 30.0, frames = 12uL, health = null, quality = "medium",
+        )
+        val mapped = videoTile(tile)
+        assertEquals(VideoKind.Screen, mapped.kind)
+        assertTrue(mapped.watching && mapped.hasTrack && !mapped.stalled)
+        assertEquals(1280, mapped.width)
+        assertNull(videoTile(tile.copy(width = null)).width)
     }
 }

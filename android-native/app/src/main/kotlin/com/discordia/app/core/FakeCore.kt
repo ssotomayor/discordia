@@ -43,6 +43,7 @@ import com.discordia.app.model.Sticker
 import com.discordia.app.model.StickerShelf
 import com.discordia.app.model.SwitchPrompt
 import com.discordia.app.model.UnicodeEmoji
+import com.discordia.app.model.VideoTile
 import com.discordia.app.model.VoiceOccupant
 import java.io.File
 import java.security.MessageDigest
@@ -760,6 +761,9 @@ class FakeCore(private val scope: CoroutineScope) : Core {
         workspace.setVolume(pubkey, percent)
         call.setPeerVolume(pubkey, percent)
     }
+
+    override val videoTiles: StateFlow<List<VideoTile>> = MutableStateFlow<List<VideoTile>>(emptyList()).asStateFlow()
+    override fun setVideoVisible(visible: Boolean) = Unit
 
     // Members.
 

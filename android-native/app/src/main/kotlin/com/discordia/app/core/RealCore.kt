@@ -32,6 +32,7 @@ import com.discordia.app.core.mapping.session as sessionOf
 import com.discordia.app.core.mapping.stickerShelf
 import com.discordia.app.core.mapping.switchPrompt as switchPromptOf
 import com.discordia.app.core.mapping.unicodeEmoji as unicodeEmojiOf
+import com.discordia.app.core.mapping.videoTile
 import com.discordia.app.core.mapping.voiceOccupant
 import com.discordia.app.i18n.Language
 import com.discordia.app.model.AttachmentDraft
@@ -69,6 +70,7 @@ import com.discordia.app.model.Session
 import com.discordia.app.model.StickerShelf
 import com.discordia.app.model.SwitchPrompt
 import com.discordia.app.model.UnicodeEmoji
+import com.discordia.app.model.VideoTile
 import com.discordia.app.model.VoiceOccupant
 import com.discordia.app.ffi.Core as Ffi
 import com.discordia.app.ffi.CoreException
@@ -185,17 +187,18 @@ class RealCore(private val scope: CoroutineScope, platform: FfiPlatform) : Core 
     override val voiceOccupants: StateFlow<List<VoiceOccupant>> =
         slice(emptyList()) { core, _ -> core.allVoiceOccupants().map(::voiceOccupant) }
     override val myVoice: StateFlow<MyVoice> = slice(MyVoice()) { core, _ -> myVoiceOf(core.voice(), core.video()) }
+    override val videoTiles: StateFlow<List<VideoTile>> = slice(emptyList()) { core, _ -> core.video().tiles.map(::videoTile) }
     override val myAccount: StateFlow<MyAccount?> = slice(null) { core, _ -> core.myAccount()?.let(::myAccountOf) }
     override val profileCard: StateFlow<ProfileCard?> = slice(null) { core, _ -> core.profileCard()?.let(::profileCardOf) }
     override val dmProfile: StateFlow<ProfileCard?> = slice(null) { core, _ -> core.dmProfile()?.let(::profileCardOf) }
 
-    // gap(#566): Home's saved session, its connect error, the account card's servers, contacts and the mic level.
-    override val lastSession: StateFlow<LastSession?> = MutableStateFlow<LastSession?>(null).asStateFlow()
-    override val connectError: StateFlow<String?> = MutableStateFlow<String?>(null).asStateFlow()
-    override val blobServers: StateFlow<BlobServers> = MutableStateFlow(BlobServers()).asStateFlow()
-    override val googleDriveAvailable: Boolean = false
-    override val contacts: StateFlow<List<Contact>> = MutableStateFlow<List<Contact>>(emptyList()).asStateFlow()
-    override val micVolume: StateFlow<Int> = MutableStateFlow(100).asStateFlow()
+    // No export yet: Home's saved session, its connect error, the account card's servers, contacts, the mic level.
+    override val lastSession: StateFlow<LastSession?> = MutableStateFlow<LastSession?>(null).asStateFlow() // gap(#566)
+    override val connectError: StateFlow<String?> = MutableStateFlow<String?>(null).asStateFlow() // gap(#566)
+    override val blobServers: StateFlow<BlobServers> = MutableStateFlow(BlobServers()).asStateFlow() // gap(#566)
+    override val googleDriveAvailable: Boolean = false // gap(#566)
+    override val contacts: StateFlow<List<Contact>> = MutableStateFlow<List<Contact>>(emptyList()).asStateFlow() // gap(#566)
+    override val micVolume: StateFlow<Int> = MutableStateFlow(100).asStateFlow() // gap(#566)
 
     init {
         scope.launch(Dispatchers.Default) {
@@ -284,8 +287,8 @@ class RealCore(private val scope: CoroutineScope, platform: FfiPlatform) : Core 
     override fun addRendezvous(url: String) = command { it.addRendezvous(url) }
     override fun removeRendezvous(url: String) = command { it.removeRendezvous(url) }
 
-    // gap(#566): each rendezvous answers that the directory cannot be read in this build.
-    override suspend fun discoverServers(): List<DirectoryAnswer> =
+    // Each rendezvous answers that the directory cannot be read in this build.
+    override suspend fun discoverServers(): List<DirectoryAnswer> = // gap(#566)
         rendezvousServers.value.map { DirectoryAnswer(it, null, NOT_YET) }
 
     override fun rename(displayName: String) = unavailable() // gap(#566)
@@ -421,6 +424,7 @@ class RealCore(private val scope: CoroutineScope, platform: FfiPlatform) : Core 
     override fun toggleSoundboard() = command { it.toggleSoundboard() }
     override fun toggleWatchScreen(pubkey: String) = command { it.toggleWatchScreen(pubkey) }
     override fun toggleWatchCamera(pubkey: String) = command { it.toggleWatchCamera(pubkey) }
+    override fun setVideoVisible(visible: Boolean) = command { it.setVideoVisible(visible) }
     override fun setUserVolume(pubkey: String, percent: Int) = command { it.setUserVolume(pubkey, percent.coerceAtLeast(0).toUInt()) }
 
     override suspend fun membersOf(guildId: String): List<Member> = call { it.members(guildId).map(::member) }.getOrDefault(emptyList())

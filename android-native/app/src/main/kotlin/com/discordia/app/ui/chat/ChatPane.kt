@@ -58,6 +58,7 @@ import com.discordia.app.theme.MonoFamily
 import com.discordia.app.ui.AppViewModel
 import com.discordia.app.ui.call.CallButton
 import com.discordia.app.ui.call.CallViewModel
+import com.discordia.app.ui.video.MediaStrip
 
 /** `ChatView` on a phone: header, history, who is typing, composer; the long-press menu over all of it. */
 @Composable
@@ -66,7 +67,8 @@ fun ChatPane(vm: ChatViewModel, modifier: Modifier = Modifier) {
     val window by vm.window.collectAsStateWithLifecycle()
     Box(modifier.fillMaxSize().background(colors.bg)) {
         Column(Modifier.fillMaxSize()) {
-            MediaSeam()
+            val tiles by vm.videoTiles.collectAsStateWithLifecycle()
+            MediaStrip(tiles, onVisible = vm::setVideoVisible, onWatchScreen = vm::toggleWatchScreen)
             val open = window
             if (open == null) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -77,11 +79,6 @@ fun ChatPane(vm: ChatViewModel, modifier: Modifier = Modifier) {
             }
         }
     }
-}
-
-/** Camera and screen previews above the chat (`MobileMedia`) come with the voice phase. */
-@Composable
-private fun MediaSeam() {
 }
 
 @Composable

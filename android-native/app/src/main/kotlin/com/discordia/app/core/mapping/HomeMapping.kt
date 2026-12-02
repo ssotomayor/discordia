@@ -13,6 +13,8 @@ import com.discordia.app.model.MyVoice
 import com.discordia.app.model.RelayCount
 import com.discordia.app.model.Selection
 import com.discordia.app.model.Session
+import com.discordia.app.model.VideoKind
+import com.discordia.app.model.VideoTile
 import com.discordia.app.model.VoiceOccupant
 import com.discordia.app.model.VoicePhase
 import com.discordia.app.model.VoiceSignal
@@ -28,6 +30,8 @@ import com.discordia.app.ffi.RelayCount as FfiRelayCount
 import com.discordia.app.ffi.Selection as FfiSelection
 import com.discordia.app.ffi.Session as FfiSession
 import com.discordia.app.ffi.Video as FfiVideo
+import com.discordia.app.ffi.VideoKind as FfiVideoKind
+import com.discordia.app.ffi.VideoTile as FfiVideoTile
 import com.discordia.app.ffi.Voice as FfiVoice
 import com.discordia.app.ffi.VoiceOccupant as FfiVoiceOccupant
 import com.discordia.app.ffi.VoicePhase as FfiVoicePhase
@@ -142,4 +146,19 @@ fun myVoice(v: FfiVoice, video: FfiVideo?) = MyVoice(
     soundboardOpen = v.soundboardOpen,
     error = v.error ?: video?.error,
     dmCall = v.dmCall,
+)
+
+fun videoTile(t: FfiVideoTile) = VideoTile(
+    pubkey = t.pubkey,
+    name = t.name,
+    kind = when (t.kind) {
+        FfiVideoKind.CAMERA -> VideoKind.Camera
+        FfiVideoKind.SCREEN -> VideoKind.Screen
+    },
+    isSelf = t.isSelf,
+    watching = t.watching,
+    hasTrack = t.hasTrack,
+    stalled = t.stalled,
+    width = t.width?.toInt(),
+    height = t.height?.toInt(),
 )

@@ -36,6 +36,7 @@ import com.discordia.app.model.Session
 import com.discordia.app.model.StickerShelf
 import com.discordia.app.model.SwitchPrompt
 import com.discordia.app.model.UnicodeEmoji
+import com.discordia.app.model.VideoTile
 import com.discordia.app.model.VoiceOccupant
 import kotlinx.coroutines.flow.StateFlow
 
@@ -321,6 +322,12 @@ interface Core {
     fun toggleWatchScreen(pubkey: String)
     fun toggleWatchCamera(pubkey: String)
     fun setUserVolume(pubkey: String, percent: Int)
+
+    /** The cameras and shares in my call (`video`), with what this device receives of each. */
+    val videoTiles: StateFlow<List<VideoTile>>
+
+    /** A strip is on screen: the core decodes only for an attached surface while this holds. */
+    fun setVideoVisible(visible: Boolean)
 
     /** Null outside a session. */
     val myAccount: StateFlow<MyAccount?>

@@ -424,6 +424,10 @@ class ChatViewModel(
     fun openLink(url: String) = platform.openExternal(url)
     fun loadOlder(channelId: String) = core.loadOlder(channelId)
     fun markRead(channelId: String) = core.markRead(channelId)
+
+    val videoTiles = core.videoTiles
+    fun setVideoVisible(visible: Boolean) = core.setVideoVisible(visible)
+    fun toggleWatchScreen(pubkey: String) = core.toggleWatchScreen(pubkey)
     fun mentionCandidates(channelId: String) = core.mentionCandidates(channelId)
     fun openProfile(pubkey: String) = core.openProfile(pubkey)
     fun unicodeEmoji() = core.unicodeEmoji()
