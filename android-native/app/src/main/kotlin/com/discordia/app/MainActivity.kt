@@ -16,6 +16,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.discordia.app.media.LocalPictures
 import com.discordia.app.nav.BackStack
 import com.discordia.app.nav.LocalBackStack
 import com.discordia.app.platform.ActivityHost
@@ -68,7 +69,7 @@ class MainActivity : ComponentActivity(), ActivityHost {
             val vm: AppViewModel = viewModel(factory = AppViewModel.Factory)
             val setup: IdentitySetupViewModel = viewModel(factory = AppViewModel.Factory)
             val catalog by app.catalog.catalog.collectAsStateWithLifecycle()
-            CompositionLocalProvider(LocalBackStack provides backStack) {
+            CompositionLocalProvider(LocalBackStack provides backStack, LocalPictures provides app.pictures.loader) {
                 AppRoot(vm, setup, catalog)
             }
         }

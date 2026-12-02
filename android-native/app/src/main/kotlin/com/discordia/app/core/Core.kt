@@ -1,20 +1,42 @@
 package com.discordia.app.core
 
 import com.discordia.app.i18n.Language
+import com.discordia.app.model.AttachmentDraft
+import com.discordia.app.model.BackupSummary
+import com.discordia.app.model.BlobServers
 import com.discordia.app.model.Channel
+import com.discordia.app.model.ChannelAccess
+import com.discordia.app.model.ChannelKind
+import com.discordia.app.model.ChannelPosition
 import com.discordia.app.model.ChatWindow
 import com.discordia.app.model.ConnectionStatus
+import com.discordia.app.model.Contact
+import com.discordia.app.model.DirectoryAnswer
+import com.discordia.app.model.DividerStyle
+import com.discordia.app.model.DmCall
+import com.discordia.app.model.DmRow
 import com.discordia.app.model.FoundIdentity
+import com.discordia.app.model.Gif
 import com.discordia.app.model.Guild
 import com.discordia.app.model.Identity
 import com.discordia.app.model.IdentityDraft
 import com.discordia.app.model.KnownServer
+import com.discordia.app.model.LastSession
 import com.discordia.app.model.Member
 import com.discordia.app.model.MentionCandidate
+import com.discordia.app.model.MyAccount
+import com.discordia.app.model.MyVoice
+import com.discordia.app.model.ProfileCard
+import com.discordia.app.model.RailState
 import com.discordia.app.model.RelayCount
+import com.discordia.app.model.Role
+import com.discordia.app.model.RulesPrompt
 import com.discordia.app.model.Selection
 import com.discordia.app.model.Session
+import com.discordia.app.model.StickerShelf
+import com.discordia.app.model.SwitchPrompt
 import com.discordia.app.model.UnicodeEmoji
+import com.discordia.app.model.VoiceOccupant
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -44,15 +66,64 @@ interface Core {
     val session: StateFlow<Session?>
     val connection: StateFlow<ConnectionStatus>
     fun connect(serverKey: String)
-    fun joinByCode(code: String)
 
-    /** A typed server address (`remote_mode`), as the desktop's URL field dials it. */
-    fun connectAddress(address: String)
+    /** By code through [rendezvous]; null asks every rendezvous (`find_code`), whose miss is the failure. */
+    suspend fun joinByCode(code: String, rendezvous: String?): Result<Unit>
+
+    /** `SessionMode::Remote`: a `quic://`, `wss://` or loopback `ws://` address (trap 15). */
+    suspend fun connectAddress(address: String): Result<Unit>
     fun disconnect()
 
-    /** What the desktop shows as a toast (`error_toast`), or a command that failed; English. */
-    val error: StateFlow<String?>
-    fun dismissError()
+    // Home (`home.rs`, `connect.rs`): no server session here (trap 7).
+    val lastSession: StateFlow<LastSession?>
+    fun reconnect()
+
+    /** Why the last connect ended (`HomeView`'s `error`), in the core's English; the next connect clears it. */
+    val connectError: StateFlow<String?>
+    val rendezvousServers: StateFlow<List<String>>
+
+    /** `add_rendezvous` with an address already composed by `composeRendezvous`. */
+    fun addRendezvous(url: String)
+
+    /** The last one stays: without a rendezvous there is no list and no code. */
+    fun removeRendezvous(url: String)
+
+    /** Every rendezvous's `/discover`, in list order. */
+    suspend fun discoverServers(): List<DirectoryAnswer>
+
+    // The account card (`connect.rs` `IdentityCard`).
+    fun rename(displayName: String)
+
+    /** The key stays on this machine; setup lists it again. */
+    fun signOut()
+
+    /** Null when the key was imported without one, or its sealed phrase derives another key (trap 23). */
+    suspend fun recoveryPhrase(): String?
+    fun identityFilePath(): String?
+    val blobServers: StateFlow<BlobServers>
+
+    /** Null is "Off — inside the message". */
+    fun setEmojiServer(url: String?)
+
+    /** `blossom::normalize_server`, then selected; a failure is the form's English. */
+    suspend fun addEmojiServer(address: String): Result<Unit>
+    fun removeBlobServer(url: String)
+
+    /** Null turns encrypted DM pictures off. */
+    fun setDmFileServer(url: String?)
+
+    /** `dm_image::public_url`, then selected; a failure is its English. */
+    suspend fun addDmFileServer(address: String): Result<Unit>
+
+    // Google Drive backup (`google_backup.rs`): Drive calls and the format are the core's, the token `Platform.driveAccessToken`.
+    val googleDriveAvailable: Boolean
+
+    /** [password] null is the unprotected backup. */
+    suspend fun backUpToGoogle(password: String?): Result<Unit>
+    suspend fun googleBackups(): Result<List<BackupSummary>>
+
+    /** Opens one of [googleBackups] and signs in with it. */
+    suspend fun restoreFromGoogle(pubkey: String, password: String?): Result<Unit>
 
     val guilds: StateFlow<List<Guild>>
     val channels: StateFlow<List<Channel>>
@@ -88,8 +159,195 @@ interface Core {
     /** Everyone `@` may complete to here, unranked: the guild's members, or a DM's two people. */
     fun mentionCandidates(channelId: String): List<MentionCandidate>
 
-    /** The built-in emoji with their shortcode names, in the `emojis` crate's order. */
+    /** The built-in emoji with their shortcode names, in the `emojis` crate's order, so each group is one run. */
     fun unicodeEmoji(): List<UnicodeEmoji>
+
+    /** `ClientSettings::recent_emoji`, latest first: a glyph, or `:code:`. */
+    val recentEmoji: StateFlow<List<String>>
+
+    /** `AppState::save_emoji`: keeps [media] under my own [shortcode]; a failure carries the form's error. */
+    suspend fun saveEmoji(shortcode: String, media: String, guildId: String): Result<Unit>
+    fun removeSavedEmoji(media: String)
+
+    // Pictures (trap 3). Every picture a model names is a `media:` sentinel, resolved here from
+    // the cache or with `FetchEmoji`; any thread may call these, and null means it cannot be had.
+    /** What a chat draws: the server's bounded preview (`preview-v2`) when it keeps one, else the blob. */
+    suspend fun media(sentinel: String): ByteArray?
+    /** The blob itself: the image viewer's upgrade and a file's download. */
+    suspend fun originalMedia(sentinel: String): ByteArray?
+    /** This device's copy only: another server's tile must not be fetched through the current one. */
+    suspend fun cachedMedia(sentinel: String): ByteArray?
+
+    /** `giphy::search`; a blank query is the trending list. Shown only when [ChatWindow.gifs]. */
+    suspend fun searchGifs(query: String): Result<List<Gif>>
+    /** `send_gif`: `giphy::link(id)` on its own, leaving the draft where it is. */
+    suspend fun sendGif(channelId: String, gifId: String, replyTo: String?): Result<Unit>
+
+    /** The selected guild's stickers. */
+    val stickers: StateFlow<StickerShelf>
+    /** `FetchGuildStickers` and `FetchGuildFilePolicy` for the selected guild. */
+    fun refreshStickers()
+    fun sendSticker(channelId: String, stickerId: String)
+    fun deleteSticker(guildId: String, stickerId: String)
+    /** `CreateGuildSticker` from a picked file the core reads; a failure is the core's English. */
+    suspend fun createSticker(guildId: String, name: String, path: String): Result<Unit>
+
+    /**
+     * `chat_image::attach_file` for a picture, `chat_tools::read_file` for a file: reads [path] and
+     * checks it against this conversation's limit (`upload_limit`). [name] is null for a paste.
+     */
+    suspend fun prepareAttachment(channelId: String, path: String, name: String?, image: Boolean): Result<AttachmentDraft>
+
+    /**
+     * Sends [text] with [attachment]. A picture's preview is made first, then the server shows its
+     * row as `upload_pending`; a file returns once the server took it. A failure keeps the draft.
+     */
+    suspend fun sendAttachment(
+        channelId: String,
+        text: String,
+        replyTo: String?,
+        attachment: AttachmentDraft,
+        viewOnce: Boolean,
+    ): Result<Unit>
+
+    // The rail (`guilds.rs`, `server_rail.rs`). Guilds come in rail order: saved order, then owned first.
+    val rail: StateFlow<RailState>
+
+    /** The DM home: `dm_mode` on, the preferred DM selected. */
+    fun selectDms()
+
+    /** Probes [serverKey] before anything is torn down; a cost raises [switchPrompt], none goes. */
+    fun requestSwitch(serverKey: String, guildId: String?)
+    val switchPrompt: StateFlow<SwitchPrompt?>
+    fun confirmSwitch()
+    fun cancelSwitch()
+
+    fun setGuildMuted(guildId: String, muted: Boolean)
+
+    /** Null unsets it. */
+    fun setDefaultGuild(guildId: String?)
+    fun transferOwnership(guildId: String, newOwnerPubkey: String)
+    fun deleteGuild(guildId: String)
+    fun leaveGuild(guildId: String)
+
+    val rulesPrompt: StateFlow<RulesPrompt?>
+    fun acceptRules()
+
+    /** Sends nothing: the server re-challenges on a refusal, so answering would loop. */
+    fun declineRules()
+
+    /** The appearance setting under which a guild's accent is not applied (trap 21). */
+    val keepMyAccent: StateFlow<Boolean>
+
+    // The channel column (`channels.rs`).
+    /** The selected guild's roles, by position. */
+    val roles: StateFlow<List<Role>>
+    fun createChannel(guildId: String, name: String, kind: ChannelKind, divider: DividerStyle)
+
+    /** [divider] only for a divider; [topic] null clears it. */
+    fun updateChannel(channelId: String, name: String, topic: String?, divider: DividerStyle?)
+    fun setChannelReadOnly(channelId: String, readOnly: Boolean)
+    fun setChannelMarkdown(channelId: String, markdown: Boolean)
+    fun deleteChannel(channelId: String)
+    fun reorderChannels(guildId: String, positions: List<ChannelPosition>)
+
+    /** Null opens the channel to the whole guild. */
+    fun setChannelAccess(channelId: String, access: ChannelAccess?)
+    fun setChannelMuted(channelId: String, muted: Boolean)
+
+    // DMs (`home.rs` `SocialPanel`, `dm_requests.rs`, `dm_menu.rs`); a conversation is [chat] with `isDm`.
+    val dms: StateFlow<List<DmRow>>
+    val dmRequests: StateFlow<Int>
+    fun openDm(channelId: String)
+
+    /** `NostrCmd::Open` for a key already checked by `pubkeyFromInput`. */
+    fun startDm(pubkey: String)
+
+    /** `forget_dm`: this machine only; the relays keep their copy. */
+    fun forgetDm(pubkey: String)
+
+    /** `dms_by_recency(Request)`: keys I share nothing with (#311). */
+    val dmRequestList: StateFlow<List<DmRow>>
+    val contacts: StateFlow<List<Contact>>
+    fun acceptDm(pubkey: String)
+    fun ignoreDm(pubkey: String)
+
+    /** `NostrCmd::SetMute`: the public mute list, so its messages are dropped. */
+    fun blockDm(pubkey: String)
+    fun setDmMuted(channelId: String, muted: Boolean)
+
+    /** A conversation a notification tap asked for (`dm_notification_open`), until [dmNotificationHandled]. */
+    val dmNotificationOpen: StateFlow<String?>
+    fun dmNotificationHandled()
+
+    // Encrypted DM pictures (`dm_images.rs`).
+    /** A row is on screen or gone: a picture loads only while someone looks, and leaves memory after. */
+    fun watchDmImage(messageId: String, watching: Boolean)
+
+    /** A ready picture's bytes, held in memory only: [original] once the viewer asks. */
+    suspend fun dmImage(messageId: String, original: Boolean): ByteArray?
+
+    /** A failed or evicted download, again; an upload goes through [retry]. */
+    fun retryDmImage(messageId: String)
+    fun cancelDmImage(messageId: String)
+
+    /** `open_once`, then the message is deleted: the bytes are the only copy left. A failure is also [errorToast]. */
+    suspend fun openViewOnce(channelId: String, messageId: String): Result<ByteArray>
+
+    // DM calls (`dm_call.rs`): voice is the core's; mute and deafen are [toggleMute] and [toggleDeafen].
+    val dmCall: StateFlow<DmCall?>
+    fun startCall(peer: String)
+    fun acceptCall()
+    fun declineCall()
+    fun endCall()
+
+    /** `mic_volume`, 0 to 200. */
+    val micVolume: StateFlow<Int>
+    fun setMicVolume(percent: Int)
+
+    /** `user_muted`: I stop hearing them; they are not told. */
+    fun setUserMuted(pubkey: String, muted: Boolean)
+
+    // Voice: the state is drawn now; the calls behind these commands come with the voice step.
+    val voiceOccupants: StateFlow<List<VoiceOccupant>>
+    val myVoice: StateFlow<MyVoice>
+    fun joinVoice(channelId: String)
+    fun leaveVoice()
+    fun toggleMute()
+    fun toggleDeafen()
+    fun toggleCamera()
+    fun toggleScreenShare()
+    fun toggleSoundboard()
+    fun toggleWatchScreen(pubkey: String)
+    fun toggleWatchCamera(pubkey: String)
+    fun setUserVolume(pubkey: String, percent: Int)
+
+    /** Null outside a session. */
+    val myAccount: StateFlow<MyAccount?>
+
+    // The member list (`members.rs`). [members] is the selected guild's, unsorted.
+    /** Any guild's, for a menu opened on a guild that is not selected. */
+    suspend fun membersOf(guildId: String): List<Member>
+    fun kick(guildId: String, pubkey: String)
+    fun ban(guildId: String, pubkey: String)
+    fun setRole(guildId: String, pubkey: String, roleId: String, assigned: Boolean)
+    fun addXp(guildId: String, pubkey: String, delta: Long)
+    fun setXp(guildId: String, pubkey: String, xp: Long)
+    fun disconnectVoice(guildId: String, pubkey: String)
+
+    // Profiles (`profiles.rs`).
+    /** `profile_card`: the card shown over everything, opened from a member, an occupant or an author. */
+    val profileCard: StateFlow<ProfileCard?>
+    fun openProfile(pubkey: String)
+    fun closeProfile()
+
+    /** The Members page in DM mode: the preferred DM's peer, without guild data. */
+    val dmProfile: StateFlow<ProfileCard?>
+    fun setContact(pubkey: String, keep: Boolean)
+
+    /** `error_toast`, in the core's English. */
+    val errorToast: StateFlow<String?>
+    fun dismissToast()
 
     /** Android's default network changed (`NetworkMonitor`); callable from any thread. */
     fun onNetworkChanged()

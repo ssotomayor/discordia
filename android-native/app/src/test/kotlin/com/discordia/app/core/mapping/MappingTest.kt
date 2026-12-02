@@ -1,0 +1,238 @@
+package com.discordia.app.core.mapping
+
+import com.discordia.app.model.CallPhase
+import com.discordia.app.model.ChannelKind
+import com.discordia.app.model.Delivery
+import com.discordia.app.model.DividerStyle
+import com.discordia.app.model.DmImageStatus
+import com.discordia.app.model.MemberSort
+import com.discordia.app.model.MessageCard
+import com.discordia.app.model.Node
+import com.discordia.app.model.ServerReach
+import com.discordia.app.model.VoicePhase
+import com.discordia.app.model.VoiceSignal
+import com.discordia.app.ffi.ChannelKind as FfiChannelKind
+import com.discordia.app.ffi.ChatWindow as FfiChatWindow
+import com.discordia.app.ffi.Delivery as FfiDelivery
+import com.discordia.app.ffi.DividerStyle as FfiDividerStyle
+import com.discordia.app.ffi.DmCall as FfiDmCall
+import com.discordia.app.ffi.DmImage as FfiDmImage
+import com.discordia.app.ffi.DmRow as FfiDmRow
+import com.discordia.app.ffi.DmStanding as FfiDmStanding
+import com.discordia.app.ffi.FlatNode as FfiFlatNode
+import com.discordia.app.ffi.Guild as FfiGuild
+import com.discordia.app.ffi.GuildAbilities as FfiGuildAbilities
+import com.discordia.app.ffi.Health as FfiHealth
+import com.discordia.app.ffi.ImageRef as FfiImageRef
+import com.discordia.app.ffi.LevelTier as FfiLevelTier
+import com.discordia.app.ffi.Leveling as FfiLeveling
+import com.discordia.app.ffi.MemberSort as FfiMemberSort
+import com.discordia.app.ffi.MessageCard as FfiMessageCard
+import com.discordia.app.ffi.MessageRow as FfiMessageRow
+import com.discordia.app.ffi.NodeKind as FfiNodeKind
+import com.discordia.app.ffi.RailState as FfiRailState
+import com.discordia.app.ffi.ReactionChip as FfiReactionChip
+import com.discordia.app.ffi.ServerReach as FfiServerReach
+import com.discordia.app.ffi.Video as FfiVideo
+import com.discordia.app.ffi.Voice as FfiVoice
+import com.discordia.app.ffi.VoiceOccupant as FfiVoiceOccupant
+import com.discordia.app.ffi.VoicePhase as FfiVoicePhase
+import com.discordia.app.ffi.CallPhase as FfiCallPhase
+import com.discordia.app.ffi.Channel as FfiChannel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** UniFFI's records are plain data classes: building one here never loads the core's library. */
+class MappingTest {
+    private fun row(
+        content: String = "hi **there**",
+        delivery: FfiDelivery? = null,
+        dmImage: FfiDmImage? = null,
+        mine: Boolean = false,
+    ) = FfiMessageRow(
+        id = "m1",
+        channelId = "c1",
+        authorPubkey = "ab".repeat(32),
+        authorName = "Ana",
+        nameColor = 0xFF112233L,
+        rank = null,
+        bot = false,
+        createdAtMillis = 1_000L,
+        editedAtMillis = null,
+        content = content,
+        nodes = listOf(
+            FfiFlatNode(FfiNodeKind.TEXT, "hi ", null, null, null, 0u, 0u),
+            FfiFlatNode(FfiNodeKind.BOLD, null, null, null, null, 2u, 1u),
+            FfiFlatNode(FfiNodeKind.TEXT, "there", null, null, null, 0u, 0u),
+        ),
+        roots = 2u,
+        markdown = false,
+        jumbo = false,
+        spacedMentions = emptyList(),
+        mentionsMe = false,
+        replyExcerpt = "hi there",
+        reply = null,
+        reactions = listOf(FfiReactionChip("👍", 3u, true, listOf("Ben", "Cy"))),
+        image = FfiImageRef("media:${"a".repeat(64)}.png", 640u, 480u, "p.png", false, false),
+        attachment = null,
+        dmImage = dmImage,
+        card = FfiMessageCard.POLL,
+        voiceInvite = false,
+        pinned = true,
+        delivery = delivery,
+        editPending = false,
+        expiresAtMillis = null,
+        mine = mine,
+        canEdit = mine,
+        canDelete = mine,
+        canPin = false,
+        canBookmark = true,
+        bookmarked = false,
+        authorAvatar = null,
+        gif = null,
+    )
+
+    @Test
+    fun aRowKeepsItsColourTreeAndWhatItsMenuMayOffer() {
+        val mapped = messageRow(row(delivery = FfiDelivery.PENDING), dm = false)
+        assertEquals(0xFF112233L, mapped.nameColor)
+        assertEquals(listOf(Node.Text("hi "), Node.Bold(listOf(Node.Text("there")))), mapped.nodes)
+        assertEquals(3, mapped.reactions.single().count)
+        assertEquals(listOf("Ben", "Cy"), mapped.reactions.single().others)
+        assertEquals(640, mapped.image?.width)
+        assertEquals(MessageCard.Poll, mapped.card)
+        assertEquals(Delivery.Pending, mapped.delivery)
+        assertTrue(mapped.pinned && mapped.canBookmark)
+        assertNull(mapped.call)
+    }
+
+    @Test
+    fun aDmPictureWithoutExportedBytesSaysSoUnlessItIsStillGoingOut() {
+        val picture = FfiDmImage("p.png", 10u, 20u, false, false, null, null)
+        val waiting = messageRow(row(dmImage = picture), dm = true).dmImage!!
+        assertEquals(DmImageStatus.Failed, waiting.status)
+        assertEquals(NOT_YET, waiting.error)
+        assertTrue(waiting.accepted)
+        val sending = messageRow(row(dmImage = picture.copy(uploading = true), mine = true), dm = true).dmImage!!
+        assertEquals(DmImageStatus.Uploading, sending.status)
+        assertNull(sending.error)
+        assertTrue(sending.mine && sending.upload)
+        val refused = messageRow(row(dmImage = picture.copy(uploading = true, failed = "Too big")), dm = true).dmImage!!
+        assertEquals(DmImageStatus.UploadFailed, refused.status)
+        assertEquals("Too big", refused.error)
+    }
+
+    @Test
+    fun aDmWindowNamesThePeerItsCallButtonRings() {
+        val window = FfiChatWindow(
+            channelId = "c1", name = "Ben", topic = null, isDm = true, dmPeer = "cd".repeat(32), loading = false,
+            rows = listOf(row()), hasOlder = false, loadingOlder = true, firstUnreadId = "m1", unread = true,
+            typing = listOf("Ben"), canSend = true, quickReactions = listOf("👍"), customEmoji = emptyList(),
+            gifs = true, stickers = false,
+        )
+        val mapped = chatWindow(window)
+        assertEquals("cd".repeat(32), mapped.dmPeer)
+        assertTrue(mapped.isDm && mapped.loadingOlder && mapped.unread)
+        assertEquals("m1", mapped.firstUnreadId)
+        assertTrue(mapped.rows.single().dmImage == null)
+    }
+
+    @Test
+    fun aDmRowHasALastLineOnlyOnceAMessageIsHeld() {
+        val held = FfiDmRow(
+            channelId = "c1", peerPubkey = "cd".repeat(32), name = "Ben", unread = 2u, muted = true,
+            preview = "see you", lastAtMillis = 5_000L, lastMine = true, lastImage = false,
+            standing = FfiDmStanding.INBOX, isContact = true, avatar = null,
+        )
+        val mapped = dmRow(held)
+        assertEquals(2, mapped.unread)
+        assertTrue(mapped.muted)
+        assertEquals(5_000L, mapped.last?.atMillis)
+        assertTrue(mapped.last!!.mine)
+        assertEquals("see you", mapped.last!!.plain)
+        assertNull(dmRow(held.copy(preview = null, lastAtMillis = null)).last)
+    }
+
+    private val voice = FfiVoice(
+        channelId = null, joiningChannelId = "v1", channelName = "Lounge", guildName = null,
+        phase = FfiVoicePhase.CONNECTING, muted = true, deafened = false, speaking = false, occupants = 3u,
+        pingMs = null, health = null, bitrateKbps = 64u, error = null, cameraOn = false, cameraStarting = false,
+        sharing = false, soundboardOpen = true, dmCall = false,
+    )
+
+    @Test
+    fun myVoiceIsTheCallBarWithWhatThisDeviceCouldStart() {
+        val video = FfiVideo(
+            tiles = emptyList(), cameraOn = false, cameraStarting = false, cameraAvailable = true, cameraDevice = null,
+            cameraHeight = 720u, cameraFps = 30u, sharing = false, shareAvailable = false, shareQuality = "medium",
+            shareAudio = false, error = "Not available in this build yet.",
+        )
+        val mapped = myVoice(voice, video)
+        assertEquals(VoicePhase.Connecting, mapped.phase)
+        assertEquals("v1", mapped.channelId)
+        assertEquals("", mapped.guildName)
+        assertEquals(3, mapped.connected)
+        assertTrue(mapped.cameraAvailable && !mapped.screenAvailable && mapped.soundboardOpen)
+        assertEquals("Not available in this build yet.", mapped.error)
+        assertFalse(myVoice(voice, null).cameraAvailable)
+    }
+
+    @Test
+    fun anOccupantSharesWhatTheCoreCallsStreamingAndHasASignalOnlyInMyCall() {
+        val occupant = FfiVoiceOccupant(
+            pubkey = "ab", name = "Ana", isSelf = false, speaking = true, muted = false, deafened = false, camera = false,
+            streaming = true, mobile = false, health = null, volume = 80u, locallyMuted = false, channelId = "v1",
+            watchingScreen = true, watchingCamera = false, recentSound = "airhorn", avatar = null,
+        )
+        val mapped = voiceOccupant(occupant)
+        assertTrue(mapped.sharing && mapped.watchingScreen)
+        assertEquals(80, mapped.volume)
+        assertNull(mapped.signal)
+        assertEquals(VoiceSignal.Poor, voiceOccupant(occupant.copy(health = FfiHealth.POOR)).signal)
+    }
+
+    @Test
+    fun aGuildCarriesItsLevelingAndPowers() {
+        val record = FfiGuild(
+            id = "g1", name = "Makers", icon = "M", iconImage = null, ownerPubkey = "ab", accent = 0xFF00FF00L,
+            unread = true, mentions = 2u, muted = false, liveEvent = null,
+            leveling = FfiLeveling(true, listOf(FfiLevelTier(100uL, "Regular", null, "⭐")), FfiMemberSort.RANK),
+            can = FfiGuildAbilities(true, true, false, false, true, false, false, true, false),
+        )
+        val mapped = guild(record)
+        assertEquals(2, mapped.mentions)
+        assertEquals(MemberSort.Rank, mapped.leveling.memberSort)
+        assertEquals(100L, mapped.leveling.tiers.single().xp)
+        assertTrue(mapped.can.manageChannels && mapped.can.owner && mapped.can.canDelete)
+        assertFalse(mapped.can.manageGuild)
+    }
+
+    @Test
+    fun aChannelsKindAndDividerGoBothWays() {
+        val record = FfiChannel(
+            id = "c1", guildId = "g1", name = "news", kind = FfiChannelKind.DIVIDER, topic = null, position = 4u,
+            readOnly = true, markdown = false, divider = FfiDividerStyle.CENTERED, access = null, unread = false,
+            mentions = 0u, muted = true, ownMute = false,
+        )
+        val mapped = channel(record)
+        assertEquals(ChannelKind.Divider, mapped.kind)
+        assertEquals(DividerStyle.Centered, mapped.divider)
+        assertTrue(mapped.muted && !mapped.ownMute)
+        for (kind in ChannelKind.entries) assertEquals(kind, channelKind(ffiChannelKind(kind)))
+        assertEquals(FfiDividerStyle.TITLE, ffiDivider(DividerStyle.Title))
+    }
+
+    @Test
+    fun theRailSaysEachProbeAndACallItsPhase() {
+        val state = rail(FfiRailState(1u, "k2", mapOf("k1" to FfiServerReach.DOWN, "k2" to FfiServerReach.LOCAL), mapOf("k1" to "refused")))
+        assertEquals(ServerReach.Down, state.reach["k1"])
+        assertEquals(ServerReach.Local, state.reach["k2"])
+        assertEquals("refused", state.downReason["k1"])
+        val call = dmCall(FfiDmCall("call", "cd", "Ben", FfiCallPhase.RINGING, null, null))
+        assertEquals(CallPhase.Ringing, call.phase)
+        assertEquals(100, call.peerVolume)
+    }
+}

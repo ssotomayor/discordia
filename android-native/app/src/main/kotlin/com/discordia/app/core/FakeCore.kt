@@ -1,25 +1,54 @@
 package com.discordia.app.core
 
 import com.discordia.app.i18n.Language
+import com.discordia.app.model.AttachmentDraft
+import com.discordia.app.model.BackupSummary
+import com.discordia.app.model.BlobServers
+import com.discordia.app.model.CallOutcome
+import com.discordia.app.model.CallRecord
 import com.discordia.app.model.Channel
+import com.discordia.app.model.ChannelAccess
 import com.discordia.app.model.ChannelKind
+import com.discordia.app.model.ChannelPosition
 import com.discordia.app.model.ChatWindow
 import com.discordia.app.model.ConnectionStatus
+import com.discordia.app.model.Contact
+import com.discordia.app.model.DirectoryAnswer
+import com.discordia.app.model.DividerStyle
+import com.discordia.app.model.DmCall
+import com.discordia.app.model.DmImageStatus
+import com.discordia.app.model.DmLast
+import com.discordia.app.model.DmRow
 import com.discordia.app.model.FoundIdentity
+import com.discordia.app.model.Gif
 import com.discordia.app.model.Guild
 import com.discordia.app.model.Identity
 import com.discordia.app.model.IdentityDraft
 import com.discordia.app.model.KnownGuild
 import com.discordia.app.model.KnownServer
+import com.discordia.app.model.LastSession
 import com.discordia.app.model.Member
 import com.discordia.app.model.MentionCandidate
+import com.discordia.app.model.MyAccount
+import com.discordia.app.model.MyVoice
+import com.discordia.app.model.ProfileCard
+import com.discordia.app.model.RailState
 import com.discordia.app.model.RelayCount
+import com.discordia.app.model.Role
+import com.discordia.app.model.RulesPrompt
 import com.discordia.app.model.Selection
+import com.discordia.app.model.ServerReach
 import com.discordia.app.model.Session
+import com.discordia.app.model.Sticker
+import com.discordia.app.model.StickerShelf
+import com.discordia.app.model.SwitchPrompt
 import com.discordia.app.model.UnicodeEmoji
+import com.discordia.app.model.VoiceOccupant
+import java.io.File
 import java.security.MessageDigest
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +56,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Sample data in memory, for building screens before the Rust core exists. Main thread only. */
 class FakeCore(private val scope: CoroutineScope) : Core {
@@ -54,6 +84,7 @@ class FakeCore(private val scope: CoroutineScope) : Core {
 
     override suspend fun confirmIdentity(draft: IdentityDraft, displayName: String): Result<Unit> {
         delay(SHORT)
+        phrases[draft.pubkey] = draft.phrase
         return save(draft.pubkey, displayName, hasPhrase = true)
     }
 
@@ -66,7 +97,9 @@ class FakeCore(private val scope: CoroutineScope) : Core {
                     "Word count must be 12, 15, 18, 21, or 24",
             )
         }
-        return save(sha256(words.joinToString(" ")), displayName, hasPhrase = true)
+        val pubkey = sha256(words.joinToString(" "))
+        phrases[pubkey] = words.joinToString(" ")
+        return save(pubkey, displayName, hasPhrase = true)
     }
 
     override suspend fun importPrivateKey(key: String, displayName: String): Result<Unit> {
@@ -83,7 +116,8 @@ class FakeCore(private val scope: CoroutineScope) : Core {
         delay(SHORT)
         val found = identitiesFlow.value.firstOrNull { it.pubkey == pubkey }
             ?: return failure("that identity is no longer on this machine")
-        activeFlow.value = Identity(found.pubkey, found.npub, found.displayName, hasPhrase = true)
+        activeFlow.value = Identity(found.pubkey, found.npub, found.displayName, hasPhrase = true, avatar = FakeMedia.avatarOf(found.pubkey))
+        signedIn()
         return Result.success(Unit)
     }
 
@@ -96,11 +130,27 @@ class FakeCore(private val scope: CoroutineScope) : Core {
     private fun save(pubkey: String, displayName: String, hasPhrase: Boolean): Result<Unit> {
         val npub = "npub1" + pubkey.take(58)
         identitiesFlow.update { list -> sorted(list.filterNot { it.pubkey == pubkey } + FoundIdentity(pubkey, npub, displayName)) }
-        activeFlow.value = Identity(pubkey, npub, displayName, hasPhrase)
+        activeFlow.value = Identity(pubkey, npub, displayName, hasPhrase, avatar = FakeMedia.avatarOf(pubkey))
+        signedIn()
         return Result.success(Unit)
     }
 
-    override val relays: StateFlow<RelayCount> = MutableStateFlow(RelayCount(up = 3, total = 4)).asStateFlow()
+    private val phrases = HashMap<String, String>().apply { put(PEOPLE[0].pubkey, SAMPLE_PHRASE) }
+    private var callScheduled = false
+
+    private fun signedIn() {
+        if (callScheduled) return
+        callScheduled = true
+        call.scheduleIncoming(PEOPLE[1].pubkey, after = INCOMING_AFTER)
+    }
+
+    private val home = FakeHome(PEOPLE)
+    override val relays: StateFlow<RelayCount> = home.relays
+    override val lastSession: StateFlow<LastSession?> = home.lastSession
+    override val connectError: StateFlow<String?> = home.connectError.asStateFlow()
+    override val rendezvousServers: StateFlow<List<String>> = home.rendezvous
+    override val blobServers: StateFlow<BlobServers> = home.blobServers
+    override val googleDriveAvailable: Boolean = true
 
     private val knownFlow = MutableStateFlow(SERVERS.map { it.known })
     override val knownServers: StateFlow<List<KnownServer>> = knownFlow.asStateFlow()
@@ -111,98 +161,245 @@ class FakeCore(private val scope: CoroutineScope) : Core {
     private val connectionFlow = MutableStateFlow(ConnectionStatus.Disconnected)
     override val connection: StateFlow<ConnectionStatus> = connectionFlow.asStateFlow()
 
-    private val guildsFlow = MutableStateFlow<List<Guild>>(emptyList())
-    override val guilds: StateFlow<List<Guild>> = guildsFlow.asStateFlow()
-
-    private val channelsFlow = MutableStateFlow<List<Channel>>(emptyList())
-    override val channels: StateFlow<List<Channel>> = channelsFlow.asStateFlow()
-
-    private val membersFlow = MutableStateFlow<List<Member>>(emptyList())
-    override val members: StateFlow<List<Member>> = membersFlow.asStateFlow()
-
     private val selectionFlow = MutableStateFlow(Selection(dmMode = false, guildId = null, channelId = null))
     override val selection: StateFlow<Selection> = selectionFlow.asStateFlow()
+
+    private val workspace = FakeWorkspace(
+        PEOPLE,
+        me = { activeFlow.value },
+        operator = { sessionFlow.value?.isOperator == true },
+    )
+    override val guilds: StateFlow<List<Guild>> = workspace.guilds
+    override val channels: StateFlow<List<Channel>> = workspace.channels
+    override val members: StateFlow<List<Member>> = workspace.members
+    override val roles: StateFlow<List<Role>> = workspace.roles
+    override val voiceOccupants: StateFlow<List<VoiceOccupant>> = workspace.occupants
+    override val myVoice: StateFlow<MyVoice> = workspace.voice.asStateFlow()
+    override val myAccount: StateFlow<MyAccount?> = workspace.account
+    override val dms: StateFlow<List<DmRow>> = workspace.dms.asStateFlow()
+    private val requestFlow = MutableStateFlow(sampleRequests())
+    override val dmRequestList: StateFlow<List<DmRow>> = requestFlow.asStateFlow()
+    private val requestCount = MutableStateFlow(requestFlow.value.size)
+    override val dmRequests: StateFlow<Int> = requestCount.asStateFlow()
+    override val contacts: StateFlow<List<Contact>> = MutableStateFlow(
+        listOf(PEOPLE[0], PEOPLE[2], PEOPLE[5]).map { Contact(it.pubkey, it.name, FakeMedia.avatarOf(it.pubkey)) },
+    ).asStateFlow()
+    private val notificationFlow = MutableStateFlow<String?>(null)
+    override val dmNotificationOpen: StateFlow<String?> = notificationFlow.asStateFlow()
+
+    init {
+        workspace.dms.update { sampleInbox(it) }
+    }
+
+    private val call = FakeCall(
+        scope,
+        nameOf = { workspace.nameOf(it) },
+        avatarOf = { FakeMedia.avatarOf(it) },
+        onBusy = { busy -> workspace.updateVoice { it.copy(dmCall = busy) } },
+    )
+    override val dmCall: StateFlow<DmCall?> = call.call
+    override val micVolume: StateFlow<Int> = call.micVolume
+
+    private val blobs = FakeMedia().apply {
+        shape(FakeChat.SUNSET, 1600, 900)
+        file(FakeChat.NOTES, 245_000)
+        PEOPLE.forEach { person -> FakeMedia.bannerOf(person.pubkey)?.let { shape(it, 600, 240) } }
+    }
 
     private val fakeChat = FakeChat(
         scope,
         PEOPLE.map { it.pubkey to it.name },
         me = { activeFlow.value?.let { it.pubkey to it.displayName } },
         operator = { sessionFlow.value?.isOperator == true },
+        media = blobs,
+        guildName = { id -> workspace.guilds.value.firstOrNull { it.id == id }?.name.orEmpty() },
     )
     override val chat: StateFlow<ChatWindow?> = fakeChat.window
+    override val recentEmoji: StateFlow<List<String>> = fakeChat.recent
+
+    private val stickerFlow = MutableStateFlow(StickerShelf())
+    override val stickers: StateFlow<StickerShelf> = stickerFlow.asStateFlow()
+
+    private val railFlow = MutableStateFlow(RailState())
+    override val rail: StateFlow<RailState> = railFlow.asStateFlow()
+    private val switchFlow = MutableStateFlow<SwitchPrompt?>(null)
+    override val switchPrompt: StateFlow<SwitchPrompt?> = switchFlow.asStateFlow()
+    private val rulesFlow = MutableStateFlow<RulesPrompt?>(null)
+    override val rulesPrompt: StateFlow<RulesPrompt?> = rulesFlow.asStateFlow()
+    override val keepMyAccent: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
+    private val profileFlow = MutableStateFlow<ProfileCard?>(null)
+    override val profileCard: StateFlow<ProfileCard?> = profileFlow.asStateFlow()
+    private val dmProfileFlow = MutableStateFlow<ProfileCard?>(null)
+    override val dmProfile: StateFlow<ProfileCard?> = dmProfileFlow.asStateFlow()
+    private val toastFlow = MutableStateFlow<String?>(null)
+    override val errorToast: StateFlow<String?> = toastFlow.asStateFlow()
 
     private val remembered = mutableMapOf<String, String>()
     private var sessionJob: Job? = null
+    private var switchJob: Job? = null
+    private var pendingSwitch: Pair<String, String?>? = null
 
-    override fun connect(serverKey: String) {
+    override fun connect(serverKey: String) = connectTo(serverKey, guildId = null)
+
+    private fun connectTo(serverKey: String, guildId: String?) {
         val server = knownFlow.value.firstOrNull { it.key == serverKey } ?: return
         leave()
-        val sample = SERVERS.firstOrNull { it.known.key == serverKey } ?: adHoc(server)
-        sessionFlow.value = Session(server, isOperator = sample.operator)
+        home.connectError.value = null
+        home.remember(server.label)
+        val index = SERVERS.indexOfFirst { it.known.key == serverKey }
+        sessionFlow.value = Session(server, isOperator = SERVERS.getOrNull(index)?.operator == true)
         connectionFlow.value = ConnectionStatus.Connecting
+        val others = knownFlow.value.map { it.key }.filter { it != serverKey }
+        railFlow.value = RailState(dmUnread = unreadDms(), reach = others.associateWith { ServerReach.Checking })
         sessionJob = scope.launch {
             delay(CONNECT)
-            guildsFlow.value = sample.guilds
-            channelsFlow.value = sample.channels
+            if (server.route.contains(UNREACHABLE)) {
+                leave()
+                home.connectError.value = "Couldn't reach ${server.label}.\n\nquic: timed out after 10s\nroute: ${server.route}"
+                return@launch
+            }
+            if (index >= 0) workspace.load(index) else workspace.loadAdHocNamed(server.label)
             connectionFlow.value = ConnectionStatus.Ready
-            sample.guilds.firstOrNull()?.let { selectGuild(it.id) }
+            val known = SERVERS.map { it.known.key }.toSet()
+            railFlow.update { rail ->
+                rail.copy(
+                    reach = others.associateWith { if (it in known) ServerReach.Up else ServerReach.Down },
+                    downReason = others.filter { it !in known }.associateWith { "connection refused" },
+                )
+            }
+            val target = guildId?.takeIf { id -> workspace.guilds.value.any { it.id == id } } ?: workspace.defaultGuildId
+            target?.let { selectGuild(it) }
+            if (index == 1) {
+                rulesFlow.value = RulesPrompt("Makers", "1. Be kind.\n2. Share what you make, credit what you borrow.\n3. No spam or self-promotion.")
+            }
         }
     }
 
-    override fun joinByCode(code: String) {
+    override suspend fun joinByCode(code: String, rendezvous: String?): Result<Unit> {
         val trimmed = code.trim()
-        if (trimmed.isEmpty()) return
-        val key = "code:$RENDEZVOUS|$trimmed"
+        if (trimmed.isEmpty()) return Result.success(Unit)
+        val through = rendezvous ?: home.findCode(trimmed)
+            ?: return failure("No rendezvous in your list knows \u201c$trimmed\u201d. Check the code, or add the rendezvous your friend publishes on.")
+        val key = "code:$through|$trimmed"
         if (knownFlow.value.none { it.key == key }) {
-            knownFlow.update { it + KnownServer(key, trimmed, "Code $trimmed via ${RENDEZVOUS.substringAfter("://")}", emptyList()) }
+            knownFlow.update { it + KnownServer(key, trimmed, "Code $trimmed via ${through.substringAfter("://")}", emptyList()) }
         }
         connect(key)
+        return Result.success(Unit)
     }
 
-    override fun connectAddress(address: String) {
-        val typed = address.trim()
-        if (typed.isEmpty()) return
-        val key = "remote:$typed"
+    override suspend fun connectAddress(address: String): Result<Unit> {
+        val url = address.trim()
+        val host = url.substringAfter("://").substringBefore('/').substringBeforeLast(':')
+        if (url.startsWith("ws://") && host != "127.0.0.1" && host != "localhost" && host != "[::1]") {
+            return failure(
+                "$url would travel in the clear, readable by everyone on the way. Ask the host for their quic:// address, or use wss:// through a TLS proxy.",
+            )
+        }
+        if (!url.startsWith("quic://") && !url.startsWith("wss://") && !url.startsWith("ws://")) {
+            return failure("invalid URL: relative URL without a base")
+        }
+        val key = "remote:$url"
         if (knownFlow.value.none { it.key == key }) {
-            knownFlow.update { it + KnownServer(key, typed.substringAfter("://"), typed, emptyList()) }
+            knownFlow.update { it + KnownServer(key, host, url, emptyList()) }
         }
         connect(key)
+        return Result.success(Unit)
+    }
+
+    override fun reconnect() {
+        val label = home.lastSession.value?.label ?: return
+        knownFlow.value.firstOrNull { it.label == label }?.let { connect(it.key) }
+    }
+
+    override fun addRendezvous(url: String) = home.addRendezvous(url)
+    override fun removeRendezvous(url: String) = home.removeRendezvous(url)
+    override suspend fun discoverServers(): List<DirectoryAnswer> = home.discover()
+
+    // The account card.
+
+    override fun rename(displayName: String) {
+        val me = activeFlow.value ?: return
+        activeFlow.value = me.copy(displayName = displayName)
+        identitiesFlow.update { list -> sorted(list.map { if (it.pubkey == me.pubkey) it.copy(displayName = displayName) else it }) }
+    }
+
+    override fun signOut() {
+        leave()
+        call.end()
+        activeFlow.value = null
+    }
+
+    override suspend fun recoveryPhrase(): String? {
+        delay(SHORT)
+        return activeFlow.value?.pubkey?.let { phrases[it] }
+    }
+
+    override fun identityFilePath(): String? =
+        activeFlow.value?.let { "/data/user/0/com.discordia.app.debug/no_backup/discordia/identities/${it.pubkey}.json" }
+
+    override fun setEmojiServer(url: String?) = home.setEmoji(url)
+    override suspend fun addEmojiServer(address: String): Result<Unit> = home.addEmoji(address)
+    override fun removeBlobServer(url: String) = home.removeServer(url)
+    override fun setDmFileServer(url: String?) = home.setDmFiles(url)
+    override suspend fun addDmFileServer(address: String): Result<Unit> = home.addDmFiles(address)
+
+    // Google Drive.
+
+    override suspend fun backUpToGoogle(password: String?): Result<Unit> {
+        val me = activeFlow.value ?: return failure("Couldn't prepare the backup.")
+        return home.backUp(me.pubkey, me.displayName, password)
+    }
+
+    override suspend fun googleBackups(): Result<List<BackupSummary>> = home.list()
+
+    override suspend fun restoreFromGoogle(pubkey: String, password: String?): Result<Unit> {
+        val name = home.open(pubkey, password).getOrElse { return Result.failure(it) }
+        return save(pubkey, name, hasPhrase = false)
     }
 
     override fun disconnect() = leave()
 
-    override val error: StateFlow<String?> = MutableStateFlow<String?>(null).asStateFlow()
-    override fun dismissError() = Unit
     override fun onNetworkChanged() = Unit
     override fun onAppVisibility(resumed: Boolean) = Unit
 
     private fun leave() {
         sessionJob?.cancel()
+        switchJob?.cancel()
+        pendingSwitch = null
         fakeChat.close()
         sessionFlow.value = null
         connectionFlow.value = ConnectionStatus.Disconnected
-        guildsFlow.value = emptyList()
-        channelsFlow.value = emptyList()
-        membersFlow.value = emptyList()
+        workspace.clear()
+        // DM calls are the account's and outlive the server (trap 7).
+        if (call.call.value != null) workspace.updateVoice { it.copy(dmCall = true) }
         selectionFlow.value = Selection(dmMode = false, guildId = null, channelId = null)
+        railFlow.value = RailState()
+        switchFlow.value = null
+        rulesFlow.value = null
+        profileFlow.value = null
+        dmProfileFlow.value = null
+        toastFlow.value = null
     }
 
     override suspend fun selectGuild(guildId: String): String? {
         val channel = remembered[guildId]
-            ?: channelsFlow.value.filter { it.guildId == guildId && it.kind == ChannelKind.Text }
+            ?: channels.value.filter { it.guildId == guildId && it.kind == ChannelKind.Text }
                 .minWithOrNull(compareBy<Channel> { it.position }.thenBy { it.name })?.id
-        membersFlow.value = PEOPLE.mapIndexedNotNull { index, person ->
-            if ((index + guildId.length) % 4 == 3) null else Member(person.pubkey, person.name, online = index % 3 != 2, mobile = index % 5 == 1, bot = false)
-        }
+        workspace.select(guildId)
         selectionFlow.value = Selection(dmMode = false, guildId = guildId, channelId = null)
+        dmProfileFlow.value = null
         channel?.let(this::selectChannel)
         return channel
     }
 
     override fun selectChannel(channelId: String) {
-        val channel = channelsFlow.value.firstOrNull { it.id == channelId } ?: return
+        val channel = channels.value.firstOrNull { it.id == channelId } ?: return
         remembered[channel.guildId] = channelId
+        if (selectionFlow.value.guildId != channel.guildId) workspace.select(channel.guildId)
         selectionFlow.value = Selection(dmMode = false, guildId = channel.guildId, channelId = channelId)
+        dmProfileFlow.value = null
+        workspace.markRead(channelId)
         fakeChat.open(channel)
     }
 
@@ -215,40 +412,426 @@ class FakeCore(private val scope: CoroutineScope) : Core {
     override fun toggleBookmark(channelId: String, messageId: String) = fakeChat.toggleBookmark(channelId, messageId)
     override fun retry(messageId: String) = fakeChat.retry(messageId)
     override fun setTyping(channelId: String) = Unit
-    override fun markRead(channelId: String) = fakeChat.markRead(channelId)
+    override fun markRead(channelId: String) {
+        fakeChat.markRead(channelId)
+        workspace.markRead(channelId)
+    }
     override fun noteEmojiUsed(emoji: String) = fakeChat.noteEmojiUsed(emoji)
 
     override fun mentionCandidates(channelId: String): List<MentionCandidate> =
-        fakeChat.mentionCandidates(membersFlow.value.map { it.pubkey to it.name })
+        fakeChat.mentionCandidates(members.value.map { it.pubkey to it.name })
 
     override fun unicodeEmoji(): List<UnicodeEmoji> = FakeChat.UNICODE
 
-    private class Person(val name: String, val pubkey: String, val npub: String)
+    override suspend fun saveEmoji(shortcode: String, media: String, guildId: String): Result<Unit> = fakeChat.saveEmoji(shortcode, media)
+    override fun removeSavedEmoji(media: String) = fakeChat.removeSavedEmoji(media)
 
-    private class SampleServer(
-        val known: KnownServer,
-        val operator: Boolean,
-        val guilds: List<Guild>,
-        val channels: List<Channel>,
-    )
+    // Pictures.
+
+    override suspend fun media(sentinel: String): ByteArray? = blobs.preview(sentinel)
+    override suspend fun originalMedia(sentinel: String): ByteArray? = blobs.original(sentinel)
+    override suspend fun cachedMedia(sentinel: String): ByteArray? = blobs.cached(sentinel)
+
+    override suspend fun searchGifs(query: String): Result<List<Gif>> = fakeChat.searchGifs(query)
+    override suspend fun sendGif(channelId: String, gifId: String, replyTo: String?): Result<Unit> = fakeChat.sendGif(channelId, gifId, replyTo)
+
+    override fun refreshStickers() {
+        val guildId = selectionFlow.value.guildId ?: return
+        val held = stickerFlow.value.takeIf { it.guildId == guildId }?.stickers ?: FakeChat.STICKERS
+        stickerFlow.value = StickerShelf(guildId, held, canManage = sessionFlow.value?.isOperator == true, maxBytes = STICKER_BYTES)
+    }
+
+    override fun sendSticker(channelId: String, stickerId: String) {
+        stickerFlow.value.stickers.firstOrNull { it.id == stickerId }?.let { fakeChat.sendSticker(channelId, it) }
+    }
+
+    override fun deleteSticker(guildId: String, stickerId: String) {
+        stickerFlow.update { shelf -> shelf.copy(stickers = shelf.stickers.filterNot { it.id == stickerId }) }
+    }
+
+    override suspend fun createSticker(guildId: String, name: String, path: String): Result<Unit> {
+        val bytes = withContext(Dispatchers.IO) { File(path).readBytes() }
+        if (bytes.size > STICKER_BYTES) return failure("That sticker is over this community's ${STICKER_BYTES / 1000} KB limit. Zoom in or choose a smaller image.")
+        val code = name.trim().lowercase().replace(Regex("[^a-z0-9_]"), "_").take(32)
+        val sticker = Sticker("sticker-${bytes.size}-$code", code, blobs.store(bytes, "png"))
+        stickerFlow.update { it.copy(stickers = it.stickers + sticker) }
+        return Result.success(Unit)
+    }
+
+    override suspend fun prepareAttachment(channelId: String, path: String, name: String?, image: Boolean): Result<AttachmentDraft> =
+        fakeChat.prepareAttachment(path, name, image)
+
+    override suspend fun sendAttachment(
+        channelId: String,
+        text: String,
+        replyTo: String?,
+        attachment: AttachmentDraft,
+        viewOnce: Boolean,
+    ): Result<Unit> = fakeChat.sendAttachment(channelId, text, replyTo, attachment)
+
+    // The rail.
+
+    override fun selectDms() {
+        val current = selectionFlow.value
+        current.channelId?.takeIf { !current.dmMode }?.let { id -> current.guildId?.let { remembered[it] = id } }
+        val preferred = workspace.dms.value.firstOrNull { it.channelId == current.channelId }
+            ?: workspace.dms.value.firstOrNull()
+        selectionFlow.value = Selection(dmMode = true, guildId = current.guildId, channelId = preferred?.channelId)
+        showDm(preferred?.channelId)
+        refreshDmProfile()
+    }
+
+    override fun requestSwitch(serverKey: String, guildId: String?) {
+        if (pendingSwitch == (serverKey to guildId)) return
+        switchJob?.cancel()
+        pendingSwitch = serverKey to guildId
+        switchFlow.value = null
+        railFlow.update { it.copy(switchingTo = serverKey) }
+        switchJob = scope.launch {
+            delay(PROBE)
+            val voice = workspace.voice.value
+            if (voice.channelId != null) {
+                val label = knownFlow.value.firstOrNull { it.key == serverKey }?.label ?: serverKey
+                switchFlow.value = SwitchPrompt(label, voice.channelName ?: "voice", hostingOthers = null)
+            } else {
+                confirmSwitch()
+            }
+        }
+    }
+
+    override fun confirmSwitch() {
+        val (key, guild) = pendingSwitch ?: return
+        connectTo(key, guild)
+    }
+
+    override fun cancelSwitch() {
+        switchJob?.cancel()
+        pendingSwitch = null
+        switchFlow.value = null
+        railFlow.update { it.copy(switchingTo = null) }
+    }
+
+    override fun setGuildMuted(guildId: String, muted: Boolean) = workspace.setGuildMuted(guildId, muted)
+    override fun setDefaultGuild(guildId: String?) = workspace.setDefault(guildId)
+    override fun transferOwnership(guildId: String, newOwnerPubkey: String) = workspace.transfer(guildId, newOwnerPubkey)
+    override fun deleteGuild(guildId: String) = dropGuild(guildId)
+    override fun leaveGuild(guildId: String) = dropGuild(guildId)
+
+    private fun dropGuild(guildId: String) {
+        workspace.drop(guildId)
+        remembered.remove(guildId)
+        if (selectionFlow.value.guildId == guildId) {
+            fakeChat.close()
+            val next = workspace.defaultGuildId
+            if (next != null) selectGuild(next) else selectionFlow.value = Selection(dmMode = false, guildId = null, channelId = null)
+        }
+    }
+
+    override fun acceptRules() {
+        rulesFlow.value = null
+    }
+
+    override fun declineRules() {
+        rulesFlow.value = null
+    }
+
+    // The channel column.
+
+    override fun createChannel(guildId: String, name: String, kind: ChannelKind, divider: DividerStyle) =
+        workspace.createChannel(guildId, name, kind, divider)
+
+    override fun updateChannel(channelId: String, name: String, topic: String?, divider: DividerStyle?) =
+        workspace.updateChannel(channelId, name, topic, divider)
+
+    override fun setChannelReadOnly(channelId: String, readOnly: Boolean) = workspace.setReadOnly(channelId, readOnly)
+    override fun setChannelMarkdown(channelId: String, markdown: Boolean) = workspace.setMarkdown(channelId, markdown)
+
+    override fun deleteChannel(channelId: String) {
+        workspace.deleteChannel(channelId)
+        remembered.values.remove(channelId)
+        if (selectionFlow.value.channelId == channelId && !selectionFlow.value.dmMode) {
+            fakeChat.close()
+            selectionFlow.update { it.copy(channelId = null) }
+        }
+        if (workspace.voice.value.channelId == channelId) workspace.leave()
+    }
+
+    override fun reorderChannels(guildId: String, positions: List<ChannelPosition>) = workspace.reorder(positions)
+    override fun setChannelAccess(channelId: String, access: ChannelAccess?) = workspace.setAccess(channelId, access)
+    override fun setChannelMuted(channelId: String, muted: Boolean) = workspace.setChannelMuted(channelId, muted)
+
+    // DMs.
+
+    override fun openDm(channelId: String) {
+        val current = selectionFlow.value
+        workspace.dms.update { list -> list.map { if (it.channelId == channelId) it.copy(unread = 0) else it } }
+        requestFlow.update { list -> list.map { if (it.channelId == channelId) it.copy(unread = 0) else it } }
+        railFlow.update { it.copy(dmUnread = unreadDms()) }
+        selectionFlow.value = Selection(dmMode = true, guildId = current.guildId, channelId = channelId)
+        showDm(channelId)
+        refreshDmProfile()
+    }
+
+    private fun showDm(channelId: String?) {
+        val inbox = workspace.dms.value.firstOrNull { it.channelId == channelId }
+        val row = inbox ?: requestFlow.value.firstOrNull { it.channelId == channelId }
+        if (row == null) {
+            fakeChat.close()
+            return
+        }
+        fakeChat.openDm(row.channelId, row.peerPubkey, row.name, accepted = inbox != null)
+    }
+
+    override fun startDm(pubkey: String) {
+        val held = workspace.dms.value.firstOrNull { it.peerPubkey == pubkey }
+        if (held != null) {
+            openDm(held.channelId)
+            return
+        }
+        val row = DmRow("dm-" + pubkey.take(8), pubkey, workspace.nameOf(pubkey), unread = 0, muted = false, avatar = FakeMedia.avatarOf(pubkey))
+        workspace.dms.update { listOf(row) + it }
+        openDm(row.channelId)
+    }
+
+    override fun forgetDm(pubkey: String) {
+        val gone = workspace.dms.value.firstOrNull { it.peerPubkey == pubkey } ?: return
+        workspace.dms.update { list -> list.filterNot { it.peerPubkey == pubkey } }
+        railFlow.update { it.copy(dmUnread = unreadDms()) }
+        if (selectionFlow.value.channelId == gone.channelId) {
+            fakeChat.close()
+            selectionFlow.update { it.copy(channelId = null) }
+        }
+        refreshDmProfile()
+    }
+
+    override fun acceptDm(pubkey: String) {
+        val row = requestFlow.value.firstOrNull { it.peerPubkey == pubkey } ?: return
+        dropRequest(pubkey)
+        workspace.dms.update { listOf(row) + it }
+        fakeChat.setAccepted(row.channelId, accepted = true)
+        railFlow.update { it.copy(dmUnread = unreadDms()) }
+    }
+
+    override fun ignoreDm(pubkey: String) = dropRequest(pubkey)
+
+    override fun blockDm(pubkey: String) {
+        dropRequest(pubkey)
+        forgetDm(pubkey)
+    }
+
+    private fun dropRequest(pubkey: String) {
+        val gone = requestFlow.value.firstOrNull { it.peerPubkey == pubkey } ?: return
+        requestFlow.update { list -> list.filterNot { it.peerPubkey == pubkey } }
+        requestCount.value = requestFlow.value.size
+        if (selectionFlow.value.channelId == gone.channelId && workspace.dms.value.none { it.peerPubkey == pubkey }) {
+            fakeChat.close()
+            selectionFlow.update { it.copy(channelId = null) }
+        }
+    }
+
+    override fun setDmMuted(channelId: String, muted: Boolean) =
+        workspace.dms.update { list -> list.map { if (it.channelId == channelId) it.copy(muted = muted) else it } }
+
+    override fun dmNotificationHandled() {
+        notificationFlow.value = null
+    }
+
+    // Encrypted DM pictures: drawn like any fake picture, from a sentinel made of the message id.
+
+    override fun watchDmImage(messageId: String, watching: Boolean) {
+        if (!watching) return
+        val image = fakeChat.rowOf(messageId)?.dmImage ?: return
+        if (!image.viewOnce && image.accepted && image.status == DmImageStatus.Waiting) loadDmImage(messageId)
+    }
+
+    private fun loadDmImage(messageId: String) {
+        fakeChat.updateRow(messageId) { row -> row.copy(dmImage = row.dmImage?.copy(status = DmImageStatus.Loading, error = null)) }
+        scope.launch {
+            delay(CONNECT)
+            fakeChat.updateRow(messageId) { row -> row.copy(dmImage = row.dmImage?.copy(status = DmImageStatus.Ready)) }
+        }
+    }
+
+    override suspend fun dmImage(messageId: String, original: Boolean): ByteArray? {
+        val sentinel = FakeMedia.sentinel("dm:$messageId", "png")
+        fakeChat.rowOf(messageId)?.dmImage?.let { image ->
+            if (image.width != null && image.height != null) blobs.shape(sentinel, image.width, image.height)
+        }
+        return if (original) blobs.original(sentinel) else blobs.preview(sentinel)
+    }
+
+    override fun retryDmImage(messageId: String) = loadDmImage(messageId)
+
+    override fun cancelDmImage(messageId: String) {
+        val row = fakeChat.rowOf(messageId) ?: return
+        fakeChat.delete(row.channelId, messageId)
+    }
+
+    override suspend fun openViewOnce(channelId: String, messageId: String): Result<ByteArray> {
+        delay(CONNECT)
+        val bytes = blobs.original(FakeMedia.sentinel("dm:$messageId", "png"))
+        if (bytes == null) {
+            toastFlow.value = "This picture was already opened."
+            return Result.failure(CoreError("This picture was already opened."))
+        }
+        fakeChat.delete(channelId, messageId)
+        return Result.success(bytes)
+    }
+
+    // DM calls.
+
+    override fun startCall(peer: String) = call.start(peer)
+    override fun acceptCall() = call.accept()
+    override fun declineCall() = call.end()
+    override fun endCall() = call.end()
+    override fun setMicVolume(percent: Int) = call.setMic(percent)
+    override fun setUserMuted(pubkey: String, muted: Boolean) = call.setPeerMuted(pubkey, muted)
+
+    /** The sample inbox: a preview of every kind, newest first once sorted. */
+    private fun sampleInbox(held: List<DmRow>): List<DmRow> {
+        val now = System.currentTimeMillis()
+        val lasts = listOf(
+            DmLast(now - 4 * MINUTE, mine = false, content = "see you **tonight**", plain = "see you tonight", image = false),
+            DmLast(now - 3 * HOUR, mine = true, content = "", plain = "", image = true),
+            DmLast(now - 26 * HOUR, mine = true, content = "", plain = "", image = false, call = CallRecord(CallOutcome.Answered, outgoing = true)),
+        )
+        val more = listOf(PEOPLE[3], PEOPLE[5]).map { person ->
+            DmRow("dm-" + person.pubkey.take(8), person.pubkey, person.name, unread = 0, muted = false, avatar = FakeMedia.avatarOf(person.pubkey))
+        }
+        val extra = listOf(
+            DmLast(now - 50 * MINUTE, mine = false, content = "", plain = "", image = false, call = CallRecord(CallOutcome.Missed, outgoing = false)),
+            null,
+        )
+        return held.mapIndexed { i, row -> row.copy(last = lasts.getOrNull(i)) } + more.mapIndexed { i, row -> row.copy(last = extra[i]) }
+    }
+
+    private fun sampleRequests(): List<DmRow> {
+        val now = System.currentTimeMillis()
+        return listOf(PEOPLE[6], PEOPLE[7]).mapIndexed { i, person ->
+            DmRow(
+                "dm-" + person.pubkey.take(8),
+                person.pubkey,
+                person.name,
+                unread = 1 - i,
+                muted = false,
+                avatar = FakeMedia.avatarOf(person.pubkey),
+                last = DmLast(now - (i + 1) * 2 * HOUR, mine = false, content = if (i == 0) "hi! saw you in **Makers**" else "is this the right key?", plain = "", image = false),
+            )
+        }
+    }
+
+    private fun unreadDms(): Int = workspace.dms.value.sumOf { it.unread }
+
+    private fun refreshDmProfile() {
+        val current = selectionFlow.value
+        if (!current.dmMode) {
+            dmProfileFlow.value = null
+            return
+        }
+        val dm = workspace.dms.value.firstOrNull { it.channelId == current.channelId } ?: workspace.dms.value.firstOrNull()
+        dmProfileFlow.value = dm?.let { workspace.profile(it.peerPubkey, inGuild = false) }
+    }
+
+    // Voice: enough state to see the panel and the rows change.
+
+    override fun joinVoice(channelId: String) {
+        if (workspace.voice.value.dmCall) {
+            toastFlow.value = "End your DM call before joining a voice channel."
+            return
+        }
+        workspace.join(channelId)
+        scope.launch {
+            delay(SHORT * 2)
+            workspace.connected()
+        }
+    }
+
+    override fun leaveVoice() = workspace.leave()
+    override fun toggleMute() = workspace.updateVoice { it.copy(muted = !it.muted) }
+    override fun toggleDeafen() = workspace.updateVoice { it.copy(deafened = !it.deafened) }
+    override fun toggleCamera() = workspace.updateVoice { it.copy(cameraOn = !it.cameraOn, cameraStarting = false) }
+    override fun toggleScreenShare() = workspace.updateVoice { it.copy(sharing = !it.sharing) }
+    override fun toggleSoundboard() = workspace.updateVoice { it.copy(soundboardOpen = !it.soundboardOpen) }
+    override fun toggleWatchScreen(pubkey: String) = workspace.toggleWatch(screen = true, pubkey)
+    override fun toggleWatchCamera(pubkey: String) = workspace.toggleWatch(screen = false, pubkey)
+    override fun setUserVolume(pubkey: String, percent: Int) {
+        workspace.setVolume(pubkey, percent)
+        call.setPeerVolume(pubkey, percent)
+    }
+
+    // Members.
+
+    override suspend fun membersOf(guildId: String): List<Member> = workspace.membersOf(guildId)
+    override fun kick(guildId: String, pubkey: String) = workspace.removeMember(guildId, pubkey)
+    override fun ban(guildId: String, pubkey: String) = workspace.removeMember(guildId, pubkey)
+
+    override fun setRole(guildId: String, pubkey: String, roleId: String, assigned: Boolean) {
+        workspace.setRole(guildId, pubkey, roleId, assigned)
+        refreshProfile()
+    }
+
+    override fun addXp(guildId: String, pubkey: String, delta: Long) {
+        workspace.addXp(guildId, pubkey, delta)
+        refreshProfile()
+    }
+
+    override fun setXp(guildId: String, pubkey: String, xp: Long) {
+        workspace.setXp(guildId, pubkey, xp)
+        refreshProfile()
+    }
+
+    override fun disconnectVoice(guildId: String, pubkey: String) = workspace.disconnect(guildId, pubkey)
+
+    // Profiles.
+
+    override fun openProfile(pubkey: String) {
+        profileFlow.value = workspace.profile(pubkey, inGuild = true)
+    }
+
+    override fun closeProfile() {
+        profileFlow.value = null
+    }
+
+    override fun setContact(pubkey: String, keep: Boolean) {
+        workspace.toggleContact(pubkey, keep)
+        refreshProfile()
+        refreshDmProfile()
+    }
+
+    private fun refreshProfile() {
+        profileFlow.value?.let { profileFlow.value = workspace.profile(it.pubkey, inGuild = true) }
+    }
+
+    override fun dismissToast() {
+        toastFlow.value = null
+    }
+
+    private class SampleServer(val known: KnownServer, val operator: Boolean)
 
     private companion object {
         const val SHORT = 250L
+        const val STICKER_BYTES = 2L * 1024 * 1024
         const val CONNECT = 700L
-        const val RENDEZVOUS = "wss://rendezvous.discordia.world"
+        const val PROBE = 500L
+        const val RENDEZVOUS = FakeHome.RENDEZVOUS
+        const val UNREACHABLE = "down.example"
+        const val MINUTE = 60_000L
+        const val HOUR = 3_600_000L
+        const val INCOMING_AFTER = 25_000L
+        const val SAMPLE_PHRASE = "ember forest garden harbor island jungle kettle lantern meadow orbit pepper quartz"
         const val HEX_DIGITS = "0123456789abcdefABCDEF"
 
         val PEOPLE = listOf(
-            Person("ana", "5b6946cdc5a45d9b6c04101c0a5261a275e75379ae5ee91c49f9b6c6ae3a791a", "npub1td55dnw953wekmqyzqwq55np5f67w5me4e0wj8zflxmvdt360ydqrt7val"),
-            Person("bruno", "4d09f7d6ccedfb21180ccf8de9a2368a1290bc6e8415c3c1f21e28ba982ddd2b", "npub1f5yl04kvahajzxqve7x7ng3k3gffp0rwss2u8s0jrc5t4xpdm54sj7dugr"),
-            Person("chiara", "54e9048f5f00d5c6dccc9246f87c7c145302110d7fb6afa0975748f98786822e", "npub12n5sfr6lqr2udhxvjfr0slruz3fsyygd07m2lgyh2ay0npuxsghqux6qr9"),
-            Person("dmitri", "5a7ee135e9146706d015e5112e227bc2f2374c39b7a699d74baa2dcde4a62f81", "npub1tflwzd0fz3nsd5q4u5gjugnmcterwnpek7nfn46t4gkume9x97qskmnep2"),
-            Person("emeka", "bf7b5138d9b93ae5497191e443aa225634cb705470a57c6d757647ac969c7caf", "npub1haa4zwxehyaw2jt3j8jy823z2c6vkuz5wzjhcmt4wer6e95u0jhs0qu73h"),
-            Person("fumiko", "b4ab0d03e0a22ae45da3e5766f6729c3c3cdfab330043018aa078ad353fd0325", "npub1kj4s6qlq5g4wghdru4mx7eefc0pum74nxqzrqx92q79dx5laqvjsn0gnjc"),
-            Person("gael", "9217052325a7ccf7b196c8b536364f90f42a712a89b35ede76b9ba9a9dc9d8bc", "npub1jgts2ge95lx00vvkez6nvdj0jr6z5uf23xe4ahnkhxaf48wfmz7ql7cxt4"),
-            Person("hana", "7d8bd56a85793c057682d29b0df11faf5c7996150fc1ba3d17bfe2aaf3607611", "npub10k9a26590y7q2a5z62dsmugl4aw8n9s4plqm50ghhl324umqwcgs2ldx9j"),
-            Person("ines", "fd713cb6c75a5a4f7273067832936dd8c2446b6bcb892e13ae9f057e98d95c4f", "npub1l4cnedk8tfdy7unnqeur9ymdmrpyg6mtewyjuyawnuzhaxxet38sq4gvjn"),
-            Person("jun", "f001bc6721ba44f66c5be44d25bc77934065cb64844534a5ef57ad3167dfa1e6", "npub17qqmceephfz0vmzmu3xjt0rhjdqxtjmys3znff0027knze7l58nq0p66v0"),
+            FakePerson("ana", "5b6946cdc5a45d9b6c04101c0a5261a275e75379ae5ee91c49f9b6c6ae3a791a", "npub1td55dnw953wekmqyzqwq55np5f67w5me4e0wj8zflxmvdt360ydqrt7val"),
+            FakePerson("bruno", "4d09f7d6ccedfb21180ccf8de9a2368a1290bc6e8415c3c1f21e28ba982ddd2b", "npub1f5yl04kvahajzxqve7x7ng3k3gffp0rwss2u8s0jrc5t4xpdm54sj7dugr"),
+            FakePerson("chiara", "54e9048f5f00d5c6dccc9246f87c7c145302110d7fb6afa0975748f98786822e", "npub12n5sfr6lqr2udhxvjfr0slruz3fsyygd07m2lgyh2ay0npuxsghqux6qr9"),
+            FakePerson("dmitri", "5a7ee135e9146706d015e5112e227bc2f2374c39b7a699d74baa2dcde4a62f81", "npub1tflwzd0fz3nsd5q4u5gjugnmcterwnpek7nfn46t4gkume9x97qskmnep2"),
+            FakePerson("emeka", "bf7b5138d9b93ae5497191e443aa225634cb705470a57c6d757647ac969c7caf", "npub1haa4zwxehyaw2jt3j8jy823z2c6vkuz5wzjhcmt4wer6e95u0jhs0qu73h"),
+            FakePerson("fumiko", "b4ab0d03e0a22ae45da3e5766f6729c3c3cdfab330043018aa078ad353fd0325", "npub1kj4s6qlq5g4wghdru4mx7eefc0pum74nxqzrqx92q79dx5laqvjsn0gnjc"),
+            FakePerson("gael", "9217052325a7ccf7b196c8b536364f90f42a712a89b35ede76b9ba9a9dc9d8bc", "npub1jgts2ge95lx00vvkez6nvdj0jr6z5uf23xe4ahnkhxaf48wfmz7ql7cxt4"),
+            FakePerson("hana", "7d8bd56a85793c057682d29b0df11faf5c7996150fc1ba3d17bfe2aaf3607611", "npub10k9a26590y7q2a5z62dsmugl4aw8n9s4plqm50ghhl324umqwcgs2ldx9j"),
+            FakePerson("ines", "fd713cb6c75a5a4f7273067832936dd8c2446b6bcb892e13ae9f057e98d95c4f", "npub1l4cnedk8tfdy7unnqeur9ymdmrpyg6mtewyjuyawnuzhaxxet38sq4gvjn"),
+            FakePerson("jun", "f001bc6721ba44f66c5be44d25bc77934065cb64844534a5ef57ad3167dfa1e6", "npub17qqmceephfz0vmzmu3xjt0rhjdqxtjmys3znff0027knze7l58nq0p66v0"),
         )
 
         val WORDS = listOf(
@@ -257,49 +840,23 @@ class FakeCore(private val scope: CoroutineScope) : Core {
             "umbrella", "velvet", "window", "yellow",
         )
 
-        fun sampleChannels(guildId: String): List<Channel> = listOf(
-            Channel("$guildId/lobby", guildId, "Lobby", ChannelKind.Divider, null, 0),
-            Channel("$guildId/general", guildId, "general", ChannelKind.Text, "Say hello", 1),
-            Channel("$guildId/clips", guildId, "clips", ChannelKind.Text, null, 2),
-            Channel("$guildId/voice", guildId, "Hangout", ChannelKind.Voice, null, 3),
-            Channel("$guildId/later", guildId, "Later", ChannelKind.Divider, null, 4),
-            Channel("$guildId/planning", guildId, "planning", ChannelKind.Text, "Dates and places", 5),
-            Channel("$guildId/late-night", guildId, "Late night", ChannelKind.Voice, null, 6),
+        val SERVERS = listOf(
+            SampleServer(
+                KnownServer(
+                    "code:$RENDEZVOUS|purple-fox-42", "purple-fox-42",
+                    "Code purple-fox-42 via ${RENDEZVOUS.substringAfter("://")}",
+                    listOf(KnownGuild("g-night", "Friday Game Night", null), KnownGuild("g-books", "Book Club", null)),
+                ),
+                operator = true,
+            ),
+            SampleServer(
+                KnownServer(
+                    "remote:wss://chat.example.org", "chat.example.org", "wss://chat.example.org",
+                    listOf(KnownGuild("g-makers", "Makers", null, FakeMedia.sentinel("icon:g-makers", "png"))),
+                ),
+                operator = false,
+            ),
         )
-
-        fun guild(id: String, name: String, owner: Person?) = Guild(id, name, null, owner?.pubkey ?: "")
-
-        fun adHoc(server: KnownServer): SampleServer {
-            val guild = guild("${server.key}#guild", server.label, null)
-            return SampleServer(server, operator = false, listOf(guild), sampleChannels(guild.id))
-        }
-
-        val SERVERS: List<SampleServer> = run {
-            val night = guild("g-night", "Friday Game Night", PEOPLE[0])
-            val books = guild("g-books", "Book Club", PEOPLE[2])
-            val makers = guild("g-makers", "Makers", PEOPLE[4])
-            listOf(
-                SampleServer(
-                    KnownServer(
-                        "code:$RENDEZVOUS|purple-fox-42", "purple-fox-42",
-                        "Code purple-fox-42 via ${RENDEZVOUS.substringAfter("://")}",
-                        listOf(KnownGuild(night.id, night.name, null), KnownGuild(books.id, books.name, null)),
-                    ),
-                    operator = true,
-                    guilds = listOf(night, books),
-                    channels = sampleChannels(night.id) + sampleChannels(books.id),
-                ),
-                SampleServer(
-                    KnownServer(
-                        "remote:wss://chat.example.org", "chat.example.org", "wss://chat.example.org",
-                        listOf(KnownGuild(makers.id, makers.name, null)),
-                    ),
-                    operator = false,
-                    guilds = listOf(makers),
-                    channels = sampleChannels(makers.id),
-                ),
-            )
-        }
 
         fun sorted(list: List<FoundIdentity>) =
             list.sortedWith(compareBy<FoundIdentity> { it.displayName.lowercase() }.thenBy { it.pubkey })

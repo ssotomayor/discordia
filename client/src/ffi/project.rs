@@ -470,6 +470,8 @@ pub struct ChatWindow {
     pub name: String,
     pub topic: Option<String>,
     pub is_dm: bool,
+    /// A DM's other person, whom the header's call button rings.
+    pub dm_peer: Option<String>,
     pub loading: bool,
     /// Oldest first.
     pub rows: Vec<MessageRow>,
@@ -1540,6 +1542,7 @@ pub(crate) fn chat_window(
         },
         topic: channel.and_then(|c| c.topic.clone()),
         is_dm: dm.is_some(),
+        dm_peer: dm.map(|d| d.other_pubkey.clone()),
         loading: crate::chat_view::history_loading(s, channel_id, dm.is_some(), false),
         rows: held.iter().map(|m| message_row(s, m, cx)).collect(),
         has_older: if dm.is_some() {
@@ -1936,7 +1939,7 @@ mod tests {
         let settings = crate::settings::ClientSettings::default();
         let window = chat_window(&s, &settings, channel, Some(&me), &NO_BOOKMARKS);
         assert_eq!(window.name, "general");
-        assert!(!window.is_dm);
+        assert!(!window.is_dm && window.dm_peer.is_none());
         assert_eq!(window.topic.as_deref(), Some("hello"));
         assert_eq!(window.first_unread_id, Some(newer.id.to_string()));
         assert_eq!(window.quick_reactions.len(), 4);
@@ -2414,6 +2417,7 @@ mod tests {
         let window = chat_window(&s, &settings, channel, None, &NO_BOOKMARKS);
         assert!(window.is_dm && window.can_send && window.loading_older && !window.stickers);
         assert_eq!(window.name, s.display_name(&peer));
+        assert_eq!(window.dm_peer.as_deref(), Some(peer.as_str()));
         assert_eq!(window.rows[0].delivery, Some(Delivery::Pending));
         assert!(window.rows[0].mine && window.rows[0].can_edit && !window.rows[0].can_pin);
         assert!(!window.rows[0].can_bookmark, "no store loaded");

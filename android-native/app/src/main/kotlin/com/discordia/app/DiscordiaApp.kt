@@ -5,6 +5,7 @@ import com.discordia.app.core.Core
 import com.discordia.app.core.PlatformEvents
 import com.discordia.app.core.RealCore
 import com.discordia.app.i18n.CatalogLoader
+import com.discordia.app.media.Pictures
 import com.discordia.app.platform.AndroidPlatform
 import com.discordia.app.platform.CoreEvents
 import com.discordia.app.platform.CorePlatform
@@ -37,6 +38,7 @@ class DiscordiaApp : Application() {
     }
     val core: Core by lazy { RealCore(scope, CorePlatform(platform)).also { started = it } }
     val catalog: CatalogLoader by lazy { CatalogLoader(assets, scope) }
+    val pictures: Pictures by lazy { Pictures(this, core) }
 
     override fun onCreate() {
         super.onCreate()

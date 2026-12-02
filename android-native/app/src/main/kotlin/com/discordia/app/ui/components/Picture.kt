@@ -1,0 +1,123 @@
+package com.discordia.app.ui.components
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.decode.BitmapFactoryDecoder
+import coil.request.ImageRequest
+import coil.size.Size
+import com.discordia.app.media.DmImageRequest
+import com.discordia.app.media.HeldRequest
+import com.discordia.app.media.LocalPictures
+import com.discordia.app.media.MediaRequest
+import com.discordia.app.media.MediaVariant
+import com.discordia.app.media.PictureSource
+import com.discordia.app.theme.Ember
+import java.io.File
+
+/** Where a picture's load stands; [Ready] carries its own size, which is unknown for some painters. */
+sealed interface PictureState {
+    data object Loading : PictureState
+    data class Ready(val width: Float, val height: Float) : PictureState
+    data object Failed : PictureState
+}
+
+/**
+ * Decoded no larger than [modifier] draws it, unless [fullSize] (the viewer zooms 8×). [still] holds
+ * an animated one on its first frame, as `data-gif-hover` does on a screen that never hovers.
+ */
+@Composable
+fun Picture(
+    source: PictureSource?,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    variant: MediaVariant = MediaVariant.Preview,
+    contentScale: ContentScale = ContentScale.Fit,
+    still: Boolean = false,
+    fullSize: Boolean = false,
+    attempt: Int = 0,
+    onState: (PictureState) -> Unit = {},
+) {
+    val loader = LocalPictures.current ?: return
+    if (source == null) return
+    val context = LocalContext.current
+    val request = remember(source, variant, still, fullSize, attempt) {
+        val data: Any = when (source) {
+            is PictureSource.Media -> MediaRequest(source.sentinel, variant, still, attempt)
+            is PictureSource.Giphy -> source.url
+            is PictureSource.Local -> File(source.path)
+            is PictureSource.DmImage -> DmImageRequest(source.messageId, variant == MediaVariant.Original, attempt)
+            is PictureSource.Held -> HeldRequest(source.bytes)
+        }
+        ImageRequest.Builder(context)
+            .data(data)
+            .apply {
+                if (still) decoderFactory(BitmapFactoryDecoder.Factory())
+                if (fullSize) size(Size.ORIGINAL)
+            }
+            .build()
+    }
+    val latest by rememberUpdatedState(onState)
+    AsyncImage(
+        model = request,
+        contentDescription = contentDescription,
+        imageLoader = loader,
+        modifier = modifier,
+        onState = { latest(it.toPicture()) },
+        contentScale = contentScale,
+    )
+}
+
+private fun AsyncImagePainter.State.toPicture(): PictureState = when (this) {
+    is AsyncImagePainter.State.Success -> painter.intrinsicSize.let { PictureState.Ready(it.width, it.height) }
+    is AsyncImagePainter.State.Error -> PictureState.Failed
+    else -> PictureState.Loading
+}
+
+/** `profiles::Avatar`: the picture the core resolved, else (and until it draws) the name's first letter in accent. */
+@Composable
+fun Avatar(
+    picture: String?,
+    name: String,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    fontSize: Float = 12f,
+    description: String? = null,
+) {
+    val colors = Ember.colors
+    val shape = RoundedCornerShape(6.dp)
+    val source = remember(picture) { PictureSource.of(picture) }
+    var shown by remember(source) { mutableStateOf(false) }
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .border(1.dp, colors.border, shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!shown) Text(initialOf(name), color = colors.accent, fontSize = fontSize.sp, fontWeight = FontWeight.Medium)
+        Picture(source, description, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) { shown = it is PictureState.Ready }
+    }
+}
+
+fun initialOf(name: String): String = name.firstOrNull()?.let { if (it in 'a'..'z') it - 32 else it }?.toString() ?: "?"

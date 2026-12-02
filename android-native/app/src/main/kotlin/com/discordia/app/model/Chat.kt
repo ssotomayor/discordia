@@ -35,7 +35,12 @@ data class ChatWindow(
     val gifs: Boolean,
     /** `!is_dm && server_chat_tools`. */
     val stickers: Boolean,
-)
+    /** A DM's other person, whom the header's call button rings. */
+    val dmPeer: String? = null,
+) {
+    /** `file_guild`: the attach menu's File item has the stickers' condition. */
+    val files: Boolean get() = stickers
+}
 
 @Immutable
 data class MessageRow(
@@ -82,6 +87,14 @@ data class MessageRow(
     /** A bookmark store is loaded and idle for this conversation. */
     val canBookmark: Boolean,
     val bookmarked: Boolean,
+    /** The author's picture as `Avatar` resolves it; null draws the initial. */
+    val authorAvatar: String? = null,
+    /** `giphy::embed_url` when the whole text is one GIPHY link (`message_gif`): drawn instead of the text. */
+    val gif: String? = null,
+    /** An encrypted DM picture: drawn in place of [content], which is not shown. */
+    val dmImage: DmImage? = null,
+    /** A call-history entry (`CallHistoryRow`): the row draws only this. */
+    val call: CallRecord? = null,
 )
 
 /** `LevelTier`: drawn as its emoji beside the name. */
@@ -96,6 +109,7 @@ data class ReplyPreview(
     val nameColor: Long,
     /** Already `markup::plain`. */
     val excerpt: String,
+    val authorAvatar: String? = null,
 )
 
 /** One emoji's pill. [others] are the other reactors' resolved names, at most 12, for the label. */
@@ -123,14 +137,47 @@ enum class MessageCard { Poll, EventNotice }
 /** `nostr::delivery::Delivery`. */
 enum class Delivery { Pending, Accepted, Failed }
 
-/** A guild's emoji, or a saved one in a DM: [media] is the picture's sentinel. */
+/**
+ * A guild's emoji, or a saved one in a DM: [media] is the picture's sentinel. [guildId] and
+ * [guildName] are where it came from, [savedAs] my name for it when saved (`saved_emoji_of`).
+ */
 @Immutable
-data class CustomEmoji(val shortcode: String, val media: String)
+data class CustomEmoji(
+    val shortcode: String,
+    val media: String,
+    val guildId: String? = null,
+    val guildName: String = "",
+    val savedAs: String? = null,
+)
 
-/** One of the built-in set, with its shortcode name. */
+/** `emojis::Group`, in the crate's order. */
+enum class EmojiGroup { SmileysAndEmotion, PeopleAndBody, AnimalsAndNature, FoodAndDrink, TravelAndPlaces, Activities, Objects, Symbols, Flags }
+
+/** One of the built-in set, with its shortcode name and CLDR group. */
 @Immutable
-data class UnicodeEmoji(val glyph: String, val name: String)
+data class UnicodeEmoji(val glyph: String, val name: String, val group: EmojiGroup)
 
 /** Someone `@` can complete to: [username] is what the mention spells, [displayName] what the list shows. */
 @Immutable
-data class MentionCandidate(val pubkey: String, val username: String, val displayName: String)
+data class MentionCandidate(val pubkey: String, val username: String, val displayName: String, val avatar: String? = null)
+
+/** `giphy::Gif`: [preview] is the small rendition the core built from [id], never an address a message wrote. */
+@Immutable
+data class Gif(val id: String, val title: String, val preview: String, val width: Int, val height: Int)
+
+/** `protocol::GuildSticker`. */
+@Immutable
+data class Sticker(val id: String, val shortcode: String, val media: String)
+
+/** The selected guild's stickers; [canManage] is `ManageEmojis`, [maxBytes] the file policy's `max_sticker_bytes`. */
+@Immutable
+data class StickerShelf(
+    val guildId: String? = null,
+    val stickers: List<Sticker> = emptyList(),
+    val canManage: Boolean = false,
+    val maxBytes: Long = 2L * 1024 * 1024,
+)
+
+/** A picked or pasted file the composer holds until sent: [path] is this app's private copy, [name] null for a paste. */
+@Immutable
+data class AttachmentDraft(val path: String, val name: String?, val bytes: Long, val image: Boolean)

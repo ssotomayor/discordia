@@ -1,10 +1,7 @@
 package com.discordia.app.core
 
 import com.discordia.app.model.Node
-import com.discordia.app.ui.AppViewModel
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ArenaTest {
@@ -66,13 +63,5 @@ class ArenaTest {
         assertEquals(FakeChat.signatureAccent("ana"), cssColor("hsl(131, 75%, 64%)", 0))
         assertEquals(7L, cssColor("rebeccapurple", 7))
         assertEquals(7L, cssColor("#12345", 7))
-    }
-
-    @Test
-    fun theJoinFieldDialsOnlyWhatHasAScheme() {
-        assertTrue(AppViewModel.joinsByAddress(" quic://key@1.2.3.4:7777 "))
-        assertTrue(AppViewModel.joinsByAddress("wss://chat.example.org"))
-        assertFalse(AppViewModel.joinsByAddress("purple-fox-42"))
-        assertFalse(AppViewModel.joinsByAddress("Friday Game Night"))
     }
 }

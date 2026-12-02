@@ -82,6 +82,16 @@ fun menuOrigin(at: Offset, menu: IntSize, bounds: IntSize, margin: Int): IntOffs
     return IntOffset(at.x.roundToInt().coerceIn(margin, maxX), at.y.roundToInt().coerceIn(margin, maxY))
 }
 
+/** `voice-tooltip.js` `place`: right-aligned with [anchor], above it when it fits, else below, kept [margin] inside. */
+fun popoverOrigin(anchor: Rect, size: IntSize, bounds: IntSize, margin: Int, gap: Int): IntOffset {
+    val start = anchor.right.roundToInt() - size.width
+    val left = maxOf(margin, minOf(start, bounds.width - size.width - margin))
+    val above = anchor.top.roundToInt() - size.height - gap
+    val wanted = if (above >= margin) above else anchor.bottom.roundToInt() + gap
+    val top = maxOf(margin, minOf(wanted, bounds.height - size.height - margin))
+    return IntOffset(left, top)
+}
+
 /** What covers the chat while a row is acted on; the row stays marked until it closes. */
 sealed interface RowOverlay {
     val row: MessageRow
@@ -228,7 +238,7 @@ fun DeleteConfirm(confirm: RowOverlay.ConfirmDelete, onYes: () -> Unit, onNo: ()
  * its bottom-right corner there instead of its top-left.
  */
 @Composable
-private fun Anchored(at: Offset, fromBottomEnd: Boolean = false, content: @Composable () -> Unit) {
+fun Anchored(at: Offset, fromBottomEnd: Boolean = false, content: @Composable () -> Unit) {
     val margin = with(LocalDensity.current) { 8.dp.roundToPx() }
     Layout(content, Modifier.fillMaxSize()) { measurables, constraints ->
         val bounds = IntSize(constraints.maxWidth, constraints.maxHeight)

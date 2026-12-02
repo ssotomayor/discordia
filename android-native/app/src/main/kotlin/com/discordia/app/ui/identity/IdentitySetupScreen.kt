@@ -33,27 +33,34 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.discordia.app.i18n.Language
 import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.i18n.t
-import com.discordia.app.model.FoundIdentity
+import com.discordia.app.model.BackupSummary
 import com.discordia.app.model.Fingerprint
+import com.discordia.app.model.FoundIdentity
 import com.discordia.app.theme.DisplayFamily
 import com.discordia.app.theme.DisplayTracking
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
+import com.discordia.app.ui.components.Avatar
 import com.discordia.app.ui.components.CtaButton
 import com.discordia.app.ui.components.DxTextField
 import com.discordia.app.ui.components.FieldLabel
 import com.discordia.app.ui.components.LanguageSelector
 import com.discordia.app.ui.components.TextAction
 import com.discordia.app.ui.components.TouchTarget
+import com.discordia.app.ui.home.PasswordField
 
 @Composable
 fun IdentitySetupScreen(vm: IdentitySetupViewModel, language: Language, onLanguage: (Language) -> Unit) {
@@ -102,6 +109,7 @@ fun IdentitySetupScreen(vm: IdentitySetupViewModel, language: Language, onLangua
                             SetupStep.Create -> CreateStep(vm)
                             SetupStep.RestorePhrase -> RestoreStep(vm)
                             SetupStep.ImportKey -> ImportStep(vm)
+                            SetupStep.Google -> GoogleStep(vm)
                         }
                     }
                 }
@@ -130,7 +138,13 @@ private fun ChooseStep(vm: IdentitySetupViewModel) {
     val found by vm.identities.collectAsStateWithLifecycle()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (found.isNotEmpty()) DetectedIdentities(found, vm)
-        GoogleSignInSeam()
+        if (vm.googleAvailable) {
+            ChooseOption(
+                t("Sign in with Google"),
+                t("Bring back an identity you backed up to your Google Drive."),
+                onClick = vm::startGoogle,
+            )
+        }
         ChooseOption(
             t("Create new identity"),
             t("Generate a fresh Nostr keypair. You'll get a 12-word recovery phrase to save."),
@@ -149,9 +163,72 @@ private fun ChooseStep(vm: IdentitySetupViewModel) {
     }
 }
 
-/** "Sign in with Google" (Drive backup) sits here once Play services are wired in. */
+/** `GoogleSignIn`: the setup screen's way back in from a Drive backup. */
 @Composable
-private fun GoogleSignInSeam() {
+private fun GoogleStep(vm: IdentitySetupViewModel) {
+    val colors = Ember.colors
+    val i18n = LocalI18n.current
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        when (val phase = vm.google) {
+            GooglePhase.Working -> Text(t("Finish signing in with Google…"), color = colors.textMuted, fontSize = 14.sp)
+            GooglePhase.Opening -> Text(t("Opening your identity…"), color = colors.textMuted, fontSize = 14.sp)
+            GooglePhase.Empty -> {
+                Text(t("No Discordia identities are backed up in that Google account."), color = colors.textMuted, fontSize = 14.sp)
+                CtaButton(t("Try again"), enabled = true, onClick = vm::fetchBackups)
+            }
+            is GooglePhase.Choosing -> {
+                Text(t("Choose the identity to sign in with."), color = colors.textMuted, fontSize = 14.sp)
+                for (backup in phase.found) {
+                    key(backup.pubkey) { BackupRow(backup) { vm.chooseBackup(backup) } }
+                }
+            }
+            is GooglePhase.Unlock -> {
+                Text(t("{0} is protected with a backup password.", phase.backup.displayName), color = colors.textMuted, fontSize = 14.sp)
+                PasswordField(vm.backupPassword, t("Backup password"), onDone = { vm.unlockBackup(phase.backup) }) { vm.backupPassword = it }
+                vm.unlockError?.let { Text(i18n.message(it), color = colors.danger, fontSize = 12.sp) }
+                CtaButton(t("Unlock"), enabled = vm.backupPassword.isNotEmpty(), onClick = { vm.unlockBackup(phase.backup) })
+            }
+            is GooglePhase.Failed -> {
+                ErrorBox(i18n.message(phase.message))
+                CtaButton(t("Try again"), enabled = true, onClick = vm::fetchBackups)
+            }
+        }
+        TextAction(t("← back"), onClick = vm::cancelGoogle)
+    }
+}
+
+@Composable
+private fun BackupRow(backup: BackupSummary, onClick: () -> Unit) {
+    val colors = Ember.colors
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = TouchTarget)
+            .clip(shape)
+            .border(1.dp, colors.edge, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Avatar(null, backup.displayName, size = 32.dp, fontSize = 14f)
+        Text(
+            buildAnnotatedString {
+                append(backup.displayName)
+                withStyle(SpanStyle(color = colors.textDim, fontFamily = MonoFamily, fontSize = 12.sp)) {
+                    append(" #" + Fingerprint.discriminator(backup.pubkey))
+                }
+            },
+            color = colors.text,
+            fontSize = 14.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(start = 12.dp),
+        )
+        if (backup.protected) {
+            Text(t("password").uppercase(), color = colors.textDim, fontSize = 10.sp, letterSpacing = 0.1.em)
+        }
+    }
 }
 
 @Composable

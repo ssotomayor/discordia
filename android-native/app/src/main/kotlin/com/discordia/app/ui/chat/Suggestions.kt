@@ -12,7 +12,7 @@ const val MAX_SUGGESTIONS = 8
 sealed interface Suggestion {
     val name: String
 
-    data class Mention(val pubkey: String, val username: String, override val name: String) : Suggestion
+    data class Mention(val pubkey: String, val username: String, override val name: String, val avatar: String? = null) : Suggestion
     data class Unicode(val glyph: String, override val name: String) : Suggestion
     data class Custom(val code: String, val media: String) : Suggestion {
         override val name: String get() = code
@@ -59,7 +59,7 @@ fun rankMentions(candidates: List<MentionCandidate>, query: String): List<Sugges
         }
         .sortedWith(compareBy<Triple<Boolean, String, MentionCandidate>> { it.first }.thenBy { it.second }.thenBy { it.third.pubkey })
         .take(MAX_SUGGESTIONS)
-        .map { (_, _, c) -> Suggestion.Mention(c.pubkey, c.username, c.displayName) }
+        .map { (_, _, c) -> Suggestion.Mention(c.pubkey, c.username, c.displayName, c.avatar) }
 }
 
 /**

@@ -126,6 +126,20 @@ abstract class BrandingLogo : DefaultTask() {
     }
 }
 
+abstract class GlobeLand : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val land: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        land.get().asFile.copyTo(outputDir.get().file("globe-land.bin").asFile, overwrite = true)
+    }
+}
+
 // The shared splash and launcher name `discordia_logo`, which build-android.py makes from this icon.
 androidComponents {
     onVariants { variant ->
@@ -133,7 +147,16 @@ androidComponents {
             logo.set(client.resolve("assets/icon-1024.png"))
         }
         variant.sources.res?.addGeneratedSourceDirectory(task, BrandingLogo::outputDir)
+        // Only the globe's mask: the rest of client/assets is the WebView's.
+        val globe = tasks.register<GlobeLand>("${variant.name}GlobeLand") {
+            land.set(client.resolve("assets/globe-land.bin"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(globe, GlobeLand::outputDir)
     }
+}
+
+tasks.withType<Test>().configureEach {
+    systemProperty("discordia.globeLand", client.resolve("assets/globe-land.bin").path)
 }
 
 dependencies {
@@ -152,6 +175,8 @@ dependencies {
     implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
     // The core's JNI natives and WebRTC's Java classes must match the same webrtc-sys build.
     implementation(files(webrtcJar))
+    implementation(libs.coil.compose)
+    implementation(libs.coil.gif)
 
     testImplementation(libs.junit)
 }

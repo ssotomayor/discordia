@@ -1,5 +1,7 @@
 package com.discordia.app.ui.chat
 
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -35,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -45,7 +49,11 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.platform.TextToolbar
+import androidx.compose.ui.platform.TextToolbarStatus
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -68,15 +76,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.discordia.app.i18n.t
+import com.discordia.app.model.AttachmentDraft
 import com.discordia.app.model.ChatWindow
 import com.discordia.app.theme.BodyFamily
 import com.discordia.app.theme.Ember
-import com.discordia.app.ui.components.AvatarPlaceholder
+import com.discordia.app.ui.components.Avatar
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.components.TouchTarget
 
 /** `.dxf-composer`'s `max-height: 10rem`: past it the field scrolls instead of growing. */
 private val FIELD_MAX = 160.dp
+
+/** What the composer's attach flow and pickers ask of the page. */
+class AttachActions(
+    val onPanel: (ComposerPanel) -> Unit,
+    val onRemove: () -> Unit,
+    val onViewOnce: () -> Unit,
+    val onEnlarge: (AttachmentDraft) -> Unit,
+    val onPasteImage: () -> Unit,
+)
 
 /** `Composer` on a phone: reply bar, format bar on a selection, then attach, field, emoji, GIF, sticker and send. */
 @Composable
@@ -88,6 +106,8 @@ fun Composer(
     focusRequests: Int,
     suggesting: Boolean,
     chipCodes: Set<String>,
+    attach: AttachState,
+    panel: ComposerPanel?,
     onDraft: (TextFieldValue) -> Unit,
     onSend: () -> Unit,
     onPick: () -> Unit,
@@ -95,6 +115,7 @@ fun Composer(
     onDismissSuggestions: () -> Unit,
     onFormat: (Format) -> Unit,
     onCancelReply: () -> Unit,
+    attachActions: AttachActions,
 ) {
     if (!window.canSend) {
         ReadOnly()
@@ -119,6 +140,7 @@ fun Composer(
         // A phone's row has no room for another button, so the bar comes with a selection.
         if (!draft.selection.collapsed) FormatBar(onFormat)
         error?.let { Text(it, color = colors.danger, fontSize = 10.sp, modifier = Modifier.padding(bottom = 8.dp)) }
+        PendingAttachment(attach, window.isDm, attachActions.onRemove, attachActions.onViewOnce, attachActions.onEnlarge)
         val interaction = remember { MutableInteractionSource() }
         val focused by interaction.collectIsFocusedAsState()
         val shape = RoundedCornerShape(12.dp)
@@ -133,59 +155,97 @@ fun Composer(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ToolButton(DxIcons.Plus, t("Attach"), onClick = AttachSeam)
+            ToolButton(DxIcons.Plus, t("Attach"), active = panel == ComposerPanel.Attach) { attachActions.onPanel(ComposerPanel.Attach) }
             val label = t("Message {0}", (if (window.isDm) "@" else "#") + window.name)
             val chipStyle = SpanStyle(color = colors.accent, background = colors.accentSoft)
             val chips = remember(chipCodes, chipStyle) { ChipTransformation(chipCodes, chipStyle) }
-            BasicTextField(
-                value = draft,
-                onValueChange = onDraft,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 32.dp, max = FIELD_MAX)
-                    .focusRequester(focus)
-                    .onPreviewKeyEvent { event ->
-                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                        when {
-                            event.key == Key.Enter && !event.isShiftPressed -> { enter(); true }
-                            suggesting && (event.key == Key.DirectionUp || event.key == Key.DirectionDown) -> {
-                                onMove(event.key == Key.DirectionDown)
-                                true
+            val context = LocalContext.current
+            val platformToolbar = LocalTextToolbar.current
+            val toolbar = remember(platformToolbar, context) {
+                ImagePasteToolbar(platformToolbar, { clipboardHasImage(context) }, attachActions.onPasteImage)
+            }
+            CompositionLocalProvider(LocalTextToolbar provides toolbar) {
+                BasicTextField(
+                    value = draft,
+                    onValueChange = onDraft,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 32.dp, max = FIELD_MAX)
+                        .focusRequester(focus)
+                        .onPreviewKeyEvent { event ->
+                            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            when {
+                                event.key == Key.Enter && !event.isShiftPressed -> { enter(); true }
+                                suggesting && (event.key == Key.DirectionUp || event.key == Key.DirectionDown) -> {
+                                    onMove(event.key == Key.DirectionDown)
+                                    true
+                                }
+                                suggesting && event.key == Key.Tab -> { onPick(); true }
+                                suggesting && event.key == Key.Escape -> { onDismissSuggestions(); true }
+                                else -> false
                             }
-                            suggesting && event.key == Key.Tab -> { onPick(); true }
-                            suggesting && event.key == Key.Escape -> { onDismissSuggestions(); true }
-                            else -> false
+                        },
+                    textStyle = TextStyle(color = colors.text, fontFamily = BodyFamily, fontSize = 14.sp, lineHeight = 21.sp),
+                    cursorBrush = SolidColor(colors.accent),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { enter() }),
+                    visualTransformation = chips,
+                    interactionSource = interaction,
+                    decorationBox = { field ->
+                        Box(Modifier.padding(vertical = 5.5.dp), contentAlignment = Alignment.CenterStart) {
+                            if (draft.text.isEmpty()) {
+                                Text(label, color = colors.textDim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            field()
                         }
                     },
-                textStyle = TextStyle(color = colors.text, fontFamily = BodyFamily, fontSize = 14.sp, lineHeight = 21.sp),
-                cursorBrush = SolidColor(colors.accent),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { enter() }),
-                visualTransformation = chips,
-                interactionSource = interaction,
-                decorationBox = { field ->
-                    Box(Modifier.padding(vertical = 5.5.dp), contentAlignment = Alignment.CenterStart) {
-                        if (draft.text.isEmpty()) {
-                            Text(label, color = colors.textDim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        field()
-                    }
-                },
-            )
-            ToolButton(DxIcons.Smile, t("Emoji"), onClick = EmojiPickerSeam)
-            if (window.gifs) GifButton()
-            if (window.stickers) ToolButton(DxIcons.Sticker, t("Stickers"), onClick = StickerPickerSeam)
+                )
+            }
+            ToolButton(DxIcons.Smile, t("Emoji"), active = panel == ComposerPanel.Emoji) { attachActions.onPanel(ComposerPanel.Emoji) }
+            if (window.gifs) GifButton(active = panel == ComposerPanel.Gifs) { attachActions.onPanel(ComposerPanel.Gifs) }
+            if (window.stickers) {
+                ToolButton(DxIcons.Sticker, t("Stickers"), active = panel == ComposerPanel.Stickers) { attachActions.onPanel(ComposerPanel.Stickers) }
+            }
             // Shown only with something to send; Enter already sends, and it never takes focus from the field.
-            if (draft.text.isNotBlank()) SendButton(onSend)
+            if (draft.text.isNotBlank() || attach.draft != null) SendButton(onSend)
         }
     }
 }
 
-// The pickers and the attach menu come with their own steps (#566); the buttons are already where they will be.
-private val AttachSeam: () -> Unit = {}
-private val EmojiPickerSeam: () -> Unit = {}
-private val GifPickerSeam: () -> Unit = {}
-private val StickerPickerSeam: () -> Unit = {}
+/** Without reading the clip itself, which would raise Android's "pasted from your clipboard" notice. */
+private fun clipboardHasImage(context: Context): Boolean {
+    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return false
+    return clipboard.primaryClipDescription?.hasMimeType("image/*") == true
+}
+
+/**
+ * `PASTE_JS`: a picture on the clipboard is attached, not pasted as text. The long-press menu's
+ * Paste is the only way in on a phone, so the platform toolbar is wrapped rather than replaced.
+ */
+private class ImagePasteToolbar(
+    private val platform: TextToolbar,
+    private val hasImage: () -> Boolean,
+    private val onPasteImage: () -> Unit,
+) : TextToolbar {
+    override val status: TextToolbarStatus get() = platform.status
+
+    override fun hide() = platform.hide()
+
+    override fun showMenu(
+        rect: Rect,
+        onCopyRequested: (() -> Unit)?,
+        onPasteRequested: (() -> Unit)?,
+        onCutRequested: (() -> Unit)?,
+        onSelectAllRequested: (() -> Unit)?,
+    ) {
+        val pasteImage: () -> Unit = {
+            onPasteImage()
+            platform.hide()
+        }
+        val paste = if (hasImage()) pasteImage else onPasteRequested
+        platform.showMenu(rect, onCopyRequested, paste, onCutRequested, onSelectAllRequested)
+    }
+}
 
 @Composable
 private fun ReadOnly() {
@@ -282,27 +342,27 @@ private fun FormatButton(text: AnnotatedString, label: String, onClick: () -> Un
     }
 }
 
-/** The composer's 32 px square buttons. */
+/** The composer's 32 px square buttons; one whose popover is open wears the accent. */
 @Composable
-private fun ToolButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    ToolFrame(label, onClick) {
-        Icon(icon, contentDescription = null, tint = Ember.colors.textMuted, modifier = Modifier.size(16.dp))
+private fun ToolButton(icon: ImageVector, label: String, active: Boolean = false, onClick: () -> Unit) {
+    ToolFrame(label, active, onClick) { tint ->
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
     }
 }
 
 /** `icons::GIF` draws its letters as SVG text, which a vector cannot hold. */
 @Composable
-private fun GifButton() {
-    ToolFrame(t("GIFs"), GifPickerSeam) {
+private fun GifButton(active: Boolean, onClick: () -> Unit) {
+    ToolFrame(t("GIFs"), active, onClick) { tint ->
         Box(contentAlignment = Alignment.Center) {
-            Icon(DxIcons.GifFrame, contentDescription = null, tint = Ember.colors.textMuted, modifier = Modifier.size(16.dp))
-            Text("GIF", color = Ember.colors.textMuted, fontSize = 5.sp, fontWeight = FontWeight.Bold, lineHeight = 5.sp)
+            Icon(DxIcons.GifFrame, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+            Text("GIF", color = tint, fontSize = 5.sp, fontWeight = FontWeight.Bold, lineHeight = 5.sp)
         }
     }
 }
 
 @Composable
-private fun ToolFrame(label: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun ToolFrame(label: String, active: Boolean, onClick: () -> Unit, content: @Composable (Color) -> Unit) {
     val colors = Ember.colors
     val shape = RoundedCornerShape(8.dp)
     Box(
@@ -310,12 +370,15 @@ private fun ToolFrame(label: String, onClick: () -> Unit, content: @Composable (
             .size(32.dp)
             .clip(shape)
             .background(colors.panel2)
-            .border(1.dp, colors.border, shape)
+            .border(1.dp, if (active) colors.accent else colors.border, shape)
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
-            .semantics { contentDescription = label },
+            .semantics {
+                contentDescription = label
+                selected = active
+            },
         contentAlignment = Alignment.Center,
     ) {
-        content()
+        content(if (active) colors.accent else colors.textMuted)
     }
 }
 
@@ -405,7 +468,7 @@ fun SuggestionList(
             ) {
                 Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
                     when (suggestion) {
-                        is Suggestion.Mention -> AvatarPlaceholder(suggestion.name, size = 24.dp, fontSize = 10f)
+                        is Suggestion.Mention -> Avatar(suggestion.avatar, suggestion.name, size = 24.dp, fontSize = 10f)
                         is Suggestion.Unicode -> Text(suggestion.glyph, fontSize = 16.sp, lineHeight = 16.sp)
                         is Suggestion.Custom -> EmojiGlyph(":${suggestion.code}:", customEmoji, size = 17f)
                     }
