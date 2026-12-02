@@ -14,7 +14,8 @@ macro_rules! dlog {
     };
 }
 
-#[cfg(debug_assertions)]
+/// Diagnostics name it in a release build too, which writes no log there.
+#[cfg_attr(not(any(debug_assertions, feature = "ffi")), allow(dead_code))]
 pub fn path() -> std::path::PathBuf {
     crate::identity::config_dir().join("dev.log")
 }
