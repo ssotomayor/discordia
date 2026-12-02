@@ -2,7 +2,15 @@ package com.discordia.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -20,46 +28,96 @@ import com.discordia.app.i18n.I18n
 import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.theme.DiscordiaTheme
 import com.discordia.app.theme.Ember
+import com.discordia.app.theme.ShellColors
+import com.discordia.app.theme.UiSizes
 import com.discordia.app.ui.chat.ImageViewer
 import com.discordia.app.ui.chat.ImageViewerModel
+import com.discordia.app.ui.components.AppBackground
+import com.discordia.app.ui.components.PATTERNS
 import com.discordia.app.ui.home.HomeScreen
 import com.discordia.app.ui.identity.IdentitySetupScreen
 import com.discordia.app.ui.identity.IdentitySetupViewModel
 import com.discordia.app.ui.settings.SettingsScreen
+import com.discordia.app.ui.settings.SettingsTab
+import com.discordia.app.ui.settings.SettingsViewModel
+import com.discordia.app.ui.settings.UpdateBanner
+import com.discordia.app.ui.settings.UpdateCommands
+import com.discordia.app.ui.settings.UpdateDialog
+import com.discordia.app.ui.settings.bannerTitle
 import com.discordia.app.ui.workspace.WorkspaceScreen
 
-/** Which screen the core's state calls for: no key, setup; no session, home; else the workspace. */
+/**
+ * Which screen the core's state calls for: no key, setup; no session, home; else the workspace.
+ * The person's theme, accent and background wrap all of them; the update banner sits above.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppRoot(vm: AppViewModel, setup: IdentitySetupViewModel, catalog: Catalog?) {
     val viewer: ImageViewerModel = viewModel(factory = AppViewModel.Factory)
+    val settings: SettingsViewModel = viewModel(factory = AppViewModel.Factory)
     val language by vm.language.collectAsStateWithLifecycle()
     val identity by vm.identity.collectAsStateWithLifecycle()
     val session by vm.session.collectAsStateWithLifecycle()
+    val appearance by vm.core.appearance.collectAsStateWithLifecycle()
+    val updates by vm.core.updates.collectAsStateWithLifecycle()
     val systemTag = LocalConfiguration.current.locales[0].toLanguageTag()
     val i18n = remember(catalog, language, systemTag) {
         catalog?.let { I18n(it, language.resolve(systemTag)) }
     }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var updateDialog by rememberSaveable { mutableStateOf(false) }
+    val core = vm.core
+    val commands = remember(core) {
+        UpdateCommands(core::checkForUpdate, core::downloadUpdate, core::cancelUpdateDownload, core::installUpdate, vm.platform::openExternal)
+    }
 
-    DiscordiaTheme {
-        Box(Modifier.fillMaxSize().background(Ember.colors.bg)) {
+    DiscordiaTheme(
+        themeId = appearance.theme,
+        accent = appearance.accent,
+        textPercent = appearance.textSizePercent,
+        sizes = UiSizes(appearance.emojiSizePercent, appearance.reactionSizePercent),
+    ) {
+        val root = Ember.colors
+        Box(Modifier.fillMaxSize().background(root.bg)) {
+            AppBackground(appearance, root)
             if (i18n != null) {
                 CompositionLocalProvider(LocalI18n provides i18n) {
-                    val account = identity
-                    val server = session
-                    when {
-                        account == null -> IdentitySetupScreen(setup, language, vm::setLanguage)
-                        server == null -> key(account.pubkey) {
-                            HomeScreen(vm, account, onOpenSettings = { settingsOpen = true })
+                    ShellColors(pattern = appearance.pattern in PATTERNS, picture = appearance.background != null) {
+                        val account = identity
+                        val server = session
+                        val banner = bannerTitle(updates) != null
+                        Column(Modifier.fillMaxSize()) {
+                            fun viewUpdate() {
+                                if (account == null) {
+                                    updateDialog = true
+                                    return
+                                }
+                                settings.showTab(SettingsTab.Updates)
+                                settingsOpen = true
+                            }
+                            UpdateBanner(updates, onView = ::viewUpdate, onDismiss = core::dismissUpdate)
+                            // The banner already stands clear of the status bar, so the screen under it need not.
+                            val below = if (banner) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)) else Modifier
+                            Box(Modifier.fillMaxWidth().weight(1f).then(below)) {
+                                when {
+                                    account == null -> IdentitySetupScreen(setup, language, vm::setLanguage)
+                                    server == null -> key(account.pubkey) {
+                                        HomeScreen(vm, account, onOpenSettings = { settingsOpen = true })
+                                    }
+                                    else -> key(server.server.key) {
+                                        WorkspaceScreen(vm, server, onOpenSettings = { settingsOpen = true })
+                                    }
+                                }
+                            }
                         }
-                        else -> key(server.server.key) {
-                            WorkspaceScreen(vm, server, onOpenSettings = { settingsOpen = true })
+                        if (settingsOpen && account != null) {
+                            SettingsScreen(settings, language, vm::setLanguage, commands, onClose = { settingsOpen = false })
                         }
+                        if (updateDialog && account == null) {
+                            UpdateDialog(updates, commands, onClose = { updateDialog = false })
+                        }
+                        ImageViewer(viewer)
                     }
-                    if (settingsOpen && account != null) {
-                        SettingsScreen(language, vm::setLanguage, onClose = { settingsOpen = false })
-                    }
-                    ImageViewer(viewer)
                 }
             }
         }

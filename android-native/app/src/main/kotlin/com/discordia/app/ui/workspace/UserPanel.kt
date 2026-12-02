@@ -1,8 +1,10 @@
 package com.discordia.app.ui.workspace
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,13 +22,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -39,24 +48,34 @@ import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.i18n.t
 import com.discordia.app.model.MyAccount
 import com.discordia.app.model.MyVoice
-import com.discordia.app.model.VoicePhase
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
 import com.discordia.app.theme.colorMix
 import com.discordia.app.ui.components.Avatar
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.components.TouchTarget
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.discordia.app.ui.AppViewModel
+import com.discordia.app.ui.profile.ProfileViewModel
+import com.discordia.app.ui.voice.VoiceViewModel
+import com.discordia.app.ui.voice.bannerPhase
+import com.discordia.app.ui.voice.showsBanner
+import com.discordia.app.ui.voice.voiceToneColor
 
 /**
- * `UserPanel`: the call strip while a call is up, the audio buttons, and the account row.
- * The buttons draw the core's state; what they start comes with the voice step.
+ * `UserPanel`: the call strip while a call is up, the audio buttons, and the account row. Camera,
+ * share and soundboard join the buttons only once there is a call to point them at.
  */
 @Composable
 fun UserPanel(vm: WorkspaceViewModel, voice: MyVoice) {
     val colors = Ember.colors
     val core = vm.core
+    val profile: ProfileViewModel = viewModel(factory = AppViewModel.Factory)
+    val calls: VoiceViewModel = viewModel(factory = AppViewModel.Factory)
     val account by core.myAccount.collectAsStateWithLifecycle()
-    val inCall = voice.phase != VoicePhase.Idle
+    val inCall = showsBanner(voice.phase)
+    var soundboardBounds by remember { mutableStateOf<Rect?>(null) }
+    val soundboardAnchor = { soundboardBounds?.let { Offset(it.center.x, it.top) } }
     Column(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
         if (inCall) {
@@ -90,7 +109,14 @@ fun UserPanel(vm: WorkspaceViewModel, voice: MyVoice) {
                     },
                     if (voice.cameraOn) Tone.Accent else Tone.Plain,
                     enabled = voice.cameraAvailable,
-                    onClick = core::toggleCamera,
+                    // While it is still starting, a press cancels it.
+                    onClick = {
+                        val call = voice.channelId
+                        when {
+                            voice.cameraOn || voice.cameraStarting -> core.toggleCamera()
+                            call != null -> vm.show(Overlay.CameraSetup(call))
+                        }
+                    },
                 )
                 AudioButton(
                     DxIcons.Screen,
@@ -100,13 +126,15 @@ fun UserPanel(vm: WorkspaceViewModel, voice: MyVoice) {
                         else -> t("Share your screen")
                     },
                     if (voice.sharing) Tone.Accent else Tone.Plain,
-                    onClick = core::toggleScreenShare,
+                    onClick = { calls.toggleShare(voice.sharing) },
                 )
                 AudioButton(
                     DxIcons.Soundboard,
                     t("Soundboard — right-click for its volume"),
                     if (voice.soundboardOpen) Tone.Accent else Tone.Plain,
-                    onClick = core::toggleSoundboard,
+                    onLongClick = { calls.pressSoundboard(voice.soundboardOpen, volumePress = true, soundboardAnchor()) },
+                    onPlaced = { soundboardBounds = it },
+                    onClick = { calls.pressSoundboard(voice.soundboardOpen, volumePress = false, soundboardAnchor()) },
                 )
             }
         }
@@ -119,19 +147,16 @@ fun UserPanel(vm: WorkspaceViewModel, voice: MyVoice) {
             )
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.mobileLine))
-        account?.let { AccountRow(it) }
+        account?.let { AccountRow(it, profile::open) }
     }
 }
 
 @Composable
 private fun CallStrip(voice: MyVoice, onLeave: () -> Unit) {
     val colors = Ember.colors
-    val (dot, phase) = when (voice.phase) {
-        VoicePhase.Idle -> colors.textDim to t("voice idle")
-        VoicePhase.Connecting -> colors.warn to t("Connecting…")
-        VoicePhase.Connected -> colors.success to t("voice connected")
-        VoicePhase.Error -> colors.danger to t("voice error")
-    }
+    val (phaseKey, tone) = bannerPhase(voice.phase)
+    val dot = voiceToneColor(tone)
+    val phase = t(phaseKey)
     val where = voice.channelName ?: t("Voice")
     val rate = voice.pingMs?.let { t("{0} ms · {1} kbps", it.toString(), voice.bitrateKbps.toString()) }
         ?: t("{0} kbps", voice.bitrateKbps.toString())
@@ -190,12 +215,15 @@ private fun CallStrip(voice: MyVoice, onLeave: () -> Unit) {
 private enum class Tone { Plain, Danger, Accent }
 
 /** `dxf-channel-audio > button`: 44 dp, rounded 12, the page's background unless tinted. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RowScope.AudioButton(
     icon: ImageVector,
     label: String,
     tone: Tone,
     enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
+    onPlaced: ((Rect) -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val colors = Ember.colors
@@ -209,7 +237,8 @@ private fun RowScope.AudioButton(
         Modifier
             .weight(1f)
             .heightIn(min = TouchTarget)
-            .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick),
+            .then(if (onPlaced == null) Modifier else Modifier.onGloballyPositioned { onPlaced(it.boundsInRoot()) })
+            .combinedClickable(enabled = enabled, role = Role.Button, onClickLabel = label, onLongClick = onLongClick, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -227,12 +256,9 @@ private fun RowScope.AudioButton(
     }
 }
 
-/**
- * `dxf-channel-account`: my face, server name, level and key, over the guild's XP bar. It opens
- * the profile editor, which is out of this step.
- */
+/** `dxf-channel-account`: my face, server name, level and key, over the guild's XP bar; it opens the profile editor. */
 @Composable
-private fun AccountRow(account: MyAccount) {
+private fun AccountRow(account: MyAccount, onEdit: () -> Unit) {
     val colors = Ember.colors
     val i18n = LocalI18n.current
     val shape = RoundedCornerShape(12.dp)
@@ -242,7 +268,7 @@ private fun AccountRow(account: MyAccount) {
                 .fillMaxWidth()
                 .fillMaxHeight()
                 .clip(shape)
-                .clickable(role = Role.Button, onClickLabel = t("Edit profile"), onClick = ProfileEditorSeam)
+                .clickable(role = Role.Button, onClickLabel = t("Edit your profile"), onClick = onEdit)
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -267,8 +293,6 @@ private fun AccountRow(account: MyAccount) {
         }
     }
 }
-
-private val ProfileEditorSeam: () -> Unit = {}
 
 @Composable
 fun XpBar(percent: Int, modifier: Modifier) {

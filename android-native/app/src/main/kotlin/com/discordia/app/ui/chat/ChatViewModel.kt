@@ -14,6 +14,7 @@ import com.discordia.app.core.Core
 import com.discordia.app.core.Platform
 import com.discordia.app.model.AttachmentDraft
 import com.discordia.app.model.ChatWindow
+import com.discordia.app.model.CroppedImage
 import com.discordia.app.model.CustomEmoji
 import com.discordia.app.model.FileRef
 import com.discordia.app.model.Gif
@@ -96,6 +97,10 @@ class ChatViewModel(
     private var attachJob: Job? = null
 
     var stickerDraft by mutableStateOf(StickerDraft(saved.get<String>(STICKER_NAME) ?: "", saved.get<String>(STICKER_PATH)))
+        private set
+
+    /** A picked picture in the crop editor; the copy goes once the editor answers. */
+    var stickerCrop by mutableStateOf(restoreCrop())
         private set
 
     /** Each file card's download, by its sentinel. */
@@ -224,7 +229,7 @@ class ChatViewModel(
 
     fun nameSticker(name: String) = storeSticker(stickerDraft.copy(name = name))
 
-    /** `STORED_IMAGE_EXTENSIONS`, then the policy's limit: over it, the image editor would have to crop. */
+    /** `STORED_IMAGE_EXTENSIONS`, then the crop editor, which checks the input limit as it decodes. */
     fun pickStickerImage() {
         viewModelScope.launch {
             val path = runCatching { platform.pickDocument(STORED_IMAGE_EXTENSIONS) }
@@ -234,15 +239,45 @@ class ChatViewModel(
                     return@launch
                 } ?: return@launch
             val bytes = withContext(Dispatchers.IO) { File(path).length() }
-            val limit = stickers.value.maxBytes
-            stickerDraft.path?.let(::discardCopy)
-            if (bytes > limit) {
-                discardCopy(path)
-                storeSticker(stickerDraft.copy(path = null, error = OVER_STICKER_LIMIT.replace("{0}", (limit / 1000).toString())))
-            } else {
-                storeSticker(stickerDraft.copy(path = path, error = null))
-            }
+            stickerCrop?.let { discardCopy(it.path) }
+            storeCrop(StickerCrop(path, bytes, stickers.value.maxBytes))
         }
+    }
+
+    /** `on_apply`: a crop still over the guild's limit is refused, saying the limit. */
+    fun stickerCropped(image: CroppedImage) {
+        val crop = stickerCrop ?: return
+        discardCopy(crop.path)
+        storeCrop(null)
+        stickerDraft.path?.let(::discardCopy)
+        if (image.bytes > crop.limit) {
+            storeSticker(stickerDraft.copy(path = null, error = OVER_STICKER_LIMIT.replace("{0}", (crop.limit / 1000).toString())))
+        } else {
+            storeSticker(stickerDraft.copy(path = image.path, error = null))
+        }
+    }
+
+    /** `on_original`: the picture already fits, so the picked copy itself is the sticker. */
+    fun stickerOriginal() {
+        val crop = stickerCrop ?: return
+        storeCrop(null)
+        stickerDraft.path?.let(::discardCopy)
+        storeSticker(stickerDraft.copy(path = crop.path, error = null))
+    }
+
+    fun stickerCropCancelled() {
+        stickerCrop?.let { discardCopy(it.path) }
+        storeCrop(null)
+    }
+
+    private fun storeCrop(next: StickerCrop?) {
+        stickerCrop = next
+        saved[STICKER_CROP] = next?.let { arrayListOf(it.path, it.bytes.toString(), it.limit.toString()) }
+    }
+
+    private fun restoreCrop(): StickerCrop? {
+        val fields = saved.get<ArrayList<String>>(STICKER_CROP)?.takeIf { it.size == 3 } ?: return null
+        return StickerCrop(fields[0], fields[1].toLongOrNull() ?: return null, fields[2].toLongOrNull() ?: return null)
     }
 
     fun createSticker() {
@@ -425,9 +460,6 @@ class ChatViewModel(
     fun loadOlder(channelId: String) = core.loadOlder(channelId)
     fun markRead(channelId: String) = core.markRead(channelId)
 
-    val videoTiles = core.videoTiles
-    fun setVideoVisible(visible: Boolean) = core.setVideoVisible(visible)
-    fun toggleWatchScreen(pubkey: String) = core.toggleWatchScreen(pubkey)
     fun mentionCandidates(channelId: String) = core.mentionCandidates(channelId)
     fun openProfile(pubkey: String) = core.openProfile(pubkey)
     fun unicodeEmoji() = core.unicodeEmoji()
@@ -489,6 +521,7 @@ class ChatViewModel(
         const val ATTACH = "attach"
         const val STICKER_NAME = "stickerName"
         const val STICKER_PATH = "stickerPath"
+        const val STICKER_CROP = "stickerCrop"
 
         /** `protocol::MAX_GUILD_UPLOAD_BYTES`. */
         const val MAX_GUILD_UPLOAD_BYTES = 10_000_000

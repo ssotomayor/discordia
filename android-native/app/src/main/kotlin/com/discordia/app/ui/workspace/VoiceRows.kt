@@ -31,9 +31,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.discordia.app.i18n.I18n
 import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.i18n.t
 import com.discordia.app.model.Channel
@@ -46,6 +48,7 @@ import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.components.PressPoint
 import com.discordia.app.ui.components.TouchTarget
 import com.discordia.app.ui.components.trackPress
+import com.discordia.app.ui.voice.opensVoiceMenu
 
 /**
  * `VoiceChannelRow`: green while I am in it, where a tap does nothing — leaving is the hang-up
@@ -62,9 +65,7 @@ fun VoiceChannelRow(
     onJoin: () -> Unit,
     onMenu: ((Channel, Offset) -> Unit)?,
     onInvite: (String) -> Unit,
-    onOccupant: (String) -> Unit,
-    onWatchScreen: (String) -> Unit,
-    onWatchCamera: (String) -> Unit,
+    occupantActions: OccupantActions,
 ) {
     val colors = Ember.colors
     val press = remember { PressPoint() }
@@ -108,7 +109,7 @@ fun VoiceChannelRow(
             Column(Modifier.padding(start = 20.dp, top = 2.dp)) {
                 for (occupant in occupants) {
                     key(occupant.pubkey) {
-                        VoiceOccupantRow(occupant, inThisCall, onOccupant, onWatchScreen, onWatchCamera)
+                        VoiceOccupantRow(occupant, inThisCall, occupantActions)
                     }
                 }
             }
@@ -116,26 +117,41 @@ fun VoiceChannelRow(
     }
 }
 
+/** What an occupant row does; [onMenu] and [onSignal] take where the finger was, in root coordinates. */
+class OccupantActions(
+    val onProfile: (String) -> Unit,
+    val onMenu: (String, Offset) -> Unit,
+    val onSignal: (String, Offset) -> Unit,
+    val onWatchScreen: (String) -> Unit,
+    val onWatchCamera: (String) -> Unit,
+)
+
 /**
- * `VoiceOccupant`: a tap opens the profile card. Volume, local mute and disconnect live in the
- * occupant's long-press menu (`voice_menu.rs`), which comes with the voice step.
+ * `VoiceOccupant`: a tap opens the profile card, a long press the voice menu (`voice_menu.rs`),
+ * never on myself. The volume mark opens the same menu.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun VoiceOccupantRow(
-    occupant: VoiceOccupant,
-    inThisCall: Boolean,
-    onProfile: (String) -> Unit,
-    onWatchScreen: (String) -> Unit,
-    onWatchCamera: (String) -> Unit,
-) {
+private fun VoiceOccupantRow(occupant: VoiceOccupant, inThisCall: Boolean, actions: OccupantActions) {
     val colors = Ember.colors
     val i18n = LocalI18n.current
+    val press = remember { PressPoint() }
+    val menu = opensVoiceMenu(occupant.isSelf)
+    val state = occupantState(occupant, i18n)
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 36.dp)
             .clip(RoundedCornerShape(4.dp))
-            .clickable(role = Role.Button, onClickLabel = t("Click to view profile")) { onProfile(occupant.pubkey) }
+            .trackPress(press)
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = t("Click to view profile"),
+                onLongClickLabel = if (menu) t("Volume for you") else null,
+                onLongClick = if (menu) ({ press.inRoot()?.let { actions.onMenu(occupant.pubkey, it) } }) else null,
+                onClick = { actions.onProfile(occupant.pubkey) },
+            )
+            .then(if (state.isEmpty()) Modifier else Modifier.semantics { stateDescription = state })
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -169,26 +185,30 @@ private fun VoiceOccupantRow(
             } else {
                 t("{0}% for you — click for options", occupant.volume.toString())
             }
-            SmallIconButton(
+            AnchoredIconButton(
                 if (occupant.locallyMuted) DxIcons.SpeakerOff else DxIcons.Speaker,
                 label,
                 if (occupant.locallyMuted) colors.danger else colors.accent,
-                onClick = VoiceMenuSeam,
-            )
+            ) { at -> actions.onMenu(occupant.pubkey, at) }
         }
         if (occupant.sharing) {
             val (label, enabled) = screenButton(occupant, inThisCall)
-            WatchButton(DxIcons.Screen, t(label), occupant.watchingScreen, enabled) { onWatchScreen(occupant.pubkey) }
+            WatchButton(DxIcons.Screen, t(label), occupant.watchingScreen, enabled) { actions.onWatchScreen(occupant.pubkey) }
         }
         if (occupant.camera) {
             val (label, enabled) = cameraButton(occupant, inThisCall)
-            WatchButton(DxIcons.Camera, t(label), occupant.watchingCamera, enabled) { onWatchCamera(occupant.pubkey) }
+            WatchButton(DxIcons.Camera, t(label), occupant.watchingCamera, enabled) { actions.onWatchCamera(occupant.pubkey) }
         }
-        occupant.signal?.let { SignalIcon(it, occupant.isSelf) }
+        occupant.signal?.let { signal -> SignalButton(signal, occupant.isSelf) { at -> actions.onSignal(occupant.pubkey, at) } }
     }
 }
 
-private val VoiceMenuSeam: () -> Unit = {}
+/** What TalkBack hears after the name: the mic and sound state the icons show. The catalog has no word for speaking yet. */
+private fun occupantState(occupant: VoiceOccupant, i18n: I18n): String = when {
+    occupant.deafened -> i18n.t("deafened")
+    occupant.muted -> i18n.t("Microphone muted")
+    else -> ""
+}
 
 /** `talk_ring`: a 2 dp success ring while they speak in my call. */
 @Composable
@@ -245,9 +265,25 @@ private fun WatchButton(icon: ImageVector, label: String, watching: Boolean, ena
     }
 }
 
-/** `VoiceQualitySignal`: bars by health; the diagnostics tooltip comes with the voice step. */
+/** An icon button that reports where it sits, for a menu opened from it. */
 @Composable
-private fun SignalIcon(signal: VoiceSignal, isSelf: Boolean) {
+private fun AnchoredIconButton(icon: ImageVector, label: String, tint: Color, onClick: (Offset) -> Unit) {
+    val press = remember { PressPoint() }
+    Box(
+        Modifier
+            .sizeIn(minWidth = TouchTarget, minHeight = TouchTarget)
+            .clip(RoundedCornerShape(8.dp))
+            .trackPress(press)
+            .clickable(role = Role.Button, onClickLabel = label) { press.inRoot()?.let(onClick) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(16.dp))
+    }
+}
+
+/** `VoiceQualitySignal`: bars by health; a tap shows the diagnostics its tooltip held. */
+@Composable
+private fun SignalButton(signal: VoiceSignal, isSelf: Boolean, onClick: (Offset) -> Unit) {
     val colors = Ember.colors
     val (icon, tint) = when (signal) {
         VoiceSignal.Excellent, VoiceSignal.Good -> DxIcons.SignalGood to colors.success
@@ -255,5 +291,7 @@ private fun SignalIcon(signal: VoiceSignal, isSelf: Boolean) {
         VoiceSignal.Lost -> DxIcons.SignalLost to colors.danger
         VoiceSignal.Unknown -> DxIcons.SignalGood to colors.textDim
     }
-    Icon(icon, contentDescription = t(signalLabel(signal, isSelf)), tint = tint, modifier = Modifier.size(14.dp).alpha(0.7f))
+    Box(Modifier.alpha(0.7f)) {
+        AnchoredIconButton(icon, t(signalLabel(signal, isSelf)), tint, onClick)
+    }
 }

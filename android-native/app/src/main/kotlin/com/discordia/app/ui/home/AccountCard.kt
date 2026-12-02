@@ -408,7 +408,7 @@ private fun blobHost(url: String) = url.removePrefix("https://")
 
 /** `BlobServerField`: where saved emoji pictures go so a DM can link them. */
 @Composable
-private fun BlobServerField(servers: BlobServers, onPick: (String?) -> Unit, onAdd: suspend (String) -> Result<Unit>, onRemove: (String) -> Unit) {
+internal fun BlobServerField(servers: BlobServers, onPick: (String?) -> Unit, onAdd: suspend (String) -> Result<Unit>, onRemove: (String) -> Unit) {
     val colors = Ember.colors
     val i18n = LocalI18n.current
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -476,7 +476,7 @@ private fun BlobServerField(servers: BlobServers, onPick: (String?) -> Unit, onA
 
 /** `FileServerField`: the Blossom server encrypted DM pictures upload to. */
 @Composable
-private fun FileServerField(servers: BlobServers, onPick: (String?) -> Unit, onAdd: suspend (String) -> Result<Unit>) {
+internal fun FileServerField(servers: BlobServers, onPick: (String?) -> Unit, onAdd: suspend (String) -> Result<Unit>) {
     val colors = Ember.colors
     val i18n = LocalI18n.current
     var custom by rememberSaveable { mutableStateOf("") }

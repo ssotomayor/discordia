@@ -24,16 +24,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -41,17 +43,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.discordia.app.i18n.Language
 import com.discordia.app.i18n.t
 import com.discordia.app.nav.BackEntry
 import com.discordia.app.nav.BackPriority
-import com.discordia.app.theme.DisplayFamily
-import com.discordia.app.theme.DisplayTracking
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.colorMix
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.components.IconAction
-import com.discordia.app.ui.components.LanguageSelector
+import kotlinx.coroutines.launch
 
 /** `settings_dialog::SettingsTab`, as far as Android reaches. */
 enum class SettingsTab { General, Audio, Video, Updates, Diagnostics }
@@ -61,12 +62,31 @@ enum class AudioSection { Microphone, Sound }
 /** `settings_mobile::group`: Updates and Diagnostics share the App tab. */
 fun SettingsTab.group(): SettingsTab = if (this == SettingsTab.Diagnostics) SettingsTab.Updates else this
 
+/** Where a test's remedy scrolls to: the scrolled column and the controls marked in it. */
+private class ScrollMarks {
+    var content: LayoutCoordinates? = null
+    val marks = HashMap<MicRemedy, LayoutCoordinates>()
+
+    fun offsetOf(remedy: MicRemedy): Float? {
+        val column = content?.takeIf { it.isAttached } ?: return null
+        val target = marks[remedy]?.takeIf { it.isAttached } ?: return null
+        return column.localPositionOf(target, Offset.Zero).y
+    }
+}
+
 /** `settings_dialog.rs` on a phone: the dialog fills the screen, its tabs at the bottom. */
 @Composable
-fun SettingsScreen(language: Language, onLanguage: (Language) -> Unit, onClose: () -> Unit) {
+fun SettingsScreen(vm: SettingsViewModel, language: Language, onLanguage: (Language) -> Unit, commands: UpdateCommands, onClose: () -> Unit) {
     val colors = Ember.colors
-    var tab by rememberSaveable { mutableStateOf(SettingsTab.General) }
-    var audio by rememberSaveable { mutableStateOf(AudioSection.Microphone) }
+    val tab = vm.tab
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val marks = remember { ScrollMarks() }
+    val lead = with(LocalDensity.current) { 120.dp.toPx() }
+    val mark: (MicRemedy) -> Modifier = { remedy -> Modifier.onGloballyPositioned { marks.marks[remedy] = it } }
+    val onRemedy: (MicRemedy) -> Unit = { remedy ->
+        marks.offsetOf(remedy)?.let { y -> scope.launch { scroll.animateScrollTo((y - lead).toInt().coerceAtLeast(0)) } }
+    }
     BackEntry(BackPriority.SETTINGS, onBack = onClose)
 
     Box(
@@ -102,7 +122,8 @@ fun SettingsScreen(language: Language, onLanguage: (Language) -> Unit, onClose: 
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scroll)
+                    .onGloballyPositioned { marks.content = it }
                     .padding(16.dp),
             ) {
                 if (tab.group() == SettingsTab.Updates) {
@@ -110,110 +131,21 @@ fun SettingsScreen(language: Language, onLanguage: (Language) -> Unit, onClose: 
                         listOf(SettingsTab.Updates to t("Updates"), SettingsTab.Diagnostics to t("Diagnostics")),
                         tab,
                         label = t("App"),
-                    ) { tab = it }
+                        onSelect = vm::showTab,
+                    )
                 }
                 when (tab) {
-                    SettingsTab.General -> {
-                        Heading(t("General"))
-                        Card { LanguageSelector(language, onLanguage) }
+                    SettingsTab.General -> GeneralTab(vm, language, onLanguage)
+                    SettingsTab.Audio -> AudioTab(vm, mark, onRemedy)
+                    SettingsTab.Video -> VideoTab(vm.core)
+                    SettingsTab.Updates -> {
+                        val updates by vm.core.updates.collectAsStateWithLifecycle()
+                        UpdatesPanel(updates, commands)
                     }
-                    SettingsTab.Audio -> {
-                        Heading(t("Voice and audio"))
-                        Blurb(t("Choose your devices, check your voice and make yourself heard."))
-                        SubTabs(
-                            listOf(AudioSection.Microphone to t("Microphone"), AudioSection.Sound to t("Sound")),
-                            audio,
-                            label = t("Voice and audio"),
-                        ) { audio = it }
-                    }
-                    SettingsTab.Video -> {
-                        Heading(t("Video and screen"))
-                        Blurb(t("Your camera, and the shape of what you share."))
-                    }
-                    SettingsTab.Updates -> Heading(t("Updates"))
-                    SettingsTab.Diagnostics -> {
-                        Heading(t("Diagnostics"))
-                        Blurb(t("The only thing here that configures nothing: it measures."))
-                    }
+                    SettingsTab.Diagnostics -> DiagnosticsTab(vm)
                 }
             }
-            SettingsNav(tab.group()) { if (tab.group() != it) tab = it }
-        }
-    }
-}
-
-@Composable
-private fun Heading(text: String) {
-    Text(
-        text,
-        color = Ember.colors.text,
-        fontFamily = DisplayFamily,
-        letterSpacing = DisplayTracking,
-        fontWeight = FontWeight.Bold,
-        fontSize = 22.sp,
-        modifier = Modifier.semantics { heading() },
-    )
-}
-
-@Composable
-private fun Blurb(text: String) {
-    Text(
-        text,
-        color = Ember.colors.textDim,
-        fontSize = 12.5.sp,
-        modifier = Modifier.padding(top = 2.dp, bottom = 16.dp),
-    )
-}
-
-@Composable
-private fun Card(content: @Composable () -> Unit) {
-    val colors = Ember.colors
-    val shape = RoundedCornerShape(14.dp)
-    Box(
-        Modifier
-            .padding(top = 16.dp)
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.panel2)
-            .border(1.dp, colors.border, shape)
-            .padding(16.dp),
-    ) {
-        content()
-    }
-}
-
-/** `.dxf-settings-audio-tabs`: a segmented row, used for Audio's and App's sections. */
-@Composable
-private fun <T> SubTabs(options: List<Pair<T, String>>, selected: T, label: String, onSelect: (T) -> Unit) {
-    val colors = Ember.colors
-    val shape = RoundedCornerShape(12.dp)
-    Row(
-        Modifier
-            .padding(bottom = 20.dp)
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.panel2)
-            .border(1.dp, colors.border, shape)
-            .semantics { contentDescription = label }
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        for ((value, text) in options) {
-            val active = value == selected
-            Text(
-                text,
-                color = if (active) colors.accent else colors.text,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (active) colors.panelSolid else Color.Transparent)
-                    .clickable(role = Role.Tab) { onSelect(value) }
-                    .semantics { this.selected = active }
-                    .padding(horizontal = 4.dp, vertical = 12.dp),
-            )
+            SettingsNav(tab.group()) { if (tab.group() != it) vm.showTab(it) }
         }
     }
 }

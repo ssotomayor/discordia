@@ -69,6 +69,10 @@ data class VoiceOccupant(
     /** Null unless they are in my call. */
     val signal: VoiceSignal?,
     val avatar: String? = null,
+    /** `voice_menu.rs`'s `disconnect_in`: DisconnectMembers in their guild, and they do not own it. */
+    val canDisconnect: Boolean = false,
+    /** `voice_stats` for them, in my call only (`Settings.kt`'s type): my own outbound audio when [isSelf]. */
+    val stats: TrackStats? = null,
 )
 
 /** `state::VoicePhase`. */
@@ -92,6 +96,7 @@ data class MyVoice(
     val cameraAvailable: Boolean = false,
     val sharing: Boolean = false,
     val screenAvailable: Boolean = false,
+    /** `soundboard_open`: the popover, closed by the core when the call ends. */
     val soundboardOpen: Boolean = false,
     /** The core's English message (`I18n.message`). */
     val error: String? = null,

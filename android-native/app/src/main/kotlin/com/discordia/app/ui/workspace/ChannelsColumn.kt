@@ -82,6 +82,7 @@ import com.discordia.app.ui.components.TouchTarget
 import com.discordia.app.ui.components.dashedBorder
 import com.discordia.app.ui.components.trackPress
 import com.discordia.app.ui.social.RequestList
+import com.discordia.app.ui.voice.VoiceViewModel
 
 /** `channels.rs` `ChannelsColumn`: a guild's channels, or the DM list in DM mode, over the account panel. */
 @Composable
@@ -314,9 +315,19 @@ private fun GuildChannels(
     onOpenChat: () -> Unit,
 ) {
     val core = vm.core
+    val calls: VoiceViewModel = viewModel(factory = AppViewModel.Factory)
     val occupants by core.voiceOccupants.collectAsStateWithLifecycle()
     val menu: (Channel, Offset) -> Unit = { channel, at ->
         vm.show(Overlay.ChannelMenu(channel.id, at, Overlay.ChannelMenu.Mode.Menu))
+    }
+    val occupantActions = remember(vm, core) {
+        OccupantActions(
+            onProfile = core::openProfile,
+            onMenu = { pubkey, at -> vm.show(Overlay.VoiceMenu(pubkey, at)) },
+            onSignal = { pubkey, at -> vm.show(Overlay.VoiceDiagnostics(pubkey, at)) },
+            onWatchScreen = core::toggleWatchScreen,
+            onWatchCamera = core::toggleWatchCamera,
+        )
     }
     Column(
         Modifier
@@ -339,12 +350,10 @@ private fun GuildChannels(
                         canInvite = invite,
                         occupants = occupants.filter { it.channelId == channel.id },
                         inThisCall = myVoiceChannel == channel.id,
-                        onJoin = { core.joinVoice(channel.id) },
+                        onJoin = { calls.join(channel.id) },
                         onMenu = if (holdable) menu else null,
-                        onInvite = VoiceInviteSeam,
-                        onOccupant = core::openProfile,
-                        onWatchScreen = core::toggleWatchScreen,
-                        onWatchCamera = core::toggleWatchCamera,
+                        onInvite = { vm.show(Overlay.VoiceInvite(it)) },
+                        occupantActions = occupantActions,
                     )
                     else -> TextChannelRow(channel, channel.id == selectedChannel, onMenu = menu) {
                         core.selectChannel(channel.id)
@@ -355,9 +364,6 @@ private fun GuildChannels(
         }
     }
 }
-
-// `GuildDialog::VoiceInvite` comes with the DMs step, which sends the invite.
-val VoiceInviteSeam: (String) -> Unit = {}
 
 @Composable
 private fun Hint(text: String) {

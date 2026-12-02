@@ -91,6 +91,7 @@ import com.discordia.app.ui.components.Avatar
 import java.time.ZoneId
 import kotlin.math.abs
 import kotlinx.coroutines.delay
+import com.discordia.app.theme.LocalUiSizes
 
 /** What a row asks of the page; one instance for the whole list. */
 class RowActions(
@@ -118,6 +119,8 @@ class RowActions(
     val viewOnceOpening: (String) -> Boolean = { false },
     /** The conversation's call button, redialling, for a call-history row. */
     val callBack: @Composable () -> Unit = {},
+    /** A voice invite's card, which reads the call I am in. */
+    val voiceInvite: @Composable (MessageRow) -> Unit = {},
 )
 
 /** One history row with the dividers above it: `MessagePage`'s loop body and `MessageRow`. */
@@ -425,6 +428,7 @@ private fun Body(row: MessageRow, customEmoji: Set<String>, zone: ZoneId, action
     row.attachment?.let { FileCard(it, zone, actions.downloadOf(it.media), actions.onDownload) }
     row.image?.let { ChatImage(it, actions.onImage) }
     row.dmImage?.let { DmPicture(row, it, actions) }
+    if (row.voiceInvite != null) actions.voiceInvite(row)
     if (row.reactions.isNotEmpty()) Reactions(row, customEmoji, actions)
 }
 
@@ -514,7 +518,7 @@ private fun ReactionPill(reaction: ReactionChip, customEmoji: Set<String>, onCli
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        EmojiGlyph(reaction.emoji, customEmoji, size = 21.6f)
+        EmojiGlyph(reaction.emoji, customEmoji, size = 21.6f * LocalUiSizes.current.reactionScale)
         Text(
             reaction.count.toString(),
             color = if (reaction.mine) colors.accent else colors.textMuted,

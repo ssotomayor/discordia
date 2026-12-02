@@ -3,11 +3,15 @@ package com.discordia.app.theme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 
 val LocalEmber = staticCompositionLocalOf { EmberColors.Default }
 
@@ -17,11 +21,37 @@ object Ember {
         @Composable get() = LocalEmber.current
 }
 
-/** [accent] is the person's chosen accent, or a guild's (trap 21); `null` keeps the theme's. */
+/** `ClientSettings`' emoji sizes, as percentages (`appearance.rs` `SizeKind`). */
+@Immutable
+data class UiSizes(val emojiPercent: Int = 100, val reactionPercent: Int = 100) {
+    val emojiScale: Float get() = emojiPercent.coerceIn(50, 250) / 100f
+    val reactionScale: Float get() = reactionPercent.coerceIn(50, 250) / 100f
+}
+
+val LocalUiSizes = staticCompositionLocalOf { UiSizes() }
+
+/**
+ * The app root's `theme_vars` and `accent_vars`: [accent] is the person's (`#rrggbb`), else the
+ * theme's. Text scales with [textPercent] as `ui_size::text_css` does, and nothing else does.
+ */
 @Composable
-fun DiscordiaTheme(accent: Color? = null, content: @Composable () -> Unit) {
-    val colors = remember(accent) { accent?.let(EmberColors.Default::withAccent) ?: EmberColors.Default }
-    EmberTheme(colors, content)
+fun DiscordiaTheme(
+    themeId: String = THEMES[0].id,
+    accent: String? = null,
+    textPercent: Int = 100,
+    sizes: UiSizes = UiSizes(),
+    content: @Composable () -> Unit,
+) {
+    val theme = themeOf(themeId)
+    val colors = remember(theme, accent) {
+        accent?.let(::parseHexColor)?.let(theme.colors::withAccent) ?: theme.colors
+    }
+    val density = LocalDensity.current
+    val scale = textPercent.coerceIn(80, 140) / 100f
+    val scaled = remember(density, scale) { Density(density.density, density.fontScale * scale) }
+    CompositionLocalProvider(LocalDensity provides scaled, LocalUiSizes provides sizes) {
+        EmberTheme(colors, theme.light, content)
+    }
 }
 
 /**
@@ -32,13 +62,32 @@ fun DiscordiaTheme(accent: Color? = null, content: @Composable () -> Unit) {
 fun GuildAccent(accent: Color?, content: @Composable () -> Unit) {
     val above = LocalEmber.current
     val colors = remember(above, accent) { accent?.let(above::withAccent) ?: above }
-    EmberTheme(colors, content)
+    EmberTheme(colors, LocalLight.current, content)
+}
+
+private val LocalLight = staticCompositionLocalOf { false }
+
+/**
+ * `shell_style`: a pattern or picture behind the app takes the ground off `--bg`, and a picture
+ * also makes panels translucent; the root keeps the opaque ground for the layer to sit on.
+ */
+@Composable
+fun ShellColors(pattern: Boolean, picture: Boolean, content: @Composable () -> Unit) {
+    val above = LocalEmber.current
+    val colors = remember(above, pattern, picture) {
+        when {
+            picture -> above.copy(bg = Color.Transparent, panel = colorMix(above.panelSolid, 0.66f, Color.Transparent, 0f))
+            pattern -> above.copy(bg = Color.Transparent)
+            else -> above
+        }
+    }
+    EmberTheme(colors, LocalLight.current, content)
 }
 
 @Composable
-private fun EmberTheme(colors: EmberColors, content: @Composable () -> Unit) {
-    val scheme = remember(colors) {
-        darkColorScheme(
+private fun EmberTheme(colors: EmberColors, light: Boolean, content: @Composable () -> Unit) {
+    val scheme = remember(colors, light) {
+        (if (light) lightColorScheme() else darkColorScheme()).copy(
             primary = colors.accent,
             onPrimary = Color(0xFF1A1206),
             primaryContainer = colors.accentSoft,
@@ -59,7 +108,7 @@ private fun EmberTheme(colors: EmberColors, content: @Composable () -> Unit) {
             scrim = Color.Black,
         )
     }
-    CompositionLocalProvider(LocalEmber provides colors) {
+    CompositionLocalProvider(LocalEmber provides colors, LocalLight provides light) {
         MaterialTheme(colorScheme = scheme, typography = EmberTypography) {
             CompositionLocalProvider(LocalContentColor provides colors.text, content = content)
         }

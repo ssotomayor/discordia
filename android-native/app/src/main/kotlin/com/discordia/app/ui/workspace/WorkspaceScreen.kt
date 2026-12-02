@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -68,6 +69,7 @@ import com.discordia.app.model.ConnectionStatus
 import com.discordia.app.model.Guild
 import com.discordia.app.model.Selection
 import com.discordia.app.model.Session
+import com.discordia.app.model.VideoKind
 import com.discordia.app.nav.BackEntry
 import com.discordia.app.nav.BackPriority
 import com.discordia.app.theme.Ember
@@ -77,6 +79,29 @@ import com.discordia.app.ui.chat.ChatPane
 import com.discordia.app.ui.chat.ChatViewModel
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.social.DmMenu
+import com.discordia.app.model.CropShape
+import com.discordia.app.ui.appearance.AppearanceSheet
+import com.discordia.app.ui.appearance.AppearanceViewModel
+import com.discordia.app.ui.connection.ConnectionDialog
+import com.discordia.app.ui.profile.CropEditor
+import com.discordia.app.ui.profile.ProfileEditor
+import com.discordia.app.ui.profile.ProfileViewModel
+import com.discordia.app.ui.media.CameraSetupDialog
+import com.discordia.app.ui.media.FullscreenStream
+import com.discordia.app.ui.media.InlineView
+import com.discordia.app.ui.media.MediaKeys
+import com.discordia.app.ui.media.MediaStrip
+import com.discordia.app.ui.media.StreamViewFollower
+import com.discordia.app.ui.media.mediaChatTarget
+import com.discordia.app.ui.media.mediaKeys
+import com.discordia.app.ui.media.mediaPanelVisible
+import com.discordia.app.ui.media.mediaStarted
+import com.discordia.app.ui.voice.SignalInfo
+import com.discordia.app.ui.voice.SoundboardPopover
+import com.discordia.app.ui.voice.VoiceInviteDialog
+import com.discordia.app.ui.voice.VoiceMenu
+import com.discordia.app.ui.voice.VoiceMenuActions
+import com.discordia.app.ui.voice.VoiceViewModel
 
 private val NAV_HEIGHT = 56.dp
 
@@ -96,10 +121,20 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
     val guilds by vm.guilds.collectAsStateWithLifecycle()
     val selection by vm.selection.collectAsStateWithLifecycle()
     val rail by core.rail.collectAsStateWithLifecycle()
-    val keepMyAccent by core.keepMyAccent.collectAsStateWithLifecycle()
+    val appearance by core.appearance.collectAsStateWithLifecycle()
+
+    val appearanceVm: AppearanceViewModel = viewModel(factory = AppViewModel.Factory)
+    val profile: ProfileViewModel = viewModel(factory = AppViewModel.Factory)
+    val calls: VoiceViewModel = viewModel(factory = AppViewModel.Factory)
+    val channels by core.channels.collectAsStateWithLifecycle()
+    val myVoice by core.myVoice.collectAsStateWithLifecycle()
+    val video by core.video.collectAsStateWithLifecycle()
+    val account by core.myAccount.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableIntStateOf(MobileTab.Channels.ordinal) }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
+    var connectionOpen by rememberSaveable { mutableStateOf(false) }
+    val openConnection = { connectionOpen = true }
     val pager = rememberPagerState(initialPage = tab) { MobileTab.entries.size }
     var railPick by remember { mutableStateOf<String?>(null) }
     val guild = guilds.firstOrNull { it.id == selection.guildId }
@@ -112,6 +147,16 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
         tab = MobileTab.Chat.ordinal
     }
     PagerFollower(pager, tab) { tab = it }
+    val mediaVisible = mediaPanelVisible(tab == MobileTab.Chat.ordinal, myVoice.channelId, selection, channels)
+    MediaFollower(
+        visible = mediaVisible,
+        keys = mediaKeys(myVoice.sharing, myVoice.cameraOn, video.tiles),
+        onVisible = core::setVideoVisible,
+    ) {
+        mediaChatTarget(myVoice.channelId, selection, channels)?.let(core::selectChannel)
+        tab = MobileTab.Chat.ordinal
+    }
+    StreamViewFollower(calls, remember(video.tiles) { video.tiles.filter { it.kind == VideoKind.Screen && it.watching && !it.isSelf }.map { it.pubkey } })
 
     val showMembers by remember {
         derivedStateOf {
@@ -121,7 +166,7 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
         }
     }
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val accent = guildAccentToApply(selection.dmMode, keepMyAccent, guild?.accent)
+    val accent = guildAccentToApply(selection.dmMode, appearance.keepMyAccent, guild?.accent)
 
     GuildAccent(accent?.let { Color(it) }) {
         Box(
@@ -175,7 +220,9 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
                                 modifier = Modifier.weight(1f),
                             )
                         }
-                        MobileTab.Chat -> ChatPane(chat, modifier = pageModifier)
+                        MobileTab.Chat -> ChatPane(chat, modifier = pageModifier) {
+                            MediaStrip(calls, account?.pubkey, mediaVisible)
+                        }
                         MobileTab.Members -> if (showMembers) {
                             MembersPane(workspace, guild, selection.dmMode, onBackToChat = { tab = MobileTab.Chat.ordinal }, modifier = pageModifier)
                         } else {
@@ -205,13 +252,30 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
                         when (action) {
                             MoreAction.Disconnect -> vm.disconnect()
                             MoreAction.Settings -> onOpenSettings()
-                            // Appearance, Agents, Server Settings and the topology view arrive with phase 8 (#566).
-                            MoreAction.Appearance, MoreAction.Agents, MoreAction.ServerSettings, MoreAction.Connection -> Unit
+                            MoreAction.Appearance -> appearanceVm.show(true)
+                            MoreAction.Connection -> openConnection()
+                            // Agents and Server Settings arrive with phase 8 (#566).
+                            MoreAction.Agents, MoreAction.ServerSettings -> Unit
                         }
                     },
                 )
             }
-            WorkspaceOverlays(workspace, guilds, selection, navReach = NAV_HEIGHT + navInset)
+            WorkspaceOverlays(workspace, calls, guilds, selection, navReach = NAV_HEIGHT + navInset)
+            if (appearanceVm.open) AppearanceSheet(appearanceVm, navReach = NAV_HEIGHT + navInset)
+            ProfileEditor(profile)
+            chat.stickerCrop?.let { crop ->
+                CropEditor(
+                    core,
+                    crop.path,
+                    CropShape.Sticker,
+                    onCancel = chat::stickerCropCancelled,
+                    onApply = chat::stickerCropped,
+                    onOriginal = chat::stickerOriginal,
+                    originalBytes = crop.bytes,
+                    originalLimit = crop.limit,
+                )
+            }
+            if (connectionOpen) ConnectionDialog(core) { connectionOpen = false }
         }
     }
 }
@@ -223,6 +287,7 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
 @Composable
 private fun WorkspaceOverlays(
     vm: WorkspaceViewModel,
+    calls: VoiceViewModel,
     guilds: List<Guild>,
     selection: Selection,
     navReach: Dp,
@@ -236,6 +301,8 @@ private fun WorkspaceOverlays(
     val switchPrompt by core.switchPrompt.collectAsStateWithLifecycle()
     val rules by core.rulesPrompt.collectAsStateWithLifecycle()
     val toast by core.errorToast.collectAsStateWithLifecycle()
+    val occupants by core.voiceOccupants.collectAsStateWithLifecycle()
+    val video by core.video.collectAsStateWithLifecycle()
     var origin by remember { mutableStateOf(Offset.Zero) }
     val close = { vm.show(null) }
     val overlay = vm.overlay
@@ -244,8 +311,20 @@ private fun WorkspaceOverlays(
     BackEntry(BackPriority.OVERLAY, enabled = profile != null) { core.closeProfile() }
     BackEntry(BackPriority.OVERLAY, enabled = switchPrompt != null) { core.cancelSwitch() }
     BackEntry(BackPriority.OVERLAY, enabled = rules != null) { core.declineRules() }
+    BackEntry(BackPriority.OVERLAY, enabled = myVoice.soundboardOpen) { core.toggleSoundboard() }
+    BackEntry(BackPriority.OVERLAY, enabled = calls.streamView is InlineView.Fullscreen) { calls.showInline(InlineView.Mosaic) }
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
+        FullscreenStream(calls, video.tiles)
+        if (myVoice.soundboardOpen) {
+            val guildId = channels.firstOrNull { it.id == myVoice.channelId }?.guildId
+            SoundboardPopover(
+                calls,
+                myVoice,
+                anchor = calls.soundboardAnchor?.let { it - origin },
+                canManage = guilds.firstOrNull { it.id == guildId }?.can?.manageGuild == true,
+            )
+        }
         when (overlay) {
             null -> Unit
             is Overlay.ChannelMenu -> {
@@ -264,10 +343,7 @@ private fun WorkspaceOverlays(
                         canInvite = canInviteToVoice(channel, myVoice.channelId, members.any { it.isSelf && !it.bot }),
                         actions = ChannelMenuActions(
                             onMode = { vm.show(overlay.copy(mode = it)) },
-                            onInvite = {
-                                VoiceInviteSeam(channel.id)
-                                close()
-                            },
+                            onInvite = { vm.show(Overlay.VoiceInvite(channel.id)) },
                             onMute = {
                                 core.setChannelMuted(channel.id, it)
                                 close()
@@ -372,6 +448,48 @@ private fun WorkspaceOverlays(
                 }
             }
             is Overlay.DmMenu -> DmMenu(core, overlay.channelId, overlay.at - origin, onClose = close)
+            is Overlay.VoiceMenu -> {
+                // Whoever it was opened on may leave the call, or we may; the menu goes with them.
+                val occupant = occupants.firstOrNull { it.pubkey == overlay.pubkey }
+                if (occupant == null) {
+                    LaunchedEffect(overlay) { vm.show(null) }
+                } else {
+                    VoiceMenu(
+                        occupant,
+                        myVoice.pingMs,
+                        overlay.at - origin,
+                        VoiceMenuActions(
+                            onVolume = { core.setUserVolume(occupant.pubkey, it) },
+                            onLocalMute = { core.setUserMuted(occupant.pubkey, it) },
+                            onProfile = {
+                                core.openProfile(occupant.pubkey)
+                                close()
+                            },
+                            onDisconnect = {
+                                channels.firstOrNull { it.id == occupant.channelId }?.let { core.disconnectVoice(it.guildId, occupant.pubkey) }
+                                close()
+                            },
+                            onClose = close,
+                        ),
+                    )
+                }
+            }
+            is Overlay.VoiceDiagnostics -> {
+                val occupant = occupants.firstOrNull { it.pubkey == overlay.pubkey && it.signal != null }
+                if (occupant == null) {
+                    LaunchedEffect(overlay) { vm.show(null) }
+                } else {
+                    SignalInfo(occupant, myVoice.pingMs, overlay.at - origin, onClose = close)
+                }
+            }
+            is Overlay.VoiceInvite -> key(overlay.channelId) { VoiceInviteDialog(core, overlay.channelId, onClose = close) }
+            is Overlay.CameraSetup -> {
+                if (myVoice.channelId == null) {
+                    LaunchedEffect(overlay) { vm.show(null) }
+                } else {
+                    key(overlay.channelId) { CameraSetupDialog(calls, overlay.channelId, onClose = close) }
+                }
+            }
             is Overlay.ChannelAccess -> {
                 val channel = channels.firstOrNull { it.id == overlay.channelId }
                 val owner = guilds.firstOrNull { it.id == channel?.guildId }
@@ -409,10 +527,11 @@ private fun WorkspaceOverlays(
         }
         switchPrompt?.let { SwitchConfirmDialog(it, onSwitch = core::confirmSwitch, onStay = core::cancelSwitch) }
         rules?.let { RulesPromptDialog(it, onAccept = core::acceptRules, onDecline = core::declineRules) }
-        toast?.let { message ->
+        val notice = calls.notice
+        (toast ?: notice)?.let { message ->
             ErrorToast(
                 message,
-                onDismiss = core::dismissToast,
+                onDismiss = if (toast != null) core::dismissToast else calls::dismissNotice,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = navReach + 8.dp),
             )
         }
@@ -439,6 +558,23 @@ private fun SelectionFollower(
         previous = current
         if (pick != null) onClearPick()
         if (open) onOpenChat()
+    }
+}
+
+/**
+ * Tells the room whether the strip is drawn, and once more that it is when the workspace goes, as
+ * `use_drop` did. Media starting turns to its chat ([onStarted], `open_media_chat`).
+ */
+@Composable
+private fun MediaFollower(visible: Boolean, keys: MediaKeys, onVisible: (Boolean) -> Unit, onStarted: () -> Unit) {
+    val tell by rememberUpdatedState(onVisible)
+    LaunchedEffect(visible) { tell(visible) }
+    DisposableEffect(Unit) { onDispose { tell(true) } }
+    var previous by remember { mutableStateOf(keys) }
+    LaunchedEffect(keys) {
+        val old = previous
+        previous = keys
+        if (mediaStarted(old, keys)) onStarted()
     }
 }
 

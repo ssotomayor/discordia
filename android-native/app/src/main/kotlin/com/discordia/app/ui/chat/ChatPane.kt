@@ -58,17 +58,16 @@ import com.discordia.app.theme.MonoFamily
 import com.discordia.app.ui.AppViewModel
 import com.discordia.app.ui.call.CallButton
 import com.discordia.app.ui.call.CallViewModel
-import com.discordia.app.ui.video.MediaStrip
+import com.discordia.app.ui.voice.VoiceViewModel
 
 /** `ChatView` on a phone: header, history, who is typing, composer; the long-press menu over all of it. */
 @Composable
-fun ChatPane(vm: ChatViewModel, modifier: Modifier = Modifier) {
+fun ChatPane(vm: ChatViewModel, modifier: Modifier = Modifier, media: @Composable () -> Unit = {}) {
     val colors = Ember.colors
     val window by vm.window.collectAsStateWithLifecycle()
     Box(modifier.fillMaxSize().background(colors.bg)) {
         Column(Modifier.fillMaxSize()) {
-            val tiles by vm.videoTiles.collectAsStateWithLifecycle()
-            MediaStrip(tiles, onVisible = vm::setVideoVisible, onWatchScreen = vm::toggleWatchScreen)
+            media()
             val open = window
             if (open == null) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -102,7 +101,8 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, modifier: Modifi
     val unicode = remember(vm) { vm.unicodeEmoji() }
     val saving = remember(vm) { EmojiSaving(vm::saveEmoji, vm::removeSavedEmoji) }
     val calls: CallViewModel = viewModel(factory = AppViewModel.Factory)
-    val actions = remember(vm, jumps, viewer, calls) {
+    val voice: VoiceViewModel = viewModel(factory = AppViewModel.Factory)
+    val actions = remember(vm, jumps, viewer, calls, voice) {
         RowActions(
             onLongPress = { row, at, bounds -> overlay = RowOverlay.Menu(row, at - origin, bounds.translate(-origin)) },
             onSwipeReply = vm::swipeReply,
@@ -124,6 +124,7 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, modifier: Modifi
             onViewOnce = { row -> vm.openViewOnce(row) { bytes -> viewer.open(ViewerTarget.Held(bytes)) } },
             viewOnceOpening = { it in vm.viewOnce.opening },
             callBack = { window.dmPeer?.let { CallButton(calls, it, redial = true) } },
+            voiceInvite = { row -> VoiceInviteRowCard(voice, window.channelId, row) },
         )
     }
 
