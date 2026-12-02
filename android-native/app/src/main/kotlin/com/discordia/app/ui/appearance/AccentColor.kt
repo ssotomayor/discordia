@@ -19,7 +19,7 @@ data class Hsv(val hue: Double, val saturation: Double, val value: Double) {
             4 -> Triple(x, 0.0, chroma)
             else -> Triple(chroma, 0.0, x)
         }
-        return intArrayOf(r, g, b).map { ((it + value - chroma) * 255.0).roundToInt().coerceIn(0, 255) }.toIntArray()
+        return doubleArrayOf(r, g, b).map { ((it + value - chroma) * 255.0).roundToInt().coerceIn(0, 255) }.toIntArray()
     }
 
     fun hex(): String = channels().joinToString("", prefix = "#") { "%02x".format(it) }
