@@ -103,7 +103,7 @@ interface Core : SettingsCore {
 
     /** Null when the key was imported without one, or its sealed phrase derives another key (trap 23). */
     suspend fun recoveryPhrase(): String?
-    fun identityFilePath(): String?
+    suspend fun identityFilePath(): String?
     val blobServers: StateFlow<BlobServers>
 
     /** Null is "Off — inside the message". */
@@ -280,6 +280,9 @@ interface Core : SettingsCore {
     /** A conversation a notification tap asked for (`dm_notification_open`), until [dmNotificationHandled]. */
     val dmNotificationOpen: StateFlow<String?>
     fun dmNotificationHandled()
+
+    /** A DM conversation is on screen: only then does the core count it read (`set_dm_pane_open`). */
+    fun setDmPaneOpen(open: Boolean)
 
     // Encrypted DM pictures (`dm_images.rs`).
     /** A row is on screen or gone: a picture loads only while someone looks, and leaves memory after. */

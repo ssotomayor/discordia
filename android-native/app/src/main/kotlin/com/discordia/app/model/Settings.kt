@@ -142,22 +142,28 @@ data class UpdateState(
     val offered: Boolean get() = availableVersion != null
 }
 
-/** `state::Transport`. */
-enum class Transport { Quic, QuicRelayed, Proxied, Loopback }
+/** `topology::Seal`: how protected a leg is. */
+enum class Seal { EndToEnd, InTransit, Local }
 
-/** What `TopologyDialog` reads from `AppState`; [rendezvous] is already `host_origin`'s label. */
+/**
+ * `topology::Leg`. [what] and [node] are catalog keys; [where] is drawn as it is; [note] is
+ * English that may carry arguments, so it goes through `I18n.message` as `i18n::message` takes it.
+ */
 @Immutable
-data class Topology(
-    val selfHosting: Boolean,
-    val voiceBundled: Boolean,
-    val listedPublic: Boolean,
-    val transport: Transport,
-    val origin: String,
-    val rendezvous: String?,
-    val relays: List<String>,
-    val inVoice: Boolean,
-    val voiceSealed: Boolean,
+data class Leg(
+    val what: String,
+    val node: String,
+    val where: String,
+    val seal: Seal,
+    val note: String,
+    val holdsDb: Boolean,
+    val travels: Boolean,
+    val via: String?,
 )
+
+/** `TopologyDialog` as the core lays it out (`topology_legs`); [you] and [database] are its English. */
+@Immutable
+data class Topology(val you: String, val database: String, val legs: List<Leg>)
 
 /** `state::TrackStats`, one per voice in the call, under its resolved [name]. */
 @Immutable

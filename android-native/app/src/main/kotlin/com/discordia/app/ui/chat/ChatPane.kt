@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -361,14 +362,21 @@ private fun ReactionPicker(
 }
 
 /**
- * `ChatView`'s read effect: a conversation open while the app is in front is marked read. A DM too:
- * the core cannot be told a DM pane is open (`dm_pane_open`), so it never reads one by itself.
+ * `ChatView`'s read effect: a channel open while the app is in front is marked read. A DM is the
+ * core's to read (`use_dm_pane`): it is told the pane is on screen and checks the foreground itself.
  */
 @Composable
 private fun MarkReadWhileShown(window: ChatWindow, vm: ChatViewModel) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val state by lifecycle.currentStateFlow.collectAsState()
     val foreground = state.isAtLeast(Lifecycle.State.RESUMED)
+    if (window.isDm) {
+        DisposableEffect(window.channelId) {
+            vm.setDmPaneOpen(true)
+            onDispose { vm.setDmPaneOpen(false) }
+        }
+        return
+    }
     LaunchedEffect(window.channelId, window.unread, foreground) {
         if (foreground && window.unread) vm.markRead(window.channelId)
     }

@@ -24,6 +24,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -95,7 +96,9 @@ fun AccountCard(vm: AccountViewModel, identity: Identity, modifier: Modifier = M
         val servers by core.blobServers.collectAsStateWithLifecycle()
         BlobServerField(servers, core::setEmojiServer, core::addEmojiServer, core::removeBlobServer)
         FileServerField(servers, core::setDmFileServer, core::addDmFileServer)
-        core.identityFilePath()?.let { path ->
+        var keyFile by remember(identity.pubkey) { mutableStateOf<String?>(null) }
+        LaunchedEffect(identity.pubkey) { keyFile = core.identityFilePath() }
+        keyFile?.let { path ->
             Disclosure(summary = { Text(t("Identity file location"), color = colors.textDim, fontSize = 10.sp) }) {
                 SelectionContainer { Text(path, color = colors.textMuted, fontFamily = MonoFamily, fontSize = 10.sp) }
             }

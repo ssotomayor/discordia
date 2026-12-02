@@ -56,7 +56,7 @@ class SettingsViewModel(val core: Core, val platform: Platform, private val save
     fun readNotifications() {
         if (notificationsBusy) return
         notifications = runCatching { NotificationStatus.Known(platform.notificationState()) }.getOrElse { NotificationStatus.Unavailable }
-        push = core.pushPreferences()
+        viewModelScope.launch { push = core.pushPreferences() }
     }
 
     /** Asks Android, then waits out a pending permission prompt for up to 90 s as the Dioxus panel does. */

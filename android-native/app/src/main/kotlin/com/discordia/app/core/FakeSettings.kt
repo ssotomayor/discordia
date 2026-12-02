@@ -21,6 +21,7 @@ import com.discordia.app.model.CroppedImage
 import com.discordia.app.model.CustomEmoji
 import com.discordia.app.model.DmCall
 import com.discordia.app.model.Identity
+import com.discordia.app.model.Leg
 import com.discordia.app.model.MediaStats
 import com.discordia.app.model.MicConfig
 import com.discordia.app.model.MicProfile
@@ -34,10 +35,10 @@ import com.discordia.app.model.ProfileEditing
 import com.discordia.app.model.PushPreferences
 import com.discordia.app.model.ScreenReception
 import com.discordia.app.model.ScreenStats
+import com.discordia.app.model.Seal
 import com.discordia.app.model.Session
 import com.discordia.app.model.Topology
 import com.discordia.app.model.TrackStats
-import com.discordia.app.model.Transport
 import com.discordia.app.model.UpdateCheck
 import com.discordia.app.model.UpdatePhase
 import com.discordia.app.model.UpdateState
@@ -111,7 +112,7 @@ internal class FakeSettings(private val scope: CoroutineScope) : SettingsCore {
     override fun setDmNotificationText(on: Boolean) = settingsFlow.update { it.copy(dmNotificationText = on) }
 
     private var push = PushPreferences()
-    override fun pushPreferences(): PushPreferences = push
+    override suspend fun pushPreferences(): PushPreferences = push
 
     override suspend fun setDmAlerts(on: Boolean): Result<Unit> {
         delay(SHORT)
@@ -182,6 +183,7 @@ internal class FakeSettings(private val scope: CoroutineScope) : SettingsCore {
 
     private val micFlow = MutableStateFlow(MicTest())
     override val micTest: StateFlow<MicTest> = micFlow.asStateFlow()
+    override fun setMicTestOpen(open: Boolean) = Unit
     private var stepJob: Job? = null
     private var recordStarted = 0L
     private var lastVoice = 0L
@@ -406,7 +408,7 @@ internal class FakeSettings(private val scope: CoroutineScope) : SettingsCore {
 
     private val profiles = HashMap<String, ProfileDraft>()
 
-    override fun profileEditing(): ProfileEditing? {
+    override suspend fun profileEditing(): ProfileEditing? {
         val me = host.me() ?: return null
         if (host.session.value == null) return null
         val draft = profiles[me.pubkey] ?: ProfileDraft(
@@ -427,7 +429,7 @@ internal class FakeSettings(private val scope: CoroutineScope) : SettingsCore {
         )
     }
 
-    override fun saveProfile(draft: ProfileDraft): Result<Unit> {
+    override suspend fun saveProfile(draft: ProfileDraft): Result<Unit> {
         val me = host.me() ?: return Result.failure(CoreError("Sign in first."))
         val name = truncateUsername(draft.name.trim()).trim().ifEmpty { "anonymous" }
         if (name != me.displayName) host.rename(name)
@@ -522,18 +524,68 @@ internal class FakeSettings(private val scope: CoroutineScope) : SettingsCore {
             topologyFlow.value = null
             return
         }
-        val key = session.server.key
-        val voice = host.voice.value
+        val relayed = session.server.key.startsWith("code:")
+        val origin = session.server.route.substringAfter("://")
+        val legs = buildList {
+            add(
+                Leg(
+                    what = "channels · members",
+                    node = "Server",
+                    where = origin,
+                    seal = if (relayed) Seal.EndToEnd else Seal.InTransit,
+                    note = if (relayed) {
+                        "Carried by the rendezvous relay. It forwards ciphertext and sees only the two keys — but it, not the host, learns your address."
+                    } else {
+                        "TLS to a proxy in front of the gateway. The proxy's operator — usually the server's — can read this leg. Nobody else on the path can."
+                    },
+                    holdsDb = true,
+                    travels = true,
+                    via = if (relayed) "via relay" else null,
+                ),
+            )
+            add(
+                Leg(
+                    what = "direct messages",
+                    node = "Nostr relays",
+                    where = "${RELAYS[0]} and ${RELAYS.size - 1} more",
+                    seal = Seal.EndToEnd,
+                    note = "Nostr relays, never the gateway. Sealed to the recipient's key and wrapped again so the relay cannot see who sent it. The relay stores the ciphertext and cannot be made to forget it.",
+                    holdsDb = false,
+                    travels = true,
+                    via = null,
+                ),
+            )
+            if (host.voice.value.channelId != null) {
+                add(
+                    Leg(
+                        what = "voice · screen",
+                        node = "SFU",
+                        where = "the SFU this server uses",
+                        seal = Seal.EndToEnd,
+                        note = "Frames are encrypted before they leave. The SFU forwards what it cannot decrypt — including one you run yourself.",
+                        holdsDb = false,
+                        travels = true,
+                        via = null,
+                    ),
+                )
+            }
+            add(
+                Leg(
+                    what = "your key",
+                    node = "Stays here",
+                    where = "never sent",
+                    seal = Seal.Local,
+                    note = "The private half never leaves. It signs a login for the exact address you dialled, so a signature for one server is useless to another.",
+                    holdsDb = false,
+                    travels = false,
+                    via = null,
+                ),
+            )
+        }
         topologyFlow.value = Topology(
-            selfHosting = false,
-            voiceBundled = false,
-            listedPublic = false,
-            transport = if (key.startsWith("code:")) Transport.QuicRelayed else Transport.Proxied,
-            origin = session.server.route.substringAfter("://"),
-            rendezvous = if (key.startsWith("code:")) "rendezvous.discordia.world:7700" else null,
-            relays = RELAYS,
-            inVoice = voice.channelId != null,
-            voiceSealed = voice.phase == VoicePhase.Connected,
+            you = "this client",
+            database = "On the server's disk, not yours. Messages live only in its database (this client holds what it fetched, in memory).",
+            legs = legs,
         )
     }
 

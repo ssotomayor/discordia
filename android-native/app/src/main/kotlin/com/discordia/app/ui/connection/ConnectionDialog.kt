@@ -50,6 +50,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.discordia.app.core.Core
 import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.i18n.t
+import com.discordia.app.model.Leg
+import com.discordia.app.model.Seal
 import com.discordia.app.model.Topology
 import com.discordia.app.nav.BackEntry
 import com.discordia.app.nav.BackPriority
@@ -116,16 +118,16 @@ fun ConnectionDialog(core: Core, onClose: () -> Unit) {
 private fun Body(topology: Topology) {
     val colors = Ember.colors
     val i18n = LocalI18n.current
-    val legs = legs(topology)
+    val legs = topology.legs
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Panel { Diagram(legs, t(youLabel(topology))) }
+        Panel { Diagram(legs, i18n.message(topology.you)) }
         Legend()
         Panel {
             Text(t("The database").uppercase(), color = colors.textMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.05.em)
-            Text(t(databaseLine(topology)), color = colors.text, fontSize = 12.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp))
+            Text(i18n.message(topology.database), color = colors.text, fontSize = 12.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp))
         }
         for (leg in legs) {
             val tint = leg.seal.color(colors)

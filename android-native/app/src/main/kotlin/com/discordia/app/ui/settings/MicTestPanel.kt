@@ -74,7 +74,13 @@ fun MicTestPanel(core: Core, test: MicTest, onRemedy: (MicRemedy) -> Unit) {
     val shape = RoundedCornerShape(10.dp)
     val step = { next: MicTestStep -> core.setMicTestMode(next.mode, next.clearError) }
     // The test is the panel's: leaving the section or the dialog stops it, as dropping the component does.
-    DisposableEffect(core) { onDispose { core.setMicTestMode(MicTestMode.Idle, clearError = false) } }
+    DisposableEffect(core) {
+        core.setMicTestOpen(true)
+        onDispose {
+            core.setMicTestMode(MicTestMode.Idle, clearError = false)
+            core.setMicTestOpen(false)
+        }
+    }
     Column(
         Modifier
             .padding(bottom = 16.dp)

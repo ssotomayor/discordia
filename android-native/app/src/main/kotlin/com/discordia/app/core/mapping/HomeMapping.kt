@@ -1,34 +1,55 @@
 package com.discordia.app.core.mapping
 
+import com.discordia.app.model.BackupSummary
+import com.discordia.app.model.BlobServers
+import com.discordia.app.model.CallOutcome
 import com.discordia.app.model.CallPhase
+import com.discordia.app.model.CallRecord
 import com.discordia.app.model.ConnectionStatus
+import com.discordia.app.model.Contact
+import com.discordia.app.model.DirectoryAnswer
 import com.discordia.app.model.DmCall
 import com.discordia.app.model.DmLast
 import com.discordia.app.model.DmRow
 import com.discordia.app.model.FoundIdentity
+import com.discordia.app.model.GeoPoint
 import com.discordia.app.model.Identity
 import com.discordia.app.model.KnownGuild
 import com.discordia.app.model.KnownServer
+import com.discordia.app.model.LastSession
 import com.discordia.app.model.MyVoice
+import com.discordia.app.model.PublicHost
 import com.discordia.app.model.RelayCount
 import com.discordia.app.model.Selection
 import com.discordia.app.model.Session
+import com.discordia.app.model.SoundboardSound
 import com.discordia.app.model.VideoKind
+import com.discordia.app.model.VideoState
 import com.discordia.app.model.VideoTile
 import com.discordia.app.model.VoiceOccupant
 import com.discordia.app.model.VoicePhase
 import com.discordia.app.model.VoiceSignal
+import com.discordia.app.ffi.BackupSummary as FfiBackupSummary
+import com.discordia.app.ffi.BlobServers as FfiBlobServers
+import com.discordia.app.ffi.CallOutcome as FfiCallOutcome
 import com.discordia.app.ffi.CallPhase as FfiCallPhase
+import com.discordia.app.ffi.CallRecord as FfiCallRecord
 import com.discordia.app.ffi.ConnectionStatus as FfiConnectionStatus
+import com.discordia.app.ffi.Contact as FfiContact
+import com.discordia.app.ffi.DirectoryAnswer as FfiDirectoryAnswer
 import com.discordia.app.ffi.DmCall as FfiDmCall
+import com.discordia.app.ffi.DmLast as FfiDmLast
 import com.discordia.app.ffi.DmRow as FfiDmRow
 import com.discordia.app.ffi.FoundIdentity as FfiFoundIdentity
 import com.discordia.app.ffi.Health as FfiHealth
 import com.discordia.app.ffi.Identity as FfiIdentity
 import com.discordia.app.ffi.KnownServer as FfiKnownServer
+import com.discordia.app.ffi.LastSession as FfiLastSession
+import com.discordia.app.ffi.PublicHost as FfiPublicHost
 import com.discordia.app.ffi.RelayCount as FfiRelayCount
 import com.discordia.app.ffi.Selection as FfiSelection
 import com.discordia.app.ffi.Session as FfiSession
+import com.discordia.app.ffi.SoundboardSound as FfiSoundboardSound
 import com.discordia.app.ffi.Video as FfiVideo
 import com.discordia.app.ffi.VideoKind as FfiVideoKind
 import com.discordia.app.ffi.VideoTile as FfiVideoTile
@@ -63,7 +84,26 @@ fun connectionStatus(s: FfiConnectionStatus) = when (s) {
 
 fun selection(s: FfiSelection) = Selection(s.dmMode, s.guildId, s.channelId)
 
-/** A call-history entry is not told apart yet (gap(#566)): its preview is the plain text. */
+fun callOutcome(o: FfiCallOutcome) = when (o) {
+    FfiCallOutcome.STARTED -> CallOutcome.Started
+    FfiCallOutcome.MISSED -> CallOutcome.Missed
+    FfiCallOutcome.FAILED -> CallOutcome.Failed
+    FfiCallOutcome.BUSY -> CallOutcome.Busy
+    FfiCallOutcome.DECLINED -> CallOutcome.Declined
+    FfiCallOutcome.ANSWERED -> CallOutcome.Answered
+}
+
+fun callRecord(c: FfiCallRecord) = CallRecord(callOutcome(c.outcome), c.outgoing)
+
+fun dmLast(l: FfiDmLast) = DmLast(
+    atMillis = l.atMillis,
+    mine = l.mine,
+    content = l.content,
+    plain = l.plain,
+    image = l.image,
+    call = l.call?.let(::callRecord),
+)
+
 fun dmRow(r: FfiDmRow) = DmRow(
     channelId = r.channelId,
     peerPubkey = r.peerPubkey,
@@ -71,11 +111,27 @@ fun dmRow(r: FfiDmRow) = DmRow(
     unread = r.unread.toInt(),
     muted = r.muted,
     avatar = r.avatar,
-    last = r.lastAtMillis?.let { at ->
-        val plain = r.preview.orEmpty()
-        DmLast(atMillis = at, mine = r.lastMine, content = plain, plain = plain, image = r.lastImage)
-    },
+    last = r.last?.let(::dmLast),
 )
+
+fun contact(c: FfiContact) = Contact(c.pubkey, c.name, c.avatar)
+
+fun lastSession(l: FfiLastSession) = LastSession(l.label)
+
+fun publicHost(h: FfiPublicHost) = PublicHost(
+    shortcode = h.shortcode,
+    name = h.name,
+    description = h.description,
+    idleSecs = h.idleSecs.toLong(),
+    direct = h.direct,
+    location = h.location?.let { GeoPoint(it.lat, it.lon) },
+)
+
+fun directoryAnswer(a: FfiDirectoryAnswer) = DirectoryAnswer(a.rendezvous, a.hosts?.map(::publicHost), a.error)
+
+fun blobServers(b: FfiBlobServers) = BlobServers(b.emoji, b.dmFiles, b.choices, b.added)
+
+fun backupSummary(b: FfiBackupSummary) = BackupSummary(b.pubkey, b.displayName, b.protected)
 
 fun callPhase(p: FfiCallPhase) = when (p) {
     FfiCallPhase.INCOMING -> CallPhase.Incoming
@@ -86,7 +142,6 @@ fun callPhase(p: FfiCallPhase) = when (p) {
     FfiCallPhase.RECONNECTING -> CallPhase.Reconnecting
 }
 
-/** The peer's volume and mute in a DM call are not exported yet (gap(#566)): the defaults draw. */
 fun dmCall(c: FfiDmCall) = DmCall(
     callId = c.callId,
     peer = c.peer,
@@ -94,6 +149,9 @@ fun dmCall(c: FfiDmCall) = DmCall(
     phase = callPhase(c.phase),
     sinceMillis = c.since,
     microphoneError = c.microphoneError,
+    peerVolume = c.peerVolume.toInt(),
+    peerMuted = c.peerMuted,
+    peerAvatar = c.peerAvatar,
 )
 
 fun signal(h: FfiHealth) = when (h) {
@@ -103,6 +161,7 @@ fun signal(h: FfiHealth) = when (h) {
     FfiHealth.LOST -> VoiceSignal.Lost
 }
 
+/** Whether I may disconnect them, and their stats, are not exported (gap(#566)): neither drawn. */
 fun voiceOccupant(o: FfiVoiceOccupant) = VoiceOccupant(
     channelId = o.channelId,
     pubkey = o.pubkey,
@@ -148,17 +207,29 @@ fun myVoice(v: FfiVoice, video: FfiVideo?) = MyVoice(
     dmCall = v.dmCall,
 )
 
+fun videoKind(k: FfiVideoKind) = when (k) {
+    FfiVideoKind.CAMERA -> VideoKind.Camera
+    FfiVideoKind.SCREEN -> VideoKind.Screen
+}
+
+/** Who watches a screen, its audio and the broadcaster's rates are not exported (gap(#566)): none drawn. */
 fun videoTile(t: FfiVideoTile) = VideoTile(
     pubkey = t.pubkey,
     name = t.name,
-    kind = when (t.kind) {
-        FfiVideoKind.CAMERA -> VideoKind.Camera
-        FfiVideoKind.SCREEN -> VideoKind.Screen
-    },
+    kind = videoKind(t.kind),
     isSelf = t.isSelf,
     watching = t.watching,
     hasTrack = t.hasTrack,
     stalled = t.stalled,
-    width = t.width?.toInt(),
-    height = t.height?.toInt(),
+    width = t.width?.toInt() ?: 0,
+    height = t.height?.toInt() ?: 0,
+    fps = t.fps?.let { Math.round(it).toInt() } ?: 0,
+    frames = t.frames.toLong(),
+    health = t.health.orEmpty(),
+    quality = t.quality.orEmpty(),
 )
+
+/** My own share's capture numbers are not exported (gap(#566)). */
+fun videoState(v: FfiVideo) = VideoState(tiles = v.tiles.map(::videoTile))
+
+fun soundboardSound(s: FfiSoundboardSound) = SoundboardSound(s.id, s.name, s.emoji, s.ready, s.favorite)

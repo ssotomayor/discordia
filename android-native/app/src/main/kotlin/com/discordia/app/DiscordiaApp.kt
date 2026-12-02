@@ -36,7 +36,7 @@ class DiscordiaApp : Application() {
             started?.onNetworkChanged()
         }
     }
-    val core: Core by lazy { RealCore(scope, CorePlatform(platform)).also { started = it } }
+    val core: Core by lazy { RealCore(scope, CorePlatform(platform), platform).also { started = it } }
     val catalog: CatalogLoader by lazy { CatalogLoader(assets, scope) }
     val pictures: Pictures by lazy { Pictures(this, core) }
 

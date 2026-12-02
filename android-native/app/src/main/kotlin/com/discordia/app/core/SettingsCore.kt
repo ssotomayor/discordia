@@ -36,7 +36,7 @@ interface SettingsCore {
     fun setDmNotificationText(on: Boolean)
 
     /** `push::device::preferences`, read from disk. */
-    fun pushPreferences(): PushPreferences
+    suspend fun pushPreferences(): PushPreferences
 
     /** `set_dms`/`set_mentions`: re-registers the device, or unregisters it with both off. */
     suspend fun setDmAlerts(on: Boolean): Result<Unit>
@@ -70,6 +70,9 @@ interface SettingsCore {
     fun previewAppSound()
 
     val micTest: StateFlow<MicTest>
+
+    /** The test panel is on screen: the core runs its 30 ms loop only while it is (`set_mic_test_open`). */
+    fun setMicTestOpen(open: Boolean)
 
     /** Setting [MicTestMode.Record] starts the 15 s adjustment; the core moves on to Analyze and Ready. */
     fun setMicTestMode(mode: MicTestMode, clearError: Boolean)
@@ -129,10 +132,10 @@ interface SettingsCore {
 
     // The profile editor (`profiles.rs` `ProfileEditor`).
     /** `load_current`; null without a session. */
-    fun profileEditing(): ProfileEditing?
+    suspend fun profileEditing(): ProfileEditing?
 
     /** Renames, saves locally, publishes kind 0 and sends `SetProfile`; a failure is the rename's English. */
-    fun saveProfile(draft: ProfileDraft): Result<Unit>
+    suspend fun saveProfile(draft: ProfileDraft): Result<Unit>
 
     /** `ClientSettings::saved_emoji`, with where each came from. */
     val savedEmoji: StateFlow<List<CustomEmoji>>

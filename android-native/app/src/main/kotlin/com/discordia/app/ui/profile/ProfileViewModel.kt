@@ -11,6 +11,7 @@ import com.discordia.app.core.Platform
 import com.discordia.app.model.CropShape
 import com.discordia.app.model.CroppedImage
 import com.discordia.app.model.ProfileDraft
+import com.discordia.app.model.ProfileEditing
 import com.discordia.app.ui.chat.IMAGE_EXTENSIONS
 import com.discordia.app.ui.components.discardPicked
 import kotlinx.coroutines.CancellationException
@@ -43,7 +44,10 @@ class ProfileViewModel(val core: Core, private val platform: Platform, private v
 
     /** `load_current`, then open. */
     fun open() {
-        val editing = core.profileEditing() ?: return
+        viewModelScope.launch { core.profileEditing()?.let(::opened) }
+    }
+
+    private fun opened(editing: ProfileEditing) {
         canRename = editing.canRename
         ownsGuild = editing.ownsGuild
         operator = editing.operator
@@ -114,9 +118,11 @@ class ProfileViewModel(val core: Core, private val platform: Platform, private v
     fun save() {
         val current = draft ?: return
         if (canRename && current.name.isBlank()) return
-        core.saveProfile(current)
-            .onSuccess { close() }
-            .onFailure { error = it.message }
+        viewModelScope.launch {
+            core.saveProfile(current)
+                .onSuccess { close() }
+                .onFailure { error = it.message }
+        }
     }
 
     private fun discard(path: String) {

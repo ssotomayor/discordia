@@ -46,13 +46,9 @@ import com.discordia.app.model.Sticker
 import com.discordia.app.model.StickerShelf
 import com.discordia.app.model.SwitchPrompt
 import com.discordia.app.model.UnicodeEmoji
-<<<<<<< HEAD
-import com.discordia.app.model.VideoTile
-=======
 import com.discordia.app.model.VideoState
 import com.discordia.app.model.VoiceInviteCard
 import com.discordia.app.model.VoiceInviteTarget
->>>>>>> origin/android-native/voice-ui
 import com.discordia.app.model.VoiceOccupant
 import java.io.File
 import java.security.MessageDigest
@@ -310,16 +306,12 @@ class FakeCore private constructor(
                 )
             }
             val target = guildId?.takeIf { id -> workspace.guilds.value.any { it.id == id } } ?: workspace.defaultGuildId
-<<<<<<< HEAD
             target?.let { pickGuild(it) }
-=======
-            target?.let { selectGuild(it) }
             pendingVoice?.let {
                 pendingVoice = null
                 joinVoice(it)
             }
             if (index == 0) scheduleInvite()
->>>>>>> origin/android-native/voice-ui
             if (index == 1) {
                 rulesFlow.value = RulesPrompt("Makers", "1. Be kind.\n2. Share what you make, credit what you borrow.\n3. No spam or self-promotion.")
             }
@@ -400,7 +392,7 @@ class FakeCore private constructor(
         return activeFlow.value?.pubkey?.let { phrases[it] }
     }
 
-    override fun identityFilePath(): String? =
+    override suspend fun identityFilePath(): String? =
         activeFlow.value?.let { "/data/user/0/com.discordia.app.debug/no_backup/discordia/identities/${it.pubkey}.json" }
 
     override fun setEmojiServer(url: String?) = home.setEmoji(url)
@@ -491,12 +483,8 @@ class FakeCore private constructor(
 
     override fun unicodeEmoji(): List<UnicodeEmoji> = FakeChat.UNICODE
 
-<<<<<<< HEAD
-    override suspend fun saveEmoji(shortcode: String, media: String, guildId: String): Result<Unit> = fakeChat.saveEmoji(shortcode, media)
-=======
-    override fun saveEmoji(shortcode: String, media: String, guildId: String): Result<Unit> =
+    override suspend fun saveEmoji(shortcode: String, media: String, guildId: String): Result<Unit> =
         fakeChat.saveEmoji(shortcode, media, workspace.guilds.value.firstOrNull { it.id == guildId }?.name.orEmpty())
->>>>>>> origin/android-native/voice-ui
     override fun removeSavedEmoji(media: String) = fakeChat.removeSavedEmoji(media)
 
     // Pictures.
@@ -709,6 +697,8 @@ class FakeCore private constructor(
         notificationFlow.value = null
     }
 
+    override fun setDmPaneOpen(open: Boolean) = Unit
+
     // Encrypted DM pictures: drawn like any fake picture, from a sentinel made of the message id.
 
     override fun watchDmImage(messageId: String, watching: Boolean) {
@@ -841,10 +831,6 @@ class FakeCore private constructor(
         call.setPeerVolume(pubkey, percent)
     }
 
-<<<<<<< HEAD
-    override val videoTiles: StateFlow<List<VideoTile>> = MutableStateFlow<List<VideoTile>>(emptyList()).asStateFlow()
-    override fun setVideoVisible(visible: Boolean) = Unit
-=======
     override fun setVideoVisible(visible: Boolean) = Unit
     override fun setStreamVolume(pubkey: String, percent: Int) = media.setStreamVolume(pubkey, percent)
     override fun setStreamMuted(pubkey: String, muted: Boolean) = media.setStreamMuted(pubkey, muted)
@@ -864,7 +850,7 @@ class FakeCore private constructor(
             workspace.voice.value.dmCall -> toastFlow.value = "End your DM call before joining a voice channel."
             workspace.voice.value.channelId == invite.channelId -> Unit
             channels.value.any { it.id == invite.channelId } -> {
-                if (selectionFlow.value.guildId != invite.guildId || selectionFlow.value.dmMode) selectGuild(invite.guildId)
+                if (selectionFlow.value.guildId != invite.guildId || selectionFlow.value.dmMode) pickGuild(invite.guildId)
                 joinVoice(invite.channelId)
             }
             else -> {
@@ -878,7 +864,6 @@ class FakeCore private constructor(
             }
         }
     }
->>>>>>> origin/android-native/voice-ui
 
     // Members.
 

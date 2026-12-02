@@ -27,6 +27,7 @@ import com.discordia.app.ffi.ChatWindow as FfiChatWindow
 import com.discordia.app.ffi.CustomEmoji as FfiCustomEmoji
 import com.discordia.app.ffi.Delivery as FfiDelivery
 import com.discordia.app.ffi.DmImage as FfiDmImage
+import com.discordia.app.ffi.DmImageStatus as FfiDmImageStatus
 import com.discordia.app.ffi.EmojiGroup as FfiEmojiGroup
 import com.discordia.app.ffi.FlatNode as FfiFlatNode
 import com.discordia.app.ffi.Gif as FfiGif
@@ -69,31 +70,30 @@ fun delivery(d: FfiDelivery): Delivery = when (d) {
     FfiDelivery.FAILED -> Delivery.Failed
 }
 
-/**
- * The core says only whether a DM picture is going out, failed, or neither: its bytes are not
- * exported yet (gap(#566)), so anything else is a failure that says so.
- */
-fun dmImage(image: FfiDmImage, mine: Boolean, accepted: Boolean): DmImage {
-    val status = when {
-        image.failed != null && image.uploading -> DmImageStatus.UploadFailed
-        image.uploading -> DmImageStatus.Uploading
-        else -> DmImageStatus.Failed
-    }
-    return DmImage(
-        viewOnce = image.viewOnce,
-        status = status,
-        mine = mine,
-        accepted = accepted,
-        upload = image.uploading,
-        error = image.failed ?: if (image.uploading) null else NOT_YET,
-        width = image.width?.toInt(),
-        height = image.height?.toInt(),
-        name = image.name,
-        pendingCaption = image.pendingCaption,
-    )
+fun dmImageStatus(s: FfiDmImageStatus) = when (s) {
+    FfiDmImageStatus.UPLOADING -> DmImageStatus.Uploading
+    FfiDmImageStatus.LOADING -> DmImageStatus.Loading
+    FfiDmImageStatus.WAITING -> DmImageStatus.Waiting
+    FfiDmImageStatus.EVICTED -> DmImageStatus.Evicted
+    FfiDmImageStatus.FAILED -> DmImageStatus.Failed
+    FfiDmImageStatus.UPLOAD_FAILED -> DmImageStatus.UploadFailed
+    FfiDmImageStatus.READY -> DmImageStatus.Ready
 }
 
-fun messageRow(r: FfiMessageRow, dm: Boolean): MessageRow = MessageRow(
+fun dmImage(image: FfiDmImage) = DmImage(
+    viewOnce = image.viewOnce,
+    status = dmImageStatus(image.status),
+    mine = image.mine,
+    accepted = image.accepted,
+    upload = image.uploading,
+    error = image.failed,
+    width = image.width?.toInt(),
+    height = image.height?.toInt(),
+    name = image.name,
+    pendingCaption = image.pendingCaption,
+)
+
+fun messageRow(r: FfiMessageRow): MessageRow = MessageRow(
     id = r.id,
     channelId = r.channelId,
     authorPubkey = r.authorPubkey,
@@ -130,9 +130,10 @@ fun messageRow(r: FfiMessageRow, dm: Boolean): MessageRow = MessageRow(
     bookmarked = r.bookmarked,
     authorAvatar = r.authorAvatar,
     gif = r.gif,
-    // A row in an open DM is from my inbox: the only standing whose conversation shows its pictures.
-    dmImage = r.dmImage?.let { dmImage(it, mine = r.mine, accepted = dm) },
-    call = null,
+    dmImage = r.dmImage?.let(::dmImage),
+    call = r.call?.let(::callRecord),
+    // The core marks an invite row but not its guild and channel (gap(#566)): no card is drawn.
+    voiceInvite = null,
 )
 
 fun customEmoji(e: FfiCustomEmoji) = CustomEmoji(e.shortcode, e.media, e.guildId, e.guildName, e.savedAs)
@@ -143,7 +144,7 @@ fun chatWindow(w: FfiChatWindow) = ChatWindow(
     topic = w.topic,
     isDm = w.isDm,
     loading = w.loading,
-    rows = w.rows.map { messageRow(it, w.isDm) },
+    rows = w.rows.map(::messageRow),
     hasOlder = w.hasOlder,
     loadingOlder = w.loadingOlder,
     firstUnreadId = w.firstUnreadId,

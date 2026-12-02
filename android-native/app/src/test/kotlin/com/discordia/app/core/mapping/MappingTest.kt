@@ -1,6 +1,8 @@
 package com.discordia.app.core.mapping
 
+import com.discordia.app.model.CallOutcome
 import com.discordia.app.model.CallPhase
+import com.discordia.app.model.CallRecord
 import com.discordia.app.model.ChannelKind
 import com.discordia.app.model.Delivery
 import com.discordia.app.model.DividerStyle
@@ -12,12 +14,23 @@ import com.discordia.app.model.ServerReach
 import com.discordia.app.model.VideoKind
 import com.discordia.app.model.VoicePhase
 import com.discordia.app.model.VoiceSignal
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import com.discordia.app.ffi.CallOutcome as FfiCallOutcome
+import com.discordia.app.ffi.CallPhase as FfiCallPhase
+import com.discordia.app.ffi.CallRecord as FfiCallRecord
+import com.discordia.app.ffi.Channel as FfiChannel
 import com.discordia.app.ffi.ChannelKind as FfiChannelKind
 import com.discordia.app.ffi.ChatWindow as FfiChatWindow
 import com.discordia.app.ffi.Delivery as FfiDelivery
 import com.discordia.app.ffi.DividerStyle as FfiDividerStyle
 import com.discordia.app.ffi.DmCall as FfiDmCall
 import com.discordia.app.ffi.DmImage as FfiDmImage
+import com.discordia.app.ffi.DmImageStatus as FfiDmImageStatus
+import com.discordia.app.ffi.DmLast as FfiDmLast
 import com.discordia.app.ffi.DmRow as FfiDmRow
 import com.discordia.app.ffi.DmStanding as FfiDmStanding
 import com.discordia.app.ffi.FlatNode as FfiFlatNode
@@ -40,13 +53,6 @@ import com.discordia.app.ffi.VideoTile as FfiVideoTile
 import com.discordia.app.ffi.Voice as FfiVoice
 import com.discordia.app.ffi.VoiceOccupant as FfiVoiceOccupant
 import com.discordia.app.ffi.VoicePhase as FfiVoicePhase
-import com.discordia.app.ffi.CallPhase as FfiCallPhase
-import com.discordia.app.ffi.Channel as FfiChannel
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /** UniFFI's records are plain data classes: building one here never loads the core's library. */
 class MappingTest {
@@ -55,6 +61,7 @@ class MappingTest {
         delivery: FfiDelivery? = null,
         dmImage: FfiDmImage? = null,
         mine: Boolean = false,
+        call: FfiCallRecord? = null,
     ) = FfiMessageRow(
         id = "m1",
         channelId = "c1",
@@ -82,7 +89,9 @@ class MappingTest {
         image = FfiImageRef("media:${"a".repeat(64)}.png", 640u, 480u, "p.png", false, false),
         attachment = null,
         dmImage = dmImage,
+        call = call,
         card = FfiMessageCard.POLL,
+        poll = null,
         voiceInvite = false,
         pinned = true,
         delivery = delivery,
@@ -100,7 +109,7 @@ class MappingTest {
 
     @Test
     fun aRowKeepsItsColourTreeAndWhatItsMenuMayOffer() {
-        val mapped = messageRow(row(delivery = FfiDelivery.PENDING), dm = false)
+        val mapped = messageRow(row(delivery = FfiDelivery.PENDING))
         assertEquals(0xFF112233L, mapped.nameColor)
         assertEquals(listOf(Node.Text("hi "), Node.Bold(listOf(Node.Text("there")))), mapped.nodes)
         assertEquals(3, mapped.reactions.single().count)
@@ -113,19 +122,20 @@ class MappingTest {
     }
 
     @Test
-    fun aDmPictureWithoutExportedBytesSaysSoUnlessItIsStillGoingOut() {
-        val picture = FfiDmImage("p.png", 10u, 20u, false, false, null, null)
-        val waiting = messageRow(row(dmImage = picture), dm = true).dmImage!!
-        assertEquals(DmImageStatus.Failed, waiting.status)
-        assertEquals(NOT_YET, waiting.error)
-        assertTrue(waiting.accepted)
-        val sending = messageRow(row(dmImage = picture.copy(uploading = true), mine = true), dm = true).dmImage!!
-        assertEquals(DmImageStatus.Uploading, sending.status)
-        assertNull(sending.error)
-        assertTrue(sending.mine && sending.upload)
-        val refused = messageRow(row(dmImage = picture.copy(uploading = true, failed = "Too big")), dm = true).dmImage!!
+    fun aDmPictureCarriesTheCoresStatusAndACallRowItsRecord() {
+        val picture = FfiDmImage(FfiDmImageStatus.WAITING, false, true, "p.png", 10u, 20u, false, false, null, null)
+        val waiting = messageRow(row(dmImage = picture)).dmImage!!
+        assertEquals(DmImageStatus.Waiting, waiting.status)
+        assertNull(waiting.error)
+        assertTrue(waiting.accepted && !waiting.mine)
+        assertEquals(20, waiting.height)
+        val refused = messageRow(row(dmImage = picture.copy(status = FfiDmImageStatus.UPLOAD_FAILED, mine = true, uploading = true, failed = "Too big"))).dmImage!!
         assertEquals(DmImageStatus.UploadFailed, refused.status)
         assertEquals("Too big", refused.error)
+        assertTrue(refused.mine && refused.upload)
+        val missed = messageRow(row(call = FfiCallRecord(FfiCallOutcome.MISSED, false))).call
+        assertEquals(CallRecord(CallOutcome.Missed, outgoing = false), missed)
+        assertNull(messageRow(row()).voiceInvite)
     }
 
     @Test
@@ -134,7 +144,7 @@ class MappingTest {
             channelId = "c1", name = "Ben", topic = null, isDm = true, dmPeer = "cd".repeat(32), loading = false,
             rows = listOf(row()), hasOlder = false, loadingOlder = true, firstUnreadId = "m1", unread = true,
             typing = listOf("Ben"), canSend = true, quickReactions = listOf("👍"), customEmoji = emptyList(),
-            gifs = true, stickers = false,
+            gifs = true, stickers = false, polls = true,
         )
         val mapped = chatWindow(window)
         assertEquals("cd".repeat(32), mapped.dmPeer)
@@ -145,10 +155,11 @@ class MappingTest {
 
     @Test
     fun aDmRowHasALastLineOnlyOnceAMessageIsHeld() {
+        val last = FfiDmLast(5_000L, true, "see **you**", "see you", false, FfiCallRecord(FfiCallOutcome.DECLINED, true))
         val held = FfiDmRow(
             channelId = "c1", peerPubkey = "cd".repeat(32), name = "Ben", unread = 2u, muted = true,
-            preview = "see you", lastAtMillis = 5_000L, lastMine = true, lastImage = false,
-            standing = FfiDmStanding.INBOX, isContact = true, avatar = null,
+            preview = "see you", lastAtMillis = 5_000L, standing = FfiDmStanding.INBOX, isContact = true, avatar = null,
+            last = last,
         )
         val mapped = dmRow(held)
         assertEquals(2, mapped.unread)
@@ -156,7 +167,9 @@ class MappingTest {
         assertEquals(5_000L, mapped.last?.atMillis)
         assertTrue(mapped.last!!.mine)
         assertEquals("see you", mapped.last!!.plain)
-        assertNull(dmRow(held.copy(preview = null, lastAtMillis = null)).last)
+        assertEquals("see **you**", mapped.last!!.content)
+        assertEquals(CallRecord(CallOutcome.Declined, outgoing = true), mapped.last!!.call)
+        assertNull(dmRow(held.copy(last = null)).last)
     }
 
     private val voice = FfiVoice(
@@ -234,9 +247,11 @@ class MappingTest {
         assertEquals(ServerReach.Down, state.reach["k1"])
         assertEquals(ServerReach.Local, state.reach["k2"])
         assertEquals("refused", state.downReason["k1"])
-        val call = dmCall(FfiDmCall("call", "cd", "Ben", FfiCallPhase.RINGING, null, null))
+        val call = dmCall(FfiDmCall("call", "cd", "Ben", FfiCallPhase.RINGING, null, null, 40u, true, "media:x"))
         assertEquals(CallPhase.Ringing, call.phase)
-        assertEquals(100, call.peerVolume)
+        assertEquals(40, call.peerVolume)
+        assertTrue(call.peerMuted)
+        assertEquals("media:x", call.peerAvatar)
     }
 
     @Test
@@ -249,6 +264,9 @@ class MappingTest {
         assertEquals(VideoKind.Screen, mapped.kind)
         assertTrue(mapped.watching && mapped.hasTrack && !mapped.stalled)
         assertEquals(1280, mapped.width)
-        assertNull(videoTile(tile.copy(width = null)).width)
+        assertEquals(30, mapped.fps)
+        assertEquals("medium", mapped.quality)
+        assertEquals("", mapped.health)
+        assertEquals(0, videoTile(tile.copy(width = null)).width)
     }
 }
