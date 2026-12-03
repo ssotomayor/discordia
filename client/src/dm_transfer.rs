@@ -1,0 +1,416 @@
+use std::io::{self, SeekFrom};
+use std::time::Duration;
+
+use iroh::{EndpointAddr, EndpointId, TransportAddr, endpoint::Connection};
+use serde::{Deserialize, Serialize};
+use tokio::{
+    fs::File,
+    io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt},
+};
+
+use crate::protocol::Id;
+
+pub const ALPN: &[u8] = b"discordia/dm-file/1";
+const BLOCK_BYTES: usize = 1024 * 1024;
+const INVITE_PREFIX: &str = "discordia-file-transfer/v1:";
+const MAX_INVITE_BYTES: usize = 4096;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Offer {
+    pub id: Id,
+    pub bytes: u64,
+    pub hash: [u8; 32],
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Invitation {
+    pub offer: Offer,
+    pub name: String,
+    pub endpoint: EndpointAddr,
+}
+
+impl Invitation {
+    pub fn to_message(&self) -> io::Result<String> {
+        let json = serde_json::to_string(self).map_err(io::Error::other)?;
+        let message = format!("{INVITE_PREFIX}{json}");
+        if Self::from_message(&message).is_none() {
+            return Err(invalid("invalid file transfer invitation"));
+        }
+        Ok(message)
+    }
+
+    pub fn from_message(message: &str) -> Option<Self> {
+        if message.len() > MAX_INVITE_BYTES {
+            return None;
+        }
+        let mut invitation: Self =
+            serde_json::from_str(message.strip_prefix(INVITE_PREFIX)?).ok()?;
+        if invitation.offer.id.is_nil()
+            || invitation.name.is_empty()
+            || invitation.name.len() > 255
+            || matches!(invitation.name.as_str(), "." | "..")
+            || invitation.name.ends_with([' ', '.'])
+            || invitation
+                .name
+                .chars()
+                .any(|c| c.is_control() || "/\\:*?\"<>|".contains(c))
+            || invitation.endpoint.addrs.len() > 16
+        {
+            return None;
+        }
+        let relays = iroh::defaults::prod::default_relay_map();
+        invitation.endpoint.addrs.retain(|addr| match addr {
+            TransportAddr::Relay(url) => relays.contains(url),
+            TransportAddr::Ip(addr) => {
+                let ip = addr.ip().to_canonical();
+                addr.port() != 0 && !ip.is_unspecified() && !ip.is_multicast() && !ip.is_loopback()
+            }
+            _ => false,
+        });
+        (!invitation.endpoint.addrs.is_empty()).then_some(invitation)
+    }
+}
+
+impl Offer {
+    pub async fn from_file(id: Id, file: &mut File) -> io::Result<Self> {
+        let metadata = file.metadata().await?;
+        if !metadata.is_file() {
+            return Err(invalid("the selected item is not a regular file"));
+        }
+        let bytes = metadata.len();
+        let mut block = vec![0; BLOCK_BYTES];
+        let hash = hash_prefix(file, bytes, &mut block).await?;
+        Ok(Self {
+            id,
+            bytes,
+            hash: *hash.finalize().as_bytes(),
+        })
+    }
+}
+
+pub async fn send(
+    connection: &Connection,
+    receiver: EndpointId,
+    offer: Offer,
+    source: &mut File,
+    progress: impl FnMut(u64),
+) -> io::Result<()> {
+    check_peer(connection, receiver)?;
+    let (send, recv) = tokio::time::timeout(Duration::from_secs(15), connection.accept_bi())
+        .await?
+        .map_err(io::Error::other)?;
+    send_stream(&mut tokio::io::join(recv, send), offer, source, progress).await
+}
+
+pub async fn receive(
+    connection: &Connection,
+    sender: EndpointId,
+    offer: Offer,
+    partial: &mut File,
+    progress: impl FnMut(u64),
+) -> io::Result<()> {
+    check_peer(connection, sender)?;
+    let (send, recv) = connection.open_bi().await.map_err(io::Error::other)?;
+    receive_stream(&mut tokio::io::join(recv, send), offer, partial, progress).await
+}
+
+fn check_peer(connection: &Connection, expected: EndpointId) -> io::Result<()> {
+    if connection.remote_id() != expected || connection.alpn() != ALPN {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "connection does not match the approved file transfer peer",
+        ));
+    }
+    Ok(())
+}
+
+async fn send_stream(
+    stream: &mut (impl AsyncReadExt + AsyncWriteExt + Unpin),
+    offer: Offer,
+    source: &mut File,
+    mut progress: impl FnMut(u64),
+) -> io::Result<()> {
+    let mut id = [0; 16];
+    let mut prefix = [0; 32];
+    let offset = tokio::time::timeout(Duration::from_secs(15), async {
+        stream.read_exact(&mut id).await?;
+        let offset = stream.read_u64().await?;
+        stream.read_exact(&mut prefix).await?;
+        Ok::<_, io::Error>(offset)
+    })
+    .await??;
+    if id != *offer.id.as_bytes()
+        || offset > offer.bytes
+        || source.metadata().await?.len() != offer.bytes
+    {
+        return Err(invalid(
+            "the file or the resume request does not match the offer",
+        ));
+    }
+
+    let mut block = vec![0; BLOCK_BYTES];
+    let mut hash = hash_prefix(source, offset, &mut block).await?;
+    if hash.finalize().as_bytes() != &prefix {
+        return Err(invalid("the partial file does not match the sender's copy"));
+    }
+    stream.write_u8(1).await?;
+    progress(offset);
+    let mut remaining = offer.bytes - offset;
+    let mut next = vec![0; BLOCK_BYTES];
+    let mut count = read_block(source, remaining, &mut block).await?;
+    while count != 0 {
+        remaining -= count as u64;
+        let current = &block[..count];
+        hash.update(current);
+        (count, ()) = tokio::try_join!(
+            read_block(source, remaining, &mut next),
+            write_block(stream, current)
+        )?;
+        progress(offer.bytes - remaining);
+        std::mem::swap(&mut block, &mut next);
+    }
+    if hash.finalize().as_bytes() != &offer.hash {
+        return Err(invalid("the source file changed after the offer"));
+    }
+    if stream.read_u8().await? != 1 {
+        return Err(invalid("the receiver did not verify the file"));
+    }
+    stream.shutdown().await
+}
+
+async fn receive_stream(
+    stream: &mut (impl AsyncReadExt + AsyncWriteExt + Unpin),
+    offer: Offer,
+    partial: &mut File,
+    mut progress: impl FnMut(u64),
+) -> io::Result<()> {
+    let offset = partial.metadata().await?.len();
+    if offset > offer.bytes {
+        return Err(invalid("the partial file is larger than the offer"));
+    }
+    let mut block = vec![0; BLOCK_BYTES];
+    let mut hash = hash_prefix(partial, offset, &mut block).await?;
+    stream.write_all(offer.id.as_bytes()).await?;
+    stream.write_u64(offset).await?;
+    stream.write_all(hash.finalize().as_bytes()).await?;
+    if stream.read_u8().await? != 1 {
+        return Err(invalid("the sender refused the resume request"));
+    }
+    progress(offset);
+
+    let mut remaining = offer.bytes - offset;
+    let mut next = vec![0; BLOCK_BYTES];
+    let mut count = read_verified_block(stream, remaining, &mut block).await?;
+    while count != 0 {
+        remaining -= count as u64;
+        let current = &block[..count];
+        hash.update(current);
+        // Keep writing the verified block if the next network read is interrupted.
+        let (read, ()) = tokio::try_join!(
+            async { Ok::<_, io::Error>(read_verified_block(stream, remaining, &mut next).await) },
+            partial.write_all(current)
+        )?;
+        progress(offer.bytes - remaining);
+        count = read?;
+        std::mem::swap(&mut block, &mut next);
+    }
+    if hash.finalize().as_bytes() != &offer.hash {
+        partial.set_len(offset).await?;
+        return Err(invalid("the downloaded file does not match the offer"));
+    }
+    partial.sync_all().await?;
+    stream.write_u8(1).await?;
+    stream.shutdown().await
+}
+
+async fn write_block(writer: &mut (impl AsyncWriteExt + Unpin), bytes: &[u8]) -> io::Result<()> {
+    writer.write_all(blake3::hash(bytes).as_bytes()).await?;
+    writer.write_all(bytes).await
+}
+
+async fn read_verified_block(
+    reader: &mut (impl AsyncReadExt + Unpin),
+    remaining: u64,
+    block: &mut [u8],
+) -> io::Result<usize> {
+    if remaining == 0 {
+        return Ok(0);
+    }
+    let mut expected = [0; 32];
+    reader.read_exact(&mut expected).await?;
+    let count = read_block(reader, remaining, block).await?;
+    if blake3::hash(&block[..count]).as_bytes() != &expected {
+        return Err(invalid("a received block failed verification"));
+    }
+    Ok(count)
+}
+
+async fn hash_prefix(
+    file: &mut File,
+    mut remaining: u64,
+    block: &mut [u8],
+) -> io::Result<blake3::Hasher> {
+    file.seek(SeekFrom::Start(0)).await?;
+    let mut hash = blake3::Hasher::new();
+    while remaining != 0 {
+        let count = read_block(file, remaining, block).await?;
+        hash.update(&block[..count]);
+        remaining -= count as u64;
+    }
+    Ok(hash)
+}
+
+async fn read_block(
+    reader: &mut (impl AsyncReadExt + Unpin),
+    remaining: u64,
+    block: &mut [u8],
+) -> io::Result<usize> {
+    let count = remaining.min(block.len() as u64) as usize;
+    reader.read_exact(&mut block[..count]).await?;
+    Ok(count)
+}
+
+fn invalid(message: &'static str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use iroh::{Endpoint, RelayMode, endpoint::presets};
+    use tokio::fs::{self, OpenOptions};
+
+    #[test]
+    fn invitation_checks_names_and_removes_localhost_routes() {
+        let endpoint = EndpointAddr::new(iroh::SecretKey::generate().public())
+            .with_ip_addr("192.0.2.1:12000".parse().unwrap())
+            .with_ip_addr("127.0.0.1:12000".parse().unwrap());
+        let mut invite = Invitation {
+            offer: Offer {
+                id: Id::new_v4(),
+                bytes: 123,
+                hash: [5; 32],
+            },
+            name: "report.pdf".into(),
+            endpoint,
+        };
+        let received = Invitation::from_message(&invite.to_message().unwrap()).unwrap();
+        assert_eq!(received.offer, invite.offer);
+        assert_eq!(received.endpoint.addrs.len(), 1);
+        invite.name = "../report.pdf".into();
+        assert!(invite.to_message().is_err());
+    }
+
+    #[tokio::test]
+    async fn resumes_a_partial_file_over_iroh() {
+        tokio::time::timeout(std::time::Duration::from_secs(15), async {
+            let dir = tempfile::tempdir().unwrap();
+            let mut payload = vec![0x5a; BLOCK_BYTES];
+            if std::env::var_os("DISCORDIA_DM_TRANSFER_BENCH").is_some() {
+                payload.resize(128 * BLOCK_BYTES, 0x7c);
+            }
+            payload.extend(0..73);
+            let original = dir.path().join("original");
+            let partial_path = dir.path().join("download.part");
+            fs::write(&original, &payload).await.unwrap();
+            fs::write(&partial_path, &payload[..BLOCK_BYTES])
+                .await
+                .unwrap();
+            let mut source = File::open(original).await.unwrap();
+            let mut partial = OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(&partial_path)
+                .await
+                .unwrap();
+            let offer = Offer::from_file(Id::new_v4(), &mut source).await.unwrap();
+            let sender = Endpoint::builder(presets::Minimal)
+                .relay_mode(RelayMode::Disabled)
+                .alpns(vec![ALPN.to_vec()])
+                .bind()
+                .await
+                .unwrap();
+            let receiver = Endpoint::builder(presets::Minimal)
+                .relay_mode(RelayMode::Disabled)
+                .bind()
+                .await
+                .unwrap();
+            let (incoming, outgoing) = tokio::join!(
+                async { sender.accept().await.unwrap().await.unwrap() },
+                receiver.connect(sender.addr(), ALPN)
+            );
+            let outgoing = outgoing.unwrap();
+            assert_eq!(
+                receive(&outgoing, receiver.id(), offer, &mut partial, |_| {})
+                    .await
+                    .unwrap_err()
+                    .kind(),
+                io::ErrorKind::PermissionDenied
+            );
+            let started = std::time::Instant::now();
+            let mut progress = Vec::new();
+            let (sent, received) = tokio::join!(
+                send(&incoming, receiver.id(), offer, &mut source, |_| {}),
+                receive(&outgoing, sender.id(), offer, &mut partial, |bytes| {
+                    progress.push(bytes)
+                })
+            );
+            sent.unwrap();
+            received.unwrap();
+            assert_eq!(progress.first(), Some(&(BLOCK_BYTES as u64)));
+            assert_eq!(progress.last(), Some(&offer.bytes));
+            eprintln!(
+                "Transfer: {:.1} MiB/s",
+                (payload.len() - BLOCK_BYTES) as f64
+                    / BLOCK_BYTES as f64
+                    / started.elapsed().as_secs_f64()
+            );
+            assert_eq!(fs::read(partial_path).await.unwrap(), payload);
+            tokio::join!(sender.close(), receiver.close());
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_cut_mid_block_leaves_only_the_verified_prefix() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("partial");
+        let mut partial = OpenOptions::new()
+            .create_new(true)
+            .read(true)
+            .write(true)
+            .open(&path)
+            .await
+            .unwrap();
+        let block = vec![0x23; BLOCK_BYTES];
+        let offer = Offer {
+            id: Id::new_v4(),
+            bytes: BLOCK_BYTES as u64 + 3,
+            hash: [0; 32],
+        };
+        let (mut sender, mut receiver) = tokio::io::duplex(4096);
+        let (_, result) = tokio::join!(
+            async {
+                let mut request = [0; 56];
+                sender.read_exact(&mut request).await.unwrap();
+                sender.write_u8(1).await.unwrap();
+                sender
+                    .write_all(blake3::hash(&block).as_bytes())
+                    .await
+                    .unwrap();
+                sender.write_all(&block).await.unwrap();
+                sender
+                    .write_all(blake3::hash(b"end").as_bytes())
+                    .await
+                    .unwrap();
+                sender.write_all(b"en").await.unwrap();
+                sender.shutdown().await.unwrap();
+            },
+            receive_stream(&mut receiver, offer, &mut partial, |_| {})
+        );
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::UnexpectedEof);
+        assert_eq!(fs::read(path).await.unwrap(), block);
+    }
+}

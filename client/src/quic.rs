@@ -10,14 +10,14 @@ mod network_monitor;
 
 pub type GatewayIo = tokio::io::Join<iroh::endpoint::RecvStream, iroh::endpoint::SendStream>;
 
-struct ClosingEndpoint {
+pub(crate) struct ClosingEndpoint {
     endpoint: Endpoint,
     runtime: tokio::runtime::Handle,
     closed: std::sync::atomic::AtomicBool,
 }
 
 impl ClosingEndpoint {
-    fn new(endpoint: Endpoint) -> Self {
+    pub(crate) fn new(endpoint: Endpoint) -> Self {
         Self {
             endpoint,
             runtime: tokio::runtime::Handle::current(),
@@ -25,7 +25,7 @@ impl ClosingEndpoint {
         }
     }
 
-    async fn close(&self) {
+    pub(crate) async fn close(&self) {
         self.endpoint.close().await;
         self.closed
             .store(true, std::sync::atomic::Ordering::Release);

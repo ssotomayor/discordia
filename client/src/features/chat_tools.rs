@@ -551,13 +551,15 @@ pub(super) fn FileAttachment(attachment: Attachment) -> Element {
 #[cfg(not(target_os = "android"))]
 pub(super) fn save_download(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
     #[cfg(target_os = "windows")]
-    {
-        let mut zone = path.as_os_str().to_owned();
-        zone.push(":Zone.Identifier");
-        std::fs::write(zone, b"[ZoneTransfer]\r\nZoneId=3\r\n")
-            .map_err(|e| format!("Couldn't mark this download as untrusted: {e}"))?;
-    }
+    mark_download(path).map_err(|e| format!("Couldn't mark this download as untrusted: {e}"))?;
     std::fs::write(path, bytes).map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "windows")]
+pub(super) fn mark_download(path: &std::path::Path) -> std::io::Result<()> {
+    let mut zone = path.as_os_str().to_owned();
+    zone.push(":Zone.Identifier");
+    std::fs::write(zone, b"[ZoneTransfer]\r\nZoneId=3\r\n")
 }
 
 #[cfg(not(target_os = "android"))]
