@@ -2,21 +2,18 @@
 //! grid item, and a raised one traps `position: fixed` children (trap 22).
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use base64::Engine as _;
 use dioxus::prelude::*;
 
 use crate::features::voice::use_voice_tx;
 use crate::protocol::{
-    ClientMessage, GuildSound, Id, MAX_SOUND_BYTES, MAX_SOUND_NAME_LEN, MAX_SOUND_SECS,
-    MAX_SOUNDS_PER_GUILD, Permission,
+    GuildSound, Id, MAX_SOUND_BYTES, MAX_SOUND_NAME_LEN, MAX_SOUND_SECS, MAX_SOUNDS_PER_GUILD,
+    Permission,
 };
 use crate::state::{AppState, use_app_state, use_gateway};
 
-/// Under the gateway's thirty writes per ten seconds, with room for the
-/// person's other commands.
-const UPLOAD_SPACING: Duration = Duration::from_millis(400);
+use crate::sound_admin::{self, UPLOAD_SPACING, checked, preview, sound_groups, stem_of};
 use crate::voice_controls::CHIP_SHOWN_FOR;
 
 #[component]
@@ -46,7 +43,7 @@ const POPOVER_W: f64 = 440.0;
 #[component]
 fn SoundboardPopover(guild_id: Id) -> Element {
     let mut state = use_app_state();
-    let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
+    let settings = use_context::<Signal<crate::settings::ClientSettings>>();
     let gateway = use_gateway();
     let voice = use_voice_tx();
     let mut last_play = use_signal(|| None::<Instant>);
@@ -228,12 +225,7 @@ fn SoundboardPopover(guild_id: Id) -> Element {
                                                     aria_label: favorite_label,
                                                     onclick: move |e| {
                                                         e.stop_propagation();
-                                                        let mut next = settings.peek().clone();
-                                                        if !next.soundboard_favorites.remove(&id) {
-                                                            next.soundboard_favorites.insert(id);
-                                                        }
-                                                        settings.set(next.clone());
-                                                        crate::settings::save(&next);
+                                                        sound_admin::toggle_favorite(settings, id);
                                                     },
                                                     if favorite { "★" } else { "☆" }
                                                 }
@@ -248,20 +240,6 @@ fn SoundboardPopover(guild_id: Id) -> Element {
             }
         }
     }
-}
-
-fn sound_groups(
-    sounds: &[GuildSound],
-    favorites: &std::collections::BTreeSet<Id>,
-    query: &str,
-) -> [Vec<GuildSound>; 2] {
-    let query = query.trim().to_lowercase();
-    let (favorites, others) = sounds
-        .iter()
-        .filter(|sound| sound.name.to_lowercase().contains(&query))
-        .cloned()
-        .partition(|sound| favorites.contains(&sound.id));
-    [favorites, others]
 }
 
 #[component]
@@ -325,29 +303,8 @@ pub fn SoundChip(pubkey: String) -> Element {
     }
 }
 
-/// Only to this machine, through the app-sound output, at the soundboard
-/// volume: what everyone else would hear, without telling the server.
-fn preview(state: &AppState, pcm: Arc<[f32]>) {
-    let gain = state.soundboard_volume.min(200) as f32 / 100.0;
-    crate::native_sounds::play_clip(pcm, crate::features::voice::SAMPLE_RATE, gain);
-}
-
-fn preview_sound(mut state: Signal<AppState>, sound: GuildSound) {
-    let Some((address, data_url)) = crate::voice_controls::blob_of(&state.peek(), &sound) else {
-        return;
-    };
-    spawn(async move {
-        let decoded =
-            tokio::task::spawn_blocking(move || crate::sound_decode::decoded(&address, &data_url))
-                .await;
-        match decoded {
-            Ok(Ok(pcm)) => preview(&state.peek(), pcm),
-            Ok(Err(e)) => {
-                state.write().error_toast = Some(format!("Couldn't play {}: {e}", sound.name));
-            }
-            Err(_) => {}
-        }
-    });
+fn preview_sound(state: Signal<AppState>, sound: GuildSound) {
+    spawn(sound_admin::preview_stored(state, sound));
 }
 
 /// Opens the emoji picker for one sound, anchored to itself.
@@ -405,38 +362,6 @@ struct PendingSound {
     pcm: Arc<[f32]>,
 }
 
-/// Everything the uploader must know about a file before offering it.
-fn checked(bytes: Vec<u8>) -> Result<(String, f32, Arc<[f32]>), String> {
-    let max_kb = MAX_SOUND_BYTES / 1024;
-    if bytes.len() > MAX_SOUND_BYTES {
-        return Err(format!("over {max_kb} KB"));
-    }
-    let Some((mime, ext)) = crate::sound_decode::sniff(&bytes) else {
-        return Err("not an MP3, OGG or WAV file".into());
-    };
-    let decoded = crate::sound_decode::decode(&bytes, Some(ext))
-        .map_err(|e| format!("couldn't read it: {e}"))?;
-    if decoded.truncated {
-        return Err(format!("longer than {MAX_SOUND_SECS} seconds"));
-    }
-    let secs = decoded.pcm.len() as f32 / crate::features::voice::SAMPLE_RATE as f32;
-    let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
-    Ok((
-        format!("data:{mime};base64,{b64}"),
-        secs,
-        decoded.pcm.into(),
-    ))
-}
-
-fn stem_of(file_name: &str) -> String {
-    file_name
-        .rsplit_once('.')
-        .map_or(file_name, |(stem, _)| stem)
-        .chars()
-        .take(MAX_SOUND_NAME_LEN)
-        .collect()
-}
-
 /// Uploading is gated on Manage guild, not Manage emojis: a guild hands the
 /// emoji grant out more freely, and a sound is played into every call.
 #[component]
@@ -469,39 +394,30 @@ pub fn SoundSettings(guild_id: Id) -> Element {
     let submit_all = {
         let gateway = gateway.clone();
         move |_| {
-            let mut sends = Vec::new();
-            for p in pending().iter() {
-                match crate::protocol::sound_name(&p.name) {
-                    Ok(n) => sends.push((p.key, n, p.data_url.clone(), p.emoji.clone())),
-                    Err(_) => {
-                        error.set(Some(format!(
-                            "Name every sound in 1-{MAX_SOUND_NAME_LEN} characters."
-                        )));
-                        return;
-                    }
+            let waiting: Vec<_> = pending()
+                .iter()
+                .map(|p| (p.key, (p.name.clone(), p.data_url.clone(), p.emoji.clone())))
+                .collect();
+            let (keys, entries): (Vec<_>, Vec<_>) = waiting.into_iter().unzip();
+            let sends = match sound_admin::batch(guild_id, room, &entries) {
+                Ok(sends) => sends,
+                Err(why) => {
+                    error.set(Some(why));
+                    return;
                 }
-            }
+            };
             if sends.is_empty() {
-                return;
-            }
-            if sends.len() > room {
-                error.set(Some(format!("Only {room} more can be added here.")));
                 return;
             }
             error.set(None);
             adding.set(true);
             let gw = gateway.clone();
             spawn(async move {
-                for (i, (key, name, audio, emoji)) in sends.into_iter().enumerate() {
+                for (i, (key, message)) in keys.into_iter().zip(sends).enumerate() {
                     if i > 0 {
                         tokio::time::sleep(UPLOAD_SPACING).await;
                     }
-                    gw.send(ClientMessage::CreateGuildSound {
-                        guild_id,
-                        name,
-                        audio,
-                        emoji,
-                    });
+                    gw.send(message);
                     pending.write().retain(|p| p.key != key);
                 }
                 adding.set(false);
@@ -542,9 +458,8 @@ pub fn SoundSettings(guild_id: Id) -> Element {
                                     let mut skipped: Vec<String> = Vec::new();
                                     for file in files {
                                         let file_name = file.name();
-                                        let room_left = MAX_SOUNDS_PER_GUILD
-                                            .saturating_sub(state.peek().sounds_of(guild_id).len())
-                                            .saturating_sub(pending.peek().len());
+                                        let room_left =
+                                            sound_admin::room_left(&state.peek(), guild_id, pending.peek().len());
                                         if room_left == 0 {
                                             skipped.push(format!("{file_name}: no room left"));
                                             continue;
@@ -681,7 +596,7 @@ pub fn SoundSettings(guild_id: Id) -> Element {
                     let gw_del = gateway.clone();
                     let gw_ren = gateway.clone();
                     let gw_emoji = gateway.clone();
-                    let kept_emoji = sound.emoji.clone();
+                    let kept_sound = sound.clone();
                     let emoji_name = sound.name.clone();
                     let id = sound.id;
                     let current = sound.name.clone();
@@ -709,17 +624,7 @@ pub fn SoundSettings(guild_id: Id) -> Element {
                                 on_pick: move |emoji: Option<String>| {
                                     // Shown at once; the server's list replaces it, and a server
                                     // too old to store an emoji takes it away again.
-                                    if let Some(list) = state.write().guild_sounds.get_mut(&guild_id)
-                                        && let Some(entry) = list.iter_mut().find(|s| s.id == id)
-                                    {
-                                        entry.emoji = emoji.clone();
-                                    }
-                                    gw_emoji.send(ClientMessage::RenameGuildSound {
-                                        guild_id,
-                                        sound_id: id,
-                                        name: emoji_name.clone(),
-                                        emoji,
-                                    });
+                                    sound_admin::set_emoji(state, &gw_emoji, guild_id, id, emoji_name.clone(), emoji);
                                 },
                             }
                             if is_renaming {
@@ -732,13 +637,7 @@ pub fn SoundSettings(guild_id: Id) -> Element {
                                 button {
                                     class: "text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] rounded px-2 py-0.5 hover:border-[var(--accent)] transition-colors",
                                     onclick: move |_| {
-                                        if let Ok(next) = crate::protocol::sound_name(&rename_draft()) {
-                                            gw_ren.send(ClientMessage::RenameGuildSound {
-                                                guild_id,
-                                                sound_id: id,
-                                                name: next,
-                                                emoji: kept_emoji.clone(),
-                                            });
+                                        if sound_admin::rename(&gw_ren, &kept_sound, &rename_draft()) {
                                             renaming.set(None);
                                         }
                                     },
@@ -766,10 +665,7 @@ pub fn SoundSettings(guild_id: Id) -> Element {
                             }
                             button {
                                 class: "text-[10px] uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--danger)] transition-colors",
-                                onclick: move |_| gw_del.send(ClientMessage::DeleteGuildSound {
-                                    guild_id,
-                                    sound_id: id,
-                                }),
+                                onclick: move |_| sound_admin::delete(&gw_del, guild_id, id),
                                 {crate::i18n::text("Remove", &[])}
                             }
                         }
@@ -777,79 +673,5 @@ pub fn SoundSettings(guild_id: Id) -> Element {
                 }
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn sound(name: &str) -> GuildSound {
-        GuildSound {
-            id: Id::new_v4(),
-            guild_id: Id::new_v4(),
-            name: name.into(),
-            audio: "media:test.wav".into(),
-            added_by: String::new(),
-            created_ms: 0,
-            emoji: None,
-        }
-    }
-
-    #[test]
-    fn favorites_are_separate_and_search_covers_both_groups() {
-        let sounds = vec![sound("Airhorn"), sound("Laugh"), sound("Air raid")];
-        let favorites = [sounds[2].id, Id::new_v4()].into_iter().collect();
-        let [pinned, other] = sound_groups(&sounds, &favorites, "");
-        assert_eq!(pinned, vec![sounds[2].clone()]);
-        assert_eq!(other, sounds[..2]);
-        let [pinned, other] = sound_groups(&sounds, &favorites, " AIR ");
-        assert_eq!(pinned, vec![sounds[2].clone()]);
-        assert_eq!(other, vec![sounds[0].clone()]);
-        assert!(
-            sound_groups(&sounds, &favorites, "missing")
-                .iter()
-                .all(Vec::is_empty)
-        );
-    }
-
-    #[test]
-    fn favorites_follow_the_sound_id_across_renames() {
-        let mut clip = sound("Old name");
-        let favorites = [clip.id].into_iter().collect();
-        clip.name = "New name".into();
-        assert_eq!(
-            sound_groups(&[clip.clone()], &favorites, "New")[0],
-            vec![clip.clone()]
-        );
-        assert_eq!(
-            sound_groups(&[clip.clone()], &Default::default(), "")[1],
-            vec![clip]
-        );
-        assert!(sound_groups(&[], &favorites, "").iter().all(Vec::is_empty));
-    }
-
-    #[test]
-    fn a_file_is_named_by_its_stem_within_the_limit() {
-        assert_eq!(stem_of("airhorn.mp3"), "airhorn");
-        assert_eq!(stem_of("no_extension"), "no_extension");
-        assert_eq!(
-            stem_of(&format!("{}.wav", "x".repeat(40))).len(),
-            MAX_SOUND_NAME_LEN
-        );
-    }
-
-    #[test]
-    fn checked_rejects_what_the_server_would_store_blindly() {
-        assert!(
-            checked(vec![0; MAX_SOUND_BYTES + 1])
-                .unwrap_err()
-                .contains("KB")
-        );
-        assert!(
-            checked(b"not audio at all".to_vec())
-                .unwrap_err()
-                .contains("MP3")
-        );
     }
 }

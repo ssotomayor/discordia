@@ -54,6 +54,18 @@ pub(crate) struct Topology {
     pub(crate) you: &'static str,
 }
 
+/// In a call whose media key is held: its voice leg is end-to-end.
+pub(crate) fn voice_sealed(s: &AppState) -> bool {
+    s.voice
+        .channel_id()
+        .is_some_and(|c| s.media_key.held_for(c).is_some())
+}
+
+/// Hosting, and listed in the rendezvous's public directory.
+pub(crate) fn listed_public(s: &AppState) -> bool {
+    s.host_info.as_ref().is_some_and(|h| h.listed_public)
+}
+
 pub(crate) fn topology(s: &AppState) -> Topology {
     let snapshot = s;
     let host = snapshot.host_info.clone();
@@ -62,10 +74,7 @@ pub(crate) fn topology(s: &AppState) -> Topology {
     let rendezvous = snapshot.rendezvous_url.clone();
     let relays: Vec<String> = snapshot.nostr_relays_up.iter().cloned().collect();
     let in_voice = snapshot.voice.channel_id().is_some();
-    let voice_sealed = snapshot
-        .voice
-        .channel_id()
-        .is_some_and(|c| snapshot.media_key.held_for(c).is_some());
+    let voice_sealed = voice_sealed(snapshot);
 
     let self_hosting = host.is_some();
     let voice_bundled = host.as_ref().map(|h| h.voice_bundled).unwrap_or(false);
@@ -176,8 +185,8 @@ pub(crate) fn topology(s: &AppState) -> Topology {
     // The control plane, and only when there is one. It carries no message and
     // no frame — but it learns things, and a panel about where data goes that
     // omits the machine holding your address is not answering the question.
+    let listed = listed_public(snapshot);
     if let Some(rz) = rendezvous_label.clone() {
-        let listed = host.as_ref().map(|h| h.listed_public).unwrap_or(false);
         legs.push(Leg {
             what: "discovery",
             node: "Rendezvous",

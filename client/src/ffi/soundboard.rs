@@ -23,19 +23,6 @@ impl Core {
         })
         .await
     }
-
-    pub async fn set_sound_favorite(&self, sound_id: String, favorite: bool) -> Answer<()> {
-        let sound = id(&sound_id)?;
-        self.change_settings(move |next| {
-            if favorite {
-                next.soundboard_favorites.insert(sound);
-            } else {
-                next.soundboard_favorites.remove(&sound);
-            }
-            Ok(())
-        })
-        .await
-    }
 }
 
 pub(crate) fn soundboard(

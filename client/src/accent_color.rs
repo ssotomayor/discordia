@@ -66,6 +66,18 @@ impl Color {
     }
 }
 
+/// The guild accent dialog's Apply: sent only when it changes and I may manage the guild.
+pub(crate) fn guild_accent_change(
+    s: &crate::state::AppState,
+    guild_id: crate::protocol::Id,
+    accent: Option<String>,
+) -> Option<crate::protocol::ClientMessage> {
+    let current = s.guilds.iter().find(|g| g.id == guild_id);
+    let changed = current.is_some_and(|g| g.accent != accent)
+        && s.can(guild_id, crate::protocol::Permission::ManageGuild);
+    changed.then_some(crate::protocol::ClientMessage::SetGuildAccent { guild_id, accent })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -151,7 +151,8 @@ mod voice_endpoints;
 mod voice_invite;
 pub(crate) mod voice_invite_link;
 pub(crate) use voice_invite_link::{
-    is_expired_message, message_expiry, parse_voice_invite, strip_voice_invite,
+    INVITE_LIFETIME_SECS, VoiceInviteInfo, is_expired_message, message_expiry, parse_voice_invite,
+    strip_voice_invite,
 };
 #[cfg(feature = "ui")]
 pub mod voice_menu;

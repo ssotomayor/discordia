@@ -4,7 +4,8 @@ use dioxus_grid_layout::NoDrag;
 use serde_json::Value;
 
 use crate::chat_view::{
-    DeliveryMark, PAGE_SIZE, composer_locked, delivery_look, rank_of, shown_quote, spaced_mentions,
+    DeliveryMark, JumpStep, PAGE_SIZE, composer_locked, delivery_look, rank_of, shown_quote,
+    spaced_mentions,
 };
 pub(crate) use crate::compose::EMOJIS;
 use crate::compose::{EMOJI_TABLE, guild_emojis_of, note_emoji_used, quick_reactions, react_in_dm};
@@ -582,47 +583,30 @@ pub fn ChatView() -> Element {
     let mut jump_fetched = use_signal(|| None::<i64>);
     let jump_gateway = gateway.clone();
     use_effect(move || {
-        let Some((channel_id, target, at)) = jump() else {
+        let Some(jump) = jump() else {
             return;
         };
         let selected = selected_memo();
-        let s = state.peek();
-        let held = s
-            .messages
-            .get(&channel_id)
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        let found = held.iter().position(|m| m.id == target);
-        let oldest = held.first().map(|m| m.created_at.timestamp_millis());
-        let page = found.map(|i| held[i - i % PAGE_SIZE].id);
-        let is_dm = s.dm_of(channel_id).is_some();
-        drop(s);
-        // A DM's history is the relays', never the gateway's (trap 7).
-        if selected != Some(channel_id)
-            || (page.is_none() && (is_dm || oldest.is_some_and(|o| o < at)))
-        {
-            state.write().message_jump = None;
-            return;
-        }
-        if let Some(page) = page {
-            if is_dm && !matches!(dm_reveal.peek().get(&channel_id), Some(Reveal::All)) {
-                dm_reveal.write().insert(channel_id, Reveal::From(page));
+        let step = crate::chat_view::jump_step(&state.peek(), selected, jump);
+        let channel_id = jump.0;
+        match step {
+            JumpStep::Drop => state.write().message_jump = None,
+            JumpStep::Found { page, target } => {
+                let is_dm = state.peek().dm_of(channel_id).is_some();
+                if is_dm && !matches!(dm_reveal.peek().get(&channel_id), Some(Reveal::All)) {
+                    dm_reveal.write().insert(channel_id, Reveal::From(page));
+                }
+                state.write().message_jump = None;
+                let id = |id: Id| serde_json::to_string(&id).unwrap_or_default();
+                let _ = document::eval(&format!("({JUMP_JS})({}, {});", id(page), id(target)));
             }
-            state.write().message_jump = None;
-            let id = |id: Id| serde_json::to_string(&id).unwrap_or_default();
-            let _ = document::eval(&format!("({JUMP_JS})({}, {});", id(page), id(target)));
-            return;
-        }
-        // Contiguous pages back from the oldest held, so no gap opens above it.
-        if let Some(oldest) = oldest
-            && *jump_fetched.peek() != Some(oldest)
-        {
-            jump_fetched.set(Some(oldest));
-            jump_gateway.send(ClientMessage::FetchMessages {
-                channel_id,
-                limit: JUMP_PAGE,
-                before_ms: Some(oldest),
-            });
+            JumpStep::Fetch { before_ms } => {
+                if *jump_fetched.peek() != Some(before_ms) {
+                    jump_fetched.set(Some(before_ms));
+                    jump_gateway.send(crate::chat_view::jump_fetch(channel_id, before_ms));
+                }
+            }
+            JumpStep::Wait => {}
         }
     });
 
@@ -966,7 +950,6 @@ fn window_start(
         .map(page)
         .fold(newest, usize::min)
 }
-const JUMP_PAGE: u32 = 200;
 
 /// A page off screen is a placeholder until the scroll policy activates it, so
 /// the page comes into view first and the row is looked for until it mounts.

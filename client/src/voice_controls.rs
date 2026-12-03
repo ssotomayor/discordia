@@ -165,3 +165,18 @@ pub(crate) fn toggle_camera_watch(s: &mut AppState, pubkey: &str) {
         s.cameras_watching.insert(pubkey.to_string());
     }
 }
+/// The guild whose voice `pubkey` may be disconnected from by me: never its
+/// owner. The server re-checks; this only hides a button that would be refused.
+pub(crate) fn disconnect_guild(s: &AppState, pubkey: &str) -> Option<Id> {
+    s.voice_states
+        .iter()
+        .find(|v| v.user_pubkey == pubkey)
+        .map(|v| v.guild_id)
+        .filter(|gid| {
+            s.can(*gid, crate::protocol::Permission::DisconnectMembers)
+                && !s
+                    .guilds
+                    .iter()
+                    .any(|g| g.id == *gid && g.owner_pubkey == pubkey)
+        })
+}

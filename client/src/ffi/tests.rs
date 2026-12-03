@@ -8,10 +8,16 @@ use super::platform::passphrase_from;
 use super::*;
 
 mod account;
+mod agents;
+mod apps;
 mod chat_tools;
 mod foreign;
+mod guild_settings;
+mod invites;
+mod leftovers;
 mod preferences;
 mod profile;
+mod server_settings;
 
 const PATIENCE: Duration = Duration::from_secs(30);
 

@@ -15,6 +15,7 @@ mod activity_bundle;
 #[cfg(feature = "ui")]
 mod activity_window;
 mod agc;
+mod agent_editor;
 mod agents;
 #[cfg(all(target_os = "android", feature = "ui"))]
 mod android;
@@ -26,6 +27,7 @@ mod app;
 #[cfg(feature = "ui")]
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod app_badge;
+mod app_install;
 mod appearance_settings;
 mod audio_device;
 mod audio_diag;
@@ -33,6 +35,7 @@ mod audio_queue;
 mod audio_settings;
 mod avatar_cache;
 mod bookmarks;
+mod bot_command_form;
 #[cfg(any(target_os = "android", test))]
 mod call_notifications;
 mod camera_control;
@@ -88,6 +91,8 @@ mod giphy;
 #[cfg(feature = "ui")]
 mod google_drive;
 mod guild_events;
+mod guild_hub_flow;
+mod guild_settings_form;
 #[cfg(not(feature = "ui"))]
 mod headless;
 #[cfg(all(test, not(feature = "ui")))]
@@ -100,6 +105,7 @@ mod identity_flow;
 #[cfg(feature = "ui")]
 mod image_assets;
 mod image_edit;
+mod invites;
 mod keyvault;
 mod known_servers;
 mod left_off;
@@ -136,7 +142,9 @@ mod rawmic;
 #[cfg(test)]
 mod render_check;
 mod rendezvous;
+mod role_admin;
 mod route_reporting;
+mod server_settings_form;
 mod service_task;
 mod session;
 mod session_effects;
@@ -145,6 +153,7 @@ mod sfu_tunnel;
 #[cfg(feature = "ui")]
 #[cfg(target_os = "windows")]
 mod single_instance;
+mod sound_admin;
 mod sound_decode;
 mod sound_policy;
 mod state;
@@ -167,6 +176,7 @@ mod video_viewer;
 mod voice_cmd;
 mod voice_controls;
 mod voice_handoff;
+mod voice_invites;
 mod voice_record;
 mod voice_session;
 #[cfg(any(target_os = "android", feature = "ffi"))]

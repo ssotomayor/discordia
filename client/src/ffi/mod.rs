@@ -2,6 +2,8 @@
 //! one core thread and answered from there (trap 44): no `Store` is touched elsewhere.
 
 mod account_card;
+mod agents;
+mod apps;
 mod bookmarks;
 mod calls;
 #[cfg(target_os = "android")]
@@ -10,7 +12,11 @@ mod chat_tools;
 mod diagnostics;
 mod dms;
 mod events;
+mod guild_settings;
 mod home;
+mod hub;
+mod invites;
+mod jump;
 mod media;
 mod mic;
 mod os_events;
@@ -19,9 +25,11 @@ mod polls;
 mod profile;
 mod profile_editor;
 mod project;
+mod server_settings;
 mod settings;
 mod social;
 mod soundboard;
+mod streams;
 #[cfg(target_os = "android")]
 mod surface;
 #[cfg(test)]
@@ -49,11 +57,17 @@ use crate::settings::ClientSettings;
 use crate::state::{AppState, GatewayTx, ServerSession, SessionMode};
 use crate::store::Store;
 pub use account_card::*;
+pub use agents::*;
+pub use apps::*;
 pub use bookmarks::*;
 pub use chat_tools::*;
 pub use diagnostics::*;
 pub use events::*;
+pub use guild_settings::*;
 pub use home::*;
+pub use hub::*;
+pub use invites::*;
+pub use jump::*;
 pub use mic::*;
 pub use os_events::*;
 pub use platform::*;
@@ -61,9 +75,11 @@ pub use polls::*;
 pub use profile::*;
 pub use profile_editor::*;
 pub use project::*;
+pub use server_settings::*;
 pub use settings::*;
 pub use social::*;
 pub use soundboard::*;
+pub use streams::*;
 pub use updates::*;
 
 /// A burst of writes inside one frame is one `changed()`.
@@ -454,7 +470,7 @@ impl Core {
                 .into_iter()
                 .find(|s| s.key() == server_key)
                 .ok_or(UNKNOWN_SERVER)?;
-            inner.switch(server, None).await
+            inner.switch(server, None, None).await
         })
         .await
     }
@@ -996,6 +1012,14 @@ struct Inner {
     updates: updates::UpdaterSlot,
     /// The verified file handed to the front end's installer.
     update_path: RefCell<Option<std::path::PathBuf>>,
+    /// The account's connect requests (a voice invitation followed at Home).
+    connects: RefCell<Option<tokio::task::JoinHandle<()>>>,
+    hub: hub::HubSlot,
+    voice_invite: invites::VoiceInviteSlot,
+    staged: guild_settings::StagedSounds,
+    app_lookup: apps::LookupSlot,
+    agent_consent: agents::AgentConsentSlot,
+    jump: jump::JumpSlot,
 }
 
 impl Inner {
@@ -1023,6 +1047,13 @@ impl Inner {
             mic_panel: RefCell::default(),
             updates: RefCell::default(),
             update_path: RefCell::default(),
+            connects: RefCell::default(),
+            hub: RefCell::default(),
+            voice_invite: RefCell::default(),
+            staged: RefCell::default(),
+            app_lookup: RefCell::default(),
+            agent_consent: RefCell::default(),
+            jump: RefCell::default(),
         }
     }
 
@@ -1130,6 +1161,7 @@ impl Inner {
         self.stop_account().await;
         let mut account = Account::start(key, Config::load());
         account.adopt_synced_name();
+        self.serve_connects(account.take_connects());
         self.notify_on(
             account.state(),
             account.settings(),
@@ -1158,6 +1190,14 @@ impl Inner {
         if let Some(notifier) = self.notifier.borrow_mut().take() {
             notifier.abort();
         }
+        if let Some(connects) = self.connects.borrow_mut().take() {
+            connects.abort();
+        }
+        self.hub.borrow_mut().take();
+        self.voice_invite.borrow_mut().take();
+        self.staged.borrow_mut().clear();
+        self.app_lookup.borrow_mut().take();
+        self.agent_consent.borrow_mut().take();
         self.dm_viewers.borrow_mut().clear();
         self.backups.borrow_mut().clear();
         self.close_mic_panel();
@@ -1210,6 +1250,8 @@ impl Inner {
                     synced = at;
                     account.adopt_synced_name();
                 }
+                inner.observe_hub();
+                inner.observe_jump();
                 // Disarmed once the new server lets us in, as `AccountView` does.
                 if state.peek().server_session() == ServerSession::Live {
                     inner.fallback.borrow_mut().take();
@@ -1233,6 +1275,7 @@ impl Inner {
         self.typing.borrow_mut().clear();
         self.switch.borrow_mut().take();
         self.probes.borrow_mut().clear();
+        *self.jump.borrow_mut() = Default::default();
         self.session.borrow_mut().take()
     }
 
@@ -1263,7 +1306,7 @@ impl Inner {
                         inner.go_home(reason).await;
                         Ok(())
                     }
-                    Request::Switch { server, guild } => inner.switch(server, guild).await,
+                    Request::Switch { server, guild } => inner.switch(server, guild, None).await,
                 };
                 if let Err(error) = done {
                     tracing::warn!(%error, "session request failed");
@@ -1298,11 +1341,29 @@ impl Inner {
         self.listener.changed();
     }
 
+    /// As `AccountView`'s `on_connect` for what the account asks (`Account::take_connects`).
+    fn serve_connects(self: &Rc<Self>, connects: Option<mpsc::UnboundedReceiver<SessionMode>>) {
+        let Some(mut connects) = connects else { return };
+        let inner: Weak<Self> = Rc::downgrade(self);
+        let task = tokio::task::spawn_local(async move {
+            while let Some(mode) = connects.recv().await {
+                let Some(inner) = inner.upgrade() else { break };
+                if let Err(error) = inner.connect_from_home(mode).await {
+                    tracing::warn!(%error, "voice invitation connect failed");
+                }
+            }
+        });
+        if let Some(old) = self.connects.borrow_mut().replace(task) {
+            old.abort();
+        }
+    }
+
     /// From Home a plain connect; from a session, the server rail's switch.
     async fn switch(
         self: &Rc<Self>,
         server: crate::known_servers::KnownServer,
         guild: Option<Id>,
+        voice_invite: Option<crate::state::PendingVoiceInvite>,
     ) -> Answer<()> {
         let state = self.state()?;
         let Some(live) = self.take_session() else {
@@ -1313,7 +1374,7 @@ impl Inner {
         if left.tasks > 0 {
             tracing::warn!(left = left.tasks, "session tasks outlived the session");
         }
-        let back = crate::session_effects::begin_switch(state, &from, &server, guild, None);
+        let back = crate::session_effects::begin_switch(state, &from, &server, guild, voice_invite);
         *self.fallback.borrow_mut() = Some(back);
         self.start_session(server.mode)
     }

@@ -1,4 +1,3 @@
-use base64::Engine as _;
 use dioxus::prelude::*;
 
 use crate::identity::discriminator;
@@ -81,7 +80,7 @@ pub fn status_color(status: &str) -> &'static str {
     }
 }
 
-pub(crate) use crate::image_edit::{data_url_bytes, embed_image};
+pub(crate) use crate::image_edit::{embed_image, to_data_url};
 
 pub(crate) use crate::profile_editor::IMAGE_HELP;
 
@@ -99,11 +98,6 @@ pub(crate) fn check_image(bytes: &[u8], mime: &str, max_bytes: usize) -> Result<
         ));
     }
     Ok(())
-}
-
-pub(crate) fn to_data_url(bytes: &[u8], mime: &str) -> String {
-    let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
-    format!("data:{mime};base64,{b64}")
 }
 
 pub(crate) fn image_mime(reported: Option<String>) -> String {
@@ -1187,7 +1181,7 @@ mod account_avatar_tests {
         std::fs::write(&path, bytes.get_ref()).unwrap();
         let url = read_profile_image(&path, crate::image_edit::MAX_AVATAR_INPUT_BYTES).unwrap();
         assert!(url.starts_with("data:image/jpeg;base64,"));
-        assert_eq!(data_url_bytes(&url), *bytes.get_ref());
+        assert_eq!(crate::image_edit::data_url_bytes(&url), *bytes.get_ref());
         assert!(crate::image_edit::decode(&url, crate::image_edit::MAX_AVATAR_INPUT_BYTES).is_ok());
         assert!(
             read_profile_image(&path, 16)

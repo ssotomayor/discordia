@@ -422,6 +422,8 @@ pub struct MessageRow {
     /// The poll card's reading when `card` is `Poll`.
     pub poll: Option<super::polls::PollCard>,
     pub voice_invite: bool,
+    /// The voice invitation's card when `voice_invite`; `follow_voice_invite` joins it.
+    pub voice_invite_card: Option<super::invites::VoiceInviteCard>,
     pub pinned: bool,
     /// An outgoing DM's relay state.
     pub delivery: Option<Delivery>,
@@ -570,6 +572,10 @@ pub struct VoiceOccupant {
     /// The sound they just played, while its chip shows.
     pub recent_sound: Option<String>,
     pub avatar: Option<String>,
+    /// Their voice track's stats in my call (`media_stats` keeps them polled).
+    pub stats: Option<super::TrackStats>,
+    /// Disconnect from voice is offered (Disconnect Members, never the guild's owner).
+    pub can_disconnect: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -1437,7 +1443,8 @@ pub(crate) fn message_row(
         .iter()
         .find(|c| c.id == m.channel_id)
         .is_some_and(|c| c.markdown);
-    let invite = crate::features::parse_voice_invite(&m.content).is_some();
+    let link = crate::features::parse_voice_invite(&m.content);
+    let invite = link.is_some();
     let shown = if invite {
         crate::features::strip_voice_invite(&m.content)
     } else {
@@ -1526,6 +1533,9 @@ pub(crate) fn message_row(
         },
         poll: super::polls::poll_card(s, m, chrono::Utc::now()),
         voice_invite: invite,
+        voice_invite_card: link
+            .as_ref()
+            .map(|link| super::invites::voice_invite_card(s, link)),
         pinned: m.pinned,
         delivery: s.dm_delivery.get(&m.id).map(|d| match d {
             crate::nostr::delivery::Delivery::Pending => Delivery::Pending,
@@ -1757,6 +1767,11 @@ pub(crate) fn voice_occupants(
                 .filter(|(_, at)| now < *at + crate::voice_controls::CHIP_SHOWN_FOR)
                 .map(|(name, _)| name.clone()),
             avatar: picture(s, &v.user_pubkey, false, false),
+            stats: s
+                .voice_stats
+                .get(&v.user_pubkey)
+                .map(|t| super::diagnostics::track_stats(s.display_name(&v.user_pubkey), *t)),
+            can_disconnect: crate::voice_controls::disconnect_guild(s, &v.user_pubkey).is_some(),
         })
         .collect()
 }
@@ -2115,6 +2130,15 @@ mod tests {
         assert!(!peer.is_self && peer.streaming && peer.mobile && peer.camera);
         assert!(peer.muted && peer.speaking && !peer.deafened);
         assert_eq!((peer.volume, peer.health), (150, None));
+        assert!(peer.stats.is_none() && !peer.can_disconnect);
+        s.voice_stats
+            .insert("peer".into(), crate::state::TrackStats::Unavailable);
+        let list = voice_occupants(&s, channel, std::time::Instant::now());
+        let peer = list.iter().find(|o| o.pubkey == "peer").unwrap();
+        assert_eq!(
+            peer.stats,
+            Some(super::super::TrackStats::Unavailable { name: "Pat".into() })
+        );
         assert!(
             list.iter()
                 .any(|o| o.pubkey == "me" && o.is_self && !o.streaming)

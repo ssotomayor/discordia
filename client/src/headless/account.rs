@@ -6,6 +6,7 @@ use std::time::Duration;
 use tokio::sync::{mpsc, watch};
 
 use crate::account_state as effects;
+use crate::agents::Agents;
 use crate::bookmarks::{self, Bookmarks};
 use crate::i18n::Language;
 use crate::identity::Identity;
@@ -41,9 +42,13 @@ pub(crate) struct Account {
     state: Store<AppState>,
     nostr: NostrTx,
     bookmarks: Bookmarks,
+    agents: Agents,
     handoff: Bridge,
     #[cfg(target_os = "android")]
     calls: (uuid::Uuid, crate::call_notifications::Bridge),
+    voice_invites: crate::voice_invites::VoiceInviteConnector,
+    /// Where a voice invitation followed at Home asks its owner to connect.
+    connects: Option<mpsc::UnboundedReceiver<crate::state::SessionMode>>,
     owner: Owner,
     stores: Vec<StoreOwner>,
 }
@@ -55,10 +60,14 @@ impl Account {
         let (settings, settings_owner) = Store::new(config.settings);
         let (state, state_owner) = Store::new(effects::initial_state(&settings.peek()));
         let (saved, saved_owner) = Store::new(bookmarks::State::default());
+        let (agent_list, list_owner) = Store::new(crate::agents::store::load(&identity.pubkey));
+        let (agent_runs, runs_owner) = Store::new(std::collections::HashMap::new());
         let owner = Owner::new();
         let handoff = Bridge::default();
         let push_relay = config.push_relay.clone();
-        let (nostr, bookmarks) = service_task::owned_by(owner, || {
+        let (invites, invite_receiver) = mpsc::unbounded_channel();
+        let (connect, connects) = mpsc::unbounded_channel();
+        let (nostr, bookmarks, agents) = service_task::owned_by(owner, || {
             effects::note_saved_profile(state, identity.pubkey.clone());
             let (commands, receiver) = mpsc::unbounded_channel();
             service_task::spawn(bookmarks::serve(
@@ -76,6 +85,13 @@ impl Account {
                 settings,
                 handoff.clone(),
             );
+            let agents = Agents::launch(identity.pubkey.clone(), agent_list, agent_runs);
+            service_task::spawn(sync_agents(
+                agents.clone(),
+                identity.display_name.clone(),
+                state,
+                settings,
+            ));
             crate::left_off::begin(state, &identity);
             let device =
                 crate::push::device::start(config.push_relay.clone(), identity.clone(), relays);
@@ -104,12 +120,20 @@ impl Account {
                 memos: Memos::default(),
             };
             service_task::spawn(watcher.run(state.changes(), settings.changes()));
+            service_task::spawn(crate::voice_invites::receive(
+                state,
+                invite_receiver,
+                move |mode| {
+                    let _ = connect.send(mode);
+                },
+            ));
             (
                 nostr,
                 Bookmarks {
                     state: saved,
                     commands,
                 },
+                agents,
             )
         });
         #[cfg(target_os = "android")]
@@ -123,11 +147,20 @@ impl Account {
             state,
             nostr,
             bookmarks,
+            agents,
             handoff,
             #[cfg(target_os = "android")]
             calls,
+            voice_invites: crate::voice_invites::VoiceInviteConnector(invites),
+            connects: Some(connects),
             owner,
-            stores: vec![saved_owner, state_owner, settings_owner],
+            stores: vec![
+                runs_owner,
+                list_owner,
+                saved_owner,
+                state_owner,
+                settings_owner,
+            ],
         }
     }
 
@@ -189,6 +222,10 @@ impl Account {
         &self.bookmarks
     }
 
+    pub(crate) fn agents(&self) -> &Agents {
+        &self.agents
+    }
+
     pub(crate) fn handoff(&self) -> &Bridge {
         &self.handoff
     }
@@ -197,6 +234,18 @@ impl Account {
     #[cfg(target_os = "android")]
     pub(crate) fn calls(&self) -> &crate::call_notifications::Bridge {
         &self.calls.1
+    }
+
+    /// What a voice invitation's card sends when no session can switch for it.
+    pub(crate) fn voice_invites(&self) -> &crate::voice_invites::VoiceInviteConnector {
+        &self.voice_invites
+    }
+
+    /// The owner's, once: each is a session to start, as `AccountView`'s `on_connect`.
+    pub(crate) fn take_connects(
+        &mut self,
+    ) -> Option<mpsc::UnboundedReceiver<crate::state::SessionMode>> {
+        self.connects.take()
     }
 
     /// What `f` spawns is the account's, and ends with it.
@@ -225,8 +274,48 @@ impl Account {
         let left = service_task::running_owned(owner);
         drop(self.nostr);
         drop(self.bookmarks);
+        drop(self.agents);
         drop(self.stores);
         left
+    }
+}
+
+/// `use_agents`'s effect: the list, the hosted address and the DM relays, sent
+/// to the service whenever one of them moves.
+async fn sync_agents(
+    agents: Agents,
+    owner_name: String,
+    state: Store<AppState>,
+    settings: Store<ClientSettings>,
+) {
+    let (mut listed, mut written, mut saved) =
+        (agents.list.changes(), state.changes(), settings.changes());
+    let mut sent = None;
+    let mut list_moved = true;
+    loop {
+        let host = crate::agents::service::self_host(&state.read());
+        let relays = crate::agents::service::dm_relays(&settings.read());
+        let inputs = Some((host, relays));
+        if list_moved || inputs != sent {
+            let (host, relays) = inputs.clone().unwrap_or_default();
+            let list = agents.list.peek().clone();
+            agents.sync(list, host, relays, owner_name.clone());
+            sent = inputs;
+        }
+        list_moved = tokio::select! {
+            changed = listed.changed() => match changed {
+                Ok(()) => true,
+                Err(_) => break,
+            },
+            changed = written.changed() => match changed {
+                Ok(()) => false,
+                Err(_) => break,
+            },
+            changed = saved.changed() => match changed {
+                Ok(()) => false,
+                Err(_) => break,
+            },
+        };
     }
 }
 

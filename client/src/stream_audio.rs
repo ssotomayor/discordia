@@ -21,6 +21,21 @@ pub(crate) fn playback_gains(
         .collect()
 }
 
+/// The stream bar's slider: this device only, 0–200 %.
+pub(crate) fn set_volume(state: &mut crate::state::AppState, publisher: &str, percent: u32) {
+    state
+        .stream_volumes
+        .insert(publisher.to_string(), percent.clamp(0, 200));
+}
+
+pub(crate) fn set_muted(state: &mut crate::state::AppState, publisher: &str, muted: bool) {
+    if muted {
+        state.stream_muted.insert(publisher.to_string());
+    } else {
+        state.stream_muted.remove(publisher);
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum Source {
     Voice,

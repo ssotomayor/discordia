@@ -163,6 +163,25 @@ pub struct YourConnection {
     pub you: String,
     pub database: String,
     pub legs: Vec<ConnectionLeg>,
+    /// How the gateway is reached (`state::Transport`).
+    pub transport: ConnectionTransport,
+    /// In a call whose media key is held: voice is end-to-end encrypted.
+    pub voice_sealed: bool,
+    /// Self-hosting and listed in the rendezvous's public directory.
+    pub listed_public: bool,
+}
+
+/// `state::Transport`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ConnectionTransport {
+    /// A plain WebSocket to this machine.
+    Loopback,
+    /// QUIC straight to the host, keyed to it.
+    Quic,
+    /// QUIC carried by the rendezvous relay.
+    QuicRelayed,
+    /// TLS to a proxy in front of the gateway.
+    Proxied,
 }
 
 #[uniffi::export]
@@ -766,6 +785,14 @@ pub(crate) fn your_connection(s: &AppState) -> YourConnection {
                 via: leg.via,
             })
             .collect(),
+        transport: match s.transport {
+            crate::state::Transport::Loopback => ConnectionTransport::Loopback,
+            crate::state::Transport::Quic => ConnectionTransport::Quic,
+            crate::state::Transport::QuicRelayed => ConnectionTransport::QuicRelayed,
+            crate::state::Transport::Proxied => ConnectionTransport::Proxied,
+        },
+        voice_sealed: crate::topology_legs::voice_sealed(s),
+        listed_public: crate::topology_legs::listed_public(s),
     }
 }
 
@@ -851,6 +878,13 @@ mod tests {
             read.legs
                 .iter()
                 .any(|l| !l.travels && l.seal == Seal::Local)
+        );
+        assert!(!read.voice_sealed && !read.listed_public);
+        let mut relayed = AppState::empty();
+        relayed.transport = crate::state::Transport::QuicRelayed;
+        assert_eq!(
+            your_connection(&relayed).transport,
+            ConnectionTransport::QuicRelayed
         );
     }
 

@@ -3412,10 +3412,7 @@ fn ScreenWatchTile(
                         title: if stream_muted { crate::i18n::text("Unmute stream audio", &[]) } else { crate::i18n::text("Mute stream audio", &[]) },
                         onclick: move |_| {
                             let now = !state.peek().stream_muted.contains(&pk_mute);
-                            {
-                                let mut s = state.write();
-                                if now { s.stream_muted.insert(pk_mute.clone()); } else { s.stream_muted.remove(&pk_mute); }
-                            }
+                            crate::stream_audio::set_muted(&mut state.write(), &pk_mute, now);
                         },
                         dangerous_inner_html: if stream_muted {
                             crate::features::icons::SPEAKER_OFF
@@ -3433,8 +3430,8 @@ fn ScreenWatchTile(
                         title: crate::i18n::text("Stream volume (yours only)", &[]),
                         aria_label: crate::i18n::text("Stream volume (yours only)", &[]),
                         oninput: move |e| {
-                            let val: u32 = e.value().parse().unwrap_or(100).clamp(0, 200);
-                            state.write().stream_volumes.insert(pk_vol.clone(), val);
+                            let val: u32 = e.value().parse().unwrap_or(100);
+                            crate::stream_audio::set_volume(&mut state.write(), &pk_vol, val);
                         },
                     }
                     span { class: "text-[10px] text-[var(--text-dim)] w-8 text-right", "{stream_volume}%" }

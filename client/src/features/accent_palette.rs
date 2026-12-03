@@ -19,13 +19,9 @@ pub(super) fn GuildAccentDialog(
         initial,
         on_cancel: move |_| on_close.call(()),
         on_apply: move |accent| {
-            let app = state.read();
-            let current = app.guilds.iter().find(|g| g.id == guild_id);
-            let changed = current.is_some_and(|g| g.accent != accent)
-                && app.can(guild_id, crate::protocol::Permission::ManageGuild);
-            drop(app);
-            if changed {
-                gateway.send(crate::protocol::ClientMessage::SetGuildAccent { guild_id, accent });
+            let change = crate::accent_color::guild_accent_change(&state.read(), guild_id, accent);
+            if let Some(change) = change {
+                gateway.send(change);
             }
             on_close.call(());
         },

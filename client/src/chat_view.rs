@@ -287,6 +287,55 @@ pub(crate) fn chat_picture(
     }
 }
 
+/// A jump to a message not yet held fetches this many older at a time.
+pub(crate) const JUMP_PAGE: u32 = 200;
+
+/// What a jump to a message (`AppState::message_jump`) does next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum JumpStep {
+    /// Another channel is open, or history cannot reach it: the jump is dropped.
+    Drop,
+    /// Held: its page comes into view and the row is marked.
+    Found { page: Id, target: Id },
+    /// Contiguous pages back from the oldest held, so no gap opens above it.
+    Fetch { before_ms: i64 },
+    /// Nothing held yet.
+    Wait,
+}
+
+pub(crate) fn jump_step(s: &AppState, selected: Option<Id>, jump: (Id, Id, i64)) -> JumpStep {
+    let (channel_id, target, at) = jump;
+    let held = s
+        .messages
+        .get(&channel_id)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let found = held.iter().position(|m| m.id == target);
+    let oldest = held.first().map(|m| m.created_at.timestamp_millis());
+    let page = found.map(|i| held[i - i % PAGE_SIZE].id);
+    let is_dm = s.dm_of(channel_id).is_some();
+    // A DM's history is the relays', never the gateway's (trap 7).
+    if selected != Some(channel_id) || (page.is_none() && (is_dm || oldest.is_some_and(|o| o < at)))
+    {
+        return JumpStep::Drop;
+    }
+    if let Some(page) = page {
+        return JumpStep::Found { page, target };
+    }
+    match oldest {
+        Some(before_ms) => JumpStep::Fetch { before_ms },
+        None => JumpStep::Wait,
+    }
+}
+
+pub(crate) fn jump_fetch(channel_id: Id, before_ms: i64) -> ClientMessage {
+    ClientMessage::FetchMessages {
+        channel_id,
+        limit: JUMP_PAGE,
+        before_ms: Some(before_ms),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

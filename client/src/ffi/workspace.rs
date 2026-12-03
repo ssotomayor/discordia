@@ -29,24 +29,9 @@ impl Core {
                 .find(|s| s.key() == server_key)
                 .ok_or(UNKNOWN_SERVER)?;
             if inner.session.borrow().is_none() {
-                return inner.switch(server, guild).await;
+                return inner.switch(server, guild, None).await;
             }
-            let asked = Switch {
-                server,
-                guild,
-                voice_invite: None,
-                stage: Stage::Checking,
-            };
-            let busy =
-                inner.switch.borrow().as_ref().is_some_and(|s| {
-                    s.server.key() == asked.server.key() && s.guild == asked.guild
-                });
-            if busy {
-                return Ok(());
-            }
-            *inner.switch.borrow_mut() = Some(asked.clone());
-            inner.listener.changed();
-            inner.probe_switch(asked);
+            inner.ask_switch(server, guild, None);
             Ok(())
         })
         .await
@@ -75,7 +60,11 @@ impl Core {
                 .borrow_mut()
                 .take_if(|s| s.stage == Stage::Confirm);
             match asked {
-                Some(asked) => inner.switch(asked.server, asked.guild).await,
+                Some(asked) => {
+                    inner
+                        .switch(asked.server, asked.guild, asked.voice_invite)
+                        .await
+                }
                 None => Ok(()),
             }
         })
@@ -473,6 +462,28 @@ impl Core {
 }
 
 impl Inner {
+    /// The rail's `request_switch` and `request_voice_invite`: a second ask for the same is one.
+    pub(super) fn ask_switch(
+        self: &Rc<Self>,
+        server: crate::known_servers::KnownServer,
+        guild: Option<Id>,
+        voice_invite: Option<crate::state::PendingVoiceInvite>,
+    ) {
+        let busy = asked_already(&self.switch.borrow(), &server, guild, &voice_invite);
+        if busy {
+            return;
+        }
+        let asked = Switch {
+            server,
+            guild,
+            voice_invite,
+            stage: Stage::Checking,
+        };
+        *self.switch.borrow_mut() = Some(asked.clone());
+        self.listener.changed();
+        self.probe_switch(asked);
+    }
+
     /// The rail's `SwitchHost`: ask the server, then go, or ask the person, or stay.
     pub(super) fn probe_switch(self: &Rc<Self>, asked: Switch) {
         let inner: Weak<Self> = Rc::downgrade(self);
@@ -501,7 +512,10 @@ impl Inner {
                 }
                 Verdict::Go => {
                     inner.switch.borrow_mut().take();
-                    if let Err(error) = inner.switch(asked.server, asked.guild).await {
+                    let switched = inner
+                        .switch(asked.server, asked.guild, asked.voice_invite)
+                        .await;
+                    if let Err(error) = switched {
                         tracing::warn!(%error, "switch failed");
                     }
                 }
@@ -539,4 +553,15 @@ impl Inner {
         let (known, _owner) = Store::new(crate::known_servers::load());
         crate::rail::learn_name(known, key, answer);
     }
+}
+
+fn asked_already(
+    current: &Option<Switch>,
+    server: &crate::known_servers::KnownServer,
+    guild: Option<Id>,
+    voice_invite: &Option<crate::state::PendingVoiceInvite>,
+) -> bool {
+    current.as_ref().is_some_and(|s| {
+        s.server.key() == server.key() && s.guild == guild && &s.voice_invite == voice_invite
+    })
 }
