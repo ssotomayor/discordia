@@ -54,6 +54,7 @@ import com.discordia.app.theme.colorMix
 import com.discordia.app.ui.AppViewModel
 import com.discordia.app.ui.call.CallPanel
 import com.discordia.app.ui.call.CallViewModel
+import com.discordia.app.ui.chat.ChatNav
 import com.discordia.app.ui.chat.ChatPane
 import com.discordia.app.ui.chat.ChatViewModel
 import com.discordia.app.ui.components.TouchTarget
@@ -88,7 +89,7 @@ fun MessagesScreen(home: HomeViewModel, onLeave: () -> Unit, modifier: Modifier 
                 ConversationBar(onBack = { home.showChat(false) }, onClose = onLeave)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (selection.channelId != null) {
-                        ChatPane(chatVm)
+                        ChatPane(chatVm, ChatNav(onBack = { home.showChat(false) }))
                     } else {
                         Placeholder(core.dms.collectAsStateWithLifecycle().value.isNotEmpty())
                     }

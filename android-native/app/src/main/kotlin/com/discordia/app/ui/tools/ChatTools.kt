@@ -4,36 +4,27 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -45,43 +36,35 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.i18n.t
-import com.discordia.app.model.FileLimits
 import com.discordia.app.model.Member
 import com.discordia.app.model.MessageRow
+import com.discordia.app.theme.DisplayFamily
+import com.discordia.app.theme.DisplayTracking
 import com.discordia.app.theme.Ember
+import com.discordia.app.theme.MonoFamily
 import com.discordia.app.ui.chat.MessageContent
 import com.discordia.app.ui.chat.clockTime
-import com.discordia.app.ui.chat.discriminator
 import com.discordia.app.ui.components.Avatar
+import com.discordia.app.ui.components.BottomSheet
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.components.IconAction
+import com.discordia.app.ui.components.SectionLabel
+import com.discordia.app.ui.components.ToneButton
 import com.discordia.app.ui.components.TouchTarget
 import com.discordia.app.ui.settings.CheckRow
 import com.discordia.app.ui.settings.SelectField
 import java.time.ZoneId
-import kotlinx.coroutines.launch
-
-/** `ChatTools`' buttons: Search, Pinned, and File limits for whoever may manage the guild. */
-@Composable
-fun ChatToolButtons(open: ToolPanel?, editFiles: Boolean, onToggle: (ToolPanel) -> Unit) {
-    HeaderTool(DxIcons.Search, t("Search messages"), open == ToolPanel.Search) { onToggle(ToolPanel.Search) }
-    HeaderTool(DxIcons.Pin, t("Pinned messages"), open == ToolPanel.Pins) { onToggle(ToolPanel.Pins) }
-    if (editFiles) HeaderTool(DxIcons.Sliders, t("File limits"), open == ToolPanel.Files) { onToggle(ToolPanel.Files) }
-}
 
 /** What a result row asks of the page: its time jumps, a long press opens the message menu. */
 class ResultActions(
@@ -91,63 +74,45 @@ class ResultActions(
 )
 
 /**
- * The open tool's popover, anchored to the chat pane under its header (trap 22): a search form and
- * results, the pins, or the guild's file limits.
+ * The open tool as a sheet over the chat (trap 22): a search form with its results, or the
+ * channel's pins, each a card that jumps to its message.
  */
 @Composable
 fun ChatToolsPanel(
     tools: ToolsViewModel,
     channelId: String,
-    guildId: String?,
+    channelName: String,
     members: List<Member>,
     customEmoji: Set<String>,
-    limits: FileLimits?,
     results: ResultActions,
 ) {
     val panel = tools.panel ?: return
     val colors = Ember.colors
-    val title = when (panel) {
-        ToolPanel.Search -> t("Search messages")
-        ToolPanel.Pins -> t("Pinned messages")
-        ToolPanel.Files -> t("File limits")
-    }
-    val shape = RoundedCornerShape(12.dp)
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = t("Close"), onClick = tools::closePanel),
-        )
+    val pins = panel == ToolPanel.Pins
+    BottomSheet(onDismiss = tools::closePanel) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (pins) t("Pinned messages") else t("Search messages"),
+                    color = colors.text,
+                    fontFamily = DisplayFamily,
+                    letterSpacing = DisplayTracking,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 19.sp,
+                    modifier = Modifier.semantics { heading() },
+                )
+                val count = tools.results?.rows?.size
+                SectionLabel(if (pins && count != null) "# $channelName · $count" else "# $channelName")
+            }
+            IconAction(DxIcons.Close, t("Close"), onClick = tools::closePanel, iconSize = 22.dp)
+        }
         Column(
-            Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 52.dp, end = 12.dp, start = 12.dp)
-                .widthIn(max = 480.dp)
-                .fillMaxWidth()
-                .heightIn(max = maxHeight * 0.7f)
-                .shadow(12.dp, shape)
-                .clip(shape)
-                .background(colors.panelSolid)
-                .border(1.dp, colors.border, shape)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
-                .semantics { paneTitle = title },
+            Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(Modifier.fillMaxWidth().height(TouchTarget).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title.uppercase(), color = colors.textDim, fontSize = 11.sp, letterSpacing = 0.05.em, modifier = Modifier.weight(1f))
-                IconAction(DxIcons.Close, t("Close"), onClick = tools::closePanel, tint = colors.textMuted, iconSize = 16.dp)
-            }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
-            Column(
-                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                tools.toolError?.let { ErrorLine(it) }
-                if (panel == ToolPanel.Files && limits != null && limits.canEdit && guildId != null) {
-                    FileLimitsPane(limits) { tools.core.setFileLimits(guildId, it.filesKb, it.avatarsKb, it.stickersKb, it.days) }
-                }
-                if (panel == ToolPanel.Search) SearchFormView(tools, channelId, members)
-                if (panel != ToolPanel.Files) Results(tools, channelId, panel == ToolPanel.Pins, customEmoji, results)
-            }
+            tools.toolError?.let { ErrorLine(it) }
+            if (!pins) SearchFormView(tools, channelId, members)
+            Results(tools, channelId, pins, customEmoji, results)
         }
     }
 }
@@ -200,49 +165,57 @@ private fun SearchFormView(tools: ToolsViewModel, channelId: String, members: Li
             CheckRow(t("Pinned"), form.pinnedOnly, { tools.editSearch(form.copy(pinnedOnly = it)) }, Modifier.weight(1f), size = 12f)
         }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-            SecondaryAction(t("Search"), run, color = colors.accent, border = colors.accent)
+            ToneButton(t("Search"), run, tone = com.discordia.app.ui.components.ButtonTone.Soft)
         }
     }
 }
 
 @Composable
 private fun Results(tools: ToolsViewModel, channelId: String, pins: Boolean, customEmoji: Set<String>, actions: ResultActions) {
-    val colors = Ember.colors
     val found = tools.results
     if (found == null) {
         if (tools.searching) Centered(t("Searching…"))
         return
     }
     if (found.rows.isEmpty()) Centered(if (pins) t("Nothing is pinned here.") else t("No matching messages."))
-    Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
-        for (row in found.rows) ResultRow(row, customEmoji, actions)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (row in found.rows) key(row.id) { ResultRow(row, customEmoji, labelPinned = !pins, actions) }
     }
     val offset = found.offset
     if (found.hasNewer || found.hasOlder) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-            if (found.hasNewer) SecondaryAction(t("Newer"), { tools.runSearch(channelId, newerOffset(offset), pins) })
-            if (found.hasOlder) SecondaryAction(t("Older"), { tools.runSearch(channelId, olderOffset(offset), pins) })
+            if (found.hasNewer) ToneButton(t("Newer"), { tools.runSearch(channelId, newerOffset(offset), pins) })
+            if (found.hasOlder) ToneButton(t("Older"), { tools.runSearch(channelId, olderOffset(offset), pins) })
         }
     }
 }
 
 @Composable
 private fun Centered(text: String) {
-    Text(text, color = Ember.colors.textDim, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp))
+    Text(
+        text,
+        color = Ember.colors.textDim,
+        fontSize = 13.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
 
-/** `MessageRow` with `on_jump`: its time is the jump; text only, as a result is read and then jumped to. */
+/** One found message as a card; Jump goes to it, and a long press opens the message menu. [labelPinned] is for search, where not every row is a pin. */
 @Composable
-private fun ResultRow(row: MessageRow, customEmoji: Set<String>, actions: ResultActions) {
+private fun ResultRow(row: MessageRow, customEmoji: Set<String>, labelPinned: Boolean, actions: ResultActions) {
     val colors = Ember.colors
     val haptics = LocalHapticFeedback.current
     val zone = remember { ZoneId.systemDefault() }
     val latest by rememberUpdatedState(row)
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    Row(
+    val shape = RoundedCornerShape(16.dp)
+    Column(
         Modifier
             .fillMaxWidth()
+            .clip(shape)
+            .background(colors.panel2)
+            .border(1.dp, colors.border, shape)
             .onGloballyPositioned { coordinates = it }
             .pointerInput(Unit) {
                 detectTapGestures(onLongPress = { at ->
@@ -252,86 +225,35 @@ private fun ResultRow(row: MessageRow, customEmoji: Set<String>, actions: Result
                     }
                 })
             }
-            .padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(start = 12.dp, end = 4.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Avatar(row.authorAvatar, row.authorName, size = 36.dp, fontSize = 14f, modifier = Modifier.padding(top = 2.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    row.authorName + " #" + discriminator(row.authorPubkey),
-                    color = Color(row.nameColor),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Box(
-                    Modifier
-                        .heightIn(min = 32.dp)
-                        .clickable(role = Role.Button, onClickLabel = t("Jump to message")) { actions.onJump(row) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(clockTime(row.createdAtMillis, zone), color = colors.textDim, fontSize = 10.sp, textDecoration = TextDecoration.Underline)
-                }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Avatar(row.authorAvatar, row.authorName, size = 28.dp, fontSize = 12f, corner = 8.dp)
+            Text(
+                row.authorName,
+                color = Color(row.nameColor),
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Text(clockTime(row.createdAtMillis, zone), color = colors.textDim, fontFamily = MonoFamily, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Box(
+                Modifier
+                    .sizeIn(minWidth = TouchTarget, minHeight = TouchTarget)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(role = Role.Button, onClickLabel = t("Jump to message")) { actions.onJump(row) }
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(t("Jump"), color = colors.accent, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
             }
+        }
+        Column(Modifier.padding(end = 8.dp)) {
             if (row.nodes.isNotEmpty()) MessageContent(row, customEmoji, null, actions.onLink)
-            if (row.pinned) Text(t("📌 Pinned"), color = colors.textDim, fontSize = 12.sp)
+            if (labelPinned && row.pinned) Text(t("📌 Pinned"), color = colors.textDim, fontSize = 12.sp)
         }
-    }
-}
-
-/** `FileLimits`: refilled whenever the fetched limits change; the core's refusal shows under the fields. */
-@Composable
-private fun FileLimitsPane(limits: FileLimits, onSave: suspend (FileLimitValues) -> Result<Unit>) {
-    val colors = Ember.colors
-    val i18n = LocalI18n.current
-    val scope = rememberCoroutineScope()
-    val initial = FileLimitsForm.of(limits)
-    var files by rememberSaveable(limits) { mutableStateOf(initial.filesKb) }
-    var avatars by rememberSaveable(limits) { mutableStateOf(initial.avatarsKb) }
-    var stickers by rememberSaveable(limits) { mutableStateOf(initial.stickersKb) }
-    var days by rememberSaveable(limits) { mutableStateOf(initial.days) }
-    var refusal by rememberSaveable(limits) { mutableStateOf<String?>(null) }
-    val ceiling = t("This server allows at most {0} KB for files, {1} KB for avatars, {2} KB for stickers and {3} days.", *limitArguments(limits))
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NumberField(t("Chat files & photos (KB)"), files, Modifier.weight(1f)) { files = it }
-            NumberField(t("Avatars & banners (KB)"), avatars, Modifier.weight(1f)) { avatars = it }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NumberField(t("Emojis & stickers (KB)"), stickers, Modifier.weight(1f)) { stickers = it }
-            NumberField(t("Keep for (days)"), days, Modifier.weight(1f)) { days = it }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                refusal?.let {
-                    Text(
-                        it,
-                        color = colors.danger,
-                        fontSize = 12.sp,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
-                    )
-                }
-            }
-            SecondaryAction(t("Save"), {
-                val next = fileLimitValues(FileLimitsForm(files, avatars, stickers, days))
-                if (next == null) {
-                    refusal = ceiling
-                } else {
-                    refusal = null
-                    scope.launch { onSave(next).onFailure { refusal = i18n.message(it.message ?: it.toString()) } }
-                }
-            }, color = colors.accent, border = colors.accent)
-        }
-    }
-}
-
-@Composable
-private fun NumberField(label: String, value: String, modifier: Modifier, onChange: (String) -> Unit) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, color = Ember.colors.textDim, fontSize = 12.sp)
-        ToolField(value, onChange, null, label = label, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
     }
 }

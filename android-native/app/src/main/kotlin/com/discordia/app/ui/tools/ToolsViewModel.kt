@@ -98,7 +98,6 @@ class ToolsViewModel(
         storePanel(if (opening) next else null)
         toolError = null
         if (opening && next == ToolPanel.Pins) runSearch(channelId, 0, onlyPins = true)
-        if (opening && next == ToolPanel.Files) core.openChatTools(channelId)
     }
 
     fun closePanel() = storePanel(null)

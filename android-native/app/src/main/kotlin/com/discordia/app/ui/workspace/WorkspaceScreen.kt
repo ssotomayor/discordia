@@ -61,6 +61,7 @@ import com.discordia.app.nav.BackPriority
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.GuildAccent
 import com.discordia.app.ui.AppViewModel
+import com.discordia.app.ui.chat.ChatNav
 import com.discordia.app.ui.chat.ChatPane
 import com.discordia.app.ui.chat.ChatViewModel
 import com.discordia.app.ui.social.DmMenu
@@ -117,6 +118,7 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
 
     val agents: AgentsViewModel = viewModel(factory = AppViewModel.Factory)
     val serverSettings: ServerSettingsViewModel = viewModel(factory = AppViewModel.Factory)
+    val guildSettings: GuildSettingsViewModel = viewModel(factory = AppViewModel.Factory)
     val calls: VoiceViewModel = viewModel(factory = AppViewModel.Factory)
     val channels by core.channels.collectAsStateWithLifecycle()
     val myVoice by core.myVoice.collectAsStateWithLifecycle()
@@ -213,13 +215,27 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
                                     .border(1.dp, colors.border, RoundedCornerShape(topStart = 18.dp)),
                             )
                         }
-                        MobileTab.Chat -> ChatPane(chat, modifier = pageModifier) {
+                        MobileTab.Chat -> ChatPane(
+                            chat,
+                            nav = ChatNav(
+                                onBack = { tab = MobileTab.Channels.ordinal },
+                                place = guild?.name,
+                                onMembers = { tab = MobileTab.Members.ordinal },
+                                onFiles = guild?.let { owner ->
+                                    {
+                                        guildSettings.open(owner.id, GuildTab.Files)
+                                        workspace.show(Overlay.Settings(owner.id, GuildTab.Files))
+                                    }
+                                },
+                            ),
+                            modifier = pageModifier,
+                        ) {
                             MediaStrip(calls, account?.pubkey, mediaVisible)
                         }
                         MobileTab.Members -> if (showMembers) {
-                            MembersPane(workspace, guild, selection.dmMode, onBackToChat = { tab = MobileTab.Chat.ordinal }, modifier = pageModifier)
+                            MembersPane(workspace, guild, onBackToChat = { tab = MobileTab.Chat.ordinal }, modifier = pageModifier)
                         } else {
-                            Box(pageModifier.background(colors.panelSolid))
+                            Box(pageModifier.background(colors.bg))
                         }
                     }
                 }
