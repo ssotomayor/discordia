@@ -2,127 +2,21 @@ use dioxus::prelude::*;
 #[cfg(not(any(target_os = "android", target_os = "windows")))]
 use serde_json::Value;
 
+#[cfg(not(any(target_os = "android", target_os = "windows")))]
+use crate::camera_control::{camera_event, list_cameras_js, stop_camera_js};
+pub use crate::camera_control::{refresh_cameras, toggle_camera};
 use crate::features::screenshare::{Drag, attach_js, detach_js};
-use crate::state::{CameraDevice, CameraEvent, use_app_state, use_gateway};
-
-#[cfg(any(target_os = "android", target_os = "windows"))]
-use crate::camera_quality::CameraQuality;
+#[cfg(not(any(target_os = "android", target_os = "windows")))]
+use crate::state::{CameraDevice, CameraEvent};
+use crate::state::{use_app_state, use_gateway};
 
 #[path = "camera_setup.rs"]
 mod setup;
 pub use setup::CameraSourcePicker;
 
-fn start_camera_js(device_id: Option<&str>, w: u32, h: u32, fps: u32, bitrate: u32) -> String {
-    let dev = serde_json::to_string(&device_id).unwrap_or_else(|_| "null".into());
-    format!(
-        "window.dxScreen.startCamera({{deviceId:{dev},width:{w},height:{h},\
-         fps:{fps},bitrate:{bitrate}}});"
-    )
-}
-
-fn stop_camera_js() -> String {
-    "window.dxScreen.stopCamera();".into()
-}
-
-#[cfg(not(any(target_os = "android", target_os = "windows")))]
-pub fn list_cameras_js() -> String {
-    "window.dxScreen.listCameras();".into()
-}
-
 fn attach_local_camera_js(container: &str) -> String {
     let container = crate::features::screenshare::js_str(container);
     format!("window.dxScreen.attachLocalCamera({container});")
-}
-
-/// The label fallback is not belt-and-braces: a deviceId is origin-salted and
-/// can change between launches, so the label is often the only match left.
-fn resolve_device(
-    available: &[CameraDevice],
-    saved_id: Option<&str>,
-    saved_label: Option<&str>,
-) -> Option<String> {
-    if let Some(id) = saved_id
-        && available.iter().any(|d| d.id == id)
-    {
-        return Some(id.to_string());
-    }
-    if let Some(label) = saved_label.filter(|l| !l.is_empty()) {
-        return available
-            .iter()
-            .find(|d| d.label == label)
-            .map(|d| d.id.clone());
-    }
-    None
-}
-
-fn camera_event(
-    mut state: Signal<crate::state::AppState>,
-    gateway: &crate::state::GatewayTx,
-    event: CameraEvent,
-) -> bool {
-    let followup = state.write().camera.on(event);
-    if let Some(message) = followup.server() {
-        gateway.send(message);
-    }
-    followup.changed
-}
-
-/// Stopping tells the server here, not when the webview reports the track
-/// ended: that report arrives after the camera is already off, and never
-/// comes at all for a camera that had not reached the room yet.
-pub fn toggle_camera(
-    state: Signal<crate::state::AppState>,
-    settings: Signal<crate::settings::ClientSettings>,
-    gateway: &crate::state::GatewayTx,
-    on: bool,
-) {
-    if !on {
-        camera_event(state, gateway, CameraEvent::Stopped);
-        if !crate::syscamera::supported() {
-            let _ = document::eval(&stop_camera_js());
-        }
-        return;
-    }
-    let device = {
-        let s = state.read();
-        let cfg = settings.read();
-        resolve_device(
-            &s.available_cameras,
-            cfg.camera_device_id.as_deref(),
-            cfg.camera_device_label.as_deref(),
-        )
-    };
-    camera_event(state, gateway, CameraEvent::StartRequested);
-    if crate::syscamera::supported() {
-        // The webview cannot capture until the app holds the permission, and
-        // asking it there surfaces as a bare denial.
-        #[cfg(target_os = "android")]
-        if !crate::android::camera_permission_granted() {
-            let gateway = gateway.clone();
-            spawn(async move {
-                let mut state = state;
-                if let Err(error) = crate::android::prepare_camera().await {
-                    camera_event(state, &gateway, CameraEvent::Failed);
-                    state.write().error_toast = Some(error);
-                    return;
-                }
-                toggle_camera(state, settings, &gateway, true);
-            });
-        }
-        return;
-    }
-    start_browser_camera(settings, device);
-}
-
-fn start_browser_camera(settings: Signal<crate::settings::ClientSettings>, device: Option<String>) {
-    let quality = settings.read().camera_quality.normalized();
-    let _ = document::eval(&start_camera_js(
-        device.as_deref(),
-        quality.width(),
-        quality.height,
-        quality.fps,
-        quality.bitrate(),
-    ));
 }
 
 #[component]
@@ -131,22 +25,6 @@ pub fn CameraBridge() -> Element {
     return rsx! { NativeCameraBridge {} };
     #[cfg(not(any(target_os = "android", target_os = "windows")))]
     rsx! { BrowserCameraBridge {} }
-}
-
-pub fn refresh_cameras(state: Signal<crate::state::AppState>) {
-    #[cfg(any(target_os = "android", target_os = "windows"))]
-    spawn(async move {
-        let mut state = state;
-        match tokio::task::spawn_blocking(crate::syscamera::devices).await {
-            Ok(Ok(devices)) => state.write().available_cameras = devices,
-            result => eprintln!("[camera] device enumeration failed: {result:?}"),
-        }
-    });
-    #[cfg(not(any(target_os = "android", target_os = "windows")))]
-    {
-        let _ = state;
-        let _ = document::eval(&list_cameras_js());
-    }
 }
 
 #[cfg(any(target_os = "android", target_os = "windows"))]
@@ -160,36 +38,16 @@ fn NativeCameraBridge() -> Element {
     use_effect(move || {
         state.write().camera_capture_available = true;
     });
-    #[allow(clippy::type_complexity)]
-    let mut last =
-        use_signal(|| None::<(u64, Option<(String, String)>, Option<String>, CameraQuality)>);
+    let mut last = use_signal(|| None::<crate::camera_control::NativeCamera>);
     use_effect(move || {
-        let s = state.read();
-        let cfg = settings.read();
-        let wanted = s.camera.wanted();
-        let room = (wanted && s.voice.channel_id().is_some())
-            .then(|| s.screen_video_token.clone())
-            .flatten();
-        let device = resolve_device(
-            &s.available_cameras,
-            cfg.camera_device_id.as_deref(),
-            cfg.camera_device_label.as_deref(),
+        let sent = crate::camera_control::sync_native_camera(
+            state,
+            settings,
+            last.peek().as_ref(),
+            &voice,
+            &gateway,
         );
-        let now = (
-            s.voice_session_epoch,
-            room,
-            device,
-            cfg.camera_quality.normalized(),
-        );
-        drop(cfg);
-        drop(s);
-        if last.peek().as_ref() != Some(&now) {
-            voice.send(crate::features::voice::VoiceCmd::SetCamera {
-                room: now.1.clone(),
-                device: now.2.clone(),
-                settings,
-                gateway: gateway.clone(),
-            });
+        if let Some(now) = sent {
             last.set(Some(now));
         }
     });

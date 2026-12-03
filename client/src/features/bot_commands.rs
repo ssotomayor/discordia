@@ -2,115 +2,15 @@ use std::collections::HashMap;
 
 use dioxus::prelude::*;
 
-use crate::protocol::{
-    ArgValue, BotCommand, ChannelKind, ClientMessage, CommandArg, CommandOption, Id, OptionKind,
-    option_shown,
+pub(crate) use crate::bot_command_form::{
+    PICKER_ROWS, Person, build_args, first_choices, person_matches, selected_text_channel,
+    shown_options,
 };
+use crate::protocol::{BotCommand, ClientMessage, CommandOption, Id, OptionKind};
 use crate::state::{CommandForm, use_app_state, use_gateway};
 
 const HEADING: &str = "text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]";
 const FIELD: &str = "w-full bg-[var(--panel-solid)] border border-[var(--border)] focus:border-[var(--accent)] rounded px-2 py-1 text-xs text-[var(--text)] outline-none transition-colors";
-/// Enough to find someone by typing; the rest are a narrower search away.
-const PICKER_ROWS: usize = 50;
-
-fn arg_of(
-    opt: &CommandOption,
-    values: &HashMap<String, String>,
-    picked: &HashMap<String, Vec<String>>,
-) -> Result<Option<ArgValue>, String> {
-    let raw = values.get(&opt.id).map(|v| v.trim()).unwrap_or("");
-    Ok(match &opt.kind {
-        OptionKind::Text { .. } if !raw.is_empty() => Some(ArgValue::Text(raw.to_string())),
-        OptionKind::Integer { .. } if !raw.is_empty() => {
-            Some(ArgValue::Integer(raw.parse().map_err(|_| {
-                format!("{} must be a whole number", opt.label)
-            })?))
-        }
-        OptionKind::Choice { .. } if !raw.is_empty() => Some(ArgValue::Choice(raw.to_string())),
-        OptionKind::Members { .. } => picked
-            .get(&opt.id)
-            .filter(|keys| !keys.is_empty())
-            .map(|keys| ArgValue::Members(keys.clone())),
-        _ => None,
-    })
-}
-
-/// What the form holds, turned into what the server accepts. Runs the same
-/// check the server does, so a mistake is named here instead of in a toast.
-/// A field the current choices hide is left out even if it was filled in.
-fn build_args(
-    cmd: &BotCommand,
-    values: &HashMap<String, String>,
-    picked: &HashMap<String, Vec<String>>,
-) -> Result<Vec<CommandArg>, String> {
-    let mut args = Vec::new();
-    for opt in &cmd.options {
-        if !option_shown(opt, &args) {
-            continue;
-        }
-        if let Some(value) = arg_of(opt, values, picked)? {
-            args.push(CommandArg {
-                id: opt.id.clone(),
-                value,
-            });
-        }
-    }
-    crate::protocol::check_args(cmd, args)
-}
-
-/// The fields to draw, in order, for the choices made so far.
-fn shown_options<'a>(
-    cmd: &'a BotCommand,
-    values: &HashMap<String, String>,
-) -> Vec<&'a CommandOption> {
-    let mut choices = Vec::new();
-    let mut shown = Vec::new();
-    for opt in &cmd.options {
-        if !option_shown(opt, &choices) {
-            continue;
-        }
-        if let (OptionKind::Choice { .. }, Some(v)) = (&opt.kind, values.get(&opt.id))
-            && !v.is_empty()
-        {
-            choices.push(CommandArg {
-                id: opt.id.clone(),
-                value: ArgValue::Choice(v.clone()),
-            });
-        }
-        shown.push(opt);
-    }
-    shown
-}
-
-fn first_choices(cmd: &BotCommand) -> HashMap<String, String> {
-    cmd.options
-        .iter()
-        .filter(|o| o.required)
-        .filter_map(|o| match &o.kind {
-            OptionKind::Choice { choices } => {
-                choices.first().map(|c| (o.id.clone(), c.value.clone()))
-            }
-            _ => None,
-        })
-        .collect()
-}
-
-#[derive(Clone, PartialEq)]
-struct Person {
-    pubkey: String,
-    name: String,
-    npub: String,
-}
-
-/// A name anywhere in it, or the start of a key in either spelling.
-fn person_matches(p: &Person, needle: &str) -> bool {
-    let needle = needle.trim().to_lowercase();
-    needle.is_empty()
-        || p.name.to_lowercase().contains(&needle)
-        || p.pubkey.starts_with(&needle)
-        || p.npub.starts_with(&needle)
-}
-
 /// The buttons on a bot's profile card. Hidden where the viewer lacks a
 /// command's permission; the server refuses it regardless (trap 5). One with
 /// fields opens `CommandDialog` instead of running.
@@ -123,24 +23,11 @@ pub fn BotCommandsSection(bot_pubkey: String) -> Element {
     let Some(guild_id) = s.selected_guild else {
         return rsx! { Fragment {} };
     };
-    let Some(online) = s
-        .members
-        .iter()
-        .find(|m| m.guild_id == guild_id && m.user.pubkey == bot_pubkey && m.bot)
-        .map(|m| m.online)
-    else {
+    let Some(online) = crate::bot_command_form::bot_online(&s, guild_id, &bot_pubkey) else {
         return rsx! { Fragment {} };
     };
-    let commands: Vec<BotCommand> = s
-        .bot_commands
-        .get(&bot_pubkey)
-        .map(|list| {
-            list.iter()
-                .filter(|c| c.permission.is_none_or(|p| s.can(guild_id, p)))
-                .cloned()
-                .collect()
-        })
-        .unwrap_or_default();
+    let commands: Vec<BotCommand> =
+        crate::bot_command_form::visible_commands(&s, guild_id, &bot_pubkey);
     if commands.is_empty() {
         return rsx! { Fragment {} };
     }
@@ -196,16 +83,6 @@ pub fn BotCommandsSection(bot_pubkey: String) -> Element {
     }
 }
 
-fn selected_text_channel(s: &crate::state::AppState, guild_id: Id) -> Option<(Id, String)> {
-    s.selected_channel
-        .and_then(|id| {
-            s.channels
-                .iter()
-                .find(|c| c.id == id && c.guild_id == guild_id && c.kind == ChannelKind::Text)
-        })
-        .map(|c| (c.id, c.name.clone()))
-}
-
 fn where_it_runs(online: bool, channel: Option<&str>) -> Element {
     let text = match (channel, online) {
         (_, false) => crate::i18n::text("offline", &[]),
@@ -235,31 +112,13 @@ fn CommandDialog(form: CommandForm) -> Element {
 
     let s = state.read();
     let guild_id = s.selected_guild;
-    let cmd = guild_id.and_then(|g| {
-        s.bot_commands
-            .get(&form.bot_pubkey)
-            .and_then(|list| list.iter().find(|c| c.id == form.command).cloned())
-            .filter(|c| c.permission.is_none_or(|p| s.can(g, p)))
-    });
-    let online = guild_id.is_some_and(|g| {
-        s.members
-            .iter()
-            .any(|m| m.guild_id == g && m.user.pubkey == form.bot_pubkey && m.bot && m.online)
-    });
+    let cmd = guild_id
+        .and_then(|g| crate::bot_command_form::command(&s, g, &form.bot_pubkey, &form.command));
+    let online = guild_id.is_some_and(|g| crate::bot_command_form::online(&s, g, &form.bot_pubkey));
     let channel = guild_id.and_then(|g| selected_text_channel(&s, g));
     let bot_name = s.display_name(&form.bot_pubkey);
     let people: Vec<Person> = guild_id
-        .map(|g| {
-            s.members_of(g)
-                .into_iter()
-                .filter(|m| !m.bot)
-                .map(|m| Person {
-                    pubkey: m.user.pubkey.clone(),
-                    name: s.display_name(&m.user.pubkey),
-                    npub: crate::identity::npub_of(&m.user.pubkey),
-                })
-                .collect()
-        })
+        .map(|g| crate::bot_command_form::people(&s, g))
         .unwrap_or_default();
     drop(s);
 
@@ -554,103 +413,5 @@ pub fn CommandNotes(channel_id: Id) -> Element {
                 div { class: "mt-1 text-sm text-[var(--text)] whitespace-pre-wrap break-words", "{content}" }
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::protocol::CommandOption;
-
-    fn cmd() -> BotCommand {
-        BotCommand::new("lechear", "Lechear")
-            .option(CommandOption::choice(
-                "game",
-                "Juego",
-                &[("smash", "Smash")],
-            ))
-            .option(CommandOption::integer("kills", "Kills", 0, 30).optional())
-    }
-
-    #[test]
-    fn a_form_becomes_the_args_the_server_checks() {
-        let mut values = first_choices(&cmd());
-        values.insert("kills".into(), " 12 ".into());
-        let args = build_args(&cmd(), &values, &HashMap::new()).unwrap();
-        assert_eq!(args[0].value, ArgValue::Choice("smash".into()));
-        assert_eq!(args[1].value, ArgValue::Integer(12));
-    }
-
-    #[test]
-    fn a_bad_number_is_named_before_it_is_sent() {
-        let mut values = first_choices(&cmd());
-        values.insert("kills".into(), "doce".into());
-        let err = build_args(&cmd(), &values, &HashMap::new()).unwrap_err();
-        assert!(err.contains("Kills"), "{err}");
-        values.insert("kills".into(), "99".into());
-        assert!(build_args(&cmd(), &values, &HashMap::new()).is_err());
-    }
-
-    fn per_game() -> BotCommand {
-        BotCommand::new("lechear", "Lechear")
-            .option(CommandOption::choice(
-                "game",
-                "Juego",
-                &[("smash", "Smash"), ("cod", "CoD")],
-            ))
-            .option(
-                CommandOption::integer("players", "Jugadores", 1, 8).shown_when("game", &["smash"]),
-            )
-            .option(
-                CommandOption::integer("kills", "Kills", 1, 30)
-                    .optional()
-                    .shown_when("game", &["cod"]),
-            )
-    }
-
-    #[test]
-    fn the_fields_follow_the_choice() {
-        let cmd = per_game();
-        let mut values = first_choices(&cmd);
-        let ids = |v: &HashMap<String, String>| -> Vec<String> {
-            shown_options(&cmd, v)
-                .iter()
-                .map(|o| o.id.clone())
-                .collect()
-        };
-        assert_eq!(ids(&values), ["game", "players"]);
-        values.insert("game".into(), "cod".into());
-        assert_eq!(ids(&values), ["game", "kills"]);
-    }
-
-    #[test]
-    fn a_field_filled_in_and_then_hidden_is_not_sent() {
-        let cmd = per_game();
-        let mut values = first_choices(&cmd);
-        values.insert("players".into(), "4".into());
-        values.insert("game".into(), "cod".into());
-        let args = build_args(&cmd, &values, &HashMap::new()).unwrap();
-        assert_eq!(args.len(), 1, "only the game: players belongs to smash");
-    }
-
-    #[test]
-    fn a_person_is_found_by_name_or_either_spelling_of_their_key() {
-        let p = Person {
-            pubkey: "ab12".repeat(16),
-            name: "Pepe Argento".into(),
-            npub: "npub1xyz".into(),
-        };
-        for needle in ["", "pepe", " ARGENTO ", "ab12ab", "npub1x"] {
-            assert!(person_matches(&p, needle), "{needle:?}");
-        }
-        for needle in ["moni", "12ab", "xyz"] {
-            assert!(!person_matches(&p, needle), "{needle:?}");
-        }
-    }
-
-    #[test]
-    fn an_empty_optional_field_is_left_out() {
-        let args = build_args(&cmd(), &first_choices(&cmd()), &HashMap::new()).unwrap();
-        assert_eq!(args.len(), 1);
     }
 }

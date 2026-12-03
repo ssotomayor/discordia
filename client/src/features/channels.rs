@@ -1,7 +1,7 @@
 use dioxus::prelude::*;
 use dioxus_grid_layout::NoDrag;
 
-use crate::features::voice::{VoiceCmd, use_voice_tx};
+use crate::features::voice::use_voice_tx;
 use crate::identity::discriminator;
 use crate::protocol::{
     Channel, ChannelKind, ClientMessage, DividerStyle, Id, Permission, VoiceState,
@@ -9,58 +9,9 @@ use crate::protocol::{
 use crate::state::DmInfo;
 use crate::state::{AppState, GatewayTx, VoicePhase, use_app_state, use_gateway};
 
-/// `guild` is **every** channel in the guild, in draw order.
-fn reorder_positions(guild: &[Channel], moved: Id, target: Id) -> Vec<(Id, u32)> {
-    if moved == target {
-        return Vec::new();
-    }
-    let (Some(from), Some(to)) = (
-        guild.iter().position(|c| c.id == moved),
-        guild.iter().position(|c| c.id == target),
-    ) else {
-        return Vec::new();
-    };
-
-    let mut order: Vec<&Channel> = guild.iter().collect();
-    let dragged = order.remove(from);
-    order.insert(to, dragged);
-
-    let (lo, hi) = (from.min(to), from.max(to));
-    let mut slots: Vec<u32> = guild[lo..=hi].iter().map(|c| c.position).collect();
-    slots.sort_unstable();
-    let guard = &guild[lo.saturating_sub(1)..(hi + 2).min(guild.len())];
-    let mut window: Vec<u32> = guard.iter().map(|c| c.position).collect();
-    window.sort_unstable();
-    if window.windows(2).all(|w| w[0] != w[1]) {
-        return order[lo..=hi]
-            .iter()
-            .zip(slots)
-            .filter(|(c, slot)| c.position != *slot)
-            .map(|(c, slot)| (c.id, slot))
-            .collect();
-    }
-
-    order
-        .iter()
-        .enumerate()
-        .filter(|(i, c)| c.position != *i as u32)
-        .map(|(i, c)| (c.id, i as u32))
-        .collect()
-}
-
-fn send_reorder(gw: &GatewayTx, group: &[Channel], moved: Id, target: Id) {
-    let positions = reorder_positions(group, moved, target);
-    if positions.is_empty() {
-        return;
-    }
-    let Some(guild_id) = group.first().map(|c| c.guild_id) else {
-        return;
-    };
-    gw.send(ClientMessage::ReorderChannels {
-        guild_id,
-        positions,
-    });
-}
+#[cfg(test)]
+use crate::channel_admin::reorder_positions;
+use crate::channel_admin::send_reorder;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Edge {
@@ -499,14 +450,7 @@ pub fn ChannelsColumn() -> Element {
                                             connected: in_this,
                                             occupants: occupants,
                                             self_pubkey: self_user.as_ref().map(|u| u.pubkey.clone()),
-                                            on_join: move |_| {
-                                                if state.peek().dm_call.is_some() {
-                                                    state.write().error_toast = Some("End your DM call before joining a voice channel.".into());
-                                                    return;
-                                                }
-                                                tracing::debug!(channel_id = %cid, "join voice clicked");
-                                                g_join.send(state.read().voice.join_message(cid));
-                                            },
+                                            on_join: move |_| crate::voice_controls::join(state, &g_join, cid),
                                         }
                                     }
                                 }
@@ -632,15 +576,8 @@ fn CreateChannelForm(guild_id: Id, on_done: EventHandler<()>) -> Element {
     let style = use_signal(DividerStyle::default);
 
     let mut submit = move || {
-        let n = name().trim().to_string();
-        if !n.is_empty() {
-            gateway.send(ClientMessage::CreateChannel {
-                divider: style(),
-                guild_id,
-                name: n,
-                kind: kind(),
-                topic: None,
-            });
+        if let Some(create) = crate::channel_admin::create(guild_id, &name(), kind(), style()) {
+            gateway.send(create);
         }
         name.set(String::new());
         on_done.call(());
@@ -737,7 +674,7 @@ fn ChannelMenuPopover(
 ) -> Element {
     let gateway = use_gateway();
     let mut state = use_app_state();
-    let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
+    let settings = use_context::<Signal<crate::settings::ClientSettings>>();
     let ch = menu.channel.clone();
     let at = guild_order.iter().position(|c| c.id == ch.id);
     let move_up = at.filter(|i| *i > 0).map(|i| guild_order[i - 1].id);
@@ -780,12 +717,7 @@ fn ChannelMenuPopover(
                                     button {
                                         class: "w-full text-left px-3 py-1.5 rounded text-[var(--text)] hover:bg-white/[0.04] transition-colors",
                                         onclick: move |_| {
-                                            let now = !muted;
-                                            state.write().set_channel_muted(cid, now);
-                                            let mut next = settings.read().clone();
-                                            next.set_muted_channel(cid, now);
-                                            settings.set(next.clone());
-                                            crate::settings::save(&next);
+                                            crate::state::set_dm_muted(state, settings, cid, !muted);
                                             on_close.call(());
                                         },
                                         if muted { {crate::i18n::text("Unmute channel", &[])} } else { {crate::i18n::text("Mute channel", &[])} }
@@ -852,16 +784,7 @@ fn ChannelMenuPopover(
                                     button {
                                         class: "w-full text-left px-3 py-1.5 rounded text-[var(--text)] hover:bg-white/[0.04] transition-colors",
                                         onclick: move |_| {
-                                            gw_ro.send(ClientMessage::UpdateChannel {
-                                                divider: None,
-                                                channel_id: ch_ro.id,
-                                                name: ch_ro.name.clone(),
-                                                topic: ch_ro.topic.clone(),
-                                                read_only: !ch_ro.read_only,
-                                                position: ch_ro.position,
-                                                slowmode_secs: ch_ro.slowmode_secs,
-                                                markdown: None,
-                                            });
+                                            gw_ro.send(crate::channel_admin::read_only(&ch_ro, !ch_ro.read_only));
                                             on_close.call(());
                                         },
                                         if ch.read_only { {crate::i18n::text("🔓 Make writable", &[])} } else { {crate::i18n::text("🔒 Make read-only", &[])} }
@@ -874,16 +797,7 @@ fn ChannelMenuPopover(
                                                 class: "w-full text-left px-3 py-1.5 rounded text-[var(--text)] hover:bg-white/[0.04] transition-colors",
                                                 title: crate::i18n::text("Headings, lists, quotes, code and links render in this channel; bold, italic and underline work everywhere", &[]),
                                                 onclick: move |_| {
-                                                    gw_md.send(ClientMessage::UpdateChannel {
-                                                        divider: None,
-                                                        channel_id: ch_md.id,
-                                                        name: ch_md.name.clone(),
-                                                        topic: ch_md.topic.clone(),
-                                                        read_only: ch_md.read_only,
-                                                        position: ch_md.position,
-                                                        slowmode_secs: ch_md.slowmode_secs,
-                                                        markdown: Some(!ch_md.markdown),
-                                                    });
+                                                    gw_md.send(crate::channel_admin::markdown(&ch_md, !ch_md.markdown));
                                                     on_close.call(());
                                                 },
                                                 if ch.markdown { {crate::i18n::text("Turn off markdown", &[])} } else { {crate::i18n::text("Allow markdown", &[])} }
@@ -906,19 +820,8 @@ fn ChannelMenuPopover(
                             form {
                                 class: "px-2 py-1.5 flex flex-col gap-1.5 min-w-52",
                                 onsubmit: move |_| {
-                                    let n = name().trim().to_string();
-                                    if !n.is_empty() {
-                                        let t = topic().trim().to_string();
-                                        gw.send(ClientMessage::UpdateChannel {
-                                            divider: ch2.kind.is_divider().then_some(style()),
-                                            channel_id: ch2.id,
-                                            name: n,
-                                            topic: if t.is_empty() { None } else { Some(t) },
-                                            read_only: ch2.read_only,
-                                            position: ch2.position,
-                                            slowmode_secs: ch2.slowmode_secs,
-                                            markdown: None,
-                                        });
+                                    if let Some(edit) = crate::channel_admin::edit(&ch2, &name(), &topic(), style()) {
+                                        gw.send(edit);
                                     }
                                     on_close.call(());
                                 },
@@ -1217,31 +1120,22 @@ fn rate_or_dash(v: Option<u32>, unit: &str) -> String {
 
 #[component]
 pub(crate) fn ConnectionStats() -> Element {
-    let mut state = use_app_state();
+    let state = use_app_state();
     let voice = use_voice_tx();
 
     use_hook(|| {
-        state.write().media_diagnostics = true;
-        voice.send(VoiceCmd::SetStatsPolling { enabled: true });
+        crate::voice_controls::show_stats(state, &voice, true);
         let _ = document::eval(&crate::features::screenshare::screen_stats_js(true));
     });
     {
         let voice = voice.clone();
         use_drop(move || {
-            state.write().media_diagnostics = false;
-            voice.send(VoiceCmd::SetStatsPolling { enabled: false });
+            crate::voice_controls::show_stats(state, &voice, false);
             let _ = document::eval(&crate::features::screenshare::screen_stats_js(false));
         });
     }
 
-    let mut rows: Vec<(String, crate::state::TrackStats)> = {
-        let s = state.read();
-        s.voice_stats
-            .iter()
-            .map(|(pk, st)| (s.display_name(pk), *st))
-            .collect()
-    };
-    rows.sort_by(|a, b| a.0.cmp(&b.0));
+    let rows = crate::voice_controls::stats_rows(&state.read());
     let (screen_stats, screen_stats_in, native_screen_share) = {
         let s = state.read();
         (
@@ -1875,10 +1769,7 @@ fn VoiceOccupant(
                             if !can_watch_camera {
                                 return;
                             }
-                            let mut s = state.write();
-                            if !s.cameras_watching.remove(&pk_camera) {
-                                s.cameras_watching.insert(pk_camera.clone());
-                            }
+                            crate::voice_controls::toggle_camera_watch(&mut state.write(), &pk_camera);
                         },
                         dangerous_inner_html: crate::features::icons::CAMERA,
                     }
@@ -1922,7 +1813,6 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
     };
 
     let screen_capture_available = state.read().screen_capture_available;
-    let native_capture = crate::sysvideo::supported();
     let camera_capture_available = state.read().camera_capture_available;
     let voice_bitrate_kbps = state.read().voice_bitrate_kbps;
     let self_npub = use_context::<crate::identity::Identity>().npub();
@@ -1998,8 +1888,7 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
     {
         let v_stats = voice.clone();
         use_effect(move || {
-            let active = state.read().connected_voice_channel().is_some();
-            v_stats.send(crate::features::voice::VoiceCmd::SetStatsPolling { enabled: active });
+            v_stats.send(crate::voice_controls::stats_polling(&state.read()));
         });
     }
 
@@ -2035,10 +1924,7 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
                         class: "col-start-2 row-start-1 row-span-2 justify-self-end h-9 px-2.5 flex items-center justify-center gap-1.5 rounded-lg border text-[11.5px] font-semibold text-[var(--danger)] transition-colors hover:brightness-125",
                         style: "background-color: color-mix(in srgb, var(--danger) 10%, transparent); border-color: color-mix(in srgb, var(--danger) 35%, transparent);",
                         title: crate::i18n::text("Leave voice", &[]),
-                        onclick: move |_| {
-                            g_for_hang.send(ClientMessage::LeaveVoice);
-                            v_for_hang.send(VoiceCmd::Disconnect { done: None });
-                        },
+                        onclick: move |_| crate::voice_controls::leave(&g_for_hang, &v_for_hang),
                         span { class: "block w-4 h-4", dangerous_inner_html: crate::features::icons::PHONE_HANGUP }
                         {crate::i18n::text("Leave", &[])}
                     }
@@ -2054,12 +1940,7 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
                             "flex-1 h-9 flex items-center justify-center rounded-lg border transition-colors border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--border-strong)]"
                         },
                         title: crate::i18n::label(mute_label),
-                        onclick: move |_| {
-                            let followup = state.write().voice.change_mute(crate::state::MuteChange::ToggleMute);
-                            if let Some(followup) = followup {
-                                followup.send(&g_for_mute, &v_for_mute);
-                            }
-                        },
+                        onclick: move |_| crate::voice_controls::change_mute(state, crate::state::MuteChange::ToggleMute, Some((&g_for_mute, &v_for_mute))),
                         dangerous_inner_html: if muted { crate::features::icons::MIC_OFF } else { crate::features::icons::MIC },
                     }
                     button {
@@ -2069,12 +1950,7 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
                             "flex-1 h-9 flex items-center justify-center rounded-lg border transition-colors border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--border-strong)]"
                         },
                         title: if deafened { crate::i18n::text("undeafen", &[]) } else { crate::i18n::text("deafen", &[]) },
-                        onclick: move |_| {
-                            let followup = state.write().voice.change_mute(crate::state::MuteChange::ToggleDeafen);
-                            if let Some(followup) = followup {
-                                followup.send(&g_for_deafen, &v_for_deafen);
-                            }
-                        },
+                        onclick: move |_| crate::voice_controls::change_mute(state, crate::state::MuteChange::ToggleDeafen, Some((&g_for_deafen, &v_for_deafen))),
                         dangerous_inner_html: if deafened {
                             crate::features::icons::HEADPHONES_OFF
                         } else {
@@ -2118,28 +1994,8 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
                                 crate::i18n::text("Screen capture isn't available in this webview — pressing this will explain why.", &[])
                             } else if sharing { crate::i18n::text("Stop sharing your screen", &[]) } else { crate::i18n::text("Share your screen", &[]) },
                             onclick: move |_| {
-                                let now = !sharing;
-                                if !now {
-                                    state.write().screen_share.on(crate::local_share::ShareEvent::Stopped);
-                                }
-
-                                                            if native_capture {
-                                                                if now && state.peek().screen_video_token.is_none() {
-                                                                    state.write().error_toast = Some(
-                                                                        "This server is too old to accept a natively \
-                                                                         captured screen share.".into()
-                                                                    );
-                                                                } else if now {
-                                                                    crate::features::screenshare::open_screen_picker(state, settings);
-                                                                }
-                                                            } else if now {
-                                                                let quality = settings.read().screenshare_quality.clone();
-                                                                let audio = settings.read().screenshare_audio;
-                                                                let _ = document::eval(&crate::features::screenshare::share_js(true, &quality, audio));
-                                                            } else {
-                                                                let _ = document::eval(&crate::features::screenshare::share_js(false, "", true));
-                                                            }
-                                                        },
+                                crate::features::screen_capture::press_share(state, settings, sharing);
+                            },
                             dangerous_inner_html: crate::features::icons::SCREEN,
                         }
                         button {
@@ -2156,8 +2012,7 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
                                 let inside = e.element_coordinates();
                                 let mut s = state.write();
                                 s.soundboard_anchor = (at.x, at.y - inside.y);
-                                s.soundboard_open = !(s.soundboard_open && !s.soundboard_adjusting);
-                                s.soundboard_adjusting = false;
+                                crate::voice_controls::toggle_soundboard(&mut s);
                             },
                             oncontextmenu: move |e: MouseEvent| {
                                 e.prevent_default();
@@ -2222,44 +2077,13 @@ pub(crate) fn select_text_channel(
 }
 
 /// `select_text_channel` without turning a phone to the chat page.
-pub(crate) fn open_text_channel(state: &mut Signal<AppState>, gateway: &GatewayTx, channel_id: Id) {
-    let needs_fetch = {
-        let mut s = state.write();
-        s.selected_channel = Some(channel_id);
-        s.dm_mode = false;
-        crate::channel_selection::remember_current(&mut s);
-        s.request_composer_focus(channel_id);
-        s.mark_channel_read(channel_id);
-        !s.history_loaded.contains(&channel_id)
-    };
-    if needs_fetch {
-        gateway.send(ClientMessage::FetchMessages {
-            channel_id,
-            limit: 50,
-            before_ms: None,
-        });
-    }
-}
+pub(crate) use crate::channel_selection::open_text_channel;
 
 fn select_dm(state: &mut Signal<AppState>, gateway: &GatewayTx, channel_id: Id) {
     if let Some(mut tab) = try_consume_context::<Signal<super::workspace::MobileTab>>() {
         tab.set(super::workspace::MobileTab::Chat);
     }
-    let needs_fetch = {
-        let mut s = state.write();
-        s.dm_mode = true;
-        s.selected_channel = Some(channel_id);
-        s.request_composer_focus(channel_id);
-        s.mark_dm_read(channel_id);
-        !s.messages.contains_key(&channel_id)
-    };
-    if needs_fetch {
-        gateway.send(ClientMessage::FetchMessages {
-            channel_id,
-            limit: 50,
-            before_ms: None,
-        });
-    }
+    crate::channel_selection::open_dm(state, gateway, channel_id);
 }
 
 #[cfg(test)]

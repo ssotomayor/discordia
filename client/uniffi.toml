@@ -1,0 +1,4 @@
+[bindings.kotlin]
+package_name = "com.discordia.app.ffi"
+# Below API 33 there is no java.lang.ref.Cleaner; JNA's serves every phone the app installs on.
+android_cleaner = true

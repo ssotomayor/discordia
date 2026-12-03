@@ -79,11 +79,13 @@ mod tests {
     /// another, 0.5% apart either way. Depth has to settle near the target and
     /// the output has to stay a clean sine: no sample-to-sample jump larger
     /// than the sine's own slope.
+    #[cfg(feature = "ui")]
     #[test]
     fn half_a_percent_of_clock_mismatch_settles_near_target_without_discontinuities() {
         for mismatch in [1.005_f64, 0.995] {
             let rate = 48_000u32;
-            let mut resampler = super::super::AudioResampler::adaptive(rate, rate).unwrap();
+            let mut resampler =
+                crate::features::voice::AudioResampler::adaptive(rate, rate).unwrap();
             let mut control = Control::default();
             let mut queue: VecDeque<f32> = VecDeque::new();
             let mut out = Vec::new();

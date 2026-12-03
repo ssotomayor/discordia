@@ -1,8 +1,10 @@
-use base64::Engine as _;
 use dioxus::prelude::*;
 
+pub use crate::guild_settings_form::GuildTab;
+pub(crate) use crate::guild_settings_form::provenance;
+use crate::guild_settings_form::{self as form, Draft};
 use crate::identity::truncate_pubkey;
-use crate::protocol::{ClientMessage, GuildVisibility, Id, JoinGate, MemberSort};
+use crate::protocol::{ClientMessage, Id, JoinGate, MemberSort};
 use crate::state::{use_app_state, use_gateway};
 
 #[component]
@@ -31,130 +33,51 @@ pub fn GuildSettingsDialog(
             .cloned()
             .unwrap_or_default()
     });
-    let can_ban = state
-        .read()
-        .can(guild_id, crate::protocol::Permission::BanMembers);
-    let can_emojis = state
-        .read()
-        .can(guild_id, crate::protocol::Permission::ManageEmojis);
-    let can_manage = state
-        .read()
-        .can(guild_id, crate::protocol::Permission::ManageGuild);
-    let can_roles = state
-        .read()
-        .can(guild_id, crate::protocol::Permission::ManageRoles);
-    let can_sounds = can_manage;
+    let can = form::abilities(&state.read(), guild_id);
+    let (can_ban, can_emojis, can_manage, can_roles, can_sounds) =
+        (can.ban, can.emojis, can.manage, can.roles, can.sounds);
 
     {
         let gw = gateway.clone();
         let fetch_bans = can_ban;
-        use_hook(move || {
-            gw.send(ClientMessage::CreateInvite {
-                expires_in_secs: None,
-                max_uses: None,
-                guild_id,
-                rotate: false,
-            });
-            gw.send(ClientMessage::FetchAuditLog { guild_id });
-            if fetch_bans {
-                gw.send(ClientMessage::FetchBans { guild_id });
-            }
-        });
+        use_hook(move || form::open(&gw, guild_id, fetch_bans));
     }
 
-    let mut name = use_signal(|| {
-        state
-            .read()
-            .guilds
-            .iter()
-            .find(|g| g.id == guild_id)
-            .map(|g| g.name.clone())
-            .unwrap_or_default()
-    });
-    let mut description = use_signal(|| {
-        state
-            .read()
-            .guilds
-            .iter()
-            .find(|g| g.id == guild_id)
-            .and_then(|g| g.description.clone())
-            .unwrap_or_default()
-    });
-    let mut icon = use_signal(|| {
-        state
-            .read()
-            .guilds
-            .iter()
-            .find(|g| g.id == guild_id)
-            .and_then(|g| g.icon_image.clone())
-    });
-    let mut banner = use_signal(|| {
-        state
-            .read()
-            .guilds
-            .iter()
-            .find(|g| g.id == guild_id)
-            .and_then(|g| g.banner.clone())
-    });
-    let mut private = use_signal(|| {
-        state
-            .read()
-            .guilds
-            .iter()
-            .find(|g| g.id == guild_id)
-            .map(|g| matches!(g.visibility, GuildVisibility::Private))
-            .unwrap_or(false)
-    });
-    // What applies, not what the guild once chose: a server limit below it wins.
-    let mut retention = use_signal(|| {
+    let initial = use_hook(move || {
         let s = state.read();
-        let chosen = s
-            .guilds
-            .iter()
-            .find(|g| g.id == guild_id)
-            .and_then(|g| g.retention_days);
-        s.server_info
-            .limits
-            .message_retention(chosen)
-            .map(|d| d.to_string())
+        let guild = s.guilds.iter().find(|g| g.id == guild_id);
+        guild.map(|g| Draft::of(g, &s.server_info.limits))
+    });
+    let mut name = use_signal(|| initial.as_ref().map(|d| d.name.clone()).unwrap_or_default());
+    let mut description = use_signal(|| {
+        initial
+            .as_ref()
+            .map(|d| d.description.clone())
             .unwrap_or_default()
     });
-    let mut gate = use_signal(|| {
-        state
-            .read()
-            .guilds
-            .iter()
-            .find(|g| g.id == guild_id)
-            .map(|g| g.join_gate)
+    let mut icon = use_signal(|| initial.as_ref().and_then(|d| d.icon.clone()));
+    let mut banner = use_signal(|| initial.as_ref().and_then(|d| d.banner.clone()));
+    let mut private = use_signal(|| initial.as_ref().is_some_and(|d| d.private));
+    let mut retention = use_signal(|| {
+        initial
+            .as_ref()
+            .map(|d| d.retention.clone())
             .unwrap_or_default()
     });
+    let mut gate = use_signal(|| initial.as_ref().map(|d| d.gate).unwrap_or_default());
     let mut rules = use_signal(|| {
-        state
-            .read()
-            .guilds
-            .iter()
-            .find(|g| g.id == guild_id)
-            .and_then(|g| g.rules.clone())
+        initial
+            .as_ref()
+            .map(|d| d.rules.clone())
             .unwrap_or_default()
     });
     let mut leveling = use_signal(|| {
-        state
-            .read()
-            .guilds
-            .iter()
-            .find(|g| g.id == guild_id)
-            .map(|g| g.leveling.clone())
+        initial
+            .as_ref()
+            .map(|d| d.leveling.clone())
             .unwrap_or_default()
     });
-    let mut panic_mode = use_signal(|| {
-        state
-            .read()
-            .guilds
-            .iter()
-            .find(|g| g.id == guild_id)
-            .map(|g| g.panic_mode)
-            .unwrap_or(false)
-    });
+    let mut panic_mode = use_signal(|| initial.as_ref().is_some_and(|d| d.panic_mode));
     let mut upload_note = use_signal(|| None::<String>);
     let mut copied = use_signal(|| false);
     let mut saved = use_signal(|| false);
@@ -179,97 +102,38 @@ pub fn GuildSettingsDialog(
         return rsx! { Fragment {} };
     };
 
-    let trimmed_name = name().trim().to_string();
-    let desc_now = {
-        let d = description().trim().to_string();
-        (!d.is_empty()).then_some(d)
-    };
-    let rules_now = {
-        let r = rules().trim().to_string();
-        (!r.is_empty()).then_some(r)
-    };
     let retention_cap = state.read().server_info.limits.max_message_retention_days;
-    let retention_applied = state
-        .read()
-        .server_info
-        .limits
-        .message_retention(g.retention_days);
-    let retention_now = retention()
-        .trim()
-        .parse::<u32>()
-        .ok()
-        .map(|d| d.clamp(1, 3650));
-    let visibility_now = if private() {
-        GuildVisibility::Private
-    } else {
-        GuildVisibility::Public
-    };
-
-    let name_changed = !trimmed_name.is_empty() && trimmed_name != g.name;
-    let profile_changed =
-        name_changed || desc_now != g.description || icon() != g.icon_image || banner() != g.banner;
-    let visibility_changed = visibility_now != g.visibility;
-    let retention_changed = retention_now != retention_applied;
-    let gate_changed = gate() != g.join_gate || rules_now != g.rules;
-    let panic_changed = panic_mode() != g.panic_mode;
-    // Compared through the same filter the server will apply, so re-ordering a
-    // tier list into the order it already had does not read as an edit.
-    let leveling_now = crate::protocol::sanitize_leveling(leveling());
-    let leveling_changed = leveling_now != g.leveling;
-    let dirty = profile_changed
-        || visibility_changed
-        || retention_changed
-        || gate_changed
-        || panic_changed
-        || leveling_changed;
-    let name_empty = trimmed_name.is_empty();
+    let changes = form::changes(
+        &g,
+        &state.read().server_info.limits,
+        &Draft {
+            name: name(),
+            description: description(),
+            icon: icon(),
+            banner: banner(),
+            private: private(),
+            retention: retention(),
+            gate: gate(),
+            rules: rules(),
+            leveling: leveling(),
+            panic_mode: panic_mode(),
+        },
+    );
+    let dirty = changes.dirty();
+    let name_empty = changes.name_empty;
 
     let save_all = {
         let gateway = gateway.clone();
+        let changes = changes.clone();
         move |_| {
-            if name_empty {
+            if changes.name_empty {
                 return;
             }
-            if profile_changed {
+            if changes.profile {
                 awaiting_echo.set(true);
-                gateway.send(ClientMessage::SetGuildProfile {
-                    guild_id,
-                    name: Some(trimmed_name.clone()),
-                    description: desc_now.clone(),
-                    icon_image: icon(),
-                    banner: banner(),
-                });
             }
-            if visibility_changed {
-                gateway.send(ClientMessage::SetGuildVisibility {
-                    guild_id,
-                    visibility: visibility_now,
-                });
-            }
-            if retention_changed {
-                gateway.send(ClientMessage::SetGuildRetention {
-                    guild_id,
-                    days: retention_now,
-                });
-            }
-            if gate_changed {
-                gateway.send(ClientMessage::SetJoinGate {
-                    guild_id,
-                    gate: gate(),
-                    rules: rules_now.clone(),
-                });
-            }
-            if panic_changed {
-                gateway.send(ClientMessage::SetPanicMode {
-                    guild_id,
-                    on: panic_mode(),
-                });
-            }
-            if leveling_changed {
-                gateway.send(ClientMessage::SetGuildLeveling {
-                    guild_id,
-                    leveling: leveling_now.clone(),
-                });
+            for message in changes.messages(guild_id) {
+                gateway.send(message);
             }
             saved.set(true);
         }
@@ -281,59 +145,21 @@ pub fn GuildSettingsDialog(
     let banner_preview = banner().and_then(|b| crate::image_assets::media_uri(&state.read(), &b));
     // Only the tabs this member may use: Manage roles alone opens this dialog
     // on its Roles tab, and must not be shown forms the server will refuse.
-    let mut tabs = Vec::new();
-    if can_manage {
-        tabs.extend([
-            (
-                GuildTab::Overview,
-                "Overview",
-                crate::features::icons::GEAR,
-                profile_changed,
-            ),
-            (
-                GuildTab::Access,
-                "Access",
-                crate::features::icons::SHIELD,
-                visibility_changed || gate_changed || panic_changed,
-            ),
-            (
-                GuildTab::Moderation,
-                "Moderation",
-                crate::features::icons::USER_X,
-                retention_changed,
-            ),
-            (
-                GuildTab::Leveling,
-                "Leveling",
-                crate::features::icons::AWARD,
-                leveling_changed,
-            ),
-        ]);
-    }
-    if can_roles {
-        tabs.push((
-            GuildTab::Roles,
-            "Roles",
-            crate::features::icons::USERS,
-            false,
-        ));
-    }
-    if can_emojis {
-        tabs.push((
-            GuildTab::Emoji,
-            "Emoji",
-            crate::features::icons::SMILE,
-            false,
-        ));
-    }
-    if can_sounds {
-        tabs.push((
-            GuildTab::Soundboard,
-            "Soundboard",
-            crate::features::icons::SOUNDBOARD,
-            false,
-        ));
-    }
+    let tabs: Vec<_> = form::tabs(can)
+        .into_iter()
+        .map(|t| {
+            let icon = match t {
+                GuildTab::Overview => crate::features::icons::GEAR,
+                GuildTab::Access => crate::features::icons::SHIELD,
+                GuildTab::Moderation => crate::features::icons::USER_X,
+                GuildTab::Leveling => crate::features::icons::AWARD,
+                GuildTab::Roles => crate::features::icons::USERS,
+                GuildTab::Emoji => crate::features::icons::SMILE,
+                GuildTab::Soundboard => crate::features::icons::SOUNDBOARD,
+            };
+            (t, t.label(), icon, changes.unsaved(t))
+        })
+        .collect();
     let first_tab = tabs.first().map(|t| t.0).unwrap_or(GuildTab::Overview);
     let mut tab = use_signal(move || open_on);
     let current = if tabs.iter().any(|t| t.0 == tab()) {
@@ -422,7 +248,7 @@ pub fn GuildSettingsDialog(
                                     input {
                                         class: "w-full bg-transparent border border-[var(--border)] focus:border-[var(--accent)] rounded px-2 py-1 text-xs text-[var(--text)] outline-none transition-colors",
                                         placeholder: crate::i18n::text("Guild name", &[]),
-                                        maxlength: 64,
+                                        maxlength: form::NAME_MAX_CHARS as i64,
                                         value: "{name}",
                                         oninput: move |e| { saved.set(false); name.set(e.value()); },
                                     }
@@ -432,7 +258,7 @@ pub fn GuildSettingsDialog(
                                     textarea {
                                         class: "w-full mt-2 bg-transparent border border-[var(--border)] focus:border-[var(--accent)] rounded px-2 py-1 text-xs text-[var(--text)] outline-none transition-colors resize-none",
                                         rows: 2,
-                                        maxlength: 280,
+                                        maxlength: form::DESCRIPTION_MAX_CHARS as i64,
                                         placeholder: crate::i18n::text("Describe this guild…", &[]),
                                         value: "{description}",
                                         oninput: move |e| { saved.set(false); description.set(e.value()); },
@@ -556,12 +382,7 @@ pub fn GuildSettingsDialog(
                                                 let gateway = gateway.clone();
                                                 move |_| {
                                                     copied.set(false);
-                                                    gateway.send(ClientMessage::CreateInvite {
-                                                guild_id,
-                                                rotate: true,
-                                                expires_in_secs: None,
-                                                max_uses: None,
-                                            });
+                                                    crate::invites::rotate(&gateway, guild_id);
                                                 }
                                             },
                                             {crate::i18n::text("Rotate", &[])}
@@ -597,7 +418,7 @@ pub fn GuildSettingsDialog(
                                         textarea {
                                             class: "w-full mt-2 bg-transparent border border-[var(--border)] focus:border-[var(--accent)] rounded px-2 py-1 text-xs text-[var(--text)] outline-none transition-colors resize-none",
                                             rows: 3,
-                                            maxlength: 1000,
+                                            maxlength: form::RULES_MAX_CHARS as i64,
                                             placeholder: crate::i18n::text("Rules new members must accept…", &[]),
                                             value: "{rules}",
                                             oninput: move |e| { saved.set(false); rules.set(e.value()); },
@@ -713,12 +534,7 @@ pub fn GuildSettingsDialog(
                                                 // The draft follows, or Save would send the old order back.
                                                 leveling.write().member_sort = next;
                                                 if let Some(g) = guild() {
-                                                    let mut saved = g.leveling;
-                                                    saved.member_sort = next;
-                                                    gw_sort.send(ClientMessage::SetGuildLeveling {
-                                                        guild_id,
-                                                        leveling: saved,
-                                                    });
+                                                    gw_sort.send(form::member_sort(&g, next));
                                                 }
                                             },
                                             option { value: "name", {crate::i18n::text("By name", &[])} }
@@ -771,59 +587,10 @@ pub fn GuildSettingsDialog(
     }
 }
 
-/// Every tab edits the same drafts, so one Save still covers them all; the dot
-/// on a tab is how edits you can no longer see stay visible.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum GuildTab {
-    Overview,
-    Access,
-    Moderation,
-    Leveling,
-    Roles,
-    Emoji,
-    Soundboard,
-}
-
-impl GuildTab {
-    fn heading(self) -> (&'static str, &'static str) {
-        match self {
-            GuildTab::Overview => (
-                "Overview",
-                "The name, description and pictures members see.",
-            ),
-            GuildTab::Access => ("Access", "Who can find this guild, and how people get in."),
-            GuildTab::Moderation => (
-                "Moderation",
-                "How long messages are kept, who is banned, and what moderators did.",
-            ),
-            GuildTab::Leveling => (
-                "Leveling",
-                "What earns experience here, and what the ranks are called.",
-            ),
-            GuildTab::Roles => (
-                "Roles",
-                "The order of roles and what each may do. Everything here applies at once — not with Save changes.",
-            ),
-            GuildTab::Emoji => ("Emoji", "Custom emoji members type as :name:."),
-            GuildTab::Soundboard => (
-                "Soundboard",
-                "Sounds anyone in a voice channel here can play to it.",
-            ),
-        }
-    }
-}
-
 #[component]
 fn AuditLog(guild_id: Id) -> Element {
     let state = use_app_state();
-    let entries = use_memo(move || {
-        state
-            .read()
-            .audit_logs
-            .get(&guild_id)
-            .cloned()
-            .unwrap_or_default()
-    });
+    let entries = use_memo(move || form::audit_shown(&state.read(), guild_id));
 
     rsx! {
         div {
@@ -834,7 +601,7 @@ fn AuditLog(guild_id: Id) -> Element {
                 div { class: "text-[10px] text-[var(--text-dim)]", {crate::i18n::text("No moderation actions yet.", &[])} }
             }
             div { class: "max-h-72 overflow-y-auto space-y-0.5",
-                for e in entries().iter().rev().take(50).cloned() {
+                for e in entries().iter().cloned() {
                     {
                         let actor = state.read().display_name(&e.actor_pubkey);
                         rsx! {
@@ -916,21 +683,6 @@ pub(crate) fn ImagePickButton(
     }
 }
 
-const MAX_EMOJI_BYTES: usize = 256_000;
-
-pub(crate) fn provenance(added_by: &str, adder: &str, created_ms: i64) -> Option<String> {
-    let when = (created_ms > 0)
-        .then(|| chrono::DateTime::from_timestamp_millis(created_ms))
-        .flatten()
-        .map(|t| t.format("%Y-%m-%d").to_string());
-    match (added_by.is_empty(), when) {
-        (false, Some(when)) => Some(format!("added by {adder} · {when}")),
-        (false, None) => Some(format!("added by {adder}")),
-        (true, Some(when)) => Some(format!("added {when}")),
-        (true, None) => None,
-    }
-}
-
 #[component]
 fn EmojiSettings(guild_id: Id) -> Element {
     let state = use_app_state();
@@ -949,23 +701,11 @@ fn EmojiSettings(guild_id: Id) -> Element {
     let submit = {
         let gateway = gateway.clone();
         move |_| {
-            let code = shortcode().trim().trim_matches(':').to_ascii_lowercase();
-            let Some(image) = pending() else {
-                error.set(Some("Pick an image first.".into()));
-                return;
-            };
-            if !crate::protocol::valid_shortcode(&code) {
-                error.set(Some(
-                    "Name must be 2-32 characters of a-z, 0-9 or _.".into(),
-                ));
+            if let Err(why) = form::add_emoji(&gateway, guild_id, &shortcode(), pending()) {
+                error.set(Some(why.into()));
                 return;
             }
             error.set(None);
-            gateway.send(ClientMessage::CreateGuildEmoji {
-                guild_id,
-                shortcode: code,
-                image,
-            });
             shortcode.set(String::new());
             pending.set(None);
         }
@@ -1004,20 +744,13 @@ fn EmojiSettings(guild_id: Id) -> Element {
                                 spawn(async move {
                                     let Some(file) = files.into_iter().next() else { return };
                                     match file.read_bytes().await {
-                                        Ok(bytes) => {
-                                            if bytes.len() > MAX_EMOJI_BYTES {
-                                                error.set(Some("That image is over 256 KB.".into()));
-                                                return;
+                                        Ok(bytes) => match form::emoji_image(&bytes, file.content_type()) {
+                                            Ok(image) => {
+                                                error.set(None);
+                                                pending.set(Some(image));
                                             }
-                                            let mime = file
-                                                .content_type()
-                                                .filter(|m| m.starts_with("image/"))
-                                                .unwrap_or_else(|| "image/png".to_string());
-                                            let b64 = base64::engine::general_purpose::STANDARD
-                                                .encode(&bytes);
-                                            error.set(None);
-                                            pending.set(Some(format!("data:{mime};base64,{b64}")));
-                                        }
+                                            Err(why) => error.set(Some(why.into())),
+                                        },
                                         Err(_) => error.set(Some("Couldn't read that file.".into())),
                                     }
                                 });
@@ -1077,13 +810,7 @@ fn EmojiSettings(guild_id: Id) -> Element {
                                 button {
                                     class: "text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] rounded px-2 py-0.5 hover:border-[var(--accent)] transition-colors",
                                     onclick: move |_| {
-                                        let next = rename_draft().trim().trim_matches(':').to_ascii_lowercase();
-                                        if crate::protocol::valid_shortcode(&next) {
-                                            gw_ren.send(ClientMessage::RenameGuildEmoji {
-                                                guild_id,
-                                                emoji_id: id,
-                                                shortcode: next,
-                                            });
+                                        if form::rename_emoji(&gw_ren, guild_id, id, &rename_draft()) {
                                             renaming.set(None);
                                         }
                                     },
@@ -1122,41 +849,5 @@ fn EmojiSettings(guild_id: Id) -> Element {
                 }
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::provenance;
-
-    const WHEN: i64 = 1_786_708_800_000;
-
-    #[test]
-    fn a_complete_record_names_both() {
-        assert_eq!(
-            provenance("abc", "alice", WHEN).as_deref(),
-            Some("added by alice · 2026-08-14")
-        );
-    }
-
-    #[test]
-    fn missing_halves_drop_out_rather_than_lying() {
-        assert_eq!(
-            provenance("abc", "alice", 0).as_deref(),
-            Some("added by alice")
-        );
-        assert_eq!(
-            provenance("", "", WHEN).as_deref(),
-            Some("added 2026-08-14")
-        );
-        assert_eq!(provenance("", "", 0), None);
-    }
-
-    #[test]
-    fn a_pre_epoch_timestamp_is_treated_as_absent() {
-        assert_eq!(
-            provenance("abc", "alice", -1).as_deref(),
-            Some("added by alice")
-        );
     }
 }

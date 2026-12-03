@@ -298,22 +298,7 @@ pub fn SettingsDialog() -> Element {
                                 aria_label: crate::i18n::text("Camera", &[]),
                                 value: selected_camera_id.clone().unwrap_or_default(),
                                 onchange: move |e| {
-                                    let val = e.value();
-                                    let mut next = settings.read().clone();
-                                    next.camera_device_id = (!val.is_empty()).then(|| val.clone());
-                                    next.camera_device_label = state
-                                        .read()
-                                        .available_cameras
-                                        .iter()
-                                        .find(|d| d.id == val)
-                                        .map(|d| d.label.clone())
-                                        .filter(|l| !l.is_empty());
-                                    settings.set(next.clone());
-                                    crate::settings::save(&next);
-                                    if state.read().camera.is_on() {
-                                        crate::features::camera::toggle_camera(state, settings, &gw_camera, false);
-                                        crate::features::camera::toggle_camera(state, settings, &gw_camera, true);
-                                    }
+                                    crate::camera_control::select_device(state, settings, &gw_camera, e.value());
                                 },
                                 option { value: "", selected: selected_camera_id.is_none(), {crate::i18n::text("System default", &[])} }
                                 if let Some(id) = selected_camera_id.as_ref().filter(|id| !available_cameras.iter().any(|cam| cam.id == **id)) {
@@ -345,11 +330,7 @@ pub fn SettingsDialog() -> Element {
                                 aria_label: crate::i18n::text("Screen share", &[]),
                                 value: "{screenshare_quality}",
                                 onchange: move |e| {
-                                    let mut next = settings.read().clone();
-                                    next.screenshare_quality = e.value();
-                                    next.screenshare_fps = None;
-                                    settings.set(next.clone());
-                                    crate::settings::save(&next);
+                                    crate::features::screen_capture::set_quality(settings, e.value());
                                 },
                                 for (id, label, _) in crate::features::screenshare::QUALITY_PRESETS.iter().filter(|(id, _, _)| crate::features::screenshare::screen_quality_supported(id)) {
                                     option {
@@ -369,10 +350,7 @@ pub fn SettingsDialog() -> Element {
                                     checked: screenshare_audio,
                                     aria_label: crate::i18n::text("Share computer sound", &[]),
                                     onchange: move |e| {
-                                        let mut next = settings.read().clone();
-                                        next.screenshare_audio = e.checked();
-                                        settings.set(next.clone());
-                                        crate::settings::save(&next);
+                                        crate::features::screen_capture::set_share_audio(settings, e.checked());
                                     },
                                 }
                                 span { class: "text-[11px] text-[var(--text-muted)] flex-1", {crate::i18n::text("Share computer sound", &[])} }
@@ -407,12 +385,7 @@ pub fn SettingsDialog() -> Element {
                                 input { r#type: "checkbox", class: "accent-[var(--accent)]",
                                     checked: settings.read().screenshare_adaptive_quality,
                                     aria_label: crate::i18n::text("Adaptive quality for viewers", &[]),
-                                    onchange: move |e| {
-                                        let mut next = settings.read().clone();
-                                        next.screenshare_adaptive_quality = e.checked();
-                                        settings.set(next.clone());
-                                        crate::settings::save(&next);
-                                    },
+                                    onchange: move |e| crate::features::screen_capture::set_adaptive_quality(settings, e.checked()),
                                 }
                                 span { class: "text-[12px] text-[var(--text)]", {crate::i18n::text("Adaptive quality for viewers", &[])} }
                             }

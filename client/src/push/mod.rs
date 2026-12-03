@@ -2,7 +2,7 @@
 //! process that never had an Activity; the rest runs in the live app.
 
 pub mod actions;
-#[cfg(target_os = "android")]
+#[cfg(all(target_os = "android", feature = "ui"))]
 mod android;
 pub mod attention;
 pub mod avatars;
@@ -15,6 +15,29 @@ pub mod registration;
 pub mod tap;
 
 const NAME_CHARS: usize = 100;
+
+pub(crate) fn replace<T: PartialEq>(sender: &tokio::sync::watch::Sender<T>, next: T) {
+    sender.send_if_modified(|current| {
+        let changed = *current != next;
+        *current = next;
+        changed
+    });
+}
+
+/// Called with the outgoing identity before it is dropped; the call outlives
+/// the account's view, which unmounts as the sign-out lands.
+pub(crate) fn sign_out(identity: crate::identity::Identity) {
+    device::retire();
+    crate::service_task::spawn_forever(async move {
+        device::sign_out(&crate::identity::config_dir(), &identity).await;
+    });
+}
+
+pub(crate) fn relay() -> Option<registration::RelayClient> {
+    registration::RelayClient::from_env()
+        .inspect_err(|error| tracing::warn!(%error, "push: no usable relay; push stays off"))
+        .ok()
+}
 
 /// What a notification may show of a name someone else chose.
 pub(crate) fn clean_name(name: &str) -> String {
@@ -41,7 +64,7 @@ pub(crate) fn dm_alert_text(
     let invited = crate::features::parse_voice_invite(content).is_some();
     let content = crate::features::strip_voice_invite(content);
     // An alert cannot ask before showing, so a spoiler never reaches one.
-    let content = crate::features::markup::plain(&content);
+    let content = crate::features::markup_parse::plain(&content);
     let cleaned: String = content
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
@@ -64,4 +87,11 @@ pub(crate) fn dm_alert_text(
 
 pub(crate) fn is_event_id(id: &str) -> bool {
     id.len() == 64 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+#[cfg(any(target_os = "android", feature = "ffi"))]
+pub(crate) fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs() as i64)
 }

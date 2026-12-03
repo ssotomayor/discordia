@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use super::{
     event::{self, Rumor},
-    service::{conversation_id, message_id},
+    nip17::{conversation_id, message_id},
 };
 use crate::{protocol::Id, state::AppState};
 

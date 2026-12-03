@@ -1,58 +1,116 @@
+#![cfg_attr(not(feature = "ui"), allow(dead_code, unused_imports))]
+
+#[cfg(feature = "ui")]
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(crate) use dioxus::desktop as platform;
+#[cfg(feature = "ui")]
 #[cfg(any(target_os = "android", target_os = "ios"))]
 pub(crate) use dioxus::mobile as platform;
 
+mod accent_color;
+mod account_card;
+mod account_state;
+#[cfg(feature = "ui")]
 mod activity_bundle;
+#[cfg(feature = "ui")]
 mod activity_window;
 mod agc;
+mod agent_editor;
 mod agents;
-#[cfg(target_os = "android")]
+#[cfg(all(target_os = "android", feature = "ui"))]
 mod android;
+#[cfg(all(target_os = "android", not(feature = "ui")))]
+#[path = "android_native.rs"]
+mod android;
+#[cfg(feature = "ui")]
 mod app;
+#[cfg(feature = "ui")]
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod app_badge;
+mod app_install;
+mod appearance_settings;
 mod audio_device;
 mod audio_diag;
 mod audio_queue;
+mod audio_settings;
 mod avatar_cache;
 mod bookmarks;
+mod bot_command_form;
 #[cfg(any(target_os = "android", test))]
 mod call_notifications;
+mod camera_control;
 mod camera_quality;
+#[cfg(target_os = "android")]
+mod capture_sinks;
+mod channel_admin;
 mod channel_selection;
 mod chat_image;
+mod chat_view;
+#[cfg(feature = "ui")]
 mod clipboard;
+mod compose;
 mod connection_routes;
 mod denoise;
 mod e2ee;
 mod echo;
+mod message_search;
 mod mic_profile;
+#[cfg(feature = "ui")]
 mod mobile_back;
+#[cfg(feature = "ui")]
 mod text_menu;
 #[macro_use]
 mod devlog;
+mod directory;
+mod discord_import_flow;
+#[cfg(any(target_os = "android", target_os = "windows", test))]
+mod dm_alerts;
+mod dm_image_view;
 #[cfg(any(target_os = "android", target_os = "windows", test))]
 mod dm_notifications;
 mod dm_standing;
+mod drive;
 mod emoji;
 mod features;
+#[cfg(feature = "ffi")]
+pub mod ffi;
+#[cfg(all(feature = "ffi", feature = "ui"))]
+compile_error!(
+    "`ffi` is for a native front end: build it with --no-default-features --features ffi"
+);
+#[cfg(feature = "ffi")]
+uniffi::setup_scaffolding!();
 #[doc(hidden)]
+#[cfg(feature = "ui")]
 pub use app::livekit_bundle_js;
 #[doc(hidden)]
+#[cfg(feature = "ui")]
 pub use features::screenshare::SCREEN_JS;
+#[cfg(feature = "ui")]
 mod file_dialog;
 mod giphy;
+#[cfg(feature = "ui")]
 mod google_drive;
+mod guild_events;
+mod guild_hub_flow;
+mod guild_settings_form;
+#[cfg(not(feature = "ui"))]
+mod headless;
+#[cfg(all(test, not(feature = "ui")))]
+mod headless_tests;
 mod host;
 mod i18n;
 mod identity;
 mod identity_backup;
+mod identity_flow;
+#[cfg(feature = "ui")]
 mod image_assets;
 mod image_edit;
+mod invites;
 mod keyvault;
 mod known_servers;
 mod left_off;
+mod leveling;
 #[cfg(test)]
 #[path = "../../vendor/livekit/src/rtc_engine/start_bitrate.rs"]
 mod livekit_start_bitrate_tests;
@@ -63,51 +121,82 @@ mod local_share;
 mod media_cache;
 mod media_tokens;
 mod mediakey;
+mod member_list;
+mod mention_tap;
 mod native_sounds;
 mod net;
 mod nostr;
 mod playback_limiter;
+mod poll_card;
 mod portmap;
+mod ports;
 mod presence;
 mod profile;
+mod profile_editor;
 mod protocol;
 pub mod push;
+mod push_relay;
 mod quic;
+mod rail;
 mod rawmic;
+#[cfg(feature = "ui")]
 #[cfg(test)]
 mod render_check;
 mod rendezvous;
+mod role_admin;
 mod route_reporting;
+mod server_settings_form;
 mod service_task;
 mod session;
+mod session_effects;
 mod settings;
 mod sfu_tunnel;
+#[cfg(feature = "ui")]
 #[cfg(target_os = "windows")]
 mod single_instance;
+mod sound_admin;
 mod sound_decode;
+mod sound_policy;
 mod state;
+#[cfg(feature = "ui")]
+mod state_hooks;
+mod store;
 mod stream_audio;
 mod stream_placement;
 mod sysaudio;
 mod syscamera;
 mod sysvideo;
+mod themes;
+mod topology_legs;
 mod tzgeo;
 mod ui_size;
 mod update;
 mod version;
+#[cfg(not(feature = "ui"))]
+mod video_viewer;
+mod voice_cmd;
+mod voice_controls;
 mod voice_handoff;
+mod voice_invites;
 mod voice_record;
 mod voice_session;
+#[cfg(any(target_os = "android", feature = "ffi"))]
+mod wakeups;
+#[cfg(feature = "ui")]
 #[cfg(target_os = "windows")]
 mod webview2;
+#[cfg(feature = "ui")]
 #[cfg(target_os = "windows")]
 mod windows_notifications;
 mod xp_ledger;
 
+#[cfg(feature = "ui")]
 #[cfg(target_os = "windows")]
 use crate::platform::tao::window::Icon;
+#[cfg(feature = "ui")]
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use crate::platform::{Config, WindowBuilder, tao::dpi::LogicalSize};
+#[cfg(feature = "ui")]
 use dioxus::LaunchBuilder;
 
 pub fn log_crate_root() -> &'static str {
@@ -158,6 +247,7 @@ fn redirect_std_handles() {}
 const LOG_MAX_BYTES: u64 = 5 * 1024 * 1024;
 
 /// The second launch uses this title to grant the primary foreground permission.
+#[cfg(feature = "ui")]
 pub(crate) const MAIN_WINDOW_TITLE: &str = "Discordia";
 
 /// Set on the process the updater spawns to replace a running one: the
@@ -308,6 +398,7 @@ fn default_filter() -> tracing_subscriber::EnvFilter {
     })
 }
 
+#[cfg(feature = "ui")]
 pub fn run() {
     #[cfg(target_os = "windows")]
     if std::env::args().any(|arg| arg == windows_notifications::REGISTER_FLAG) {
@@ -326,6 +417,7 @@ pub fn run() {
     }
     #[cfg(not(target_os = "android"))]
     identity::migrate_legacy_config_dir();
+    register_ports();
     init_logging();
     voice_record::start_from_env();
 
@@ -405,6 +497,31 @@ pub fn run() {
     }
 }
 
+#[cfg(feature = "ui")]
+fn register_ports() {
+    ports::register(ports::Ports {
+        // State changes outside a Dioxus runtime (tests, a torn-down window) have no page to tell.
+        webview_js: |js| {
+            if dioxus::core::Runtime::try_current().is_some() {
+                let _ = dioxus::document::eval(js);
+            }
+        },
+        activity: features::activities::inbound,
+        stop_webview_media: || {
+            Box::pin(async {
+                let mut stop = dioxus::document::eval(features::workspace::STOP_WEBVIEW_MEDIA_JS);
+                stop.recv::<bool>()
+                    .await
+                    .map(|_| ())
+                    .map_err(|_| "Could not stop the voice channel media.".to_string())
+            })
+        },
+        #[cfg(any(target_os = "android", target_os = "windows"))]
+        dm_notification: dm_notifications::show,
+    });
+}
+
+#[cfg(feature = "ui")]
 #[cfg(target_os = "windows")]
 fn init_windows_identity() {
     // SAFETY: Windows receives a static, NUL-terminated UTF-16 application identifier.
@@ -420,6 +537,7 @@ fn init_windows_identity() {
     }
 }
 
+#[cfg(feature = "ui")]
 #[cfg(all(
     target_os = "macos",
     not(any(target_os = "android", target_os = "ios"))
@@ -428,6 +546,7 @@ fn apply_menu(cfg: Config) -> Config {
     cfg
 }
 
+#[cfg(feature = "ui")]
 #[cfg(all(
     not(target_os = "macos"),
     not(any(target_os = "android", target_os = "ios"))
@@ -436,6 +555,7 @@ fn apply_menu(cfg: Config) -> Config {
     cfg.with_menu(None)
 }
 
+#[cfg(feature = "ui")]
 #[cfg(target_os = "windows")]
 fn load_window_icon() -> Option<Icon> {
     let png = include_bytes!("../assets/icon-1024.png");
@@ -444,11 +564,13 @@ fn load_window_icon() -> Option<Icon> {
     Icon::from_rgba(img.into_raw(), w, h).ok()
 }
 
+#[cfg(feature = "ui")]
 #[cfg(not(target_os = "windows"))]
 fn load_window_icon() -> Option<crate::platform::tao::window::Icon> {
     None
 }
 
+#[cfg(feature = "ui")]
 #[cfg(target_os = "macos")]
 fn mac_window(w: WindowBuilder) -> WindowBuilder {
     use crate::platform::tao::platform::macos::WindowBuilderExtMacOS;
@@ -456,6 +578,7 @@ fn mac_window(w: WindowBuilder) -> WindowBuilder {
         .with_fullsize_content_view(true)
 }
 
+#[cfg(feature = "ui")]
 #[cfg(not(target_os = "macos"))]
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn mac_window(w: WindowBuilder) -> WindowBuilder {

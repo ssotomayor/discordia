@@ -5,5 +5,7 @@ pub mod dms;
 pub mod service;
 pub mod store;
 
-pub use service::{Agents, RunState, current_server, use_agents};
+#[cfg(feature = "ui")]
+pub use service::use_agents;
+pub use service::{Agents, RunState, current_server};
 pub use store::{AgentEntry, Preset, Secrets, ServerRef};

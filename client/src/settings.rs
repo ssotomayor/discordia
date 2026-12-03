@@ -4,12 +4,22 @@ use crate::identity::config_dir;
 
 const FILE_VERSION: u32 = 1;
 
+/// The rail's thickness in pixels, across a side dock or along a top/bottom one.
+pub(crate) const RAIL_DEFAULT: u16 = 64;
+
 fn default_rail_size() -> u16 {
-    crate::features::workspace_layout::RAIL_DEFAULT
+    RAIL_DEFAULT
 }
 
 fn default_ui_size() -> u16 {
     100
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RememberedTextChannel {
+    pub server: String,
+    pub guild_id: crate::protocol::Id,
+    pub channel_id: crate::protocol::Id,
 }
 
 /// A guild emoji the person chose to keep, under a name of their own, so a DM
@@ -42,7 +52,7 @@ pub struct ClientSettings {
     #[serde(default)]
     pub guild_order: Vec<crate::protocol::Id>,
     #[serde(default)]
-    pub last_text_channels: Vec<crate::channel_selection::RememberedTextChannel>,
+    pub last_text_channels: Vec<RememberedTextChannel>,
     /// The guild rail's thickness in pixels, set by resizing it by hand.
     #[serde(default = "default_rail_size")]
     pub rail_size: u16,
@@ -417,6 +427,19 @@ pub fn normalize_rendezvous(text: &str) -> Option<String> {
     Some(rendezvous_url(secure, &parts.host, port))
 }
 
+/// Explicit parts of what was typed in the address box beat the other fields,
+/// so a pasted `wss://…` is right even before it is split out.
+pub(crate) fn compose_rendezvous(host: &str, secure: bool, port: &str) -> Option<String> {
+    let parts = split_rendezvous(host)?;
+    let secure = parts.secure.unwrap_or(secure);
+    let port = match parts.port {
+        Some(p) => p,
+        None if port.trim().is_empty() => default_rendezvous_port(secure),
+        None => port.trim().parse().ok().filter(|p| *p != 0)?,
+    };
+    Some(rendezvous_url(secure, &parts.host, port))
+}
+
 fn default_rendezvous_servers() -> Vec<String> {
     vec![default_rendezvous_url()]
 }
@@ -753,6 +776,24 @@ fn write_to(path: &std::path::Path, settings: &ClientSettings) -> Result<(), Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_add_form_fills_in_what_was_left_out() {
+        assert_eq!(
+            compose_rendezvous("r.example", false, "7700").as_deref(),
+            Some("ws://r.example:7700")
+        );
+        assert_eq!(
+            compose_rendezvous("r.example", true, "").as_deref(),
+            Some("wss://r.example")
+        );
+        assert_eq!(
+            compose_rendezvous("wss://r.example:8443", false, "7700").as_deref(),
+            Some("wss://r.example:8443")
+        );
+        assert_eq!(compose_rendezvous("r.example", false, "0"), None);
+        assert_eq!(compose_rendezvous("", false, "7700"), None);
+    }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_background_write_never_lands_after_a_newer_one() {

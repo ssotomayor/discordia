@@ -1,7 +1,7 @@
 //! The Nostr DM service: one task, owning the relay pool, feeding `AppState`.
 //!
 //! Shaped like `net::spawn_gateway` deliberately — a task that owns a
-//! connection and mutates the same `Signal<AppState>` the UI renders, with a
+//! connection and mutates the same `Store<AppState>` the UI renders, with a
 //! command channel for the other direction. A reader who understands one
 //! understands the other.
 //!
@@ -22,7 +22,6 @@
 //! mapping back to the real event id is kept in `AppState::nostr_event_ids`
 //! for replies.
 
-use dioxus::prelude::*;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use super::outbox::{Draft, Effect, Input, Kind, Outbox, Wraps};
@@ -30,7 +29,9 @@ use super::relay::{Filter, RelayEvent, RelayPool};
 use super::{event, metadata, nip02, nip17, nip51, nip59, profile, read_marks, xp};
 use crate::identity::Identity;
 use crate::protocol::{Id, Message, User};
+use crate::service_task::spawn;
 use crate::state::{AppState, DmInfo};
+use crate::store::{Store, prelude::*};
 
 /// What the UI asks the service to do.
 pub enum NostrCmd {
@@ -48,7 +49,7 @@ pub enum NostrCmd {
     CancelImage {
         message_id: Id,
     },
-    Call(crate::features::dm_call::Action),
+    Call(crate::features::dm_call_actor::Action),
     Retry {
         message_id: Id,
     },
@@ -158,52 +159,33 @@ impl NostrTx {
     }
 }
 
-/// A stable `Uuid` for the conversation with `peer`.
-///
-/// Derived rather than random so it is the same on every device and after
-/// every restart — the UI uses it as a map key, and a fresh id each launch
-/// would split one conversation into many.
-pub fn conversation_id(peer_pubkey: &str) -> Id {
-    use sha2::{Digest, Sha256};
-    let mut h = Sha256::new();
-    h.update(b"dxf/nostr-dm/conversation/v1");
-    h.update(peer_pubkey.as_bytes());
-    let d = h.finalize();
-    Id::from_bytes(d[..16].try_into().expect("16 bytes"))
-}
-
-/// A stable `Uuid` for a Nostr event id, so a message has a key the UI can use.
-pub(crate) fn message_id(event_id: &str) -> Id {
-    use sha2::{Digest, Sha256};
-    let mut h = Sha256::new();
-    h.update(b"dxf/nostr-dm/message/v1");
-    h.update(event_id.as_bytes());
-    let d = h.finalize();
-    Id::from_bytes(d[..16].try_into().expect("16 bytes"))
-}
+pub use super::nip17::conversation_id;
+pub(crate) use super::nip17::message_id;
 
 /// Start the service. Returns the handle the UI sends through.
 pub fn spawn_nostr(
     identity: Identity,
     relays: Vec<String>,
-    state: Signal<AppState>,
-    settings: Signal<crate::settings::ClientSettings>,
+    state: Store<AppState>,
+    settings: Store<crate::settings::ClientSettings>,
+    handoff: crate::voice_handoff::Bridge,
 ) -> NostrTx {
     let (tx, mut rx) = unbounded_channel::<NostrCmd>();
     let handle = NostrTx(tx);
 
-    crate::service_task::spawn(async move {
+    spawn(async move {
         let mut state = state;
         let mut settings = settings;
         let our_pubkey = identity.pubkey.clone();
         let secret = identity.secret_key();
         let (call_outgoing, mut call_signals) = unbounded_channel();
         let (record_tx, mut call_records) = unbounded_channel();
-        let calls = crate::features::dm_call::spawn_service(
+        let calls = crate::features::dm_call_actor::spawn_service(
             our_pubkey.clone(),
             state,
             call_outgoing,
             record_tx,
+            handoff,
         );
         let (pool, mut events) = RelayPool::connect_with_wakeups(relays.clone(), super::wakeups());
 
@@ -443,7 +425,7 @@ pub fn spawn_nostr(
                         if let Some(key) = images.key(id) && let Some(job) = images.remove(&key, &our_pubkey) { release(&mut state, &mut outbox, &job.peer, &job.id); }
                     }
                     Some(NostrCmd::Call(action)) => {
-                        if calls.send(crate::features::dm_call::Command::Action(action)).is_err() {
+                        if calls.send(crate::features::dm_call_actor::Command::Action(action)).is_err() {
                             state.write().error_toast = Some("Voice call service is unavailable.".into());
                         }
                     }
@@ -759,14 +741,14 @@ pub fn spawn_nostr(
                                     if !accepted {
                                         tracing::warn!(call_id = %signal.call_id, "DM call signal was not accepted by any recipient relay");
                                     }
-                                    if calls.send(crate::features::dm_call::Command::Published { call_id: signal.call_id, accepted }).is_err() {
+                                    if calls.send(crate::features::dm_call_actor::Command::Published { call_id: signal.call_id, accepted }).is_err() {
                                         tracing::debug!("Call ended before relay publication completed");
                                     }
                                 });
                             }
                             Err(error) => {
                                 state.write().error_toast = Some(error);
-                                if calls.send(crate::features::dm_call::Command::Published { call_id: signal.call_id, accepted: false }).is_err() {
+                                if calls.send(crate::features::dm_call_actor::Command::Published { call_id: signal.call_id, accepted: false }).is_err() {
                                     tracing::debug!("Call service stopped");
                                 }
                             }
@@ -952,7 +934,7 @@ pub fn spawn_nostr(
                                                 outcome: super::call_history::Outcome::Started,
                                             }, &rumor.pubkey, &our_pubkey, &mut state, Source::Relay, rumor.created_at);
                                         }
-                                        if calls.send(crate::features::dm_call::Command::Incoming(crate::features::dm_call::Incoming { author: rumor.pubkey, signal })).is_err() {
+                                        if calls.send(crate::features::dm_call_actor::Command::Incoming(crate::features::dm_call_actor::Incoming { author: rumor.pubkey, signal })).is_err() {
                                             tracing::debug!("Call service stopped");
                                         }
                                     }
@@ -1055,7 +1037,7 @@ fn now() -> i64 {
 fn share_profile(
     local: crate::profile::LocalProfile,
     previous: Option<profile::SyncedProfile>,
-    settings: Signal<crate::settings::ClientSettings>,
+    settings: Store<crate::settings::ClientSettings>,
     secret: secp256k1::SecretKey,
     done: UnboundedSender<profile::SyncedProfile>,
 ) {
@@ -1069,7 +1051,7 @@ fn share_profile(
     });
 }
 
-fn adopt_profile(theirs: profile::SyncedProfile, our_pubkey: String, mut state: Signal<AppState>) {
+fn adopt_profile(theirs: profile::SyncedProfile, our_pubkey: String, mut state: Store<AppState>) {
     spawn(async move {
         let avatar = profile::resolve(&theirs.avatar).await;
         let banner = profile::resolve(&theirs.banner).await;
@@ -1109,7 +1091,7 @@ fn older_filters(our_pubkey: &str) -> Vec<Filter> {
     }]
 }
 
-fn show_history(history: &super::older::History, state: &mut Signal<AppState>) {
+fn show_history(history: &super::older::History, state: &mut Store<AppState>) {
     let look = history.look();
     if state.peek().dm_older != look {
         state.write().dm_older = look;
@@ -1122,7 +1104,7 @@ fn page_back(
     history: &mut super::older::History,
     pool: &RelayPool,
     our_pubkey: &str,
-    state: &mut Signal<AppState>,
+    state: &mut Store<AppState>,
 ) {
     let (held, up) = {
         let s = state.peek();
@@ -1169,7 +1151,7 @@ impl OwnName {
         &mut self,
         pool: &RelayPool,
         secret: &secp256k1::SecretKey,
-        mut state: Signal<AppState>,
+        mut state: Store<AppState>,
         our_pubkey: &str,
         name: String,
     ) {
@@ -1237,7 +1219,7 @@ fn names_wanted(state: &AppState, our_pubkey: &str) -> Vec<String> {
 /// but the ones that introduce somebody new return without touching a relay.
 fn request_names(
     pool: &RelayPool,
-    state: &Signal<AppState>,
+    state: &Store<AppState>,
     our_pubkey: &str,
     asked: &mut Vec<String>,
 ) {
@@ -1270,7 +1252,7 @@ fn request_names(
 
 /// Make sure the conversation exists in the list and select it. Only the
 /// person opens one, so it is accepted, not a request they made themselves.
-fn open_conversation(peer: &str, state: &mut Signal<AppState>) {
+fn open_conversation(peer: &str, state: &mut Store<AppState>) {
     let cid = conversation_id(peer);
     let mut s = state.write();
     s.choose_dm(peer, Some(crate::state::DmChoice::Accepted));
@@ -1298,13 +1280,13 @@ async fn send_draft(
     our_pubkey: &str,
     routes: &super::delivery::Routes,
     outbox: &mut Outbox,
-    state: &mut Signal<AppState>,
+    state: &mut Store<AppState>,
 ) {
     let held = replaces.as_deref().map(message_id);
     if held.is_some_and(|held| outbox.held(held).is_none()) {
         return;
     }
-    let refuse = |why: String, draft: Draft, outbox: &mut Outbox, state: &mut Signal<AppState>| {
+    let refuse = |why: String, draft: Draft, outbox: &mut Outbox, state: &mut Store<AppState>| {
         state.write().error_toast = Some(why);
         if let (Some(held), Some(key)) = (held, &replaces) {
             outbox.hold(held, key.clone(), draft);
@@ -1353,12 +1335,12 @@ async fn send_draft(
 }
 
 /// Writes a row's mark and the composer's count from the outbox, their one source.
-fn show(state: &mut Signal<AppState>, outbox: &Outbox, id: Id) {
+fn show(state: &mut Store<AppState>, outbox: &Outbox, id: Id) {
     mark(state, outbox, id, outbox.shown(id));
 }
 
 fn mark(
-    state: &mut Signal<AppState>,
+    state: &mut Store<AppState>,
     outbox: &Outbox,
     id: Id,
     mark: Option<super::delivery::Delivery>,
@@ -1383,7 +1365,7 @@ fn mark(
 }
 
 fn advance(
-    state: &mut Signal<AppState>,
+    state: &mut Store<AppState>,
     outbox: &mut Outbox,
     id: Id,
     input: Input,
@@ -1394,7 +1376,7 @@ fn advance(
 }
 
 /// Takes a held row away: its message was wrapped, or its image went out or was cancelled.
-fn release(state: &mut Signal<AppState>, outbox: &mut Outbox, peer: &str, key: &str) {
+fn release(state: &mut Store<AppState>, outbox: &mut Outbox, peer: &str, key: &str) {
     outbox.withdraw(message_id(key));
     withdraw_held(state, peer, key);
     show(state, outbox, message_id(key));
@@ -1528,7 +1510,7 @@ fn filed_at(created_at: i64, newest_held: Option<i64>, live: bool) -> i64 {
 /// Relays replay stored events in whatever order they like and the same message
 /// arrives from several of them, so this both deduplicates and sorts rather
 /// than appending.
-fn withdraw_held(state: &mut Signal<AppState>, peer: &str, key: &str) {
+fn withdraw_held(state: &mut Store<AppState>, peer: &str, key: &str) {
     let (cid, mid) = (conversation_id(peer), message_id(key));
     let mut s = state.write();
     if let Some(held) = s.messages.get_mut(&cid) {
@@ -1542,7 +1524,7 @@ fn withdraw_held(state: &mut Signal<AppState>, peer: &str, key: &str) {
 fn show_image_job(
     job: &super::dm_image::Job,
     owner: &str,
-    state: &mut Signal<AppState>,
+    state: &mut Store<AppState>,
     outbox: &mut Outbox,
 ) {
     let message = nip17::ChatMessage {
@@ -1566,7 +1548,7 @@ fn show_image_job(
     show(state, outbox, id);
 }
 
-fn note_image(rumor: &event::Rumor, message: &nip17::ChatMessage, state: &mut Signal<AppState>) {
+fn note_image(rumor: &event::Rumor, message: &nip17::ChatMessage, state: &mut Store<AppState>) {
     let id = message_id(&rumor.id);
     let channel = conversation_id(&message.peer);
     let mut s = state.write();
@@ -1591,7 +1573,7 @@ async fn queue_image_message(
     owner: &str,
     routes: &super::delivery::Routes,
     outbox: &mut Outbox,
-    state: &mut Signal<AppState>,
+    state: &mut Store<AppState>,
 ) -> Result<(), String> {
     let rumor = job
         .image
@@ -1641,7 +1623,7 @@ fn insert_call_record(
     record: super::call_history::Record,
     author: &str,
     account: &str,
-    state: &mut Signal<AppState>,
+    state: &mut Store<AppState>,
     source: Source,
     published_at: i64,
 ) {
@@ -1674,8 +1656,8 @@ fn next_dm_edit_time(previous: Option<chrono::DateTime<chrono::Utc>>, clock: i64
 fn apply_dm_change(
     rumor: &super::event::Rumor,
     our_pubkey: &str,
-    state: &mut Signal<AppState>,
-    settings: &mut Signal<crate::settings::ClientSettings>,
+    state: &mut Store<AppState>,
+    settings: &mut Store<crate::settings::ClientSettings>,
 ) -> bool {
     let deletion = rumor.kind == nip17::KIND_DELETION;
     let target = if deletion {
@@ -1776,7 +1758,7 @@ fn apply_dm_change(
 fn insert_message(
     msg: &nip17::ChatMessage,
     our_pubkey: &str,
-    state: &mut Signal<AppState>,
+    state: &mut Store<AppState>,
     source: Source,
     live: bool,
 ) {
@@ -1786,8 +1768,8 @@ fn insert_message(
 fn insert_message_with_settings(
     msg: &nip17::ChatMessage,
     our_pubkey: &str,
-    state: &mut Signal<AppState>,
-    settings: Option<&mut Signal<crate::settings::ClientSettings>>,
+    state: &mut Store<AppState>,
+    settings: Option<&mut Store<crate::settings::ClientSettings>>,
     source: Source,
     live: bool,
 ) {
@@ -1910,16 +1892,17 @@ fn insert_message_with_settings(
     super::replies::resolve_waiting(&mut s, cid, mid);
 
     #[cfg(any(target_os = "android", target_os = "windows"))]
-    crate::dm_notifications::received(&s, msg, our_pubkey, live && source == Source::Relay);
+    crate::dm_alerts::received(&s, msg, our_pubkey, live && source == Source::Relay);
 
     if msg.author != our_pubkey {
         s.note_dm_arrival(cid, &msg.peer, created_at);
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "ui"))]
 mod tests {
     use crate::render_check::Checked;
+    use dioxus::prelude::*;
     fn relays(names: &[&str]) -> std::collections::HashSet<String> {
         names.iter().map(|name| name.to_string()).collect()
     }

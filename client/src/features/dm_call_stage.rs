@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use dioxus::core::Task;
+use crate::service_task::Task;
 
 use super::Phase;
 use crate::nostr::call_history::Outcome;
@@ -441,7 +441,7 @@ pub(super) fn transition(
     })
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "ui"))]
 mod tests {
     use super::*;
     use super::{Effect, Event};

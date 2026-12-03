@@ -3,9 +3,31 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::identity::config_dir;
-use crate::state::SessionMode;
 
 const FILE_VERSION: u32 = 1;
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SessionMode {
+    Remote {
+        server_url: String,
+    },
+    SelfHost {
+        allow_lan: bool,
+        #[serde(default)]
+        manual_ip: Option<std::net::IpAddr>,
+        rendezvous_url: Option<String>,
+        publish_name: Option<String>,
+        description: Option<String>,
+        publish_public: bool,
+        #[serde(default)]
+        location: Option<crate::protocol::rendezvous::GeoPoint>,
+    },
+    ByCode {
+        rendezvous_url: String,
+        code: String,
+    },
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SavedSession {
@@ -23,6 +45,25 @@ pub const RESUME_SETTLE: std::time::Duration = std::time::Duration::from_secs(20
 /// resumed at start. Hosting is never restarted unasked: it publishes a name.
 pub fn resumes(saved: &SavedSession, mobile: bool) -> bool {
     mobile && saved.live && !matches!(saved.mode, SessionMode::SelfHost { .. })
+}
+
+/// The session a start goes back into, if any. Cleared first and set again only
+/// once it has held (`RESUME_SETTLE`), or a start that dies here loops.
+pub fn resume_at_start(saved: Option<SavedSession>, mobile: bool) -> Option<SessionMode> {
+    let saved = saved?;
+    if !resumes(&saved, mobile) {
+        return None;
+    }
+    let _ = set_live(false);
+    Some(saved.mode)
+}
+
+/// A connect is remembered as live until the session is left (trap 41).
+pub fn begin(mode: &SessionMode) -> Result<(), String> {
+    save(&SavedSession {
+        mode: mode.clone(),
+        live: true,
+    })
 }
 
 pub fn set_live(live: bool) -> Result<(), String> {
@@ -103,6 +144,20 @@ mod tests {
             },
             live,
         }
+    }
+
+    #[test]
+    fn a_start_resumes_only_a_live_phone_session_and_clears_its_mark_first() {
+        let _root = crate::identity::test_config_dir();
+        assert_eq!(resume_at_start(Some(remote(true)), false), None);
+        assert_eq!(resume_at_start(Some(remote(false)), true), None);
+        assert_eq!(resume_at_start(None, true), None);
+        save(&remote(true)).unwrap();
+        assert_eq!(
+            resume_at_start(Some(remote(true)), true),
+            Some(remote(true).mode)
+        );
+        assert!(!load().unwrap().unwrap().live);
     }
 
     #[test]

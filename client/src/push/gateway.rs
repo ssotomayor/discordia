@@ -69,6 +69,36 @@ const FIRST_RETRY: Duration = Duration::from_secs(10);
 const LAST_RETRY: Duration = Duration::from_secs(10 * 60);
 
 /// One session's loop: `live` is `None` outside Ready.
+pub(crate) fn live(s: &crate::state::AppState) -> Option<Live> {
+    if s.server_session() != crate::state::ServerSession::Live {
+        return None;
+    }
+    Some(Live {
+        ready: s.readies,
+        origin: s.server_origin.clone()?,
+        advertised: s.server_info.push.clone(),
+    })
+}
+
+/// Gives this server the install's handle on every Ready.
+pub(crate) fn start(
+    relay: Option<RelayClient>,
+    identity: Identity,
+    gateway: crate::state::GatewayTx,
+) -> watch::Sender<Option<Live>> {
+    let (sender, receiver) = watch::channel(None);
+    if let Some(relay) = relay {
+        crate::service_task::spawn(run(
+            crate::identity::config_dir(),
+            relay,
+            identity,
+            receiver,
+            move |message| gateway.send(message),
+        ));
+    }
+    sender
+}
+
 pub async fn run(
     dir: PathBuf,
     relay: RelayClient,

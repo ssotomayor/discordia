@@ -137,7 +137,7 @@ impl MobileBudget {
 mod tests {
     use super::*;
     fn budget(now: Instant) -> MobileBudget {
-        MobileBudget::new(crate::features::screenshare::native_settings("720"), now)
+        MobileBudget::new(crate::features::screen_capture::native_settings("720"), now)
     }
     fn healthy() -> Pressure {
         Pressure {
@@ -151,7 +151,7 @@ mod tests {
     #[test]
     fn warm_start_prioritizes_fps_without_exceeding_the_requested_rate() {
         let now = Instant::now();
-        let original = crate::features::screenshare::native_settings("720");
+        let original = crate::features::screen_capture::native_settings("720");
         let warm = MobileBudget::warm_start(original, now).current();
         assert_eq!(
             (warm.width, warm.height, warm.max_bitrate),
@@ -171,7 +171,7 @@ mod tests {
     fn recovery_requires_capacity_for_the_next_budget() {
         let now = Instant::now();
         let mut b =
-            MobileBudget::warm_start(crate::features::screenshare::native_settings("720"), now);
+            MobileBudget::warm_start(crate::features::screen_capture::native_settings("720"), now);
         b.applied(3, now);
         for seconds in [3, 15, 33, 60] {
             assert!(
@@ -318,7 +318,7 @@ mod tests {
     #[test]
     fn lower_requested_fps_and_aspect_are_preserved() {
         let now = Instant::now();
-        let mut settings = crate::features::screenshare::native_settings("crisp");
+        let mut settings = crate::features::screen_capture::native_settings("crisp");
         settings.width = 576;
         settings.height = 1280;
         let b = MobileBudget::new(settings, now);
@@ -329,7 +329,7 @@ mod tests {
     #[test]
     fn android_ceiling_bounds_old_presets_without_upscaling_or_changing_orientation() {
         let now = Instant::now();
-        let mut original = crate::features::screenshare::native_settings("4k");
+        let mut original = crate::features::screen_capture::native_settings("4k");
         original.fps = 60;
         let limited = MobileBudget::new(original, now).current();
         assert_eq!(
@@ -349,16 +349,18 @@ mod tests {
         original.fps = 15;
         let small = MobileBudget::new(original, now).current();
         assert_eq!((small.width, small.height, small.fps), (288, 640, 15));
-        let warm =
-            MobileBudget::warm_start(crate::features::screenshare::native_settings("ultra"), now)
-                .current();
+        let warm = MobileBudget::warm_start(
+            crate::features::screen_capture::native_settings("ultra"),
+            now,
+        )
+        .current();
         assert_eq!((warm.width, warm.height, warm.fps), (960, 540, 30));
     }
     #[test]
     fn recovery_requires_twenty_measured_seconds_without_fps_loss_or_missing_counters() {
         let now = Instant::now();
         let mut budget =
-            MobileBudget::warm_start(crate::features::screenshare::native_settings("720"), now);
+            MobileBudget::warm_start(crate::features::screen_capture::native_settings("720"), now);
         for seconds in [12, 33, 66] {
             assert!(
                 budget

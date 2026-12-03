@@ -3,16 +3,6 @@ use dioxus::prelude::*;
 use crate::camera_quality::CameraQuality;
 use crate::state::{CameraEvent, use_app_state, use_gateway};
 
-type SetupCall = (Option<crate::protocol::Id>, u32);
-
-fn finish_setup(state: &mut crate::state::AppState, call: SetupCall) -> bool {
-    // Connecting voice advances the media epoch without changing the call being configured.
-    let start =
-        state.camera.setup_open() && (state.voice.channel_id(), state.voice_route_revision) == call;
-    let _ = state.camera.on(CameraEvent::SetupClosed);
-    start
-}
-
 #[component]
 pub fn CameraSourcePicker() -> Element {
     let state = use_app_state();
@@ -25,15 +15,12 @@ pub fn CameraSourcePicker() -> Element {
 #[component]
 fn CameraSetupDialog() -> Element {
     let mut state = use_app_state();
-    let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
+    let settings = use_context::<Signal<crate::settings::ClientSettings>>();
     let gateway = use_gateway();
-    let call = use_hook(move || {
-        let s = state.read();
-        (s.voice.channel_id(), s.voice_route_revision)
-    });
+    let call = use_hook(move || crate::camera_control::setup_call(&state.read()));
     let mut device = use_signal(move || {
         let cfg = settings.read();
-        super::resolve_device(
+        crate::camera_control::resolve_device(
             &state.read().available_cameras,
             cfg.camera_device_id.as_deref(),
             cfg.camera_device_label.as_deref(),
@@ -219,57 +206,13 @@ fn CameraSetupDialog() -> Element {
                                 }
                                 #[cfg(not(any(target_os = "android", target_os = "windows")))]
                                 { let mut eval = document::eval("window.dxScreen.stopCameraPreview(); dioxus.send(true);"); if eval.recv::<bool>().await.is_err() { submitting.set(false); return; } }
-                                if !finish_setup(&mut state.write(), call) { return; }
-                                let selected = device();
-                                let mut next = settings.read().clone();
-                                next.camera_quality = quality().normalized();
-                                next.camera_device_label = state.read().available_cameras.iter().find(|c| c.id == selected).map(|c| c.label.clone());
-                                next.camera_device_id = (!selected.is_empty()).then_some(selected);
-                                crate::settings::save(&next);
-                                settings.set(next);
-                                super::toggle_camera(state, settings, &gateway, true);
+                                crate::camera_control::start_from_setup(state, settings, &gateway, call, device(), quality());
                             });
                         },
                         if submitting() { {crate::i18n::text("Starting…", &[])} } else { {crate::i18n::text("Start camera", &[])} }
                     }
                 }
             }
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn first_voice_connection_during_preview_does_not_cancel_camera_start() {
-        let mut state = crate::state::AppState::empty();
-        state.voice.force_channel(Some(uuid::Uuid::from_u128(7)));
-        let _ = state.camera.on(CameraEvent::SetupOpened);
-        let call = (state.voice.channel_id(), state.voice_route_revision);
-        state.voice.force_phase(crate::state::VoicePhase::Connected);
-        state.voice_session_epoch += 1;
-        assert!(finish_setup(&mut state, call));
-        assert!(!state.camera.setup_open());
-        assert!(!state.camera.wanted());
-    }
-
-    #[test]
-    fn changed_call_closes_setup_instead_of_leaving_starting_frozen() {
-        let original = uuid::Uuid::from_u128(7);
-        for (channel, route) in [
-            (Some(uuid::Uuid::from_u128(8)), 1),
-            (Some(original), 2),
-            (None, 1),
-        ] {
-            let mut state = crate::state::AppState::empty();
-            let _ = state.camera.on(CameraEvent::SetupOpened);
-            state.voice.force_channel(channel);
-            state.voice_route_revision = route;
-            assert!(!finish_setup(&mut state, (Some(original), 1)));
-            assert!(!state.camera.setup_open());
-            assert!(!state.camera.wanted());
         }
     }
 }

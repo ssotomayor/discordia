@@ -86,7 +86,7 @@ jobs:
         run: cargo fmt --all --check
 
       - name: Clippy (server crates)
-        run: cargo clippy -p discordia-protocol -p discordia-nostr -p discordia-server -p discordia-bot -p discordia-agent -p discordia-rendezvous -p discordia-push-relay --all-targets -- -D warnings
+        run: cargo clippy -p discordia-protocol -p discordia-nostr -p discordia-server -p discordia-bot -p discordia-agent -p discordia-rendezvous -p discordia-push-relay -p uniffi-bindgen --all-targets -- -D warnings
 
       - name: Tests (protocol + nostr + server + bot SDK + rendezvous + push relay)
         run: cargo test -p discordia-protocol -p discordia-nostr -p discordia-server -p discordia-bot -p discordia-agent -p discordia-rendezvous -p discordia-push-relay
@@ -134,6 +134,32 @@ jobs:
         run: sudo bash scripts/install-webrtc-toolchain.sh
       - name: Clippy (client + grid-layout)
         run: cargo clippy -p discordia -p dioxus-grid-layout --all-targets -- -D warnings
+
+      - name: Clippy (headless client, no Dioxus)
+        run: |
+          cargo clippy -p discordia --no-default-features --lib --tests -- -D warnings
+          if cargo tree -p discordia --no-default-features -e normal | grep -E 'dioxus|wry|tao|webkit'; then
+            echo "the headless client depends on a UI crate" >&2
+            exit 1
+          fi
+
+      - name: Test (headless client, no Dioxus)
+        env:
+          CARGO_PROFILE_TEST_DEBUG: 0
+        run: cargo test -p discordia --no-default-features --lib
+
+      - name: Clippy (headless client with the UniFFI surface)
+        run: |
+          cargo clippy -p discordia --no-default-features --features ffi --lib --tests -- -D warnings
+          if cargo tree -p discordia --no-default-features -e normal | grep -E 'uniffi'; then
+            echo "the headless client without ffi depends on uniffi" >&2
+            exit 1
+          fi
+
+      - name: Test (headless client with the UniFFI surface)
+        env:
+          CARGO_PROFILE_TEST_DEBUG: 0
+        run: cargo test -p discordia --no-default-features --features ffi --lib
 
       # A RUSTFLAGS change rebuilds every dependency, so the second profile
       # costs a full compile; master pays it, a PR does not. Outside `target/`

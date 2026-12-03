@@ -1,12 +1,12 @@
 use dioxus::prelude::*;
 
+use crate::directory::{HOST_STALE_AFTER_SECS, discover, freshness};
 use crate::features::globe::{Globe, GlobePin, describe};
-use crate::identity::{Identity, IdentitySource};
+use crate::identity::Identity;
 use crate::protocol::rendezvous::{DiscoverEntry, GeoPoint};
 use crate::session::{self, SavedSession};
+use crate::settings::compose_rendezvous;
 use crate::state::{SessionMode, SessionParams};
-
-const HOST_STALE_AFTER_SECS: u64 = 45;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -114,9 +114,7 @@ pub fn ConnectForm(
         let params = match mode() {
             Mode::Join => match join_by(&server_url(), &code(), &rendezvous_for_submit) {
                 JoinBy::Url => SessionParams {
-                    mode: SessionMode::Remote {
-                        server_url: server_url().trim().to_string(),
-                    },
+                    mode: crate::session_effects::remote_mode(&server_url()),
                     identity: identity_for_submit.clone(),
                 },
                 JoinBy::Code => {
@@ -124,9 +122,8 @@ pub fn ConnectForm(
                     let known = picked()
                         .filter(|(_, c)| *c == typed)
                         .map(|(r, _)| r)
-                        .or_else(|| match rendezvous_for_submit.as_slice() {
-                            [only] => Some(only.clone()),
-                            _ => None,
+                        .or_else(|| {
+                            crate::session_effects::only_rendezvous(&rendezvous_for_submit)
                         });
                     match known {
                         Some(r) => by_code(r, typed, identity_for_submit.clone()),
@@ -135,13 +132,12 @@ pub fn ConnectForm(
                             let identity = identity_for_submit.clone();
                             looking_up.set(true);
                             spawn(async move {
-                                let found = crate::net::find_code(&all, &typed).await;
+                                let found =
+                                    crate::session_effects::find_code_mode(&all, typed).await;
                                 looking_up.set(false);
                                 match found {
-                                    Some(r) => on_connect.call(by_code(r, typed, identity)),
-                                    None => lookup_error.set(Some(format!(
-                                        "No rendezvous in your list knows \u{201c}{typed}\u{201d}. Check the code, or add the rendezvous your friend publishes on."
-                                    ))),
+                                    Ok(mode) => on_connect.call(SessionParams { mode, identity }),
+                                    Err(why) => lookup_error.set(Some(why)),
                                 }
                             });
                             return;
@@ -508,10 +504,7 @@ pub fn ConnectForm(
 
 fn by_code(rendezvous_url: String, code: String, identity: Identity) -> SessionParams {
     SessionParams {
-        mode: SessionMode::ByCode {
-            rendezvous_url,
-            code,
-        },
+        mode: crate::session_effects::code_mode(rendezvous_url, code),
         identity,
     }
 }
@@ -670,19 +663,6 @@ fn RendezvousList() -> Element {
     }
 }
 
-/// Explicit parts of what was typed in the address box beat the other fields,
-/// so a pasted `wss://…` is right even before it is split out.
-fn compose_rendezvous(host: &str, secure: bool, port: &str) -> Option<String> {
-    let parts = crate::settings::split_rendezvous(host)?;
-    let secure = parts.secure.unwrap_or(secure);
-    let port = match parts.port {
-        Some(p) => p,
-        None if port.trim().is_empty() => crate::settings::default_rendezvous_port(secure),
-        None => port.trim().parse().ok().filter(|p| *p != 0)?,
-    };
-    Some(crate::settings::rendezvous_url(secure, &parts.host, port))
-}
-
 #[component]
 fn TabButton(active: bool, #[props(into)] label: String, onclick: EventHandler<()>) -> Element {
     let cls = if active {
@@ -721,12 +701,11 @@ pub(crate) fn BlobServerField() -> Element {
         crate::settings::save(&next);
     };
     let mut add = move || {
-        let Some(url) = crate::nostr::blossom::normalize_server(&draft()) else {
-            note.set(Some("The address must start with https://.".into()));
-            return;
-        };
         let mut next = settings.read().clone();
-        next.add_blob_server(url);
+        if let Err(why) = crate::account_card::add_emoji_server(&mut next, &draft()) {
+            note.set(Some(why));
+            return;
+        }
         store(next);
         draft.set(String::new());
         adding.set(false);
@@ -749,7 +728,7 @@ pub(crate) fn BlobServerField() -> Element {
                         onchange: move |e| {
                             let value = e.value();
                             let mut next = settings.read().clone();
-                            next.emoji_blob_server = (value != BLOB_OFF).then_some(value);
+                            crate::account_card::select_emoji_server(&mut next, (value != BLOB_OFF).then_some(value));
                             store(next);
                             note.set(None);
                         },
@@ -937,10 +916,7 @@ pub fn IdentityCard(
     let signature = crate::identity::color_signature(&identity.pubkey, 16);
     let npub = identity.npub();
     let backup_identity = identity.clone();
-    let phrase = match &identity.source {
-        IdentitySource::Phrase(p) => Some(p.clone()),
-        IdentitySource::Nsec(_) => None,
-    };
+    let phrase = crate::account_card::recovery_phrase(&identity);
 
     rsx! {
         div { class: "rounded-2xl border border-[var(--edge)] bg-[var(--panel2)] p-4 space-y-3",
@@ -1147,17 +1123,6 @@ fn RecoveryPhrase(phrase: Option<String>) -> Element {
     }
 }
 
-/// The rendezvous drops a host at 60s, so a listed entry can already be gone;
-/// saying *when* it last answered lets the reader judge that themselves.
-fn freshness(idle_secs: u64) -> (String, bool) {
-    match idle_secs {
-        0..=25 => ("active now".to_string(), true),
-        s if s < HOST_STALE_AFTER_SECS => (format!("active {s}s ago"), true),
-        s if s < 3600 => (format!("quiet {}m", s / 60), false),
-        s => (format!("quiet {}h", s / 3600), false),
-    }
-}
-
 /// Two letters distinguish rows at a glance without inventing an avatar.
 fn initials(name: &str) -> String {
     name.split(|c: char| !c.is_alphanumeric())
@@ -1184,19 +1149,6 @@ impl Listed {
 
 fn listed_key(rendezvous: &str, code: &str) -> String {
     format!("{rendezvous} {code}")
-}
-
-async fn discover(rendezvous: &str) -> Result<Vec<DiscoverEntry>, String> {
-    let url = format!("{}/discover", ws_to_http(rendezvous));
-    reqwest::Client::new()
-        .get(&url)
-        .timeout(std::time::Duration::from_secs(5))
-        .send()
-        .await
-        .map_err(|e| format!("fetch: {e}"))?
-        .json::<Vec<DiscoverEntry>>()
-        .await
-        .map_err(|e| format!("decode: {e}"))
 }
 
 /// Every rendezvous's hosts in list order, and the ones that did not answer.
@@ -1382,12 +1334,7 @@ fn HostRow(
     let title = entry.name.clone().unwrap_or_else(|| sc.clone());
     let named = entry.name.is_some();
     let (fresh_label, fresh_ok) = freshness(entry.idle_secs);
-    // Every host is reached over encrypted QUIC; what differs is whether it
-    // has an address of its own or only the relay to be introduced through.
-    let direct = entry
-        .transport_addrs
-        .iter()
-        .any(|a| a.parse::<std::net::SocketAddr>().is_ok());
+    let direct = crate::directory::direct(entry);
     let stripe = if direct {
         "#8fb0ff"
     } else {
@@ -1449,19 +1396,9 @@ fn HostRow(
     }
 }
 
-fn ws_to_http(url: &str) -> String {
-    if let Some(rest) = url.strip_prefix("wss://") {
-        format!("https://{rest}")
-    } else if let Some(rest) = url.strip_prefix("ws://") {
-        format!("http://{rest}")
-    } else {
-        url.to_string()
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{JoinBy, compose_rendezvous, join_by, merge};
+    use super::{JoinBy, join_by, merge};
     use crate::protocol::rendezvous::DiscoverEntry;
     use crate::render_check::Checked;
 
@@ -1575,24 +1512,6 @@ mod tests {
             relay_url: None,
             location: None,
         }
-    }
-
-    #[test]
-    fn the_add_form_fills_in_what_was_left_out() {
-        assert_eq!(
-            compose_rendezvous("r.example", false, "7700").as_deref(),
-            Some("ws://r.example:7700")
-        );
-        assert_eq!(
-            compose_rendezvous("r.example", true, "").as_deref(),
-            Some("wss://r.example")
-        );
-        assert_eq!(
-            compose_rendezvous("wss://r.example:8443", false, "7700").as_deref(),
-            Some("wss://r.example:8443")
-        );
-        assert_eq!(compose_rendezvous("r.example", false, "0"), None);
-        assert_eq!(compose_rendezvous("", false, "7700"), None);
     }
 
     #[test]

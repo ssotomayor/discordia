@@ -4,8 +4,8 @@
 
 use dioxus::prelude::*;
 
-use crate::features::voice::{VoiceCmd, use_voice_tx};
-use crate::protocol::{ClientMessage, Permission};
+use crate::features::voice::use_voice_tx;
+use crate::protocol::ClientMessage;
 use crate::state::{VoiceMenu, use_app_state, use_gateway};
 
 const MENU_W: f64 = 232.0;
@@ -50,33 +50,11 @@ fn VoiceMenuPopover(menu: VoiceMenu) -> Element {
         let track_stats = s.voice_stats.get(&pubkey).copied();
         let health = s.voice_quality.get(&pubkey).copied();
         let ping_ms = s.voice_ping_ms;
-        // The server re-checks; this only hides a button that would be refused.
-        let disconnect_in = s
-            .voice_states
-            .iter()
-            .find(|v| v.user_pubkey == pubkey)
-            .map(|v| v.guild_id)
-            .filter(|gid| {
-                s.can(*gid, Permission::DisconnectMembers)
-                    && !s
-                        .guilds
-                        .iter()
-                        .any(|g| g.id == *gid && g.owner_pubkey == pubkey)
-            });
+        let disconnect_in = crate::voice_controls::disconnect_guild(&s, &pubkey);
         (volume, muted, disconnect_in, track_stats, health, ping_ms)
     };
 
-    let apply = {
-        let pubkey = pubkey.clone();
-        move || {
-            let gain = state.read().voice_gain_of(&pubkey);
-            voice.send(VoiceCmd::SetUserVolume {
-                pubkey: pubkey.clone(),
-                gain,
-            });
-        }
-    };
-    let apply_slider = apply.clone();
+    let voice_slider = voice.clone();
     let pk_slider = pubkey.clone();
     let pk_mute = pubkey.clone();
     let pk_profile = pubkey.clone();
@@ -161,8 +139,7 @@ fn VoiceMenuPopover(menu: VoiceMenu) -> Element {
                         aria_label: crate::i18n::text("Volume for you", &[]),
                         oninput: move |e| {
                             let val: u32 = e.value().parse().unwrap_or(100).clamp(0, 200);
-                            state.write().user_volumes.insert(pk_slider.clone(), val);
-                            apply_slider();
+                            crate::voice_controls::set_user_volume(state, &voice_slider, &pk_slider, val);
                         },
                     }
                     span { class: "text-[10px] text-[var(--text-dim)] w-9 text-right shrink-0", "{volume}%" }
@@ -175,12 +152,7 @@ fn VoiceMenuPopover(menu: VoiceMenu) -> Element {
                     },
                     title: crate::i18n::text("Only changes what you hear", &[]),
                     onclick: move |_| {
-                        let now = !locally_muted;
-                        {
-                            let mut s = state.write();
-                            if now { s.user_muted.insert(pk_mute.clone()); } else { s.user_muted.remove(&pk_mute); }
-                        }
-                        apply();
+                        crate::voice_controls::set_user_muted(state, Some(&voice), &pk_mute, !locally_muted);
                     },
                     if locally_muted { {crate::i18n::text("Unmute for you", &[])} } else { {crate::i18n::text("Mute for you", &[])} }
                 }

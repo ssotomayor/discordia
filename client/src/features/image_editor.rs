@@ -1,15 +1,7 @@
 use dioxus::prelude::*;
 use std::sync::Arc;
 
-const OUT_LONG_EDGE: u32 = 1024;
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum CropShape {
-    Square,
-    Banner,
-    /// Square, and may zoom out past the picture: what it does not cover is transparent.
-    Sticker,
-}
+pub use crate::image_edit::CropShape;
 
 #[cfg(test)]
 mod tests {
@@ -152,42 +144,6 @@ mod tests {
 }
 
 impl CropShape {
-    pub(super) fn input_limit(self) -> usize {
-        match self {
-            Self::Square => crate::image_edit::MAX_AVATAR_INPUT_BYTES,
-            Self::Banner | Self::Sticker => crate::image_edit::MAX_BANNER_INPUT_BYTES,
-        }
-    }
-
-    /// The zoom that shows the whole picture, for a shape that may pad, else the one
-    /// that fills the frame.
-    fn least_zoom(self, frame: (f64, f64), picture: (f64, f64)) -> f64 {
-        let (across, down) = (frame.0 / picture.0, frame.1 / picture.1);
-        if self == Self::Sticker {
-            across.min(down)
-        } else {
-            across.max(down)
-        }
-    }
-
-    fn aspect(self) -> f64 {
-        match self {
-            CropShape::Square | CropShape::Sticker => 1.0,
-            CropShape::Banner => 3.0,
-        }
-    }
-
-    fn output(self) -> (u32, u32) {
-        match self {
-            CropShape::Square => (512, 512),
-            CropShape::Sticker => (
-                crate::protocol::MAX_STICKER_SIDE,
-                crate::protocol::MAX_STICKER_SIDE,
-            ),
-            CropShape::Banner => (OUT_LONG_EDGE, (OUT_LONG_EDGE as f64 / 3.0) as u32),
-        }
-    }
-
     fn preview_w(self) -> f64 {
         match self {
             CropShape::Square | CropShape::Sticker => 260.0,
@@ -301,20 +257,10 @@ pub fn ImageEditor(
         let sy = (nat_h / 2.0) - (cur_dy / z) - sh / 2.0;
         let image = Arc::clone(&image);
         spawn(async move {
-            let result = tokio::task::spawn_blocking(move || match shape {
-                CropShape::Sticker => {
-                    crate::image_edit::crop_padded(&image, [sx, sy, sw, sh], shape.output())
-                }
-                _ => crate::image_edit::crop_image(
-                    &image,
-                    [sx, sy, sw, sh],
-                    shape.output(),
-                    shape == CropShape::Banner,
-                ),
-            })
-            .await
-            .map_err(|e| format!("Couldn't process that image: {e}"))
-            .and_then(|result| result);
+            let result = tokio::task::spawn_blocking(move || shape.crop(&image, [sx, sy, sw, sh]))
+                .await
+                .map_err(|e| format!("Couldn't process that image: {e}"))
+                .and_then(|result| result);
             working.set(false);
             match result {
                 Ok(url) => on_apply.call(url),

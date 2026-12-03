@@ -213,14 +213,7 @@ fn builtin_bundle_in(id: &str, language: crate::i18n::Language) -> Option<(Strin
     Some((sha, Bundle::single_page(&html)))
 }
 
-pub enum Inbound {
-    Started(ActivityInstance),
-    Event {
-        instance_id: Id,
-        from: String,
-        data: String,
-    },
-}
+pub use crate::ports::Inbound;
 
 thread_local! {
     static INBOX: std::cell::RefCell<Option<Coroutine<HostCmd>>> = const { std::cell::RefCell::new(None) };
