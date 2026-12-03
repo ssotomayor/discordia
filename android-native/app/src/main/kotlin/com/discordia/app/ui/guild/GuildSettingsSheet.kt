@@ -101,7 +101,7 @@ fun GuildSettingsSheet(vm: GuildSettingsViewModel, guildId: String, onClose: () 
                     GuildTab.Overview -> OverviewPage(vm, settings, draft, info, toIndex)
                     GuildTab.Access -> AccessPage(vm, settings, draft, info, toIndex)
                     GuildTab.Files -> FilesPage(vm, settings, draft, info, toIndex)
-                    GuildTab.Moderation -> SectionPage(info.title, toIndex, subtitle = info.blurb) { ModerationTab(vm, settings) }
+                    GuildTab.Moderation -> ModerationPage(vm, settings, info, toIndex)
                     GuildTab.Leveling -> LevelingPage(vm, settings, draft, info, toIndex)
                     GuildTab.Roles -> RolesPage(vm, settings, info, toIndex)
                     GuildTab.Emoji -> EmojiPage(vm, settings, info, toIndex)

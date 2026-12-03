@@ -2614,5 +2614,17 @@
   "PNG, JPEG, GIF or WebP · up to {0} KB": ["PNG, JPEG, GIF o WebP · hasta {0} KB", "PNG, JPEG, GIF ou WebP · até {0} KB", "PNG、JPEG、GIF 或 WebP · 最大 {0} KB", "PNG、JPEG、GIF、WebP · 最大 {0} KB"],
   "Chats": ["Chats", "Conversas", "聊天", "チャット"],
   "Friends": ["Amigos", "Amigos", "好友", "フレンド"],
-  "Saved emoji · emoji in DMs · encrypted DM images": ["Emoji guardados · emoji en MD · imágenes cifradas de MD", "Emoji salvos · emoji em DMs · imagens criptografadas de DM", "已保存的表情 · 私信中的表情 · 加密的私信图片", "保存した絵文字 · DMの絵文字 · 暗号化されたDM画像"]
+  "Saved emoji · emoji in DMs · encrypted DM images": ["Emoji guardados · emoji en MD · imágenes cifradas de MD", "Emoji salvos · emoji em DMs · imagens criptografadas de DM", "已保存的表情 · 私信中的表情 · 加密的私信图片", "保存した絵文字 · DMの絵文字 · 暗号化されたDM画像"],
+  "{0} kicked {1}": ["{0} expulsó a {1}", "{0} expulsou {1}", "{0} 将 {1} 踢出", "{0} が {1} をキックしました"],
+  "{0} banned {1}": ["{0} expulsó permanentemente a {1}", "{0} baniu {1}", "{0} 封禁了 {1}", "{0} が {1} を禁止しました"],
+  "{0} unbanned {1}": ["{0} quitó la expulsión permanente de {1}", "{0} desbaniu {1}", "{0} 解除了对 {1} 的封禁", "{0} が {1} の禁止を解除しました"],
+  "{0} disconnected {1} from voice": ["{0} desconectó a {1} de la voz", "{0} desconectou {1} da voz", "{0} 将 {1} 移出了语音", "{0} が {1} をボイスから切断しました"],
+  "{0} moved {1} to another voice channel": ["{0} movió a {1} a otro canal de voz", "{0} moveu {1} para outro canal de voz", "{0} 将 {1} 移到了另一个语音频道", "{0} が {1} を別のボイスチャンネルに移動しました"],
+  "{0} changed who can see {1}": ["{0} cambió quién puede ver {1}", "{0} mudou quem pode ver {1}", "{0} 更改了谁可以看到 {1}", "{0} が {1} を表示できる相手を変更しました"],
+  "{0} changed what new members must do": ["{0} cambió lo que deben hacer los nuevos miembros", "{0} mudou o que novos membros precisam fazer", "{0} 更改了新成员的加入要求", "{0} が新しいメンバーの参加条件を変更しました"],
+  "{0} turned lockdown on": ["{0} activó el bloqueo", "{0} ativou o bloqueio", "{0} 开启了封锁", "{0} がロックダウンをオンにしました"],
+  "{0} turned lockdown off": ["{0} desactivó el bloqueo", "{0} desativou o bloqueio", "{0} 关闭了封锁", "{0} がロックダウンをオフにしました"],
+  "Lockdown turned itself on after a wave of joins": ["El bloqueo se activó solo tras una oleada de entradas", "O bloqueio se ativou sozinho após uma onda de entradas", "大量成员涌入后，封锁已自动开启", "参加が急増したため、ロックダウンが自動でオンになりました"],
+  "{0} person": ["{0} persona", "{0} pessoa", "{0} 人", "{0} 人"],
+  "Everyone": ["Todos", "Todos", "所有人", "全員"]
 }

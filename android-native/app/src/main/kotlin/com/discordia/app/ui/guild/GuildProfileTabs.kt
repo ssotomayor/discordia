@@ -18,6 +18,26 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.discordia.app.model.AuditRow
+import com.discordia.app.model.Channel
+import com.discordia.app.ui.components.ToneButton
+import com.discordia.app.ui.components.dashedBorder
 import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.i18n.t
 import com.discordia.app.model.CropShape
@@ -155,38 +175,118 @@ internal fun AccessPage(vm: GuildSettingsViewModel, settings: GuildSettings, dra
     }
 }
 
-/** Moderation: the bans for whoever may lift them, and the newest of the audit log. */
+/** Moderation: the bans for whoever may lift them, and the newest of the audit log as sentences. */
 @Composable
-internal fun ModerationTab(vm: GuildSettingsViewModel, settings: GuildSettings) {
+internal fun ModerationPage(vm: GuildSettingsViewModel, settings: GuildSettings, info: TabInfo, onBack: () -> Unit) {
     val colors = Ember.colors
-    if (settings.can.ban) {
-        Section {
-            SectionLabel(t("Bans"))
-            if (settings.bans.isEmpty()) Hint(t("Nobody is banned."))
-            for (banned in settings.bans) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(banned.username, color = colors.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    Text(truncatePubkey(banned.pubkey), color = colors.textDim, fontFamily = MonoFamily, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                    SmallAction(t("Unban"), colors.accent, bordered = true) { vm.core.unban(settings.guildId, banned.pubkey) }
+    val channels by vm.core.channels.collectAsStateWithLifecycle()
+    // Names are resolved when drawn (trap 8): the roster as it is now, then the ban list for those who left.
+    val names by produceState(emptyMap<String, String>(), settings.guildId, settings.audit.size, settings.bans) {
+        value = settings.bans.associate { it.pubkey to it.username } + vm.core.membersOf(settings.guildId).associate { it.pubkey to it.name }
+    }
+    SectionPage(info.title, onBack, subtitle = info.blurb) {
+        if (settings.can.ban) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel(t("Bans"))
+                if (settings.bans.isEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 60.dp).dashedBorder(colors.borderStrong, 16.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(DxIcons.Shield, contentDescription = null, tint = colors.success, modifier = Modifier.size(22.dp))
+                        Text(t("Nobody is banned."), color = colors.textMuted, fontSize = 14.sp)
+                    }
+                } else {
+                    GroupedList {
+                        for (banned in settings.bans) {
+                            key(banned.pubkey) {
+                                GroupedRow(title = banned.username, subtitle = truncatePubkey(banned.pubkey), minHeight = 60.dp) {
+                                    ToneButton(t("Unban"), { vm.core.unban(settings.guildId, banned.pubkey) })
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
-    }
-    Section {
-        SectionLabel(t("Audit log"))
-        if (settings.audit.isEmpty()) Hint(t("No moderation actions yet."))
-        for (entry in settings.audit) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AuditText(entry.actorName, colors.textMuted)
-                AuditText(LocalI18n.current.label(entry.action), colors.accent)
-                AuditText(truncatePubkey(entry.target), colors.textDim, Modifier.weight(1f, fill = false))
-                if (entry.detail.isNotEmpty()) AuditText(entry.detail, colors.textMuted, Modifier.weight(1f, fill = false))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel(t("Audit log"))
+            if (settings.audit.isEmpty()) {
+                PageNote(t("No moderation actions yet."))
+            } else {
+                Column {
+                    for (entry in settings.audit) AuditItem(entry, settings, names, channels)
+                }
             }
         }
     }
 }
 
+/** One entry: an icon for what happened, who did what to whom, and the particulars in mono under it. */
 @Composable
-private fun AuditText(text: String, color: Color, modifier: Modifier = Modifier) {
-    Text(text, color = color, fontFamily = MonoFamily, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+private fun AuditItem(entry: AuditRow, settings: GuildSettings, names: Map<String, String>, channels: List<Channel>) {
+    val colors = Ember.colors
+    val i18n = LocalI18n.current
+    val kind = auditKind(entry.action, entry.detail, i18n::label)
+    val target = when (kind?.target) {
+        AuditTarget.Member -> names[entry.target] ?: t("someone")
+        AuditTarget.Channel -> entry.target
+        else -> ""
+    }
+    val strong = SpanStyle(fontWeight = FontWeight.SemiBold)
+    val sentence = buildAnnotatedString {
+        if (kind == null) {
+            withStyle(strong) { append(entry.actorName) }
+            append(" ")
+            append(i18n.label(entry.action))
+        } else {
+            for (part in sentenceParts(i18n.t(kind.sentence))) {
+                when (part) {
+                    is SentencePart.Words -> append(part.text)
+                    is SentencePart.Slot -> if (part.index == 0) withStyle(strong) { append(entry.actorName) } else append(target)
+                }
+            }
+        }
+    }
+    val detail = when (kind) {
+        null -> listOf(truncatePubkey(entry.target), entry.detail).filter { it.isNotEmpty() }.joinToString(" · ")
+        AuditKind.MoveVoice -> {
+            val to = moveDestination(entry.detail)?.let { id -> channels.firstOrNull { it.id == id }?.name }
+            listOfNotNull(truncatePubkey(entry.target), to).joinToString(" → ")
+        }
+        AuditKind.ChannelAccess -> accessCounts(entry.detail)
+            ?.let { (roles, people) -> i18n.plural("{0} role", "{0} roles", roles) + " · " + i18n.plural("{0} person", "{0} people", people) }
+            ?: if (entry.detail == ACCESS_EVERYONE) t("Everyone") else entry.detail
+        AuditKind.JoinGate -> settings.gates.firstOrNull { it.gate.name == entry.detail }?.label ?: entry.detail
+        AuditKind.LockdownOn, AuditKind.LockdownOff -> ""
+        AuditKind.AutoLockdown -> entry.detail
+        AuditKind.Kick, AuditKind.Ban, AuditKind.Unban, AuditKind.DisconnectVoice -> truncatePubkey(entry.target)
+    }
+    Column {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(colors.bg2), contentAlignment = Alignment.Center) {
+                Icon(auditIcon(kind), contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(sentence, color = colors.text, fontSize = 13.5.sp, lineHeight = 19.sp)
+                if (detail.isNotEmpty()) {
+                    Text(detail, color = colors.textDim, fontFamily = MonoFamily, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.edge))
+    }
+}
+
+private fun auditIcon(kind: AuditKind?): ImageVector = when (kind) {
+    AuditKind.Kick -> DxIcons.UserX
+    AuditKind.Ban -> DxIcons.Ban
+    AuditKind.Unban -> DxIcons.User
+    AuditKind.DisconnectVoice -> DxIcons.PhoneHangup
+    AuditKind.MoveVoice -> DxIcons.Swap
+    AuditKind.ChannelAccess -> DxIcons.Lock
+    AuditKind.JoinGate -> DxIcons.Shield
+    AuditKind.LockdownOn, AuditKind.LockdownOff, AuditKind.AutoLockdown -> DxIcons.Alert
+    null -> DxIcons.Info
 }
