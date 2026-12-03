@@ -1,39 +1,24 @@
 package com.discordia.app.core
 
-import com.discordia.app.model.ArgValue
-import com.discordia.app.model.BotCommand
-import com.discordia.app.model.BotCommandSet
-import com.discordia.app.model.CommandArg
-import com.discordia.app.model.CommandChoice
-import com.discordia.app.model.CommandNote
-import com.discordia.app.model.CommandOption
 import com.discordia.app.model.CroppedImage
 import com.discordia.app.model.EventDraft
 import com.discordia.app.model.EventRepeat
 import com.discordia.app.model.FilePolicy
 import com.discordia.app.model.GuildEvent
 import com.discordia.app.model.GuildEvents
-import com.discordia.app.model.Member
-import com.discordia.app.model.OptionKind
 import com.discordia.app.model.ServerLimits
-import com.discordia.app.model.ShownWhen
 import java.io.File
 import java.util.UUID
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** [FakeCore]'s guild tools: file limits, events, and the dice bot's commands and private answers. */
+/** [FakeCore]'s guild tools: file limits and events. */
 internal class FakeTools(
-    private val scope: CoroutineScope,
     private val me: () -> String?,
     private val operator: () -> Boolean,
-    private val members: () -> List<Member>,
     private val media: FakeMedia,
 ) {
     private val policies = HashMap<String, FilePolicy>()
@@ -45,11 +30,6 @@ internal class FakeTools(
     private val eventFlow = MutableStateFlow(GuildEvents())
     val guildEvents: StateFlow<GuildEvents> = eventFlow.asStateFlow()
 
-    private val commandFlow = MutableStateFlow<List<BotCommandSet>>(emptyList())
-    val botCommands: StateFlow<List<BotCommandSet>> = commandFlow.asStateFlow()
-    private val noteFlow = MutableStateFlow<List<CommandNote>>(emptyList())
-    val notes: StateFlow<List<CommandNote>> = noteFlow.asStateFlow()
-
     private var guildId: String? = null
 
     fun select(guildId: String?) {
@@ -60,7 +40,6 @@ internal class FakeTools(
     fun clear() {
         guildId = null
         events.clear()
-        noteFlow.value = emptyList()
         publish()
     }
 
@@ -72,9 +51,6 @@ internal class FakeTools(
             GuildEvents()
         } else {
             GuildEvents(guild, events.getOrPut(guild) { sampleEvents(guild) }.toList(), canManage = operator(), available = true)
-        }
-        commandFlow.value = members().filter { it.bot && it.pubkey == FakeChat.BOT_KEY }.map { bot ->
-            BotCommandSet(bot.pubkey, bot.name, bot.online, DICE_COMMANDS)
         }
     }
 
@@ -120,30 +96,6 @@ internal class FakeTools(
         return Result.success(CroppedImage(path, bytes))
     }
 
-    /** The dice bot answers privately a moment later, as `CommandResponse` does. */
-    fun invoke(channelId: String, botPubkey: String, command: String, args: List<CommandArg>) {
-        val bot = members().firstOrNull { it.pubkey == botPubkey } ?: return
-        scope.launch {
-            delay(ANSWER)
-            val text = when (command) {
-                "roll" -> "🎲 You rolled ${(1..20).random()}."
-                else -> "Teams for " + args.joinToString(", ") { describe(it.value) } + "."
-            }
-            noteFlow.value = (noteFlow.value + CommandNote("note-${UUID.randomUUID()}", bot.name, channelId, text)).takeLast(MAX_NOTES)
-        }
-    }
-
-    fun dismissNote(invocationId: String) {
-        noteFlow.value = noteFlow.value.filterNot { it.invocationId == invocationId }
-    }
-
-    private fun describe(value: ArgValue): String = when (value) {
-        is ArgValue.Text -> value.text
-        is ArgValue.Integer -> value.value.toString()
-        is ArgValue.Choice -> value.value
-        is ArgValue.Members -> value.pubkeys.joinToString(" ") { key -> members().firstOrNull { it.pubkey == key }?.name ?: key.take(8) }
-    }
-
     /** One live now, one starting in a minute (to watch it go live), a weekly one, and an all-day one. */
     private fun sampleEvents(guildId: String): MutableList<GuildEvent> {
         val now = System.currentTimeMillis()
@@ -159,39 +111,8 @@ internal class FakeTools(
     }
 
     private companion object {
-        const val ANSWER = 600L
-        const val MAX_NOTES = 20
         const val MINUTE = 60_000L
         const val HOUR = 3_600_000L
         const val DAY = 86_400_000L
-
-        /** Every option kind, and a field shown only for one choice. */
-        val DICE_COMMANDS = listOf(
-            BotCommand("roll", "Roll", "Roll a d20.", emptyList()),
-            BotCommand(
-                "teams",
-                "Teams",
-                "Split people into teams.",
-                listOf(
-                    CommandOption(
-                        "game",
-                        "Game",
-                        "",
-                        required = true,
-                        kind = OptionKind.Choice(listOf(CommandChoice("catan", "Catan"), CommandChoice("smash", "Smash"))),
-                    ),
-                    CommandOption("players", "Players", "Who plays.", required = true, kind = OptionKind.Members(2, 6)),
-                    CommandOption(
-                        "rounds",
-                        "Rounds",
-                        "",
-                        required = false,
-                        kind = OptionKind.Integer(1, 9),
-                        shownWhen = ShownWhen("game", listOf("smash")),
-                    ),
-                    CommandOption("note", "Note", "Shown with the teams.", required = false, kind = OptionKind.Text(80)),
-                ),
-            ),
-        )
     }
 }

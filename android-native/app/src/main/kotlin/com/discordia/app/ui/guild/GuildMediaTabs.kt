@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -144,7 +145,7 @@ internal fun SoundsTab(vm: GuildSettingsViewModel, settings: GuildSettings) {
             t(
                 "Anyone in a voice channel here can play these to everyone in it. MP3, OGG or WAV, up to {0} KB and {1} seconds each. Stored on this server.",
                 (limits.soundBytes / 1024).toString(),
-                limits.soundSecs.toString(),
+                limits.soundSecsText,
             ),
         )
         if (room == 0) {
@@ -212,13 +213,20 @@ private fun StagedRow(vm: GuildSettingsViewModel, settings: GuildSettings, sound
     }
 }
 
-/** A stored sound; playing it to oneself is not offered here, the core exporting no preview for one. */
+/** A stored sound: previewed only once its audio is here. */
 @Composable
 private fun SoundRowItem(vm: GuildSettingsViewModel, settings: GuildSettings, sound: SoundRow) {
     val colors = Ember.colors
     val scope = rememberCoroutineScope()
     var renaming by rememberSaveable(sound.id) { mutableStateOf<String?>(null) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (sound.ready) {
+            IconAction(DxIcons.Play, t("Preview — only you hear it"), { vm.core.previewSound(settings.guildId, sound.id) }, tint = colors.accent, iconSize = 14.dp)
+        } else {
+            Box(Modifier.size(TouchTarget), contentAlignment = Alignment.Center) {
+                Icon(DxIcons.Play, contentDescription = t("Loading…"), tint = colors.accent.copy(alpha = 0.4f), modifier = Modifier.size(14.dp))
+            }
+        }
         EmojiButton(sound.emoji, settings.emojis, t("Choose an emoji for this sound")) { vm.openPicker(SheetPicker.SoundEmoji(sound.id)) }
         val draft = renaming
         if (draft != null) {

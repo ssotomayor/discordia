@@ -10,6 +10,7 @@ import com.discordia.app.model.ChannelKind
 import com.discordia.app.model.InviteCandidate
 import com.discordia.app.model.MyShare
 import com.discordia.app.model.SoundboardSound
+import com.discordia.app.model.StreamAudio
 import com.discordia.app.model.VideoKind
 import com.discordia.app.model.VideoState
 import com.discordia.app.model.VideoTile
@@ -58,6 +59,8 @@ internal class FakeVoice(
     val video: StateFlow<VideoState> = videoFlow.asStateFlow()
     private val previewFlow = MutableStateFlow<CameraPreview?>(null)
     val preview: StateFlow<CameraPreview?> = previewFlow.asStateFlow()
+    private val streamAudioFlow = MutableStateFlow<List<StreamAudio>>(emptyList())
+    val streamAudio: StateFlow<List<StreamAudio>> = streamAudioFlow.asStateFlow()
     private val soundsFlow = MutableStateFlow<List<SoundboardSound>>(emptyList())
     val sounds: StateFlow<List<SoundboardSound>> = soundsFlow.asStateFlow()
     /** The open invitation dialog's channel, who it queued, and whether the last send was refused. */
@@ -164,7 +167,7 @@ internal class FakeVoice(
     }
 
     fun setStreamVolume(pubkey: String, percent: Int) {
-        streamVolumes[pubkey] = percent.coerceIn(0, 100)
+        streamVolumes[pubkey] = percent.coerceIn(0, 200)
         publish()
     }
 
@@ -327,6 +330,12 @@ internal class FakeVoice(
             }
         }
         videoFlow.value = VideoState(tiles, share.takeIf { voice.sharing })
+        streamAudioFlow.value = if (!inCall) emptyList() else here.filter { !it.isSelf && it.sharing }.map { o ->
+            val volume = streamVolumes[o.pubkey] ?: 100
+            val muted = o.pubkey in streamMuted
+            val gain = if (o.watchingScreen && !muted && !voice.deafened) volume / 100f else 0f
+            StreamAudio(o.pubkey, o.name, volume, muted, gain)
+        }
         publishSounds(inCall)
     }
 
@@ -364,8 +373,6 @@ internal class FakeVoice(
             quality = track.quality,
             viewers = if (screen) viewersOf(o.pubkey, here) else emptyList(),
             hasAudio = screen && o.pubkey.hashCode() % 2 == 0,
-            audioVolume = streamVolumes[o.pubkey] ?: 100,
-            audioMuted = o.pubkey in streamMuted,
             broadcaster = if (track.health.isNotEmpty()) BroadcasterRates(2_400, 6_000, 8_000) else null,
         )
     }

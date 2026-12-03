@@ -152,6 +152,9 @@ internal class FakeWorkspace(
 
     val defaultGuildId: String? get() = defaultGuild ?: guildSeeds.firstOrNull()?.id
 
+    /** Where newcomers land; null is the system guilds. */
+    val serverDefault: String? get() = defaultGuild
+
     fun select(guildId: String?) {
         selectedGuild = guildId
         publishMembers()

@@ -5,7 +5,6 @@ import com.discordia.app.model.GuildSettingsDraft
 import com.discordia.app.model.GuildTab
 import com.discordia.app.model.LevelingDraft
 import com.discordia.app.model.SettingsAbilities
-import com.discordia.app.ui.tools.sanitizeLine
 
 // What the core decides for guild settings, ported for [FakeCore]: the real ones are `guild_settings_form.rs`'s.
 

@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.discordia.app.i18n.t
 import com.discordia.app.model.BroadcasterRates
 import com.discordia.app.model.VideoKind
@@ -77,6 +78,10 @@ fun StreamTile(vm: VoiceViewModel, tile: VideoTile, multiple: Boolean, fullscree
     }
     val health = visibleHealthReason(tile.health, diagnostics = false)
     val name = t("{0}'s screen", tile.name)
+    val audio by core.streamAudio.collectAsStateWithLifecycle()
+    val heard = audio.firstOrNull { it.pubkey == tile.pubkey }
+    val volume = heard?.volume ?: 100
+    val muted = heard?.muted == true
     Box(
         modifier
             .background(Color.Black)
@@ -113,9 +118,11 @@ fun StreamTile(vm: VoiceViewModel, tile: VideoTile, multiple: Boolean, fullscree
             Footer(
                 tile,
                 health,
+                volume,
+                muted,
                 onMute = {
                     reveal()
-                    core.setStreamMuted(tile.pubkey, !tile.audioMuted)
+                    core.setStreamMuted(tile.pubkey, !muted)
                 },
                 onVolume = {
                     reveal()
@@ -174,7 +181,7 @@ private fun Toolbar(
 }
 
 @Composable
-private fun Footer(tile: VideoTile, health: String, onMute: () -> Unit, onVolume: (Int) -> Unit, modifier: Modifier) {
+private fun Footer(tile: VideoTile, health: String, volume: Int, muted: Boolean, onMute: () -> Unit, onVolume: (Int) -> Unit, modifier: Modifier) {
     val received = if (tile.hasTrack && tile.width > 0 && tile.height > 0) {
         t("Received: {0}×{1} · {2} FPS", tile.width.toString(), tile.height.toString(), tile.fps.toString())
     } else {
@@ -194,14 +201,14 @@ private fun Footer(tile: VideoTile, health: String, onMute: () -> Unit, onVolume
                 if (!tile.hasAudio) {
                     Text(t("no stream audio"), color = OverlayDim, fontSize = 10.sp, fontStyle = FontStyle.Italic)
                 }
-                val muteLabel = if (tile.audioMuted) t("Unmute stream audio") else t("Mute stream audio")
+                val muteLabel = if (muted) t("Unmute stream audio") else t("Mute stream audio")
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                     if (tile.hasAudio) {
                         IconAction(
-                            if (tile.audioMuted) DxIcons.SpeakerOff else DxIcons.Speaker,
+                            if (muted) DxIcons.SpeakerOff else DxIcons.Speaker,
                             muteLabel,
                             onMute,
-                            tint = if (tile.audioMuted) Ember.colors.danger else OverlayDim,
+                            tint = if (muted) Ember.colors.danger else OverlayDim,
                             iconSize = 16.dp,
                         )
                     } else {
@@ -210,14 +217,14 @@ private fun Footer(tile: VideoTile, health: String, onMute: () -> Unit, onVolume
                 }
                 SettingsSlider(
                     t("Stream volume (yours only)"),
-                    tile.audioVolume,
+                    volume,
                     0..100,
-                    "${tile.audioVolume}%",
+                    "${volume}%",
                     onVolume,
                     Modifier.widthIn(max = sliderWidth),
-                    enabled = tile.hasAudio && !tile.audioMuted,
+                    enabled = tile.hasAudio && !muted,
                 )
-                Text("${tile.audioVolume}%", color = OverlayDim, fontSize = 10.sp, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = 32.dp))
+                Text("${volume}%", color = OverlayDim, fontSize = 10.sp, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = 32.dp))
             }
         }
     }

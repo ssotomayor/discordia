@@ -86,8 +86,11 @@ fun MessageList(
     val ours = remember { ScrollFlag() }
     val flash = remember { Animatable(0f) }
     var flashId by remember { mutableStateOf<String?>(null) }
-    val allNotes by vm.commandNotes.collectAsStateWithLifecycle()
-    val notes = remember(allNotes, window.channelId) { allNotes.filter { it.channelId == window.channelId } }
+    val notesFlow = remember(window.channelId) { vm.commandNotes(window.channelId) }
+    val notes by notesFlow.collectAsStateWithLifecycle()
+    val jumpFlow = remember(window.channelId) { vm.messageJump(window.channelId) }
+    val pendingJump by jumpFlow.collectAsStateWithLifecycle()
+    val jump = pendingJump?.takeIf { !it.loading }?.messageId?.takeIf { it in keys }
 
     LaunchedEffect(keys.isNotEmpty()) {
         if (placed || keys.isEmpty()) return@LaunchedEffect
@@ -126,8 +129,8 @@ fun MessageList(
     LaunchedEffect(notes.size) {
         if (placed && following && notes.isNotEmpty()) ours.scroll { list.scrollToItem(0) }
     }
-    LaunchedEffect(window.jump, placed) {
-        val target = window.jump ?: return@LaunchedEffect
+    LaunchedEffect(jump, placed) {
+        val target = jump ?: return@LaunchedEffect
         if (!placed) return@LaunchedEffect
         // Private answers sit below the newest row, so a row's place in the list is after them.
         val index = keys.indexOf(target).let { if (it < 0) it else it + notes.size }
@@ -140,7 +143,7 @@ fun MessageList(
                 flash.animateTo(0f, tween(JUMP_FLASH_MILLIS, easing = CSS_EASE_OUT))
             }
         }
-        vm.jumpHandled()
+        vm.jumpDone()
     }
     DisposableEffect(window.channelId) {
         onDispose {

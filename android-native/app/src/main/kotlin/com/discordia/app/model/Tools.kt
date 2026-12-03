@@ -124,53 +124,71 @@ data class Bookmarks(
     val error: Boolean = false,
 )
 
-/** `protocol::Choice`. */
+/** A choice field's option. */
 @Immutable
 data class CommandChoice(val value: String, val label: String)
 
-/** `protocol::ShownWhen`. */
+/** Shown only while [option]'s choice is one of [anyOf]. */
 @Immutable
-data class ShownWhen(val option: String, val anyOf: List<String>)
+data class FieldShownWhen(val option: String, val anyOf: List<String>)
 
-/** `protocol::OptionKind`. */
-sealed interface OptionKind {
-    data class Text(val maxLen: Int) : OptionKind
-    data class Integer(val min: Long, val max: Long) : OptionKind
-    data class Choice(val choices: List<CommandChoice>) : OptionKind
-    data class Members(val min: Int, val max: Int) : OptionKind
+@Immutable
+sealed interface CommandFieldKind {
+    data class Text(val maxLen: Int) : CommandFieldKind
+
+    data class Integer(val min: Long, val max: Long) : CommandFieldKind
+
+    data class Choice(val choices: List<CommandChoice>) : CommandFieldKind
+
+    data class Members(val min: Int, val max: Int) : CommandFieldKind
 }
 
-/** `protocol::CommandOption`. */
 @Immutable
-data class CommandOption(
+data class CommandField(
     val id: String,
     val label: String,
     val description: String,
     val required: Boolean,
-    val kind: OptionKind,
-    val shownWhen: ShownWhen? = null,
+    val kind: CommandFieldKind,
+    val `when`: FieldShownWhen?,
 )
 
-/** `protocol::BotCommand`, offered only where its permission holds (trap 5). */
+/** Empty [fields]: a press runs it at once; otherwise it opens the command dialog ("Label …"). */
 @Immutable
-data class BotCommand(val id: String, val label: String, val description: String, val options: List<CommandOption>)
+data class BotCommandRow(val id: String, val label: String, val description: String, val fields: List<CommandField>)
 
-/** `protocol::ArgValue`. */
-sealed interface ArgValue {
-    data class Text(val text: String) : ArgValue
-    data class Integer(val value: Long) : ArgValue
-    data class Choice(val value: String) : ArgValue
-    data class Members(val pubkeys: List<String>) : ArgValue
-}
-
-/** `protocol::CommandArg`. */
+/** A bot's buttons on its card, only those I may press (trap 5); [usable] is online with a text channel open. */
 @Immutable
-data class CommandArg(val id: String, val value: ArgValue)
+data class BotCommands(
+    val botPubkey: String,
+    val online: Boolean,
+    /** The selected text channel of the guild, where a press runs. */
+    val channelId: String?,
+    val channelName: String?,
+    val usable: Boolean,
+    val commands: List<BotCommandRow>,
+)
 
-/** `protocol::BotCommandSet` for a bot of the selected guild, with its name and whether it is online. */
+/** A field as typed: [value] the raw text or the choice's value, [members] the picked keys. */
 @Immutable
-data class BotCommandSet(val botPubkey: String, val botName: String, val online: Boolean, val commands: List<BotCommand>)
+data class CommandInput(val id: String, val value: String, val members: List<String>)
 
-/** `state::CommandNote`: a bot's private answer, held by this session only. */
+/** [shown] are the field ids to draw for the inputs given; [defaults] where a new dialog starts. */
 @Immutable
-data class CommandNote(val invocationId: String, val botName: String, val channelId: String, val content: String)
+data class CommandDialog(
+    val botName: String,
+    val command: BotCommandRow,
+    val shown: List<String>,
+    val defaults: List<CommandInput>,
+    val online: Boolean,
+    val channelId: String?,
+    val channelName: String?,
+    val runnable: Boolean,
+)
+
+@Immutable
+data class CommandPerson(val pubkey: String, val name: String, val npub: String)
+
+/** A bot's private answer, held by this session only. */
+@Immutable
+data class CommandNoteRow(val invocationId: String, val botPubkey: String, val botName: String, val content: String)

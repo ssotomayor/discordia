@@ -17,6 +17,7 @@ import com.discordia.app.model.Gif
 import com.discordia.app.model.ImageRef
 import com.discordia.app.model.MentionCandidate
 import com.discordia.app.model.MessageCard
+import com.discordia.app.model.MessageJump
 import com.discordia.app.model.MessageRow
 import com.discordia.app.model.MessageSearch
 import com.discordia.app.model.Node
@@ -67,7 +68,8 @@ internal class FakeChat(
     private val histories = HashMap<String, History>()
     private val bookmarkFlow = MutableStateFlow(Bookmarks())
     val bookmarks: StateFlow<Bookmarks> = bookmarkFlow.asStateFlow()
-    private var jump: Pair<String, String>? = null
+    private val jumpFlow = MutableStateFlow<MessageJump?>(null)
+    val jump: StateFlow<MessageJump?> = jumpFlow.asStateFlow()
     private var jumpAt = 0L
     private val recentFlow = MutableStateFlow<List<String>>(emptyList())
     val recent: StateFlow<List<String>> = recentFlow.asStateFlow()
@@ -241,31 +243,38 @@ internal class FakeChat(
 
     /** `ChatView`'s jump effect, run again whenever history changes. */
     fun jumpTo(channelId: String, messageId: String, atMillis: Long) {
-        jump = channelId to messageId
+        jumpFlow.value = MessageJump(channelId, messageId, pageFirstId = "", loading = true)
         jumpAt = atMillis
         stepJump()
     }
 
-    fun jumpHandled() {
-        if (jump != null && flow.value?.jump != null) jump = null
-        publish()
+    fun jumpDone() {
+        if (jumpFlow.value?.loading == false) jumpFlow.value = null
     }
 
     private fun stepJump() {
-        val (channelId, target) = jump ?: return
+        val pending = jumpFlow.value?.takeIf { it.loading } ?: return
+        val channelId = pending.channelId
+        val target = pending.messageId
         val history = histories[channelId]
         val held = history?.rows?.map { it.row.id }.orEmpty()
         val oldest = history?.let { h -> h.rows.getOrNull(h.from)?.row?.createdAtMillis }
         val step = jumpStep(channel?.id == channelId, channelId in dmPeers, held.drop(history?.from ?: 0), oldest, target, jumpAt)
         when (step) {
-            JumpStep.Show, JumpStep.Wait -> publish()
+            JumpStep.Show -> {
+                val shown = held.drop(history?.from ?: 0)
+                val at = shown.indexOf(target)
+                jumpFlow.value = pending.copy(pageFirstId = shown.getOrElse(at - at % PAGE) { target }, loading = false)
+                publish()
+            }
+            JumpStep.Wait -> publish()
             JumpStep.GiveUp -> {
-                jump = null
+                jumpFlow.value = null
                 publish()
             }
             is JumpStep.Fetch -> {
                 if (history == null || history.from == 0) {
-                    jump = null
+                    jumpFlow.value = null
                     return
                 }
                 history.from = (history.from - PAGE).coerceAtLeast(0)
@@ -481,8 +490,7 @@ internal class FakeChat(
         val history = histories[open.id] ?: return
         val myKey = me()?.first
         val rows = history.rows.drop(history.from).map { stored -> dress(stored, myKey) }
-        val target = jump?.takeIf { it.first == open.id }?.second?.takeIf { id -> rows.any { it.id == id } }
-        flow.value = windowOf(open, loading = false, rows, history.from > 0, history.firstUnread, history.unread).copy(jump = target)
+        flow.value = windowOf(open, loading = false, rows, history.from > 0, history.firstUnread, history.unread)
     }
 
     /** What the real core computes per viewer: reactions as mine and names, permissions, bookmarks. */

@@ -67,12 +67,11 @@ import com.discordia.app.ui.components.TouchTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** Add guild's tabs; the Discord import is a later step, so its tab is not here yet. */
-private enum class HubTab { Create, Explore }
+private enum class HubTab { Create, Explore, Discord }
 
 /**
- * `AddGuildDialog`: create a guild, browse this host's public ones, or join by code. It cannot be
- * closed while a request waits, and closes once the guild is in, or the rules prompt asks.
+ * `AddGuildDialog`: create a guild, browse this host's public ones, join by code, or import from
+ * Discord. It cannot be closed while a request waits or an import runs, and closes once the guild is in.
  */
 @Composable
 fun AddGuildSheet(core: Core, onClose: () -> Unit) {
@@ -91,11 +90,21 @@ fun AddGuildSheet(core: Core, onClose: () -> Unit) {
         if (hub.finished == null) fresh = true else if (fresh) onClose()
     }
     val scope = rememberCoroutineScope()
-    val close: () -> Unit = { if (!hub.busy) onClose() }
+    val discord by core.discordImport.collectAsStateWithLifecycle()
+    var discordOpened by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(tab) {
+        if (tab == HubTab.Discord && !discordOpened) {
+            core.openDiscordImport()
+            discordOpened = true
+        }
+    }
+    val locked = hub.busy || discord.locked
+    // Closing forgets the token, as the panel's unmount did; a running import refuses it.
+    val close: () -> Unit = { if (!locked) scope.launch { if (core.closeDiscordImport()) onClose() } }
     BackEntry(BackPriority.OVERLAY, onBack = close)
     HubFrame(onDismiss = close) {
-        Header(locked = hub.busy, onClose = close)
-        Tabs(tab, locked = hub.busy) { next ->
+        Header(locked = locked, onClose = close)
+        Tabs(tab, locked = locked) { next ->
             tab = next
             hiddenError = hub.error
             if (next == HubTab.Explore && !hub.catalogLoaded) scope.launch { core.browseGuilds(more = false) }
@@ -106,8 +115,25 @@ fun AddGuildSheet(core: Core, onClose: () -> Unit) {
         ) {
             hub.error?.takeIf { it != hiddenError }?.let { ErrorBox(it) }
             when (tab) {
-                HubTab.Create -> CreatePanel(core, hub, scope)
-                HubTab.Explore -> ExplorePanel(core, hub, filter, { filter = it }, scope)
+                HubTab.Create -> CreatePanel(core, hub, locked, scope)
+                HubTab.Explore -> ExplorePanel(core, hub, locked, filter, { filter = it }, scope)
+                HubTab.Discord -> DiscordImportPanel(
+                    discord,
+                    DiscordActions(
+                        onToken = core::setDiscordToken,
+                        onFind = core::findDiscordServers,
+                        onChoose = { id -> scope.launch { core.chooseDiscordServer(id) } },
+                        onBack = core::discordImportBack,
+                        onStart = core::startDiscordImport,
+                        onOpenGuild = {
+                            val made = discord.guildId
+                            core.openImportedGuild()
+                            made?.let { core.selectGuild(it) }
+                            onClose()
+                        },
+                        onClose = close,
+                    ),
+                )
             }
         }
     }
@@ -176,6 +202,7 @@ private fun Tabs(current: HubTab, locked: Boolean, onSelect: (HubTab) -> Unit) {
                 val label = when (choice) {
                     HubTab.Create -> t("Create")
                     HubTab.Explore -> t("Explore")
+                    HubTab.Discord -> LocalI18n.current.label("Discord")
                 }
                 HubButton(
                     label,
@@ -207,9 +234,9 @@ private fun ErrorBox(message: String) {
 }
 
 @Composable
-private fun CreatePanel(core: Core, hub: GuildHub, scope: CoroutineScope) {
+private fun CreatePanel(core: Core, hub: GuildHub, locked: Boolean, scope: CoroutineScope) {
     var name by rememberSaveable { mutableStateOf("") }
-    val canCreate = !hub.busy && hub.ready && name.isNotBlank()
+    val canCreate = !locked && hub.ready && name.isNotBlank()
     val create: () -> Unit = { if (canCreate) scope.launch { core.createGuild(name) } }
     PanelHeading(t("Your own guild"))
     Description(t("Create a new space on this server. You can set its picture, channels and permissions afterwards."))
@@ -232,10 +259,10 @@ private fun CreatePanel(core: Core, hub: GuildHub, scope: CoroutineScope) {
 }
 
 @Composable
-private fun ExplorePanel(core: Core, hub: GuildHub, filter: String, onFilter: (String) -> Unit, scope: CoroutineScope) {
+private fun ExplorePanel(core: Core, hub: GuildHub, locked: Boolean, filter: String, onFilter: (String) -> Unit, scope: CoroutineScope) {
     val colors = Ember.colors
     val i18n = LocalI18n.current
-    val idle = !hub.busy && !hub.catalogLoading && hub.ready
+    val idle = !locked && !hub.catalogLoading && hub.ready
     PanelHeading(t("Find your next guild"))
     Description(t("Browse public guilds on this host, or join with an invite code."))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -252,7 +279,7 @@ private fun ExplorePanel(core: Core, hub: GuildHub, filter: String, onFilter: (S
             )
         }
         for (entry in hub.catalog) {
-            CatalogRow(entry, i18n.plural("{0} member", "{0} members", entry.memberCount), enabled = !hub.busy && hub.ready) {
+            CatalogRow(entry, i18n.plural("{0} member", "{0} members", entry.memberCount), enabled = !locked && hub.ready) {
                 scope.launch { core.joinGuild(entry.id) }
             }
         }
@@ -261,16 +288,16 @@ private fun ExplorePanel(core: Core, hub: GuildHub, filter: String, onFilter: (S
         }
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
-    InviteForm(core, hub, scope)
+    InviteForm(core, hub, locked, scope)
     if (hub.busy) {
         Description(t("Waiting for the server…"), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
 }
 
 @Composable
-private fun InviteForm(core: Core, hub: GuildHub, scope: CoroutineScope) {
+private fun InviteForm(core: Core, hub: GuildHub, locked: Boolean, scope: CoroutineScope) {
     var code by rememberSaveable { mutableStateOf("") }
-    val canJoin = !hub.busy && hub.ready && code.isNotBlank()
+    val canJoin = !locked && hub.ready && code.isNotBlank()
     val join: () -> Unit = { if (canJoin) scope.launch { core.joinByInvite(code.trim()) } }
     FieldLabel(t("Have an invite code?"))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

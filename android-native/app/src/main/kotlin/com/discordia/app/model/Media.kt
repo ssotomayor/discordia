@@ -30,13 +30,15 @@ data class VideoTile(
     val quality: String = "",
     /** `screen_viewer_names` for a screen. */
     val viewers: List<String> = emptyList(),
-    /** `stream_has_audio`, `stream_volumes` and `stream_muted` for a screen. */
+    /** `stream_has_audio` for a screen; its level and mute are [StreamAudio]'s. */
     val hasAudio: Boolean = false,
-    val audioVolume: Int = 100,
-    val audioMuted: Boolean = false,
     /** `sender_evidence`, in kbit/s; null when the broadcaster reports nothing. */
     val broadcaster: BroadcasterRates? = null,
 )
+
+/** A watched stream's audio on this device only; [gain] is what playback applies, 0 when unwatched, muted or deafened. */
+@Immutable
+data class StreamAudio(val pubkey: String, val name: String, val volume: Int, val muted: Boolean, val gain: Float)
 
 @Immutable
 data class BroadcasterRates(val sentKbps: Int?, val allocatedKbps: Int?, val budgetKbps: Int?)

@@ -41,12 +41,23 @@ data class ChatWindow(
     val polls: Boolean = false,
     /** `ManageGuild` here: the File limits tool. */
     val manageGuild: Boolean = false,
-    /** `message_jump`'s target once it is among [rows]; the list scrolls to it, then [com.discordia.app.core.Core.jumpHandled]. */
-    val jump: String? = null,
 ) {
     /** `file_guild`: the attach menu's File item has the stickers' condition. */
     val files: Boolean get() = stickers
 }
+
+/**
+ * A jump to a message (search, pins, a reply's quote) in this channel: [loading] while older pages
+ * are fetched, then the row is held: scroll to it and highlight it, then `jumpDone`.
+ */
+@Immutable
+data class MessageJump(
+    val channelId: String,
+    val messageId: String,
+    /** The first row of its page of 50. */
+    val pageFirstId: String,
+    val loading: Boolean,
+)
 
 @Immutable
 data class MessageRow(

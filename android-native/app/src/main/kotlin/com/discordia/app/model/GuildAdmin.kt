@@ -201,7 +201,10 @@ data class SettingsLimits(
     val shortcodeChars: Int,
     val maxSounds: Int,
     val soundBytes: Long,
-    val soundSecs: Int,
+    /** The length cap; 5.5 s is 5500. */
+    val soundMillis: Int,
+    /** The cap as the soundboard's hint writes it ("5.5"). */
+    val soundSecsText: String,
     val soundNameChars: Int,
 )
 

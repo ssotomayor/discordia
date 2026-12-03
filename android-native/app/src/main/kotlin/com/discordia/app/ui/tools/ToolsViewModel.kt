@@ -9,7 +9,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.discordia.app.core.Core
 import com.discordia.app.core.Platform
-import com.discordia.app.model.BotCommand
+import com.discordia.app.model.BotCommandRow
+import com.discordia.app.model.BotCommands
+import com.discordia.app.model.CommandDialog
+import com.discordia.app.model.CommandPerson
 import com.discordia.app.model.CroppedImage
 import com.discordia.app.model.MessageRow
 import com.discordia.app.ui.chat.STORED_IMAGE_EXTENSIONS
@@ -28,8 +31,8 @@ sealed interface EventPane {
     data class Edit(val eventId: String) : EventPane
 }
 
-/** `CommandForm`: a command whose fields are being filled in. */
-data class CommandForm(val botPubkey: String, val command: String)
+/** A command whose fields are being filled in. */
+data class CommandForm(val guildId: String, val botPubkey: String, val commandId: String)
 
 /**
  * The chat header's tools panel and the dialogs they and the composer open, which mount at the
@@ -75,8 +78,17 @@ class ToolsViewModel(
         private set
     var commandPicked by mutableStateOf(restorePicked())
         private set
+
+    /** Who a picked key is, for its chip: the core lists only who is not picked yet. */
+    var pickedNames by mutableStateOf(restoreNames())
+        private set
+    var commandDialog by mutableStateOf<CommandDialog?>(null)
+        private set
     var commandError by mutableStateOf<String?>(null)
         private set
+    private var dialogJob: Job? = null
+    private var watchedForm: CommandForm? = null
+    private var watchJob: Job? = null
 
     // The header's tools.
 
@@ -125,7 +137,7 @@ class ToolsViewModel(
 
     /** A result's time: the conversation jumps to it, and the panel closes. */
     fun jumpTo(row: MessageRow) {
-        core.jumpTo(row.channelId, row.id, row.createdAtMillis)
+        core.jumpToMessage(row.channelId, row.id, row.createdAtMillis)
         storePanel(null)
     }
 
@@ -227,47 +239,94 @@ class ToolsViewModel(
 
     // Bot commands.
 
-    /** A command with no fields runs at once; one with fields opens its form, required choices on their first value. */
-    fun press(guildId: String, channelId: String, botPubkey: String, command: BotCommand) {
-        core.closeProfile()
-        if (command.options.isEmpty()) {
-            core.invokeCommand(guildId, channelId, botPubkey, command.id, emptyList())
+    /** A command with no fields runs at once; one with fields opens its dialog where the core says it starts. */
+    fun press(guildId: String, commands: BotCommands, command: BotCommandRow) {
+        if (command.fields.isEmpty()) {
+            val channelId = commands.channelId ?: return
+            viewModelScope.launch { core.invokeCommand(guildId, channelId, commands.botPubkey, command.id, emptyList()) }
             return
         }
-        storeForm(CommandForm(botPubkey, command.id))
-        storeValues(firstChoices(command))
+        core.closeProfile()
+        val form = CommandForm(guildId, commands.botPubkey, command.id)
+        storeForm(form)
+        storeValues(emptyMap())
         storePicked(emptyMap())
+        storeNames(emptyMap())
         commandError = null
+        commandDialog = null
+        viewModelScope.launch {
+            val dialog = core.commandDialog(guildId, commands.botPubkey, command.id, emptyList()) ?: return@launch
+            if (commandForm != form) return@launch
+            storeValues(dialog.defaults.associate { it.id to it.value })
+            refreshDialog()
+        }
     }
 
-    fun editValue(optionId: String, value: String) = storeValues(commandValues + (optionId to value))
+    /** The open dialog follows the bot coming online or a text channel opening, until it closes. */
+    fun watchCommand(form: CommandForm) {
+        if (watchedForm == form) return
+        watchJob?.cancel()
+        watchedForm = form
+        watchJob = viewModelScope.launch { core.botCommands(form.guildId, form.botPubkey).collect { refreshDialog() } }
+    }
 
-    fun editPicked(optionId: String, pubkeys: List<String>) = storePicked(commandPicked + (optionId to pubkeys))
+    fun editValue(fieldId: String, value: String) {
+        storeValues(commandValues + (fieldId to value))
+        refreshDialog()
+    }
 
-    fun runCommand(guildId: String, channelId: String, command: BotCommand) {
+    fun editPicked(fieldId: String, person: CommandPerson?, pubkeys: List<String>) {
+        storePicked(commandPicked + (fieldId to pubkeys))
+        person?.let { storeNames(pickedNames + (it.pubkey to it.name)) }
+        refreshDialog()
+    }
+
+    suspend fun commandPeople(query: String, picked: List<String>): List<CommandPerson> {
+        val form = commandForm ?: return emptyList()
+        return core.commandPeople(form.guildId, query, picked)
+    }
+
+    fun runCommand() {
         val form = commandForm ?: return
-        buildArgs(command, commandValues, commandPicked)
-            .onSuccess {
-                core.invokeCommand(guildId, channelId, form.botPubkey, command.id, it)
-                closeCommand()
-            }
-            .onFailure { commandError = it.message }
+        val channelId = commandDialog?.channelId ?: return
+        val inputs = commandInputs(commandValues, commandPicked)
+        viewModelScope.launch {
+            core.invokeCommand(form.guildId, channelId, form.botPubkey, form.commandId, inputs)
+                .onSuccess { if (commandForm == form) closeCommand() }
+                .onFailure { commandError = it.message }
+        }
     }
 
     fun closeCommand() {
+        dialogJob?.cancel()
+        watchJob?.cancel()
+        watchedForm = null
         storeForm(null)
         storeValues(emptyMap())
         storePicked(emptyMap())
+        storeNames(emptyMap())
+        commandDialog = null
         commandError = null
+    }
+
+    private fun refreshDialog() {
+        val form = commandForm ?: return
+        val inputs = commandInputs(commandValues, commandPicked)
+        dialogJob?.cancel()
+        dialogJob = viewModelScope.launch {
+            val next = core.commandDialog(form.guildId, form.botPubkey, form.commandId, inputs)
+            if (commandForm != form) return@launch
+            if (next == null) closeCommand() else commandDialog = next
+        }
     }
 
     private fun storeForm(form: CommandForm?) {
         commandForm = form
-        saved[FORM] = form?.let { arrayListOf(it.botPubkey, it.command) }
+        saved[FORM] = form?.let { arrayListOf(it.guildId, it.botPubkey, it.commandId) }
     }
 
     private fun restoreForm(): CommandForm? =
-        saved.get<ArrayList<String>>(FORM)?.takeIf { it.size == 2 }?.let { CommandForm(it[0], it[1]) }
+        saved.get<ArrayList<String>>(FORM)?.takeIf { it.size == 3 }?.let { CommandForm(it[0], it[1], it[2]) }
 
     private fun storeValues(values: Map<String, String>) {
         commandValues = values
@@ -288,6 +347,14 @@ class ToolsViewModel(
             parts.first() to parts.drop(1)
         }.orEmpty()
 
+    private fun storeNames(names: Map<String, String>) {
+        pickedNames = names
+        saved[NAMES] = names.flatMapTo(ArrayList<String>()) { (k, v) -> listOf(k, v) }
+    }
+
+    private fun restoreNames(): Map<String, String> =
+        saved.get<ArrayList<String>>(NAMES)?.chunked(2)?.filter { it.size == 2 }?.associate { it[0] to it[1] }.orEmpty()
+
     private companion object {
         const val PANEL = "toolPanel"
         const val PANEL_CHANNEL = "toolChannel"
@@ -299,6 +366,7 @@ class ToolsViewModel(
         const val FORM = "commandForm"
         const val VALUES = "commandValues"
         const val PICKED = "commandPicked"
+        const val NAMES = "commandNames"
 
         /** Not a hex key's character, nor an option id's in practice. */
         const val SEPARATOR = "\u0000"

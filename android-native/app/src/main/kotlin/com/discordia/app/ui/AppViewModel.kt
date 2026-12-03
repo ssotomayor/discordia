@@ -9,6 +9,8 @@ import com.discordia.app.DiscordiaApp
 import com.discordia.app.core.Core
 import com.discordia.app.core.Platform
 import com.discordia.app.i18n.Language
+import com.discordia.app.ui.agents.AgentsViewModel
+import com.discordia.app.ui.apps.IntegrationsViewModel
 import com.discordia.app.ui.appearance.AppearanceViewModel
 import com.discordia.app.ui.call.CallViewModel
 import com.discordia.app.ui.chat.ChatViewModel
@@ -18,6 +20,7 @@ import com.discordia.app.ui.home.AccountViewModel
 import com.discordia.app.ui.home.HomeViewModel
 import com.discordia.app.ui.identity.IdentitySetupViewModel
 import com.discordia.app.ui.profile.ProfileViewModel
+import com.discordia.app.ui.server.ServerSettingsViewModel
 import com.discordia.app.ui.settings.SettingsViewModel
 import com.discordia.app.ui.tools.ToolsViewModel
 import com.discordia.app.ui.voice.VoiceViewModel
@@ -93,6 +96,12 @@ class AppViewModel(val core: Core, val platform: Platform) : ViewModel() {
                 val app = this[APPLICATION_KEY] as DiscordiaApp
                 GuildSettingsViewModel(app.core, app.platform, createSavedStateHandle())
             }
+            initializer { IntegrationsViewModel((this[APPLICATION_KEY] as DiscordiaApp).core, createSavedStateHandle()) }
+            initializer {
+                val app = this[APPLICATION_KEY] as DiscordiaApp
+                AgentsViewModel(app.core, app.platform, createSavedStateHandle())
+            }
+            initializer { ServerSettingsViewModel((this[APPLICATION_KEY] as DiscordiaApp).core, createSavedStateHandle()) }
         }
     }
 }

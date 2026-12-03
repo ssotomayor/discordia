@@ -6,10 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.discordia.app.model.BotCommandSet
 import com.discordia.app.nav.BackEntry
 import com.discordia.app.nav.BackPriority
-import com.discordia.app.ui.workspace.npubOf
 
 /**
  * The poll, events, saved-messages and command dialogs, over every screen as `workspace.rs` and
@@ -22,10 +20,7 @@ fun ToolDialogs(tools: ToolsViewModel, onImage: (String) -> Unit) {
     val identity by core.activeIdentity.collectAsStateWithLifecycle()
     val events by core.guildEvents.collectAsStateWithLifecycle()
     val channels by core.channels.collectAsStateWithLifecycle()
-    val members by core.members.collectAsStateWithLifecycle()
-    val selection by core.selection.collectAsStateWithLifecycle()
     val bookmarks by core.bookmarks.collectAsStateWithLifecycle()
-    val commands by core.botCommands.collectAsStateWithLifecycle()
     val inSession = session != null
 
     tools.pollChannel?.let { channelId ->
@@ -85,31 +80,28 @@ fun ToolDialogs(tools: ToolsViewModel, onImage: (String) -> Unit) {
     }
 
     tools.commandForm?.let { form ->
-        val set: BotCommandSet? = commands.firstOrNull { it.botPubkey == form.botPubkey }
-        val command = set?.commands?.firstOrNull { it.id == form.command }
-        val guildId = selection.guildId
         if (!inSession) {
             LaunchedEffect(Unit) { tools.closeCommand() }
-        } else if (set != null && command != null && guildId != null) {
-            val channel = commandChannel(selection, channels)
-            val people = remember(members) { members.filter { !it.bot }.map { Person(it.pubkey, it.name, npubOf(it.pubkey)) } }
+        } else {
+            LaunchedEffect(form) { tools.watchCommand(form) }
             BackEntry(BackPriority.OVERLAY) { tools.closeCommand() }
-            key(form) {
-                CommandDialog(
-                    set,
-                    command,
-                    channel?.name,
-                    people,
-                    tools.commandValues,
-                    tools.commandPicked,
-                    tools.commandError,
-                    CommandActions(
-                        onValue = tools::editValue,
-                        onPicked = tools::editPicked,
-                        onRun = { channel?.let { tools.runCommand(guildId, it.id, command) } },
-                        onClose = tools::closeCommand,
-                    ),
-                )
+            tools.commandDialog?.let { dialog ->
+                key(form) {
+                    BotCommandDialog(
+                        dialog,
+                        tools.commandValues,
+                        tools.commandPicked,
+                        tools.pickedNames,
+                        tools.commandError,
+                        CommandActions(
+                            onValue = tools::editValue,
+                            onPicked = tools::editPicked,
+                            search = { query, picked -> tools.commandPeople(query, picked) },
+                            onRun = tools::runCommand,
+                            onClose = tools::closeCommand,
+                        ),
+                    )
+                }
             }
         }
     }

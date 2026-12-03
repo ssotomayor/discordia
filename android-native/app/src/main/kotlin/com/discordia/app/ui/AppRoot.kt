@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,8 @@ import com.discordia.app.theme.DiscordiaTheme
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.ShellColors
 import com.discordia.app.theme.UiSizes
+import com.discordia.app.ui.agents.AgentsSheet
+import com.discordia.app.ui.agents.AgentsViewModel
 import com.discordia.app.ui.chat.ImageViewer
 import com.discordia.app.ui.chat.ImageViewerModel
 import com.discordia.app.ui.chat.ViewerTarget
@@ -59,6 +62,7 @@ fun AppRoot(vm: AppViewModel, setup: IdentitySetupViewModel, catalog: Catalog?) 
     val viewer: ImageViewerModel = viewModel(factory = AppViewModel.Factory)
     val settings: SettingsViewModel = viewModel(factory = AppViewModel.Factory)
     val tools: ToolsViewModel = viewModel(factory = AppViewModel.Factory)
+    val agents: AgentsViewModel = viewModel(factory = AppViewModel.Factory)
     val language by vm.language.collectAsStateWithLifecycle()
     val identity by vm.identity.collectAsStateWithLifecycle()
     val session by vm.session.collectAsStateWithLifecycle()
@@ -115,6 +119,9 @@ fun AppRoot(vm: AppViewModel, setup: IdentitySetupViewModel, catalog: Catalog?) 
                             }
                         }
                         ToolDialogs(tools) { viewer.open(ViewerTarget.Media(it)) }
+                        if (agents.open) {
+                            if (account != null) AgentsSheet(agents) else LaunchedEffect(Unit) { agents.close() }
+                        }
                         if (settingsOpen && account != null) {
                             SettingsScreen(settings, language, vm::setLanguage, commands, onClose = { settingsOpen = false })
                         }

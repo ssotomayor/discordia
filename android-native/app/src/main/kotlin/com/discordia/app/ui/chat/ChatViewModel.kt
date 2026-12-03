@@ -446,14 +446,15 @@ class ChatViewModel(
     }
     /** The original is older than the reply, so the reply's time bounds the search. */
     fun jumpToQuoted(row: MessageRow) {
-        row.reply?.let { core.jumpTo(row.channelId, it.messageId, row.createdAtMillis) }
+        row.reply?.let { core.jumpToMessage(row.channelId, it.messageId, row.createdAtMillis) }
     }
 
-    fun jumpHandled() = core.jumpHandled()
+    fun messageJump(channelId: String) = core.messageJump(channelId)
+    fun jumpDone() = core.jumpDone()
     fun vote(row: MessageRow, choices: List<Int>) = core.votePoll(row.channelId, row.id, choices)
     fun endPoll(row: MessageRow) = core.closePoll(row.channelId, row.id)
     fun dismissNote(invocationId: String) = core.dismissCommandNote(invocationId)
-    val commandNotes = core.commandNotes
+    fun commandNotes(channelId: String) = core.commandNotes(channelId)
     fun copy(row: MessageRow) = platform.copyText(row.content)
     fun openLink(url: String) = platform.openExternal(url)
     fun loadOlder(channelId: String) = core.loadOlder(channelId)

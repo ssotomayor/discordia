@@ -98,9 +98,8 @@ import com.discordia.app.ui.media.mediaPanelVisible
 import com.discordia.app.ui.media.mediaStarted
 import com.discordia.app.ui.voice.SignalInfo
 import com.discordia.app.ui.voice.SoundboardPopover
-import com.discordia.app.ui.tools.BotCommandsSection
+import com.discordia.app.ui.tools.BotCommandsFor
 import com.discordia.app.ui.tools.ToolsViewModel
-import com.discordia.app.ui.tools.commandChannel
 import com.discordia.app.ui.voice.VoiceInviteDialog
 import com.discordia.app.model.GuildTab
 import com.discordia.app.ui.guild.AddGuildSheet
@@ -108,6 +107,11 @@ import com.discordia.app.ui.guild.GuildAccentDialog
 import com.discordia.app.ui.guild.GuildInviteDialog
 import com.discordia.app.ui.guild.GuildSettingsSheet
 import com.discordia.app.ui.guild.GuildSettingsViewModel
+import com.discordia.app.ui.agents.AgentsViewModel
+import com.discordia.app.ui.apps.IntegrationsSheet
+import com.discordia.app.ui.apps.IntegrationsViewModel
+import com.discordia.app.ui.server.ServerSettingsSheet
+import com.discordia.app.ui.server.ServerSettingsViewModel
 import com.discordia.app.ui.voice.VoiceMenu
 import com.discordia.app.ui.voice.VoiceMenuActions
 import com.discordia.app.ui.voice.VoiceViewModel
@@ -133,6 +137,8 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
     val appearance by core.appearance.collectAsStateWithLifecycle()
 
     val appearanceVm: AppearanceViewModel = viewModel(factory = AppViewModel.Factory)
+    val agents: AgentsViewModel = viewModel(factory = AppViewModel.Factory)
+    val serverSettings: ServerSettingsViewModel = viewModel(factory = AppViewModel.Factory)
     val profile: ProfileViewModel = viewModel(factory = AppViewModel.Factory)
     val calls: VoiceViewModel = viewModel(factory = AppViewModel.Factory)
     val channels by core.channels.collectAsStateWithLifecycle()
@@ -263,13 +269,16 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
                             MoreAction.Settings -> onOpenSettings()
                             MoreAction.Appearance -> appearanceVm.show(true)
                             MoreAction.Connection -> openConnection()
-                            // Agents and Server Settings arrive with phase 8 (#566).
-                            MoreAction.Agents, MoreAction.ServerSettings -> Unit
+                            MoreAction.Agents -> agents.show()
+                            MoreAction.ServerSettings -> serverSettings.show()
                         }
                     },
                 )
             }
-            WorkspaceOverlays(workspace, calls, guilds, selection, navReach = NAV_HEIGHT + navInset)
+            WorkspaceOverlays(workspace, calls, guilds, selection, navReach = NAV_HEIGHT + navInset, onManageAgents = agents::show)
+            if (serverSettings.open) {
+                if (session.isOperator) ServerSettingsSheet(serverSettings) else LaunchedEffect(Unit) { serverSettings.close() }
+            }
             if (appearanceVm.open) AppearanceSheet(appearanceVm, navReach = NAV_HEIGHT + navInset)
             ProfileEditor(profile)
             chat.stickerCrop?.let { crop ->
@@ -300,6 +309,7 @@ private fun WorkspaceOverlays(
     guilds: List<Guild>,
     selection: Selection,
     navReach: Dp,
+    onManageAgents: () -> Unit,
 ) {
     val core = vm.core
     val channels by core.channels.collectAsStateWithLifecycle()
@@ -312,9 +322,9 @@ private fun WorkspaceOverlays(
     val toast by core.errorToast.collectAsStateWithLifecycle()
     val occupants by core.voiceOccupants.collectAsStateWithLifecycle()
     val video by core.video.collectAsStateWithLifecycle()
-    val commandSets by core.botCommands.collectAsStateWithLifecycle()
     val tools: ToolsViewModel = viewModel(factory = AppViewModel.Factory)
     val guildSettings: GuildSettingsViewModel = viewModel(factory = AppViewModel.Factory)
+    val integrations: IntegrationsViewModel = viewModel(factory = AppViewModel.Factory)
     var origin by remember { mutableStateOf(Offset.Zero) }
     val close = { vm.show(null) }
     val openSettings = { guildId: String, tab: GuildTab ->
@@ -445,6 +455,10 @@ private fun WorkspaceOverlays(
                             onInvite = { vm.show(Overlay.Invite(guild.id)) },
                             onAccent = { vm.show(Overlay.Accent(guild.id)) },
                             onSettings = { openSettings(guild.id, GuildTab.Overview) },
+                            onIntegrations = {
+                                integrations.open(guild.id)
+                                vm.show(Overlay.Integrations(guild.id))
+                            },
                             onRoles = { openSettings(guild.id, GuildTab.Roles) },
                             onMute = {
                                 core.setGuildMuted(guild.id, it)
@@ -522,6 +536,12 @@ private fun WorkspaceOverlays(
                     close()
                 }
             }
+            is Overlay.Integrations -> key(overlay.guildId) {
+                IntegrationsSheet(integrations, overlay.guildId, onManageAgents = onManageAgents) {
+                    integrations.close()
+                    close()
+                }
+            }
             is Overlay.Accent -> {
                 val guild = guilds.firstOrNull { it.id == overlay.guildId }
                 if (guild == null) {
@@ -564,13 +584,9 @@ private fun WorkspaceOverlays(
                 },
                 onClose = core::closeProfile,
             ) {
-                val set = commandSets.firstOrNull { it.botPubkey == card.pubkey }
                 val guildId = selection.guildId
-                if (set != null && guildId != null) {
-                    val channel = commandChannel(selection, channels)
-                    BotCommandsSection(set, channel?.name) { command ->
-                        channel?.let { tools.press(guildId, it.id, set.botPubkey, command) }
-                    }
+                if (guildId != null) {
+                    BotCommandsFor(core, guildId, card.pubkey) { commands, command -> tools.press(guildId, commands, command) }
                 }
             }
         }

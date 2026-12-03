@@ -58,6 +58,7 @@ import com.discordia.app.i18n.t
 import com.discordia.app.model.Identity
 import com.discordia.app.model.RelayCount
 import com.discordia.app.nav.BackEntry
+import com.discordia.app.ui.agents.AgentsViewModel
 import com.discordia.app.nav.BackPriority
 import com.discordia.app.theme.DisplayFamily
 import com.discordia.app.theme.DisplayTracking
@@ -82,6 +83,7 @@ fun HomeScreen(vm: AppViewModel, identity: Identity, onOpenSettings: () -> Unit)
     val home: HomeViewModel = viewModel(factory = AppViewModel.Factory)
     val account: AccountViewModel = viewModel(factory = AppViewModel.Factory)
     val calls: CallViewModel = viewModel(factory = AppViewModel.Factory)
+    val agents: AgentsViewModel = viewModel(factory = AppViewModel.Factory)
     val core = home.core
     val relays by vm.relays.collectAsStateWithLifecycle()
     val dms by core.dms.collectAsStateWithLifecycle()
@@ -115,6 +117,7 @@ fun HomeScreen(vm: AppViewModel, identity: Identity, onOpenSettings: () -> Unit)
                 unread = unreadTotal(dms),
                 social = home.social,
                 onRelays = { relayDetail = !relayDetail },
+                onAgents = agents::show,
                 onSocial = {
                     home.showAccount(false)
                     home.showSocial(!home.social)
@@ -205,6 +208,7 @@ private fun TopBar(
     unread: Int,
     social: Boolean,
     onRelays: () -> Unit,
+    onAgents: () -> Unit,
     onSocial: () -> Unit,
     onSettings: () -> Unit,
     onAccount: () -> Unit,
@@ -227,7 +231,7 @@ private fun TopBar(
         RelayPill(relays, onRelays, Modifier.padding(start = 3.dp))
         Box(Modifier.weight(1f))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            ToolButton(t("Agents"), onClick = ::agentsSeam) {
+            ToolButton(t("Agents"), onClick = onAgents) {
                 Icon(DxIcons.Bot, contentDescription = null, tint = colors.mobileMuted, modifier = Modifier.size(19.dp))
             }
             val socialLabel = if (unread > 0) t("Social") + " $unread" else t("Social")
@@ -249,9 +253,6 @@ private fun TopBar(
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(colors.mobileLine))
 }
-
-// The agents dialog arrives with its phase (#566).
-private fun agentsSeam() = Unit
 
 @Composable
 private fun RelayPill(relays: RelayCount, onClick: () -> Unit, modifier: Modifier = Modifier) {

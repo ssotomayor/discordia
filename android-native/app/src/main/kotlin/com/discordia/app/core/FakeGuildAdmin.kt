@@ -613,7 +613,7 @@ internal class FakeGuildAdmin(
     /** A catalog entry, or a guild only an invite reaches; [owner] indexes the fake's people. */
     private data class Listed(val id: String, val name: String, val icon: String?, val members: Int, val owner: Int, val rules: String? = null)
 
-    private companion object {
+    companion object {
         const val CODE_FETCH = 600L
         const val SOUNDS_FETCH = 1_200L
         const val REQUEST = 900L
@@ -650,7 +650,8 @@ internal class FakeGuildAdmin(
             shortcodeChars = MAX_SHORTCODE,
             maxSounds = MAX_SOUNDS,
             soundBytes = SOUND_BYTES,
-            soundSecs = 5,
+            soundMillis = 5_500,
+            soundSecsText = "5.5",
             soundNameChars = SOUND_NAME_CHARS,
         )
 
