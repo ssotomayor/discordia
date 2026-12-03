@@ -119,38 +119,40 @@ private fun ValueRow(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val style = TextStyle(color = if (editable) colors.text else colors.textMuted, fontFamily = MonoFamily, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.End)
+    val box = Modifier
+        .widthIn(min = 96.dp)
+        .heightIn(min = TouchTarget)
+        .clip(shape)
+        .then(if (editable) Modifier.background(colors.panel2).border(1.dp, if (focused) colors.accent else colors.borderStrong, shape) else Modifier)
+        .padding(horizontal = 10.dp)
+    val unitText = @Composable { Text(unit, color = colors.textDim, fontFamily = MonoFamily, fontSize = 11.sp) }
     GroupedRow(title = title, icon = icon, minHeight = 60.dp) {
-        Row(
-            Modifier
-                .widthIn(min = 96.dp)
-                .heightIn(min = TouchTarget)
-                .clip(shape)
-                .then(if (editable) Modifier.background(colors.panel2).border(1.dp, if (focused) colors.accent else colors.borderStrong, shape) else Modifier)
-                .padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
-        ) {
-            if (!editable) {
+        if (!editable) {
+            Row(box, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
                 Text(value, style = style)
-            } else {
-                BasicTextField(
-                    value = value,
-                    onValueChange = { typed -> onChange(typed.filter { it in '0'..'9' || (decimal && (it == '.' || it == ',')) }) },
-                    modifier = Modifier.width(64.dp).semantics { contentDescription = title },
-                    textStyle = style,
-                    cursorBrush = SolidColor(colors.accent),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
-                    interactionSource = interaction,
-                    decorationBox = { field ->
-                        Box(contentAlignment = Alignment.CenterEnd) {
+                unitText()
+            }
+        } else {
+            // The box is the field itself, so all 48 dp of it take the tap.
+            BasicTextField(
+                value = value,
+                onValueChange = { typed -> onChange(typed.filter { it in '0'..'9' || (decimal && (it == '.' || it == ',')) }) },
+                modifier = box.semantics { contentDescription = title },
+                textStyle = style,
+                cursorBrush = SolidColor(colors.accent),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
+                interactionSource = interaction,
+                decorationBox = { field ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
+                        Box(Modifier.width(64.dp), contentAlignment = Alignment.CenterEnd) {
                             if (value.isEmpty() && placeholder != null) Text(placeholder, style = style, color = colors.textDim, maxLines = 1)
                             field()
                         }
-                    },
-                )
-            }
-            Text(unit, color = colors.textDim, fontFamily = MonoFamily, fontSize = 11.sp)
+                        unitText()
+                    }
+                },
+            )
         }
     }
 }

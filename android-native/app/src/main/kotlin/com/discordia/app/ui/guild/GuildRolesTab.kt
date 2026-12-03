@@ -134,7 +134,7 @@ private fun RoleList(vm: GuildSettingsViewModel, settings: GuildSettings) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionLabel(t("Defined roles"))
         if (settings.roles.isEmpty()) PageNote(t("No roles yet. Create one with New role, then assign it from the member list."))
-        if (settings.roles.isNotEmpty()) GroupedList(dividerInset = 44.dp) {
+        if (settings.roles.isNotEmpty()) GroupedList(dividerInset = 48.dp) {
             settings.roles.forEachIndexed { index, role ->
                 key(role.id) {
                     val lifted = dragging == role.id
@@ -162,13 +162,13 @@ private fun RoleList(vm: GuildSettingsViewModel, settings: GuildSettings) {
                                     down?.let { to -> CustomAccessibilityAction(moveDown) { move(role.id, to); true } },
                                 )
                             }
-                            .padding(start = 2.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+                            .padding(end = 10.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Box(
                             Modifier
-                                .size(width = 36.dp, height = TouchTarget)
+                                .size(TouchTarget)
                                 .draggable(
                                     state = rememberDraggableState { delta -> offset += delta },
                                     orientation = Orientation.Vertical,

@@ -182,36 +182,37 @@ internal fun LevelingPage(vm: GuildSettingsViewModel, settings: GuildSettings, d
     }
 }
 
-/** One of the four amounts: its name over the number, typed in place. */
+/** One of the four amounts: its name over the number. The whole cell is the field, so a tap anywhere in it types. */
 @Composable
 private fun AmountCell(label: String, value: Int, unit: String, modifier: Modifier, onType: (String) -> Unit) {
     val colors = Ember.colors
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    Column(
-        modifier
+    BasicTextField(
+        value = value.toString(),
+        onValueChange = onType,
+        modifier = modifier
             .fillMaxHeight()
+            .heightIn(min = 72.dp)
             .clip(FieldShape)
             .background(colors.panel)
             .border(1.dp, if (focused) colors.accent else colors.border, FieldShape)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(label, color = colors.textMuted, fontSize = 12.sp, lineHeight = 16.sp)
-        Row(Modifier.heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            BasicTextField(
-                value = value.toString(),
-                onValueChange = onType,
-                modifier = Modifier.weight(1f).semantics { contentDescription = label },
-                textStyle = TextStyle(color = colors.text, fontFamily = MonoFamily, fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
-                cursorBrush = SolidColor(colors.accent),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                interactionSource = interaction,
-            )
-            Text(unit, color = colors.textDim, fontFamily = MonoFamily, fontSize = 11.sp)
-        }
-    }
+            .semantics { contentDescription = label },
+        textStyle = TextStyle(color = colors.text, fontFamily = MonoFamily, fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
+        cursorBrush = SolidColor(colors.accent),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        interactionSource = interaction,
+        decorationBox = { field ->
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Text(label, color = colors.textMuted, fontSize = 12.sp, lineHeight = 16.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.weight(1f)) { field() }
+                    Text(unit, color = colors.textDim, fontFamily = MonoFamily, fontSize = 11.sp)
+                }
+            }
+        },
+    )
 }
 
 /** Rows stay in the order they were added; the server sorts them, so typing never moves a row. */
