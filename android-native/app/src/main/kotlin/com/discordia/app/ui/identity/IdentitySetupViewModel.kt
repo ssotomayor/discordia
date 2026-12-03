@@ -53,6 +53,10 @@ class IdentitySetupViewModel(private val core: Core, private val saved: SavedSta
     var displayName by mutableStateOf(saved.get<String>(NAME) ?: "")
         private set
     var phrase by mutableStateOf("")
+
+    /** [phrase] a word per slot, as the restore step shows it; the core still receives [phrase]. */
+    var slots by mutableStateOf(emptySlots())
+        private set
     var privateKey by mutableStateOf("")
     var reveal by mutableStateOf(false)
 
@@ -145,6 +149,22 @@ class IdentitySetupViewModel(private val core: Core, private val saved: SavedSta
         saved[NAME] = displayName
     }
 
+    /** Returns the slot the cursor moves to, when the edit ended a word or filled several. */
+    fun editSlot(index: Int, text: String): Int? {
+        val edit = typeInSlot(slots, index, text)
+        store(edit.slots)
+        return edit.focus
+    }
+
+    fun pastePhrase(text: String) {
+        if (phraseWords(text).isNotEmpty()) store(fillSlots(text))
+    }
+
+    private fun store(next: List<String>) {
+        slots = next
+        phrase = joinSlots(next)
+    }
+
     fun choose(next: SetupStep) {
         saved[ERROR] = null
         saved[STEP] = next
@@ -153,6 +173,7 @@ class IdentitySetupViewModel(private val core: Core, private val saved: SavedSta
     fun back() {
         draftFlow.value = null
         phrase = ""
+        slots = emptySlots()
         privateKey = ""
         reveal = false
         saved[STEP] = SetupStep.Choose

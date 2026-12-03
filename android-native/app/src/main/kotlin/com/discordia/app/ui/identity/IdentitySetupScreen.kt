@@ -64,10 +64,10 @@ fun IdentitySetupScreen(vm: IdentitySetupViewModel, language: Language, onLangua
             when (step) {
                 SetupStep.Choose -> ChooseStep(vm, error, language, onLanguage)
                 SetupStep.Create -> CreateStep(vm, error)
+                SetupStep.RestorePhrase -> RestoreStep(vm, error)
                 else -> StepPage(t("Set up your identity"), onBack = if (step == SetupStep.Google) vm::cancelGoogle else vm::back) {
                     error?.let { ErrorBox(LocalI18n.current.message(it)) }
                     when (step) {
-                        SetupStep.RestorePhrase -> RestoreStep(vm)
                         SetupStep.ImportKey -> ImportStep(vm)
                         else -> GoogleStep(vm)
                     }
@@ -142,31 +142,6 @@ private fun BackupRow(backup: BackupSummary, onClick: () -> Unit) {
         if (backup.protected) {
             Text(t("password").uppercase(), color = colors.textDim, fontSize = 10.sp, letterSpacing = 0.1.em)
         }
-    }
-}
-
-@Composable
-private fun RestoreStep(vm: IdentitySetupViewModel) {
-    val busy by vm.busy.collectAsStateWithLifecycle()
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FieldLabel(t("12-word recovery phrase"))
-            DxTextField(
-                vm.phrase,
-                { vm.phrase = it },
-                placeholder = t("apple banana cherry dog ..."),
-                singleLine = false,
-                minLines = 4,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            )
-        }
-        DisplayNameField(vm, placeholder = t("your-handle"))
-        PrimaryButton(
-            t("Restore identity"),
-            enabled = !busy && vm.displayName.isNotBlank() && vm.phrase.isNotBlank(),
-            onClick = vm::restore,
-        )
-        TextAction(t("← back"), onClick = vm::back)
     }
 }
 
