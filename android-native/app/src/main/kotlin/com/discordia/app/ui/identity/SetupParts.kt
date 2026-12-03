@@ -2,6 +2,22 @@ package com.discordia.app.ui.identity
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.discordia.app.theme.BodyFamily
+import com.discordia.app.ui.components.FieldShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -136,4 +152,37 @@ internal fun WarningBox(text: String) {
         Icon(DxIcons.Alert, contentDescription = null, tint = colors.warn, modifier = Modifier.size(18.dp))
         Text(text, color = colors.warn, fontSize = 12.5.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f))
     }
+}
+
+/** A password box: never saved, so a recreation empties it. */
+@Composable
+internal fun SecretField(value: String, placeholder: String, onDone: () -> Unit, onChange: (String) -> Unit) {
+    val colors = Ember.colors
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val style = TextStyle(color = colors.text, fontFamily = BodyFamily, fontSize = 15.sp)
+    BasicTextField(
+        value = value,
+        onValueChange = onChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(FieldShape)
+            .background(colors.panel2)
+            .border(1.dp, if (focused) colors.accent else colors.borderStrong, FieldShape)
+            .semantics { contentDescription = placeholder },
+        textStyle = style,
+        cursorBrush = SolidColor(colors.accent),
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
+        interactionSource = interaction,
+        decorationBox = { field ->
+            Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty()) Text(placeholder, color = colors.textDim, style = style)
+                field()
+            }
+        },
+    )
 }

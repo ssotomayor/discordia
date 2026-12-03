@@ -2544,5 +2544,10 @@
   "Paste all": ["Pegar todo", "Colar tudo", "全部粘贴", "すべて貼り付け"],
   "Word {0}": ["Palabra {0}", "Palavra {0}", "第 {0} 个单词", "{0} 番目の単語"],
   "The words are hidden from the keyboard's suggestions and history.": ["El teclado no guarda estas palabras ni las sugiere.", "O teclado não guarda nem sugere estas palavras.", "键盘不会记录这些单词，也不会给出联想。", "これらの単語はキーボードの予測変換や履歴には残りません。"],
-  "Restore key": ["Restaurar clave", "Restaurar chave", "恢复密钥", "鍵を復元"]
+  "Restore key": ["Restaurar clave", "Restaurar chave", "恢复密钥", "鍵を復元"],
+  "Rotate applies at once": ["Renovar se aplica al instante", "Renovar se aplica na hora", "轮换立即生效", "更新はすぐに反映されます"],
+  "Reject all new joins": ["Rechazar todas las nuevas entradas", "Recusar todas as novas entradas", "拒绝所有新加入", "新しい参加をすべて拒否"],
+  "Import key": ["Importar clave", "Importar chave", "导入密钥", "鍵をインポート"],
+  "Starts with nsec1, or is 64 letters and digits.": ["Empieza por nsec1, o tiene 64 letras y números.", "Começa com nsec1, ou tem 64 letras e números.", "以 nsec1 开头，或由 64 位字母和数字组成。", "nsec1 で始まるもの、または 64 桁の英数字です。"],
+  "A key brought in this way has no recovery words. Keep the key itself somewhere safe if you want to restore it later.": ["Una clave importada así no tiene palabras de recuperación. Guarda la propia clave en un lugar seguro si quieres restaurarla más adelante.", "Uma chave importada assim não tem palavras de recuperação. Guarde a própria chave em um lugar seguro se quiser restaurá-la depois.", "这样导入的密钥没有恢复单词。如果以后想恢复，请把密钥本身保存在安全的地方。", "この方法で取り込んだ鍵には復元用の単語がありません。あとで復元したい場合は、鍵そのものを安全な場所に保管してください。"]
 }

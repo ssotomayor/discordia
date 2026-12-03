@@ -1,53 +1,18 @@
 package com.discordia.app.ui.identity
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.discordia.app.i18n.Language
-import com.discordia.app.i18n.LocalI18n
-import com.discordia.app.i18n.t
-import com.discordia.app.model.BackupSummary
-import com.discordia.app.model.Fingerprint
 import com.discordia.app.theme.Ember
-import com.discordia.app.theme.MonoFamily
-import com.discordia.app.ui.components.Avatar
-import com.discordia.app.ui.components.PrimaryButton
-import com.discordia.app.ui.components.DxTextField
-import com.discordia.app.ui.components.FieldLabel
-import com.discordia.app.ui.components.TextAction
-import com.discordia.app.ui.components.TouchTarget
-import com.discordia.app.ui.home.PasswordField
 
 @Composable
 fun IdentitySetupScreen(vm: IdentitySetupViewModel, language: Language, onLanguage: (Language) -> Unit) {
@@ -65,134 +30,9 @@ fun IdentitySetupScreen(vm: IdentitySetupViewModel, language: Language, onLangua
                 SetupStep.Choose -> ChooseStep(vm, error, language, onLanguage)
                 SetupStep.Create -> CreateStep(vm, error)
                 SetupStep.RestorePhrase -> RestoreStep(vm, error)
-                else -> StepPage(t("Set up your identity"), onBack = if (step == SetupStep.Google) vm::cancelGoogle else vm::back) {
-                    error?.let { ErrorBox(LocalI18n.current.message(it)) }
-                    when (step) {
-                        SetupStep.ImportKey -> ImportStep(vm)
-                        else -> GoogleStep(vm)
-                    }
-                }
+                SetupStep.ImportKey -> ImportStep(vm, error)
+                SetupStep.Google -> GoogleStep(vm, error)
             }
         }
-    }
-}
-
-/** `GoogleSignIn`: the setup screen's way back in from a Drive backup. */
-@Composable
-private fun GoogleStep(vm: IdentitySetupViewModel) {
-    val colors = Ember.colors
-    val i18n = LocalI18n.current
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        when (val phase = vm.google) {
-            GooglePhase.Working -> Text(t("Finish signing in with Google…"), color = colors.textMuted, fontSize = 14.sp)
-            GooglePhase.Opening -> Text(t("Opening your identity…"), color = colors.textMuted, fontSize = 14.sp)
-            GooglePhase.Empty -> {
-                Text(t("No Discordia identities are backed up in that Google account."), color = colors.textMuted, fontSize = 14.sp)
-                PrimaryButton(t("Try again"), enabled = true, onClick = vm::fetchBackups)
-            }
-            is GooglePhase.Choosing -> {
-                Text(t("Choose the identity to sign in with."), color = colors.textMuted, fontSize = 14.sp)
-                for (backup in phase.found) {
-                    key(backup.pubkey) { BackupRow(backup) { vm.chooseBackup(backup) } }
-                }
-            }
-            is GooglePhase.Unlock -> {
-                Text(t("{0} is protected with a backup password.", phase.backup.displayName), color = colors.textMuted, fontSize = 14.sp)
-                PasswordField(vm.backupPassword, t("Backup password"), onDone = { vm.unlockBackup(phase.backup) }) { vm.backupPassword = it }
-                vm.unlockError?.let { Text(i18n.message(it), color = colors.danger, fontSize = 12.sp) }
-                PrimaryButton(t("Unlock"), enabled = vm.backupPassword.isNotEmpty(), onClick = { vm.unlockBackup(phase.backup) })
-            }
-            is GooglePhase.Failed -> {
-                ErrorBox(i18n.message(phase.message))
-                PrimaryButton(t("Try again"), enabled = true, onClick = vm::fetchBackups)
-            }
-        }
-        TextAction(t("← back"), onClick = vm::cancelGoogle)
-    }
-}
-
-@Composable
-private fun BackupRow(backup: BackupSummary, onClick: () -> Unit) {
-    val colors = Ember.colors
-    val shape = RoundedCornerShape(12.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = TouchTarget)
-            .clip(shape)
-            .border(1.dp, colors.edge, shape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Avatar(null, backup.displayName, size = 32.dp, fontSize = 14f)
-        Text(
-            buildAnnotatedString {
-                append(backup.displayName)
-                withStyle(SpanStyle(color = colors.textDim, fontFamily = MonoFamily, fontSize = 12.sp)) {
-                    append(" #" + Fingerprint.discriminator(backup.pubkey))
-                }
-            },
-            color = colors.text,
-            fontSize = 14.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(start = 12.dp),
-        )
-        if (backup.protected) {
-            Text(t("password").uppercase(), color = colors.textDim, fontSize = 10.sp, letterSpacing = 0.1.em)
-        }
-    }
-}
-
-@Composable
-private fun ImportStep(vm: IdentitySetupViewModel) {
-    val colors = Ember.colors
-    val busy by vm.busy.collectAsStateWithLifecycle()
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FieldLabel(t("Private key (nsec or hex)"))
-            DxTextField(
-                vm.privateKey,
-                { vm.privateKey = it },
-                placeholder = t("nsec1… or 64-char hex"),
-                singleLine = false,
-                minLines = 3,
-                fontFamily = MonoFamily,
-                fontSize = 11f,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            )
-            Text(
-                t("Accepts an nsec (bech32) or a raw 32-byte secret as 64 hex chars."),
-                color = colors.textDim,
-                fontSize = 10.sp,
-            )
-        }
-        DisplayNameField(vm, placeholder = t("your-handle"))
-        val warnShape = RoundedCornerShape(8.dp)
-        Text(
-            t("Keys imported this way have no seed phrase. Back up the key string itself if you want to restore later."),
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, colors.edge, warnShape)
-                .padding(10.dp),
-            color = colors.warn,
-            fontSize = 10.sp,
-            lineHeight = 16.sp,
-        )
-        PrimaryButton(
-            t("Import identity"),
-            enabled = !busy && vm.displayName.isNotBlank() && vm.privateKey.isNotBlank(),
-            onClick = vm::importKey,
-        )
-        TextAction(t("← back"), onClick = vm::back)
-    }
-}
-
-@Composable
-private fun DisplayNameField(vm: IdentitySetupViewModel, placeholder: String?) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        FieldLabel(t("Display name"))
-        DxTextField(vm.displayName, vm::editName, placeholder = placeholder)
     }
 }
