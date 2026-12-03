@@ -157,6 +157,9 @@ interface Core : SettingsCore, AppsCore {
     val members: StateFlow<List<Member>>
     val selection: StateFlow<Selection>
 
+    /** The rail's "+ server": an address, or a code a listed rendezvous knows; one nobody knows is the failure. */
+    suspend fun addServer(typed: String): Result<Unit>
+
     /** Selects the guild and its default channel, returning that channel. */
     suspend fun selectGuild(guildId: String): String?
     fun selectChannel(channelId: String)

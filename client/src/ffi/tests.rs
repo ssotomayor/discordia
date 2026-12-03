@@ -449,6 +449,42 @@ fn another_test_never_sees_a_running_core_s_folders() {
 }
 
 #[test]
+fn the_rail_adds_an_address_and_refuses_a_code_no_rendezvous_knows() {
+    let _one = locked(ONE_AT_A_TIME);
+    let front = Front::start();
+    crate::settings::save(&ClientSettings {
+        dm_relays: vec!["ws://127.0.0.1:9".into()],
+        // Nothing listens there: a code is looked up nowhere real.
+        rendezvous_servers: vec!["http://127.0.0.1:9".into()],
+        language: crate::i18n::Language::English,
+        ..Default::default()
+    });
+    let draft = front.call(front.core.draft_identity());
+    front.call(front.core.confirm_identity(draft, "Ana".into()));
+
+    let address = "quic://abc@127.0.0.1:9";
+    front.call(front.core.add_server(format!("  {address} ")));
+    let key = crate::known_servers::server_key(&crate::state::SessionMode::Remote {
+        server_url: address.into(),
+    });
+    assert!(
+        front
+            .call(front.core.known_servers())
+            .iter()
+            .any(|k| k.key == key)
+    );
+    assert!(front.call(front.core.rail()).reach.contains_key(&key));
+
+    let refused = front.ask(front.core.add_server("purple-fox-42".into()));
+    assert!(
+        matches!(refused, Err(CoreError::Failed { detail }) if detail.starts_with("No rendezvous in your list knows that code."))
+    );
+    front.call(front.core.add_server("   ".into()));
+    assert_eq!(front.call(front.core.known_servers()).len(), 1);
+    front.core.shutdown();
+}
+
+#[test]
 fn a_second_core_waits_for_the_first_to_shut_down() {
     let _one = locked(ONE_AT_A_TIME);
     let first = Front::start();

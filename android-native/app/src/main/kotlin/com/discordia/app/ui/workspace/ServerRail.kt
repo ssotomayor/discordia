@@ -93,6 +93,7 @@ fun ServerRail(
     onGuildMenu: (String, Offset) -> Unit,
     onSwitch: (KnownServer, String?) -> Unit,
     onAddGuild: () -> Unit,
+    onAddServer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val index = known.indexOfFirst { it.key == current.key }
@@ -134,12 +135,9 @@ fun ServerRail(
             }
         }
         Separator()
-        AddServerButton()
+        AddServerButton(onAddServer)
     }
 }
-
-// The add-server dialog comes with the server settings step (#566).
-private val AddServerSeam: () -> Unit = {}
 
 /** `status_of`'s dot: its colour, whether it is a ring, whether it pulses, and what it says. */
 private class Dot(val color: Color, val hollow: Boolean, val pulse: Boolean, val text: String)
@@ -450,7 +448,7 @@ private fun DashedTile(label: String, mark: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun AddServerButton() {
+private fun AddServerButton(onClick: () -> Unit) {
     val colors = Ember.colors
     val shape = RoundedCornerShape(8.dp)
     val label = t("Add a server")
@@ -458,7 +456,7 @@ private fun AddServerButton() {
         Modifier
             .sizeIn(minWidth = TouchTarget, minHeight = TouchTarget)
             .clip(shape)
-            .clickable(role = Role.Button, onClickLabel = label, onClick = AddServerSeam)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {

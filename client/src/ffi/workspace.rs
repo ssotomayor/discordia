@@ -19,6 +19,27 @@ impl Core {
         .await
     }
 
+    /// The rail's "+ server": an address, or a code a listed rendezvous knows, joins the list
+    /// beside the guilds and is asked whether it is up. A code nobody knows is the refusal.
+    pub async fn add_server(&self, typed: String) -> Answer<()> {
+        self.run(|inner| async move {
+            let typed = typed.trim().to_string();
+            if typed.is_empty() {
+                return Ok(());
+            }
+            let rendezvous = inner.settings()?.read().rendezvous_servers.clone();
+            let mode = crate::rail::added_server(&rendezvous, &typed).await?;
+            let server = crate::known_servers::KnownServer::new(mode.clone());
+            let mut list = crate::known_servers::load();
+            crate::known_servers::upsert(&mut list, mode, None);
+            crate::known_servers::save(&list);
+            inner.probe(server);
+            inner.listener.changed();
+            Ok(())
+        })
+        .await
+    }
+
     /// Probes `server_key` before anything is torn down; a cost raises
     /// `switch_prompt`, a server that is down a toast, and otherwise it goes.
     pub async fn request_switch(&self, server_key: String, guild_id: Option<String>) -> Answer<()> {
@@ -528,25 +549,28 @@ impl Inner {
     pub(super) fn probe_known(self: &Rc<Self>, here: &str) {
         self.probes.borrow_mut().clear();
         for server in crate::known_servers::load() {
-            if !crate::rail::probe_at_start(&server, here) {
-                continue;
+            if crate::rail::probe_at_start(&server, here) {
+                self.probe(server);
             }
-            let key = server.key();
-            self.probes
-                .borrow_mut()
-                .insert(key.clone(), Probe::Checking);
-            let (inner, generation) = (Rc::downgrade(self), self.generation.get());
-            tokio::task::spawn_local(async move {
-                let answer = crate::net::probe(&server.mode).await;
-                let Some(inner) = inner.upgrade() else { return };
-                if inner.generation.get() != generation {
-                    return;
-                }
-                inner.learn_name(&key, &answer);
-                inner.probes.borrow_mut().insert(key, Probe::Done(answer));
-                inner.listener.changed();
-            });
         }
+    }
+
+    fn probe(self: &Rc<Self>, server: crate::known_servers::KnownServer) {
+        let key = server.key();
+        self.probes
+            .borrow_mut()
+            .insert(key.clone(), Probe::Checking);
+        let (inner, generation) = (Rc::downgrade(self), self.generation.get());
+        tokio::task::spawn_local(async move {
+            let answer = crate::net::probe(&server.mode).await;
+            let Some(inner) = inner.upgrade() else { return };
+            if inner.generation.get() != generation {
+                return;
+            }
+            inner.learn_name(&key, &answer);
+            inner.probes.borrow_mut().insert(key, Probe::Done(answer));
+            inner.listener.changed();
+        });
     }
 
     fn learn_name(&self, key: &str, answer: &crate::net::Reach) {

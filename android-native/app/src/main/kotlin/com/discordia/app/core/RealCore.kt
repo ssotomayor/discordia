@@ -523,6 +523,7 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
         Result.failure(CoreError(error.message ?: STOPPED))
     }
 
+    override suspend fun addServer(typed: String): Result<Unit> = call { it.addServer(typed) }
     override suspend fun selectGuild(guildId: String): String? = call { it.selectGuild(guildId) }.getOrNull()
     override fun selectChannel(channelId: String) = command { it.selectChannel(channelId) }
     override fun loadOlder(channelId: String) = command { it.loadOlder(channelId) }

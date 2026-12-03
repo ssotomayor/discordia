@@ -481,6 +481,21 @@ class FakeCore private constructor(
         return Result.success(Unit)
     }
 
+    // As `AddServerDialog`: the rail lists it without going there.
+    override suspend fun addServer(typed: String): Result<Unit> {
+        val trimmed = typed.trim()
+        if (trimmed.isEmpty()) return Result.success(Unit)
+        val known = if ("://" in trimmed) {
+            KnownServer("remote:$trimmed", trimmed.substringAfter("://").substringBefore('/'), trimmed, emptyList())
+        } else {
+            val through = home.findCode(trimmed)
+                ?: return failure("No rendezvous in your list knows that code. Check it, or add the rendezvous your friend publishes on from the home screen.")
+            KnownServer("code:$through|$trimmed", trimmed, "Code $trimmed via ${through.substringAfter("://")}", emptyList())
+        }
+        if (knownFlow.value.none { it.key == known.key }) knownFlow.update { it + known }
+        return Result.success(Unit)
+    }
+
     override fun reconnect() {
         val label = home.lastSession.value?.label ?: return
         knownFlow.value.firstOrNull { it.label == label }?.let { connect(it.key) }

@@ -49,6 +49,9 @@ sealed interface Overlay {
     /** `GuildDialog::AddGuild`, from the rail's dashed tile. */
     data object AddGuild : Overlay
 
+    /** `AddServerDialog`, from the rail's "+ server". */
+    data object AddServer : Overlay
+
     /** Guild settings; Roles and the soundboard's Add sounds open it on their tab. */
     data class Settings(val guildId: String, val openOn: GuildTab) : Overlay
 
@@ -98,6 +101,7 @@ class WorkspaceViewModel(
             is Overlay.CameraSetup -> arrayListOf("camera", overlay.channelId)
             is Overlay.Invite -> arrayListOf("guildInvite", overlay.guildId)
             Overlay.AddGuild -> arrayListOf("addGuild", "")
+            Overlay.AddServer -> arrayListOf("addServer", "")
             is Overlay.Settings -> arrayListOf("settings", overlay.guildId, overlay.openOn.name)
             is Overlay.Accent -> arrayListOf("accent", overlay.guildId)
             is Overlay.Integrations -> arrayListOf("integrations", overlay.guildId)
@@ -111,6 +115,7 @@ class WorkspaceViewModel(
                 "camera" -> return Overlay.CameraSetup(id)
                 "guildInvite" -> return Overlay.Invite(id)
                 "addGuild" -> return Overlay.AddGuild
+                "addServer" -> return Overlay.AddServer
                 "accent" -> return Overlay.Accent(id)
                 "integrations" -> return Overlay.Integrations(id)
                 "settings" -> return GuildTab.entries.firstOrNull { it.name == parts.getOrNull(2) }?.let { Overlay.Settings(id, it) }

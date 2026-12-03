@@ -5,7 +5,7 @@ use crate::known_servers::{self, KnownServer};
 use crate::net::Reach;
 use crate::protocol::{ClientMessage, Guild, Id, Permission};
 use crate::settings::ClientSettings;
-use crate::state::{AppState, GatewayTx};
+use crate::state::{AppState, GatewayTx, SessionMode};
 use crate::store::{Store, prelude::*};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -267,5 +267,44 @@ pub(crate) fn cached_icon(root: &std::path::Path, image: &str) -> Option<String>
         // A disconnected server's cache miss must not fetch from the current server.
         Some(address) => crate::emoji::load_cached_in(root, address),
         None => Some(image.to_owned()),
+    }
+}
+
+/// Add a server: an address as typed, else the rendezvous in the list that knows the code.
+pub(crate) async fn added_server(
+    rendezvous: &[String],
+    typed: &str,
+) -> Result<SessionMode, &'static str> {
+    if let Some(mode) = address_mode(typed) {
+        return Ok(mode);
+    }
+    match crate::net::find_code(rendezvous, typed).await {
+        Some(rendezvous_url) => Ok(SessionMode::ByCode {
+            rendezvous_url,
+            code: typed.to_string(),
+        }),
+        None => Err(
+            "No rendezvous in your list knows that code. Check it, or add the rendezvous your friend publishes on from the home screen.",
+        ),
+    }
+}
+
+/// An address is anything with a scheme; everything else is a code or a name.
+fn address_mode(typed: &str) -> Option<SessionMode> {
+    typed.contains("://").then(|| SessionMode::Remote {
+        server_url: typed.to_string(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_scheme_makes_an_address() {
+        assert!(address_mode("quic://abc@1.2.3.4:9001").is_some());
+        assert!(address_mode("wss://chat.example").is_some());
+        assert!(address_mode("Friday Game Night").is_none());
+        assert!(address_mode("purple-fox-42").is_none());
     }
 }

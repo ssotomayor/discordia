@@ -517,21 +517,13 @@ pub fn AddServerDialog() -> Element {
         busy.set(true);
         note.set(None);
         spawn(async move {
-            let mode = match address_mode(&typed) {
-                Some(mode) => mode,
-                None => match crate::net::find_code(&rendezvous, &typed).await {
-                    Some(rendezvous_url) => SessionMode::ByCode {
-                        rendezvous_url,
-                        code: typed.clone(),
-                    },
-                    None => {
-                        busy.set(false);
-                        note.set(Some(
-                            "No rendezvous in your list knows that code. Check it, or add the rendezvous your friend publishes on from the home screen.".into(),
-                        ));
-                        return;
-                    }
-                },
+            let mode = match crate::rail::added_server(&rendezvous, &typed).await {
+                Ok(mode) => mode,
+                Err(why) => {
+                    busy.set(false);
+                    note.set(Some(why.into()));
+                    return;
+                }
             };
             let server = KnownServer::new(mode.clone());
             {
@@ -597,13 +589,6 @@ pub fn AddServerDialog() -> Element {
     }
 }
 
-/// An address is anything with a scheme; everything else is a code or a name.
-fn address_mode(typed: &str) -> Option<SessionMode> {
-    typed.contains("://").then(|| SessionMode::Remote {
-        server_url: typed.to_string(),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -658,13 +643,5 @@ mod tests {
         .await
         .unwrap();
         std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn only_a_scheme_makes_an_address() {
-        assert!(address_mode("quic://abc@1.2.3.4:9001").is_some());
-        assert!(address_mode("wss://chat.example").is_some());
-        assert!(address_mode("Friday Game Night").is_none());
-        assert!(address_mode("purple-fox-42").is_none());
     }
 }

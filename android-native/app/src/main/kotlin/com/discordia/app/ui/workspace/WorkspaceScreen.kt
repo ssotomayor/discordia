@@ -224,6 +224,7 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
                                 onGuildMenu = { id, at -> workspace.show(Overlay.GuildMenu(id, at, Overlay.GuildMenu.Mode.Menu)) },
                                 onSwitch = { server, guildId -> core.requestSwitch(server.key, guildId) },
                                 onAddGuild = { workspace.show(Overlay.AddGuild) },
+                                onAddServer = { workspace.show(Overlay.AddServer) },
                                 modifier = Modifier.width(64.dp),
                             )
                             Box(Modifier.width(1.dp).fillMaxHeight().background(colors.mobileLine))
@@ -531,6 +532,7 @@ private fun WorkspaceOverlays(
             }
             is Overlay.Invite -> key(overlay.guildId) { GuildInviteDialog(core, overlay.guildId, onCopy = vm::copy, onClose = close) }
             Overlay.AddGuild -> AddGuildSheet(core, onClose = close)
+            Overlay.AddServer -> AddServerDialog(core, onClose = close)
             is Overlay.Settings -> key(overlay.guildId) {
                 GuildSettingsSheet(guildSettings, overlay.guildId) {
                     guildSettings.close()
