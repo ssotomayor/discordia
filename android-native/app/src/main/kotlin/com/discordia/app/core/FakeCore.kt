@@ -277,7 +277,7 @@ class FakeCore private constructor(
         operator = { sessionFlow.value?.isOperator == true },
         connection = connectionFlow,
         addresses = { inviteAddresses() },
-        onJoined = { id -> selectGuild(id) },
+        onJoined = { id -> scope.launch { selectGuild(id) } },
         askRules = { prompt, accept ->
             rulesAccepted = accept
             rulesFlow.value = prompt

@@ -72,7 +72,7 @@ internal class FakeChat(
     /** One saved message with the conversation it groups under, newest saved first. */
     private data class Saved(val key: String, val label: String, val origin: String?, val jumpChannelId: String?, val message: SavedMessage)
 
-    private var saved = emptyList<Saved>()
+    private var savedMessages = emptyList<Saved>()
     private val bookmarkFlow = MutableStateFlow(SavedMessages())
     val bookmarks: StateFlow<SavedMessages> = bookmarkFlow.asStateFlow()
     private val jumpFlow = MutableStateFlow<MessageJump?>(null)
@@ -144,7 +144,6 @@ internal class FakeChat(
             delay(LOAD)
             histories[channel.id] = sample(channel)
             publish()
-            stepJump()
         }
     }
 
@@ -217,28 +216,28 @@ internal class FakeChat(
         val open = channel ?: return
         val peer = dmPeers[channelId]
         val key = peer?.let { "dm:${it.key}" } ?: "channel:${origin()}/${open.guildId}/$channelId"
-        saved = if (saved.any { it.key == key && it.message.id == messageId }) {
-            saved.filterNot { it.key == key && it.message.id == messageId }
+        savedMessages = if (savedMessages.any { it.key == key && it.message.id == messageId }) {
+            savedMessages.filterNot { it.key == key && it.message.id == messageId }
         } else {
             val label = peer?.let { "@${it.name}" } ?: "${guildName(open.guildId)} · #${open.name}"
             val message = SavedMessage(row.id, row.authorPubkey, row.authorName, row.content, row.createdAtMillis, row.image?.media, row.attachment?.name)
-            listOf(Saved(key, label, origin().takeIf { peer == null }, channelId, message)) + saved
+            listOf(Saved(key, label, origin().takeIf { peer == null }, channelId, message)) + savedMessages
         }
         publishBookmarks()
         publish()
     }
 
     fun removeBookmark(key: String, messageId: String) {
-        saved = saved.filterNot { it.key == key && it.message.id == messageId }
+        savedMessages = savedMessages.filterNot { it.key == key && it.message.id == messageId }
         publishBookmarks()
         publish()
     }
 
-    private fun isSaved(channelId: String, messageId: String): Boolean = saved.any { it.jumpChannelId == channelId && it.message.id == messageId }
+    private fun isSaved(channelId: String, messageId: String): Boolean = savedMessages.any { it.jumpChannelId == channelId && it.message.id == messageId }
 
     /** `bookmarks::groups`: one per conversation, in the order its newest was saved. */
     private fun publishBookmarks() {
-        val groups = saved.groupBy { it.key }.map { (key, items) ->
+        val groups = savedMessages.groupBy { it.key }.map { (key, items) ->
             val first = items.first()
             SavedGroup(key, first.label, items.size, first.jumpChannelId, first.origin, items.map { it.message })
         }
