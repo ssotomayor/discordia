@@ -177,7 +177,7 @@ fun MentionBadge(text: String, modifier: Modifier = Modifier) {
             .clearAndSetSemantics { contentDescription = text },
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = Color.White, fontSize = 9.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
+        Text(text, color = colors.onDanger, fontSize = 9.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
 

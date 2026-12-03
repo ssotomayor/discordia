@@ -105,7 +105,7 @@ private fun InstalledRow(install: AppInstall, onRemove: () -> Unit, onApprove: (
         }
         Text(truncatePubkey(install.botPubkey), color = colors.textDim, fontSize = 10.sp, fontFamily = MonoFamily, maxLines = 1)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (grant in install.permissions) Chip(i18n.label(grant.label), colors.textMuted, Color.White.copy(alpha = 0.04f))
+            for (grant in install.permissions) Chip(i18n.label(grant.label), colors.textMuted, colors.text.copy(alpha = 0.04f))
             for (grant in install.intents) {
                 if (grant.privileged) Chip(i18n.label(grant.label), colors.warn, colors.warn.copy(alpha = 0.15f)) else Chip(i18n.label(grant.label), colors.accent, colors.accentSoft)
             }

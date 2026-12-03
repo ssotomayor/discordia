@@ -459,7 +459,7 @@ fun SuggestionList(
                     .fillMaxWidth()
                     .heightIn(min = TouchTarget)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(if (chosen) Color.White.copy(alpha = 0.08f) else Color.Transparent)
+                    .background(if (chosen) colors.text.copy(alpha = 0.08f) else Color.Transparent)
                     .clickable(role = Role.Button) { onPick(index) }
                     .semantics { this.selected = chosen }
                     .padding(horizontal = 8.dp, vertical = 7.dp),

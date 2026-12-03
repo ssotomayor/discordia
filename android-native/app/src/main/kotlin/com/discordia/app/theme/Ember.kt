@@ -2,6 +2,7 @@ package com.discordia.app.theme
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 /** The CSS custom properties of `BASE_CSS` in `client/src/app.rs`, one property per variable. */
 @Immutable
@@ -35,6 +36,9 @@ data class EmberColors(
 
     /** `mobile.css`: `--mobile-muted`. */
     val mobileMuted: Color get() = colorMix(textMuted, 0.8f, text, 0.2f)
+
+    /** Text on a danger fill: dark where the theme's danger is light enough to carry it, else white. */
+    val onDanger: Color get() = if (danger.luminance() > 0.2f) Color(0xFF121110) else Color.White
 
     /** `accent_vars` in `app.rs`: a chosen accent replaces all three accent variables. */
     fun withAccent(accent: Color): EmberColors =
@@ -86,4 +90,11 @@ fun colorMix(a: Color, p: Float, b: Color, q: Float): Color {
         blue = channel(a.blue, b.blue),
         alpha = alpha * total.coerceAtMost(1f),
     )
+}
+
+/** `stream-viewer.css`: what is laid over video keeps its own light-on-dark palette on every theme. */
+object OverVideo {
+    val text = Color(0xFFF5F6F8)
+    val dim = Color(0xFFC2C8D2)
+    val shade = Color(0xE005080D)
 }

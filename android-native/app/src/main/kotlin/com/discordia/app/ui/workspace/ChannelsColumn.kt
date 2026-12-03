@@ -360,7 +360,7 @@ private fun TextChannelRow(channel: Channel, active: Boolean, onMenu: (Channel, 
             )
             if (badge == Badge.Dot) UnreadDot(6, ringed = false)
         }
-        if (badge is Badge.Count) CountPill(badge.text, colors.danger, Color.White)
+        if (badge is Badge.Count) CountPill(badge.text, colors.danger, colors.onDanger)
         if (channel.muted) Marker(DxIcons.BellOff, t("Muted"))
         if (channel.readOnly) Marker(DxIcons.Lock, t("Read-only"))
     }

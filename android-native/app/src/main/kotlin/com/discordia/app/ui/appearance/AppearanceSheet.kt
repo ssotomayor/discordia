@@ -265,11 +265,9 @@ private fun TileGrid(appearance: Appearance, onPick: (String) -> Unit) {
     }
 }
 
-private val TILE_GROUND = Color(0xFF121110)
-
 /** A tile's own CSS from `BACKGROUND_TILES`: smaller steps and stronger glows than the full layer. */
 private fun DrawScope.drawTile(id: String, colors: EmberColors) {
-    drawRect(TILE_GROUND)
+    drawRect(colors.panelSolid)
     when (id) {
         "grid" -> {
             val step = 12.dp.toPx()
@@ -300,7 +298,7 @@ private fun DrawScope.drawTile(id: String, colors: EmberColors) {
             glow(0.20f, 0.20f, colors.accentSoft, 0.45f)
             glow(0.85f, 0.80f, colorMix(colors.violet, 0.10f, Color.Transparent, 0f), 0.45f)
         }
-        "sunset" -> drawRect(gradient(160.0, listOf(0f to colorMix(colors.accent, 0.16f, TILE_GROUND, 0.84f), 0.6f to TILE_GROUND)))
+        "sunset" -> drawRect(gradient(160.0, listOf(0f to colorMix(colors.accent, 0.16f, colors.panelSolid, 0.84f), 0.6f to colors.panelSolid)))
     }
 }
 

@@ -1,5 +1,7 @@
 package com.discordia.app.ui.settings
 
+import com.discordia.app.ui.components.DxSwitch
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,8 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Slider
@@ -36,8 +36,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,7 +78,7 @@ fun SettingsNote(text: String, modifier: Modifier = Modifier, indent: Boolean = 
     )
 }
 
-/** `label:has(input[type=checkbox])`: the whole row toggles, 44 dp tall. */
+/** An on/off setting: the label, then its switch; the whole row toggles. */
 @Composable
 fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, size: Float = 13f) {
     val colors = Ember.colors
@@ -89,17 +87,12 @@ fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modif
             .fillMaxWidth()
             .heightIn(min = TouchTarget)
             .alpha(if (enabled) 1f else 0.5f)
-            .clickable(enabled = enabled, role = Role.Checkbox) { onChange(!checked) }
-            .semantics(mergeDescendants = true) { toggleableState = ToggleableState(checked) },
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = null,
-            enabled = enabled,
-            colors = CheckboxDefaults.colors(checkedColor = colors.accent, uncheckedColor = colors.border),
-        )
-        Text(label, color = colors.text, fontSize = size.sp, modifier = Modifier.padding(start = 4.dp))
+        Text(label, color = colors.text, fontSize = size.sp, modifier = Modifier.weight(1f))
+        DxSwitch(checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
