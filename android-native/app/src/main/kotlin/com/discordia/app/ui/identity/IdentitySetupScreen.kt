@@ -10,16 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -64,13 +61,12 @@ fun IdentitySetupScreen(vm: IdentitySetupViewModel, language: Language, onLangua
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         key(step) {
-            if (step == SetupStep.Choose) {
-                ChooseStep(vm, error, language, onLanguage)
-            } else {
-                StepPage(t("Set up your identity"), onBack = if (step == SetupStep.Google) vm::cancelGoogle else vm::back) {
+            when (step) {
+                SetupStep.Choose -> ChooseStep(vm, error, language, onLanguage)
+                SetupStep.Create -> CreateStep(vm, error)
+                else -> StepPage(t("Set up your identity"), onBack = if (step == SetupStep.Google) vm::cancelGoogle else vm::back) {
                     error?.let { ErrorBox(LocalI18n.current.message(it)) }
                     when (step) {
-                        SetupStep.Create -> CreateStep(vm)
                         SetupStep.RestorePhrase -> RestoreStep(vm)
                         SetupStep.ImportKey -> ImportStep(vm)
                         else -> GoogleStep(vm)
@@ -150,78 +146,6 @@ private fun BackupRow(backup: BackupSummary, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CreateStep(vm: IdentitySetupViewModel) {
-    val colors = Ember.colors
-    val draft by vm.draft.collectAsStateWithLifecycle()
-    val busy by vm.busy.collectAsStateWithLifecycle()
-    val identity = draft ?: return
-    val box = RoundedCornerShape(12.dp)
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FieldLabel(t("Your pubkey"))
-            SelectionContainer {
-                Text(
-                    identity.pubkey,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(box)
-                        .background(colors.bg2)
-                        .border(1.dp, colors.edge, box)
-                        .padding(12.dp),
-                    color = colors.textMuted,
-                    fontFamily = MonoFamily,
-                    fontSize = 12.sp,
-                    lineHeight = 19.sp,
-                )
-            }
-            SignatureBars(identity.pubkey, count = 16, height = 8.dp, modifier = Modifier.padding(top = 4.dp))
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                FieldLabel(t("Recovery phrase"), Modifier.weight(1f))
-                Box(
-                    Modifier
-                        .sizeIn(minWidth = TouchTarget, minHeight = TouchTarget)
-                        .clickable(role = Role.Button) { vm.reveal = !vm.reveal },
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    Text(
-                        (if (vm.reveal) t("Hide") else t("Reveal")).uppercase(),
-                        color = colors.accent,
-                        fontSize = 10.sp,
-                    )
-                }
-            }
-            Text(
-                if (vm.reveal) identity.phrase else dotMask(identity.phrase),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(box)
-                    .background(colors.bg2)
-                    .border(1.dp, colors.edge, box)
-                    .padding(12.dp),
-                color = colors.text,
-                fontFamily = MonoFamily,
-                fontSize = 14.sp,
-                lineHeight = 22.sp,
-            )
-            Text(
-                t("Write this down. It's the only way to restore your identity if you lose this device."),
-                color = colors.warn,
-                fontSize = 10.sp,
-            )
-        }
-        DisplayNameField(vm, placeholder = null)
-        PrimaryButton(
-            t("I've saved my phrase — continue"),
-            enabled = !busy && vm.displayName.isNotBlank(),
-            onClick = vm::confirm,
-        )
-        TextAction(t("← back"), onClick = vm::back)
-    }
-}
-
-@Composable
 private fun RestoreStep(vm: IdentitySetupViewModel) {
     val busy by vm.busy.collectAsStateWithLifecycle()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -297,6 +221,3 @@ private fun DisplayNameField(vm: IdentitySetupViewModel, placeholder: String?) {
         DxTextField(vm.displayName, vm::editName, placeholder = placeholder)
     }
 }
-
-private fun dotMask(text: String): String =
-    text.map { if (it.isWhitespace()) it else '•' }.joinToString("")

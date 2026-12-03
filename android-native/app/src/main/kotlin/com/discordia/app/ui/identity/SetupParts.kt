@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -27,9 +29,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.discordia.app.i18n.t
 import com.discordia.app.model.Fingerprint
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.colorMix
+import com.discordia.app.ui.components.DxIcons
+import com.discordia.app.ui.components.DxTextField
 import com.discordia.app.ui.components.PageHeader
 import com.discordia.app.ui.components.SectionLabel
 
@@ -103,5 +108,32 @@ internal fun SignatureBars(pubkey: String, count: Int, height: Dp, modifier: Mod
         for (hsl in Fingerprint.colorSignature(pubkey, count)) {
             Box(Modifier.weight(1f).height(height).clip(RoundedCornerShape(50)).background(hsl.toColor()))
         }
+    }
+}
+
+@Composable
+internal fun NameField(vm: IdentitySetupViewModel, placeholder: String?) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SectionLabel(t("Display name"))
+        DxTextField(vm.displayName, vm::editName, placeholder = placeholder, fontSize = 15f)
+    }
+}
+
+/** What cannot be undone or recovered, said once in the warning colour. */
+@Composable
+internal fun WarningBox(text: String) {
+    val colors = Ember.colors
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colorMix(colors.warn, 0.08f, Color.Transparent, 0f))
+            .border(1.dp, colorMix(colors.warn, 0.28f, Color.Transparent, 0f), shape)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(DxIcons.Alert, contentDescription = null, tint = colors.warn, modifier = Modifier.size(18.dp))
+        Text(text, color = colors.warn, fontSize = 12.5.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f))
     }
 }
