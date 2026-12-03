@@ -77,6 +77,8 @@ pub struct AgentRow {
     pub pubkey: String,
     pub name: String,
     pub preset: AgentPreset,
+    /// Under its name in the list.
+    pub model: String,
     /// The best of its runs' lights.
     pub light: AgentLight,
     /// Off after Pause: nothing runs.
@@ -91,6 +93,7 @@ pub struct AgentRow {
 pub struct ServerAgentRow {
     pub pubkey: String,
     pub name: String,
+    pub model: String,
     pub online: bool,
     pub status: String,
 }
@@ -176,6 +179,7 @@ pub struct ServerAgentEditor {
 pub struct GuildAgent {
     pub pubkey: String,
     pub name: String,
+    pub model: String,
     pub installed: bool,
 }
 
@@ -184,6 +188,12 @@ pub struct GuildAgents {
     pub mine: Vec<GuildAgent>,
     /// This session has an address an agent could connect to: Add here is enabled.
     pub can_add_here: bool,
+}
+
+/// Whom "Members are told that what it reads is sent to {0}" names, for the form as it stands.
+#[uniffi::export]
+pub fn agent_disclosed(preset: AgentPreset, base_url: String) -> String {
+    preset_of(preset).disclosed(&base_url)
 }
 
 #[uniffi::export]
@@ -640,6 +650,7 @@ pub(crate) fn panel(
                 pubkey: e.pubkey.clone(),
                 name: e.name.clone(),
                 preset: preset_record(e.preset),
+                model: e.model.clone(),
                 light: light_record(editor::light_of(runs, &e.pubkey)),
                 enabled: e.enabled,
                 answer_dms: e.answer_dms,
@@ -653,6 +664,7 @@ pub(crate) fn panel(
                 .map(|v| ServerAgentRow {
                     pubkey: v.pubkey.clone(),
                     name: v.spec.name.clone(),
+                    model: v.spec.model.clone(),
                     online: v.online,
                     status: editor::server_status(Some(v)).unwrap_or_default(),
                 })
@@ -747,6 +759,7 @@ pub(crate) fn guild_agents(
             .map(|e| GuildAgent {
                 pubkey: e.pubkey.clone(),
                 name: e.name.clone(),
+                model: e.model.clone(),
                 installed: installed(&e.pubkey),
             })
             .collect(),
@@ -782,6 +795,19 @@ mod tests {
     }
 
     #[test]
+    fn the_disclosure_follows_the_provider_and_address_as_typed() {
+        assert_eq!(agent_disclosed(AgentPreset::Groq, String::new()), "Groq");
+        assert_eq!(
+            agent_disclosed(AgentPreset::Custom, "http://llm.lan:8080/v1".into()),
+            "llm.lan"
+        );
+        assert_eq!(
+            agent_disclosed(AgentPreset::Ollama, "not a url".into()),
+            "a custom server"
+        );
+    }
+
+    #[test]
     fn the_form_holds_the_number_fields_at_their_floors() {
         let mut f = form();
         f.name = "Helper".into();
@@ -797,6 +823,7 @@ mod tests {
     fn a_row_shows_its_dms_first_then_each_server_with_its_light() {
         let mut e = AgentEntry::draft();
         e.pubkey = "a".into();
+        e.model = "claude-test".into();
         e.answer_dms = true;
         let dial = ServerRef::Dial {
             url: "wss://x".into(),
@@ -811,6 +838,7 @@ mod tests {
         );
         let panel = panel(&AppState::empty(), &[e], &runs);
         let row = &panel.mine[0];
+        assert_eq!(row.model, "claude-test");
         assert_eq!(row.light, AgentLight::On);
         assert_eq!(row.runs[0].place, AgentPlace::Dms);
         assert_eq!(
@@ -830,6 +858,7 @@ mod tests {
         let guild = Id::new_v4();
         let mut e = AgentEntry::draft();
         e.pubkey = "a".into();
+        e.model = "llama".into();
         s.integrations.insert(
             guild,
             vec![crate::protocol::BotInstall {
@@ -847,6 +876,7 @@ mod tests {
         );
         let here = guild_agents(&s, guild, &[e], false);
         assert!(here.mine[0].installed && !here.can_add_here);
+        assert_eq!(here.mine[0].model, "llama");
         let new = server_editor(&s, None);
         assert!(new.pubkey.is_none() && new.status.is_none() && new.manageable.is_empty());
     }

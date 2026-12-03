@@ -59,6 +59,8 @@ pub struct ServerAppRow {
     pub guild_name: String,
     pub bot_pubkey: String,
     pub name: String,
+    /// Its manifest says it is an AI agent: the "AI" mark (trap 39: shown, never trusted).
+    pub agent: bool,
 }
 
 /// The Apps tab; `None` until the server answers.
@@ -312,6 +314,7 @@ pub(crate) fn snapshot(s: &AppState) -> ServerSettingsSnapshot {
                     guild_name: i.guild_name.clone(),
                     bot_pubkey: i.install.bot_pubkey.clone(),
                     name: i.install.name.clone(),
+                    agent: i.install.app.as_ref().is_some_and(|a| a.agent.is_some()),
                 })
                 .collect(),
         }),
@@ -351,5 +354,60 @@ mod tests {
             Form::from(&s.server_settings.as_ref().unwrap().settings)
         );
         assert_eq!(policy_of(policy_record(Policy::Approved)), Policy::Approved);
+    }
+
+    #[test]
+    fn an_install_whose_manifest_says_agent_is_marked() {
+        let guild = Id::new_v4();
+        let install = |key: &str, agent: Option<crate::protocol::AgentInfo>| {
+            crate::protocol::ServerAppInstall {
+                guild_name: "Club".into(),
+                install: crate::protocol::BotInstall {
+                    guild_id: guild,
+                    bot_pubkey: key.into(),
+                    name: key.into(),
+                    permissions: vec![],
+                    intents: vec![],
+                    may_call: vec![],
+                    app: Some(crate::protocol::AppManifest {
+                        name: key.into(),
+                        description: String::new(),
+                        icon: String::new(),
+                        version: 1,
+                        permissions: vec![],
+                        intents: vec![],
+                        commands: vec![],
+                        activity: None,
+                        agent,
+                    }),
+                    pending: None,
+                    look: Default::default(),
+                    access: Default::default(),
+                },
+            }
+        };
+        let mut s = AppState::empty();
+        s.server_apps = Some(crate::state::ServerApps {
+            policy: Policy::Open,
+            approved: vec![],
+            banned: vec![],
+            installs: vec![
+                install("dice", None),
+                install(
+                    "helper",
+                    Some(crate::protocol::AgentInfo {
+                        provider: "Groq".into(),
+                        model: "llama".into(),
+                    }),
+                ),
+            ],
+        });
+        let rows = snapshot(&s).apps.unwrap().installs;
+        assert_eq!(
+            rows.iter()
+                .map(|r| (r.name.as_str(), r.agent))
+                .collect::<Vec<_>>(),
+            [("dice", false), ("helper", true)]
+        );
     }
 }
