@@ -13,19 +13,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * `HomeView` and `ConnectForm`: whether Social is open and on a conversation, the Join form and
- * the public list. The form survives process death; the directory is fetched again.
+ * The Servers tab's join form and public list, and whether Messages is on a conversation. The form survives process death; the directory is fetched again.
  */
 class HomeViewModel(val core: Core, private val platform: Platform, private val saved: SavedStateHandle) : ViewModel() {
 
-    var social by mutableStateOf(saved.get<Boolean>(SOCIAL) ?: false)
-        private set
-
-    /** `MobileSocial`'s `chat`: the conversation rather than the list. */
+    /** The Messages tab on a conversation rather than the list. */
     var chat by mutableStateOf(saved.get<Boolean>(CHAT) ?: false)
-        private set
-
-    var accountOpen by mutableStateOf(saved.get<Boolean>(ACCOUNT) ?: false)
         private set
 
     var code by mutableStateOf(saved.get<String>(CODE) ?: "")
@@ -51,21 +44,9 @@ class HomeViewModel(val core: Core, private val platform: Platform, private val 
         refreshDirectory()
     }
 
-    /** Closing Social leaves its conversation too: `MobileSocial` opens on the list each time it mounts. */
-    fun showSocial(open: Boolean) {
-        social = open
-        saved[SOCIAL] = open
-        if (open) showAccount(false) else showChat(false)
-    }
-
     fun showChat(open: Boolean) {
         chat = open
         saved[CHAT] = open
-    }
-
-    fun showAccount(open: Boolean) {
-        accountOpen = open
-        saved[ACCOUNT] = open
     }
 
     fun editCode(value: String) {
@@ -136,9 +117,7 @@ class HomeViewModel(val core: Core, private val platform: Platform, private val 
         saved.get<ArrayList<String>>(PICKED)?.takeIf { it.size == 2 }?.let { Picked(it[0], it[1]) }
 
     private companion object {
-        const val SOCIAL = "social"
         const val CHAT = "socialChat"
-        const val ACCOUNT = "accountMenu"
         const val CODE = "code"
         const val ADDRESS = "address"
         const val PICKED = "picked"

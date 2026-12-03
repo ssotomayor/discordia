@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,11 +60,11 @@ import com.discordia.app.ui.components.TouchTarget
 import com.discordia.app.ui.home.HomeViewModel
 
 /**
- * `MobileSocial`: Social inline in Home, the list or one conversation, with the call panel under
- * either. Back leaves the conversation first (`SOCIAL_CHAT`), then Social (`SCREEN`, in Home).
+ * The Messages tab: the list or one conversation, with the call panel under either. Back leaves
+ * the conversation first (`SOCIAL_CHAT`), then the tab (`SCREEN`, in the shell).
  */
 @Composable
-fun MobileSocial(home: HomeViewModel, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun MessagesScreen(home: HomeViewModel, onLeave: () -> Unit, modifier: Modifier = Modifier) {
     val core = home.core
     val chatVm: ChatViewModel = viewModel(factory = AppViewModel.Factory)
     val calls: CallViewModel = viewModel(factory = AppViewModel.Factory)
@@ -77,11 +81,11 @@ fun MobileSocial(home: HomeViewModel, onClose: () -> Unit, modifier: Modifier = 
         }
     }
 
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
         val callReach = maxHeight * 0.4f
         Column(Modifier.fillMaxSize()) {
             if (home.chat) {
-                ConversationBar(onBack = { home.showChat(false) }, onClose = onClose)
+                ConversationBar(onBack = { home.showChat(false) }, onClose = onLeave)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (selection.channelId != null) {
                         ChatPane(chatVm)
@@ -90,7 +94,7 @@ fun MobileSocial(home: HomeViewModel, onClose: () -> Unit, modifier: Modifier = 
                     }
                 }
             } else {
-                SocialPanel(core, onClose = onClose, onOpen = { home.showChat(true) }, modifier = Modifier.weight(1f))
+                SocialPanel(core, onClose = onLeave, onOpen = { home.showChat(true) }, modifier = Modifier.weight(1f))
             }
             Box(Modifier.fillMaxWidth().heightIn(max = callReach).verticalScroll(rememberScrollState())) {
                 CallPanel(calls, embedded = true)

@@ -80,12 +80,9 @@ import com.discordia.app.ui.chat.ChatViewModel
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.social.DmMenu
 import com.discordia.app.model.CropShape
-import com.discordia.app.ui.appearance.AppearanceSheet
 import com.discordia.app.ui.appearance.AppearanceViewModel
 import com.discordia.app.ui.connection.ConnectionDialog
 import com.discordia.app.ui.profile.CropEditor
-import com.discordia.app.ui.profile.ProfileEditor
-import com.discordia.app.ui.profile.ProfileViewModel
 import com.discordia.app.ui.media.CameraSetupDialog
 import com.discordia.app.ui.media.FullscreenStream
 import com.discordia.app.ui.media.InlineView
@@ -124,7 +121,7 @@ private val NAV_HEIGHT = 56.dp
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Unit) {
+fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Unit, onDeep: (Boolean) -> Unit) {
     val colors = Ember.colors
     val chat: ChatViewModel = viewModel(factory = AppViewModel.Factory)
     val workspace: WorkspaceViewModel = viewModel(factory = AppViewModel.Factory)
@@ -139,7 +136,6 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
     val appearanceVm: AppearanceViewModel = viewModel(factory = AppViewModel.Factory)
     val agents: AgentsViewModel = viewModel(factory = AppViewModel.Factory)
     val serverSettings: ServerSettingsViewModel = viewModel(factory = AppViewModel.Factory)
-    val profile: ProfileViewModel = viewModel(factory = AppViewModel.Factory)
     val calls: VoiceViewModel = viewModel(factory = AppViewModel.Factory)
     val channels by core.channels.collectAsStateWithLifecycle()
     val myVoice by core.myVoice.collectAsStateWithLifecycle()
@@ -155,6 +151,8 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
     val guild = guilds.firstOrNull { it.id == selection.guildId }
 
     BackEntry(BackPriority.SCREEN) { vm.disconnect() }
+    LaunchedEffect(tab) { onDeep(tab != MobileTab.Channels.ordinal) }
+    DisposableEffect(Unit) { onDispose { onDeep(false) } }
     BackEntry(BackPriority.CONTENT, enabled = tab != MobileTab.Channels.ordinal) { tab = MobileTab.Channels.ordinal }
     BackEntry(BackPriority.OVERLAY, enabled = menuOpen) { menuOpen = false }
 
@@ -281,8 +279,6 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
             if (serverSettings.open) {
                 if (session.isOperator) ServerSettingsSheet(serverSettings) else LaunchedEffect(Unit) { serverSettings.close() }
             }
-            if (appearanceVm.open) AppearanceSheet(appearanceVm, navReach = NAV_HEIGHT + navInset)
-            ProfileEditor(profile)
             chat.stickerCrop?.let { crop ->
                 CropEditor(
                     core,
