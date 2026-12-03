@@ -20,7 +20,7 @@ pub use windows::{Capture, devices, start};
 
 #[cfg(any(target_os = "android", target_os = "windows"))]
 #[path = "camera_preview.rs"]
-mod preview;
+pub(crate) mod preview;
 #[cfg(any(target_os = "android", target_os = "windows"))]
 pub use preview::{PreviewCommand, preview_controller};
 

@@ -6,6 +6,7 @@ mod agents;
 mod apps;
 mod bookmarks;
 mod calls;
+mod camera_preview;
 #[cfg(target_os = "android")]
 mod capture;
 mod chat_tools;
@@ -60,6 +61,7 @@ pub use account_card::*;
 pub use agents::*;
 pub use apps::*;
 pub use bookmarks::*;
+pub use camera_preview::*;
 pub use chat_tools::*;
 pub use diagnostics::*;
 pub use events::*;
@@ -1020,6 +1022,7 @@ struct Inner {
     app_lookup: apps::LookupSlot,
     agent_consent: agents::AgentConsentSlot,
     jump: jump::JumpSlot,
+    camera_preview: camera_preview::PreviewSlot,
 }
 
 impl Inner {
@@ -1054,6 +1057,7 @@ impl Inner {
             app_lookup: RefCell::default(),
             agent_consent: RefCell::default(),
             jump: RefCell::default(),
+            camera_preview: RefCell::default(),
         }
     }
 
