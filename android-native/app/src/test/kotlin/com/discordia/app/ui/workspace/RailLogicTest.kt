@@ -38,6 +38,12 @@ class RailLogicTest {
     }
 
     @Test
+    fun managingOnlyRolesStillOpensTheSettings() {
+        val items = guildMenuItems(guild(can = GuildAbilities(manageRoles = true)))
+        assertEquals(listOf(GuildMenuItem.Settings, GuildMenuItem.Mute, GuildMenuItem.Leave), items)
+    }
+
+    @Test
     fun aSystemGuildIsNeitherTransferredNorLeft() {
         assertEquals(listOf(GuildMenuItem.Mute), guildMenuItems(guild(owner = "")))
     }

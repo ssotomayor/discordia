@@ -22,10 +22,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -44,9 +42,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -54,7 +52,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.discordia.app.i18n.LocalI18n
@@ -68,16 +68,18 @@ import com.discordia.app.model.KnownServer
 import com.discordia.app.model.RailState
 import com.discordia.app.model.ServerReach
 import com.discordia.app.theme.Ember
+import com.discordia.app.theme.MonoFamily
 import com.discordia.app.theme.colorMix
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.components.Picture
 import com.discordia.app.ui.components.PictureState
-import com.discordia.app.ui.components.PressPoint
 import com.discordia.app.ui.components.TouchTarget
 import com.discordia.app.ui.components.dashedBorder
-import com.discordia.app.ui.components.trackPress
 
-/** `guilds.rs` `GuildsSidebar` in the 64 dp column of the Channels page. */
+/**
+ * `guilds.rs` `GuildsSidebar` beside the channel list: the server's chip, its guilds, a tile for
+ * a new one, the other servers this account knows, and Add server pinned at the foot.
+ */
 @Composable
 fun ServerRail(
     known: List<KnownServer>,
@@ -85,57 +87,45 @@ fun ServerRail(
     status: ConnectionStatus,
     guilds: List<Guild>,
     selectedGuild: String?,
-    dmMode: Boolean,
     rail: RailState,
     operator: Boolean,
-    onDms: () -> Unit,
+    onServerMenu: () -> Unit,
     onPickGuild: (String) -> Unit,
-    onGuildMenu: (String, Offset) -> Unit,
+    onGuildMenu: (String) -> Unit,
     onSwitch: (KnownServer, String?) -> Unit,
     onAddGuild: () -> Unit,
     onAddServer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val index = known.indexOfFirst { it.key == current.key }
-    val before = if (index < 0) known else known.subList(0, index)
-    val after = if (index < 0) emptyList() else known.subList(index + 1, known.size)
-    Column(
-        modifier
-            .fillMaxHeight()
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        DmHomeButton(active = dmMode, count = rail.dmUnread, onClick = onDms)
-        Separator()
-        for (server in before) {
-            key(server.key) {
-                OtherServer(server, rail, onSwitch)
-                Separator()
+    val others = known.filter { it.key != current.key }
+    Column(modifier.fillMaxHeight().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ServerChip(current.label, liveStatus(status), onServerMenu)
+            Separator()
+            for (guild in guilds) {
+                key(guild.id) {
+                    GuildIcon(
+                        guild,
+                        selected = guild.id == selectedGuild,
+                        hasMenu = hasGuildMenu(guild, operator),
+                        onClick = { onPickGuild(guild.id) },
+                        onMenu = { onGuildMenu(guild.id) },
+                    )
+                }
+            }
+            LabelledTile(t("New guild"), t("Add a guild on this server"), DxIcons.Plus, dashed = true, onClick = onAddGuild)
+            for (server in others) {
+                key(server.key) {
+                    Separator()
+                    OtherServer(server, rail, onSwitch)
+                }
             }
         }
-        ServerHeader(current.label, liveStatus(status))
-        for (guild in guilds) {
-            key(guild.id) {
-                GuildIcon(
-                    guild,
-                    selected = !dmMode && guild.id == selectedGuild,
-                    hasMenu = hasGuildMenu(guild, operator),
-                    onClick = { onPickGuild(guild.id) },
-                    onMenu = { at -> onGuildMenu(guild.id, at) },
-                )
-            }
-        }
-        DashedTile(t("Add a guild on this server"), "+", onClick = onAddGuild)
-        for (server in after) {
-            key(server.key) {
-                Separator()
-                OtherServer(server, rail, onSwitch)
-            }
-        }
-        Separator()
-        AddServerButton(onAddServer)
+        LabelledTile(t("Add server"), t("Add a server"), DxIcons.Server, dashed = false, onClick = onAddServer, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
@@ -165,44 +155,9 @@ private fun reachStatus(server: KnownServer, rail: RailState): Dot {
     }
 }
 
-/** `DmHomeButton` as `mobile.css` draws it: the chat glyph over "DM", the indicator on the left. */
-@Composable
-private fun DmHomeButton(active: Boolean, count: Int, onClick: () -> Unit) {
-    val colors = Ember.colors
-    val shape = RoundedCornerShape(13.dp)
-    val label = t("Direct messages")
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val tint = if (active) colors.accent else colors.textMuted
-    Box(Modifier.size(width = 44.dp, height = 52.dp)) {
-        if (active) Indicator(Modifier.align(Alignment.TopStart).offset(x = (-10).dp, y = 16.dp).size(3.dp, 18.dp))
-        Column(
-            Modifier
-                .matchParentSize()
-                .pressScale(pressed)
-                .clip(shape)
-                .background(if (active) colors.accentSoft else Color.Transparent)
-                .border(1.dp, if (active) colorMix(colors.accent, 0.35f, Color.Transparent, 0f) else Color.Transparent, shape)
-                .clickable(interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick)
-                .semantics {
-                    contentDescription = label
-                    selected = active
-                },
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
-        ) {
-            Icon(DxIcons.Chat, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-            Text(t("DM"), color = tint, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, lineHeight = 12.sp)
-        }
-        countBadge(count).let { badge ->
-            if (badge is Badge.Count) MentionBadge(badge.text, Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp))
-        }
-    }
-}
-
 @Composable
 private fun Indicator(modifier: Modifier) {
-    Box(modifier.clip(RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)).background(Ember.colors.accent))
+    Box(modifier.clip(RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)).background(Ember.colors.text))
 }
 
 /** `MentionBadge`: red, not the accent, so it reads as "someone wants you" on every theme. */
@@ -253,6 +208,36 @@ private fun Separator() {
     Box(Modifier.width(24.dp).height(1.dp).background(Ember.colors.border))
 }
 
+/** The server this session is on: its state, a short name, and the menu that leaves or inspects it. */
+@Composable
+private fun ServerChip(label: String, dot: Dot, onClick: () -> Unit) {
+    val colors = Ember.colors
+    val shape = RoundedCornerShape(14.dp)
+    val description = "$label · ${dot.text}"
+    Column(
+        Modifier
+            .size(width = 56.dp, height = 60.dp)
+            .clip(shape)
+            .border(1.dp, colors.edgeStrong, shape)
+            .clickable(role = Role.Button, onClickLabel = t("Server menu"), onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = description },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+    ) {
+        StatusDot(dot, 8.dp)
+        Text(
+            serverInitials(label).ifEmpty { "·" },
+            color = colors.textMuted,
+            fontFamily = MonoFamily,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+        Icon(DxIcons.ChevronDown, contentDescription = null, tint = colors.textDim, modifier = Modifier.size(14.dp))
+    }
+}
+
 @Composable
 private fun ServerHeader(label: String, dot: Dot) {
     val colors = Ember.colors
@@ -279,12 +264,12 @@ private fun ServerHeader(label: String, dot: Dot) {
 }
 
 @Composable
-private fun StatusDot(dot: Dot) {
+private fun StatusDot(dot: Dot, size: Dp = 6.dp) {
     val pulse = pending(dot.pulse)
     val shape = CircleShape
     Box(
         Modifier
-            .size(6.dp)
+            .size(size)
             .alpha(pulse)
             .clip(shape)
             .then(if (dot.hollow) Modifier.border(1.5.dp, dot.color, shape) else Modifier.background(dot.color)),
@@ -307,31 +292,27 @@ private fun pending(on: Boolean): Float {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GuildIcon(guild: Guild, selected: Boolean, hasMenu: Boolean, onClick: () -> Unit, onMenu: (Offset) -> Unit) {
+private fun GuildIcon(guild: Guild, selected: Boolean, hasMenu: Boolean, onClick: () -> Unit, onMenu: () -> Unit) {
     val colors = Ember.colors
-    val shape = RoundedCornerShape(13.dp)
+    val shape = RoundedCornerShape(16.dp)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val press = remember { PressPoint() }
-    val options = t("Guild settings")
-    val hold: () -> Unit = { press.inRoot()?.let(onMenu) }
-    Box(Modifier.sizeIn(minWidth = TouchTarget, minHeight = TouchTarget), contentAlignment = Alignment.Center) {
-        if (selected) Indicator(Modifier.align(Alignment.CenterStart).offset(x = (-8).dp).size(3.dp, 22.dp))
+    Box(Modifier.fillMaxWidth().heightIn(min = TouchTarget), contentAlignment = Alignment.Center) {
+        if (selected) Indicator(Modifier.align(Alignment.CenterStart).size(4.dp, 24.dp))
         Box(
             Modifier
-                .size(44.dp)
+                .size(48.dp)
                 .pressScale(pressed)
                 .clip(shape)
-                .background(if (selected) colors.accentSoft else Color.Transparent)
-                .border(1.dp, if (selected) colorMix(colors.accent, 0.35f, Color.Transparent, 0f) else Color.Transparent, shape)
-                .trackPress(press)
+                .background(if (selected) colors.accentSoft else colors.panel)
+                .border(1.dp, if (selected) colorMix(colors.accent, 0.4f, Color.Transparent, 0f) else colors.border, shape)
                 .combinedClickable(
                     interactionSource = interaction,
                     indication = null,
                     role = Role.Tab,
                     onClickLabel = guild.name,
-                    onLongClickLabel = if (hasMenu) options else null,
-                    onLongClick = if (hasMenu) hold else null,
+                    onLongClickLabel = if (hasMenu) t("Guild menu") else null,
+                    onLongClick = if (hasMenu) onMenu else null,
                     onClick = onClick,
                 )
                 .semantics {
@@ -341,35 +322,13 @@ private fun GuildIcon(guild: Guild, selected: Boolean, hasMenu: Boolean, onClick
             contentAlignment = Alignment.Center,
         ) {
             TileMark(guild.icon ?: Fingerprint.initials(guild.name), guild.iconImage, MediaVariant.Preview) {
-                Text(it, color = if (selected) colors.accent else colors.text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text(it, color = if (selected) colors.accentStrong else colors.text, fontFamily = MonoFamily, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         when (val badge = guildBadge(guild.unread, guild.mentions)) {
-            is Badge.Count -> MentionBadge(badge.text, Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp))
-            Badge.Dot -> UnreadDot(8, ringed = true, modifier = Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp))
+            is Badge.Count -> MentionBadge(badge.text, Modifier.align(Alignment.TopEnd).padding(end = 8.dp))
+            Badge.Dot -> UnreadDot(8, ringed = true, modifier = Modifier.align(Alignment.TopEnd).padding(end = 8.dp))
             Badge.None -> Unit
-        }
-        if (guild.can.owner) OwnerGear(options, Modifier.align(Alignment.BottomEnd), onMenu)
-    }
-}
-
-/** The cog an owner's tile wears; it opens the same menu a long press does. */
-@Composable
-private fun OwnerGear(label: String, modifier: Modifier, onMenu: (Offset) -> Unit) {
-    val colors = Ember.colors
-    val press = remember { PressPoint() }
-    Box(
-        modifier
-            .size(22.dp)
-            .trackPress(press)
-            .clickable(role = Role.Button, onClickLabel = label) { press.inRoot()?.let(onMenu) },
-        contentAlignment = Alignment.BottomEnd,
-    ) {
-        Box(
-            Modifier.size(14.dp).clip(CircleShape).background(colors.panelSolid.copy(alpha = 0.8f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(DxIcons.Gear, contentDescription = label, tint = colors.textMuted, modifier = Modifier.size(10.dp))
         }
     }
 }
@@ -403,7 +362,7 @@ private fun OtherGuildTile(mark: String, image: String?, name: String, tint: Col
     val description = if (pending) t("Checking it is up…") else name
     Box(
         Modifier
-            .size(44.dp)
+            .size(48.dp)
             .alpha(0.6f * pulse)
             .clip(shape)
             .background(colorMix(tint, 0.10f, Color.Transparent, 0f))
@@ -430,36 +389,38 @@ private fun TileMark(mark: String, image: String?, variant: MediaVariant, text: 
     }
 }
 
+/** A tile that says what it is for under it; [label] may wrap, [description] is what TalkBack reads. */
 @Composable
-private fun DashedTile(label: String, mark: String, onClick: () -> Unit) {
+private fun LabelledTile(label: String, description: String, icon: ImageVector, dashed: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = Ember.colors
-    val shape = RoundedCornerShape(13.dp)
-    Box(
-        Modifier
-            .size(44.dp)
-            .clip(shape)
-            .dashedBorder(colors.border, 13.dp)
-            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClickLabel = description, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = description },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Text(mark, color = colors.textMuted, fontSize = 18.sp)
-    }
-}
-
-@Composable
-private fun AddServerButton(onClick: () -> Unit) {
-    val colors = Ember.colors
-    val shape = RoundedCornerShape(8.dp)
-    val label = t("Add a server")
-    Box(
-        Modifier
-            .sizeIn(minWidth = TouchTarget, minHeight = TouchTarget)
-            .clip(shape)
-            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(t("+ server"), color = colors.textDim, fontSize = 10.sp)
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(shape)
+                .then(if (dashed) Modifier.dashedBorder(colors.borderStrong, 16.dp) else Modifier.background(colors.panel).border(1.dp, colors.border, shape)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(22.dp))
+        }
+        Text(
+            label,
+            color = colors.textDim,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 2.dp).clearAndSetSemantics { },
+        )
     }
 }

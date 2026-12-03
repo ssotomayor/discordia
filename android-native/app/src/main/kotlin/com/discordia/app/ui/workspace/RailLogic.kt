@@ -2,23 +2,21 @@ package com.discordia.app.ui.workspace
 
 import com.discordia.app.model.Guild
 
-enum class GuildMenuItem { Invite, Accent, Settings, Integrations, Mute, Default, Roles, Transfer, Delete, Leave }
+enum class GuildMenuItem { Invite, Accent, Settings, Integrations, Mute, Default, Transfer, Delete, Leave }
 
 /** `GuildIcon`'s `has_menu`: a system guild (no owner) has one only for an operator. */
 fun hasGuildMenu(guild: Guild, operator: Boolean): Boolean = guild.ownerPubkey.isNotEmpty() || operator
 
-/** The guild menu's items in `GuildsSidebar`'s order, each under its condition. */
+/** What the guild sheet offers, each under its condition. */
 fun guildMenuItems(guild: Guild): List<GuildMenuItem> = buildList {
     val system = guild.ownerPubkey.isEmpty()
     if (guild.can.invite) add(GuildMenuItem.Invite)
-    if (guild.can.manageGuild) {
-        add(GuildMenuItem.Accent)
-        add(GuildMenuItem.Settings)
-        add(GuildMenuItem.Integrations)
-    }
+    if (guild.can.manageGuild) add(GuildMenuItem.Accent)
+    // Roles is a page of the settings, so whoever may only manage roles still needs the way in.
+    if (guild.can.manageGuild || guild.can.manageRoles) add(GuildMenuItem.Settings)
+    if (guild.can.manageGuild) add(GuildMenuItem.Integrations)
     add(GuildMenuItem.Mute)
     if (guild.can.canBeDefault) add(GuildMenuItem.Default)
-    if (guild.can.manageRoles) add(GuildMenuItem.Roles)
     if (guild.can.owner && !system) add(GuildMenuItem.Transfer)
     if (guild.can.canDelete) {
         add(GuildMenuItem.Delete)
