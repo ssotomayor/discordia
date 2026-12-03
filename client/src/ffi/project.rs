@@ -1447,12 +1447,17 @@ pub(crate) fn message_row(
         .iter()
         .find(|c| c.id == m.channel_id)
         .is_some_and(|c| c.markdown);
-    let link = crate::features::parse_voice_invite(&m.content);
+    let content = if s.dm_of(m.channel_id).is_some() {
+        crate::dm_transfer::Invitation::display_text(&m.content)
+    } else {
+        &m.content
+    };
+    let link = crate::features::parse_voice_invite(content);
     let invite = link.is_some();
     let shown = if invite {
-        crate::features::strip_voice_invite(&m.content)
+        crate::features::strip_voice_invite(content)
     } else {
-        m.content.clone()
+        content.to_owned()
     };
     let (nodes, roots) = flatten(&markup_parse::parse(&shown, markdown));
     let powers = crate::chat_view::row_powers(s, m, guild_id);
@@ -1476,7 +1481,7 @@ pub(crate) fn message_row(
         bot: m.author_bot,
         created_at_millis: m.created_at.timestamp_millis(),
         edited_at_millis: m.edited_at.map(|t| t.timestamp_millis()),
-        content: m.content.clone(),
+        content: content.to_owned(),
         nodes,
         roots,
         markdown,

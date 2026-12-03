@@ -1079,11 +1079,8 @@ pub(super) fn MessageRow(
     let author_pubkey = message.author.pubkey.clone();
     let channel_id = message.channel_id;
     let message_id = message.id;
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let direct_file = state.read().dm_of(channel_id).is_some()
         && crate::dm_transfer::Invitation::from_message(&message.content).is_some();
-    #[cfg(any(target_os = "android", target_os = "ios"))]
-    let direct_file = false;
     let has_text = has_text && !direct_file;
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let direct_card = direct_file.then(|| {
@@ -1096,12 +1093,20 @@ pub(super) fn MessageRow(
         }
     });
     #[cfg(any(target_os = "android", target_os = "ios"))]
-    let direct_card: Option<Element> = None;
+    let direct_card = direct_file.then(|| rsx! {
+        div { class: "dxf-file-card", {crate::i18n::text(crate::dm_transfer::INVITATION_LABEL, &[])} }
+    });
     let author_name = state
         .read()
         .display_name_or(&message.author.pubkey, &message.author.username);
-    let content_for_reply =
-        crate::chat_view::reply_excerpt(&display_content, message.image.is_some());
+    let content_for_reply = crate::chat_view::reply_excerpt(
+        if direct_file {
+            crate::dm_transfer::INVITATION_LABEL
+        } else {
+            &display_content
+        },
+        message.image.is_some(),
+    );
     let quoted = shown_quote(&message).cloned();
 
     let guild_id = crate::chat_view::guild_of(&state.read(), channel_id);

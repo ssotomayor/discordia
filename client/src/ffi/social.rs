@@ -317,11 +317,12 @@ pub(crate) fn row_call(s: &AppState, m: &crate::protocol::Message, now: i64) -> 
 pub(crate) fn dm_last(s: &AppState, channel: Id, now: i64) -> Option<DmLast> {
     let m = s.dm_last_message(channel)?;
     let me = s.self_user.as_ref().map(|u| u.pubkey.as_str());
+    let content = crate::dm_transfer::Invitation::display_text(&m.content);
     Some(DmLast {
         at_millis: m.created_at.timestamp_millis(),
         mine: Some(m.author.pubkey.as_str()) == me,
-        content: m.content.clone(),
-        plain: crate::features::markup_parse::plain(&m.content),
+        content: content.to_owned(),
+        plain: crate::features::markup_parse::plain(content),
         image: m.image.is_some(),
         call: call_record(s, m.id, now),
     })

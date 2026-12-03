@@ -11,6 +11,7 @@ use tokio::{
 use crate::protocol::Id;
 
 pub const ALPN: &[u8] = b"discordia/dm-file/1";
+pub const INVITATION_LABEL: &str = "Direct file transfer";
 const BLOCK_BYTES: usize = 1024 * 1024;
 const INVITE_PREFIX: &str = "discordia-file-transfer/v1:";
 const MAX_INVITE_BYTES: usize = 4096;
@@ -31,6 +32,14 @@ pub struct Invitation {
 }
 
 impl Invitation {
+    pub fn display_text(message: &str) -> &str {
+        if Self::from_message(message).is_some() {
+            INVITATION_LABEL
+        } else {
+            message
+        }
+    }
+
     pub fn to_message(&self) -> io::Result<String> {
         let json = serde_json::to_string(self).map_err(io::Error::other)?;
         let message = format!("{INVITE_PREFIX}{json}");
@@ -91,12 +100,11 @@ impl Offer {
 
 pub async fn send(
     connection: &Connection,
-    receiver: EndpointId,
     offer: Offer,
     source: &mut File,
     progress: impl FnMut(u64),
 ) -> io::Result<()> {
-    check_peer(connection, receiver)?;
+    check_protocol(connection)?;
     let (send, recv) = tokio::time::timeout(Duration::from_secs(15), connection.accept_bi())
         .await?
         .map_err(io::Error::other)?;
@@ -110,16 +118,22 @@ pub async fn receive(
     partial: &mut File,
     progress: impl FnMut(u64),
 ) -> io::Result<()> {
-    check_peer(connection, sender)?;
+    check_protocol(connection)?;
+    if connection.remote_id() != sender {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "connection does not match the file transfer sender",
+        ));
+    }
     let (send, recv) = connection.open_bi().await.map_err(io::Error::other)?;
     receive_stream(&mut tokio::io::join(recv, send), offer, partial, progress).await
 }
 
-fn check_peer(connection: &Connection, expected: EndpointId) -> io::Result<()> {
-    if connection.remote_id() != expected || connection.alpn() != ALPN {
+fn check_protocol(connection: &Connection) -> io::Result<()> {
+    if connection.alpn() != ALPN {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
-            "connection does not match the approved file transfer peer",
+            "connection does not use the file transfer protocol",
         ));
     }
     Ok(())
@@ -140,6 +154,7 @@ async fn send_stream(
         Ok::<_, io::Error>(offset)
     })
     .await??;
+    // The recipient's endpoint is ephemeral; only someone with the encrypted offer has this ID.
     if id != *offer.id.as_bytes()
         || offset > offer.bytes
         || source.metadata().await?.len() != offer.bytes
@@ -295,7 +310,10 @@ mod tests {
             name: "report.pdf".into(),
             endpoint,
         };
-        let received = Invitation::from_message(&invite.to_message().unwrap()).unwrap();
+        let message = invite.to_message().unwrap();
+        let received = Invitation::from_message(&message).unwrap();
+        assert_eq!(Invitation::display_text(&message), INVITATION_LABEL);
+        assert_eq!(Invitation::display_text("ordinary DM"), "ordinary DM");
         assert_eq!(received.offer, invite.offer);
         assert_eq!(received.endpoint.addrs.len(), 1);
         invite.name = "../report.pdf".into();
@@ -351,7 +369,7 @@ mod tests {
             let started = std::time::Instant::now();
             let mut progress = Vec::new();
             let (sent, received) = tokio::join!(
-                send(&incoming, receiver.id(), offer, &mut source, |_| {}),
+                send(&incoming, offer, &mut source, |_| {}),
                 receive(&outgoing, sender.id(), offer, &mut partial, |bytes| {
                     progress.push(bytes)
                 })
