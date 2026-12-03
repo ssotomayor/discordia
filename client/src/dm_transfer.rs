@@ -227,7 +227,13 @@ async fn receive_stream(
             partial.write_all(current)
         )?;
         progress(offer.bytes - remaining);
-        count = read?;
+        match read {
+            Ok(count_read) => count = count_read,
+            Err(error) => {
+                partial.flush().await?;
+                return Err(error);
+            }
+        }
         std::mem::swap(&mut block, &mut next);
     }
     if hash.finalize().as_bytes() != &offer.hash {
@@ -429,6 +435,11 @@ mod tests {
             receive_stream(&mut receiver, offer, &mut partial, |_| {})
         );
         assert_eq!(result.unwrap_err().kind(), io::ErrorKind::UnexpectedEof);
-        assert_eq!(fs::read(path).await.unwrap(), block);
+        let saved = fs::read(path).await.unwrap();
+        assert_eq!(saved.len(), block.len());
+        assert!(
+            saved == block,
+            "the saved prefix must match the verified block"
+        );
     }
 }
