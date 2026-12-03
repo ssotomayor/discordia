@@ -62,6 +62,7 @@ mod text_menu;
 #[macro_use]
 mod devlog;
 mod directory;
+mod discord_import_flow;
 #[cfg(any(target_os = "android", target_os = "windows", test))]
 mod dm_alerts;
 mod dm_image_view;
