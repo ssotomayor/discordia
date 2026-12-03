@@ -1,4 +1,4 @@
-use std::{io, time::Duration};
+use std::{collections::HashSet, io, time::Duration};
 
 use dioxus::prelude::*;
 use iroh::{Endpoint, RelayMode, endpoint::presets};
@@ -14,7 +14,10 @@ use crate::{
 };
 
 #[derive(Clone, Copy)]
-pub(super) struct Transfers(Signal<Option<Transfer>>);
+pub(super) struct Transfers {
+    current: Signal<Option<Transfer>>,
+    downloaded: Signal<HashSet<(Id, Id)>>,
+}
 
 const TRANSFER_BUSY: &str = "Finish or cancel the active transfer first.";
 
@@ -31,26 +34,35 @@ struct Transfer {
 }
 
 pub(super) fn provide() {
-    let state = use_hook(|| Signal::new_in_scope(None::<Transfer>, ScopeId::ROOT));
+    let transfers = use_hook(|| Transfers {
+        current: Signal::new_in_scope(None, ScopeId::ROOT),
+        downloaded: Signal::new_in_scope(HashSet::new(), ScopeId::ROOT),
+    });
     use_drop(move || {
-        if let Some(task) = state.peek().as_ref().and_then(|entry| entry.task) {
+        if let Some(task) = transfers
+            .current
+            .peek()
+            .as_ref()
+            .and_then(|entry| entry.task)
+        {
             task.cancel();
         }
-        state.manually_drop();
+        transfers.current.manually_drop();
+        transfers.downloaded.manually_drop();
     });
-    provide_context(Transfers(state));
+    provide_context(transfers);
 }
 
 impl Transfers {
     fn active(self) -> bool {
-        self.0
+        self.current
             .peek()
             .as_ref()
             .is_some_and(|entry| entry.task.is_some())
     }
 
     fn update(mut self, id: Id, op: impl FnOnce(&mut Transfer)) {
-        if let Some(entry) = self.0.write().as_mut().filter(|entry| entry.id == id) {
+        if let Some(entry) = self.current.write().as_mut().filter(|entry| entry.id == id) {
             op(entry);
         }
     }
@@ -67,7 +79,7 @@ impl Transfers {
         if self.active() {
             return Err(TRANSFER_BUSY);
         }
-        self.0.set(Some(Transfer {
+        self.current.set(Some(Transfer {
             id,
             channel,
             name,
@@ -103,7 +115,7 @@ impl Transfers {
     }
 
     fn progress(self, id: Id, bytes: u64) {
-        let changed = self.0.peek().as_ref().is_some_and(|entry| {
+        let changed = self.current.peek().as_ref().is_some_and(|entry| {
             entry.status != "Transferring file…"
                 || bytes >= entry.bytes.saturating_add(1024 * 1024)
                 || bytes == entry.total
@@ -267,7 +279,7 @@ pub(super) fn TransferStatus(channel: Id) -> Element {
     let Some(transfers) = try_use_context::<Transfers>() else {
         return rsx! {};
     };
-    let entry = transfers.0.read().clone();
+    let entry = transfers.current.read().clone();
     let Some(entry) = entry.filter(|entry| entry.channel == channel) else {
         return rsx! {};
     };
@@ -303,11 +315,10 @@ pub(super) fn TransferOffer(channel: Id, content: String, mine: bool) -> Element
         return rsx! {};
     };
     let allowed = crate::dm_image_view::allowed(&state.read(), channel);
-    let current = transfers.0.read();
+    let current = transfers.current.read();
     let busy = current.as_ref().is_some_and(|entry| entry.task.is_some());
-    let complete = current
-        .as_ref()
-        .is_some_and(|entry| entry.id == invite.offer.id && entry.status == "Transfer complete");
+    let download_key = (channel, invite.offer.id);
+    let complete = !mine && transfers.downloaded.read().contains(&download_key);
     let name = invite.name.clone();
     let size = invite.offer.bytes.div_ceil(1024);
     rsx! {
@@ -316,17 +327,23 @@ pub(super) fn TransferOffer(channel: Id, content: String, mine: bool) -> Element
                 div { class: "dxf-file-name", "{name}" }
                 div { class: "dxf-file-meta", "{size} KiB · " {crate::i18n::text("Direct file transfer", &[])} }
             }
-            if !mine && allowed && !complete {
+            if complete {
+                span { class: "dxf-file-meta", {crate::i18n::text("Transfer complete", &[])} }
+            } else if !mine && allowed {
                 button { r#type: "button", disabled: busy,
                     onclick: move |_| {
                         let invite = invite.clone();
+                        let mut transfers = transfers;
                         let mut state = state;
                         spawn(async move {
                             match crate::file_dialog::save_file(&invite.name).await {
-                                Ok(Some(path)) if crate::dm_image_view::allowed(&state.peek(), channel) => {
+                                Ok(Some(path)) if crate::dm_image_view::allowed(&state.peek(), channel)
+                                    && !transfers.downloaded.peek().contains(&download_key) => {
                                     let offer = invite.offer;
                                     if let Err(error) = transfers.start(offer.id, channel, invite.name.clone(), offer.bytes, "Connecting…", async move {
-                                        download(&invite, path, transfers).await.map_err(|e| e.to_string())
+                                        download(&invite, path, transfers).await.map_err(|e| e.to_string())?;
+                                        transfers.downloaded.write().insert(download_key);
+                                        Ok(())
                                     }) {
                                         state.write().error_toast = Some(error.into());
                                     }
