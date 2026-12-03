@@ -48,6 +48,18 @@ pub mod xp;
 
 pub use discordia_nostr::{event, nip44, nip59, relay};
 
+/// The push relay watches the same relays the Nostr service dials, or misses DMs.
+pub(crate) fn dm_relays(saved: &crate::settings::ClientSettings) -> Vec<String> {
+    if saved.dm_relays.is_empty() {
+        relay::DEFAULT_RELAYS
+            .iter()
+            .map(|url| (*url).to_string())
+            .collect()
+    } else {
+        saved.dm_relays.clone()
+    }
+}
+
 /// Every pool takes these, so none keeps a dead socket after an Android resume.
 pub(crate) fn wakeups() -> Option<tokio::sync::watch::Receiver<u64>> {
     #[cfg(target_os = "android")]

@@ -11,6 +11,18 @@ pub const RETURN_POLL: Duration = Duration::from_secs(5);
 const SOONEST: Duration = Duration::from_secs(1);
 
 /// Whether they are here, and how long until that is worth asking again.
+/// Keeps `AppState::at_desk` to what the OS says; ends at once where it says nothing.
+pub(crate) async fn keep(mut state: crate::store::Store<crate::state::AppState>) {
+    use crate::store::prelude::*;
+    while let Some(idle) = idle() {
+        let (here, next) = read(idle);
+        if state.peek().at_desk != Some(here) {
+            state.write().at_desk = Some(here);
+        }
+        tokio::time::sleep(next).await;
+    }
+}
+
 pub fn read(idle: Duration) -> (bool, Duration) {
     match AWAY_AFTER.checked_sub(idle) {
         Some(left) if !left.is_zero() => (true, left.max(SOONEST)),

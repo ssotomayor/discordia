@@ -3,9 +3,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::time::Instant;
 
+use crate::service_task::Task;
+use crate::store::{Store, prelude::*};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use dioxus::core::Task;
-use dioxus::prelude::*;
 use futures_util::StreamExt;
 use livekit::options::{AudioEncoding, TrackPublishOptions};
 #[cfg(any(target_os = "android", target_os = "macos", target_os = "windows"))]
@@ -38,6 +38,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use crate::protocol::{ClientMessage, IceServer, Id};
 use crate::state::{AppState, CallState, ConnectionHealth, TrackStats, VoiceEvent, VoicePhase};
+pub use crate::voice_cmd::{VoiceCmd, VoiceTx};
 use crate::voice_session::VoiceCall;
 
 #[cfg(any(target_os = "android", target_os = "windows"))]
@@ -55,21 +56,18 @@ mod activity;
 mod calibration;
 #[path = "voice_direct.rs"]
 pub mod direct;
-#[path = "voice_drift.rs"]
-mod drift;
+use super::voice_drift as drift;
 #[path = "voice_dsp.rs"]
 mod dsp;
 #[path = "voice_mic_test.rs"]
 pub mod mic_test;
-#[path = "voice_playback_recovery.rs"]
-mod playback_recovery;
+use super::voice_playback_recovery as playback_recovery;
 pub(crate) fn microphone_context(state: &AppState) -> Result<crate::mic_profile::Context, String> {
     calibration::context(state)
 }
 #[path = "voice_network.rs"]
 mod network;
-#[path = "voice_subscriptions.rs"]
-mod subscriptions;
+use super::voice_subscriptions as subscriptions;
 const CHANNELS: u32 = 1;
 const FRAME_MS: u32 = 10;
 const FRAME_SAMPLES: usize = (SAMPLE_RATE / 1000 * FRAME_MS) as usize;
@@ -94,7 +92,7 @@ const GATE_RAMP_SAMPLES: usize = 120;
 /// Krisp VAD's activation threshold in Discord (`vadKrispActivationThreshold`).
 const SPEECH_PROBABILITY: f32 = 0.5;
 
-const ROOM_CLOSE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+pub(crate) const ROOM_CLOSE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// The constructor demands one and nothing reads it: `set_options` stores it
 /// and only `options()` reads it back. Issue #170 traces that.
@@ -125,10 +123,10 @@ struct AudioControls {
 }
 
 #[derive(Clone)]
-pub(super) struct StreamPlaybackControls(Arc<Mutex<HashMap<String, f32>>>);
+pub(crate) struct StreamPlaybackControls(Arc<Mutex<HashMap<String, f32>>>);
 
 impl StreamPlaybackControls {
-    pub(super) fn apply(&self, gains: &[(String, f32)]) {
+    pub(crate) fn apply(&self, gains: &[(String, f32)]) {
         *self.0.lock() = gains.iter().cloned().collect();
     }
 }
@@ -237,94 +235,9 @@ impl GateStats {
     }
 }
 
-pub const DENOISE_ATTEN_LIM_DB_MIN: u32 = 6;
-pub const DENOISE_ATTEN_LIM_DB_MAX: u32 = 60;
-
-pub enum VoiceCmd {
-    ApplyMicrophone {
-        config: crate::mic_profile::Config,
-    },
-    RetryNoiseCancellation,
-    Connect {
-        livekit_url: String,
-        alternate_urls: Vec<String>,
-        call: VoiceCall,
-        report_tx: UnboundedSender<ClientMessage>,
-        token: String,
-        ice_servers: Vec<IceServer>,
-    },
-    /// `done` fires once the rooms are closed and the capture is stopped, so a
-    /// caller that is about to drop this service can wait for it.
-    Disconnect {
-        done: Option<tokio::sync::oneshot::Sender<()>>,
-    },
-    ListDevices,
-    SetDevices {
-        input: Option<String>,
-        output: Option<String>,
-    },
-    SetMute {
-        muted: bool,
-    },
-    SetDeafen {
-        deafened: bool,
-    },
-    SetBypassSystemProcessing {
-        enabled: bool,
-    },
-    SetVoiceBitrate {
-        kbps: u32,
-    },
-    SetStatsPolling {
-        enabled: bool,
-    },
-    SetSystemAudio {
-        enabled: bool,
-        target: Option<crate::sysvideo::Target>,
-    },
-    SetScreenAudio {
-        room: Option<(String, String)>,
-    },
-    SetScreenVideo {
-        room: Option<(String, String)>,
-        target: crate::sysvideo::Target,
-        settings: crate::sysvideo::Settings,
-    },
-    #[cfg(any(target_os = "android", target_os = "windows"))]
-    SetCamera {
-        room: Option<(String, String)>,
-        device: Option<String>,
-        settings: Signal<crate::settings::ClientSettings>,
-        gateway: crate::state::GatewayTx,
-    },
-    SetStreamVolume {
-        pubkey: String,
-        gain: f32,
-    },
-    SyncStreamWatches,
-    SetUserVolume {
-        pubkey: String,
-        gain: f32,
-    },
-    SetSoundboardVolume {
-        percent: u32,
-    },
-    PlaySound {
-        pcm: Arc<[f32]>,
-    },
-}
-
-#[derive(Clone)]
-pub struct VoiceTx(pub UnboundedSender<VoiceCmd>);
-
-impl VoiceTx {
-    pub fn send(&self, cmd: VoiceCmd) {
-        let _ = self.0.send(cmd);
-    }
-}
-
+#[cfg(feature = "ui")]
 pub fn use_voice_tx() -> VoiceTx {
-    use_context::<VoiceTx>()
+    dioxus::prelude::use_context::<VoiceTx>()
 }
 
 #[cfg(test)]
@@ -335,23 +248,31 @@ mod audio_audit_tests;
 #[path = "voice_speech_tests.rs"]
 mod speech_audit_tests;
 
-#[path = "voice_endpoints.rs"]
-mod voice_endpoints;
+use super::voice_endpoints;
 
-pub fn spawn_voice_service(state: Signal<AppState>) -> UnboundedSender<VoiceCmd> {
+#[cfg(feature = "ui")]
+pub fn spawn_voice_service(state: Store<AppState>) -> UnboundedSender<VoiceCmd> {
+    let (tx, playback) = start_voice_service(state);
+    dioxus::prelude::provide_context(playback);
+    tx
+}
+
+pub(crate) fn start_voice_service(
+    state: Store<AppState>,
+) -> (UnboundedSender<VoiceCmd>, StreamPlaybackControls) {
     let (tx, rx) = unbounded_channel::<VoiceCmd>();
     let controls = AudioControls::from_state(&state.read());
-    provide_context(StreamPlaybackControls(controls.stream_gains.clone()));
+    let playback = StreamPlaybackControls(controls.stream_gains.clone());
     crate::service_task::spawn(async move {
         if let Err(e) = service_loop(rx, state, controls).await {
             tracing::error!(error = %e, "voice service loop ended");
         }
     });
-    tx
+    (tx, playback)
 }
 
 fn renew_media_access(
-    mut state: Signal<AppState>,
+    mut state: Store<AppState>,
     gateway: Option<&crate::state::GatewayTx>,
     kind: crate::protocol::MediaTokenKind,
     error: &str,
@@ -370,7 +291,7 @@ fn renew_media_access(
 
 async fn service_loop(
     mut rx: UnboundedReceiver<VoiceCmd>,
-    mut state: Signal<AppState>,
+    mut state: Store<AppState>,
     controls: AudioControls,
 ) -> Result<(), String> {
     let mut session: Option<ActiveVoice> = None;
@@ -719,7 +640,7 @@ struct LastConnect {
 /// one of ours exists when the SFU drops it as a duplicate.
 static ROOMS_DIALLED: AtomicU64 = AtomicU64::new(0);
 
-fn voice_event(mut state: Signal<AppState>, event: VoiceEvent) -> bool {
+fn voice_event(mut state: Store<AppState>, event: VoiceEvent) -> bool {
     if !state.peek().voice.would_change(&event) {
         return false;
     }
@@ -729,7 +650,7 @@ fn voice_event(mut state: Signal<AppState>, event: VoiceEvent) -> bool {
 async fn restart_session(
     session: &mut Option<ActiveVoice>,
     last_connect: &Option<LastConnect>,
-    state: Signal<AppState>,
+    state: Store<AppState>,
     controls: &AudioControls,
     why: &str,
 ) {
@@ -859,7 +780,7 @@ impl ActiveVoice {
         token: &str,
         channel_id: Id,
         ice_servers: Vec<IceServer>,
-        state: Signal<AppState>,
+        state: Store<AppState>,
         controls: AudioControls,
     ) -> Result<Self, String> {
         #[cfg(target_os = "android")]
@@ -1345,7 +1266,7 @@ impl ActiveVoice {
         &mut self,
         enabled: bool,
         target: Option<crate::sysvideo::Target>,
-        state: Signal<AppState>,
+        state: Store<AppState>,
     ) -> Result<(), String> {
         if enabled
             && self
@@ -1555,7 +1476,7 @@ impl ActiveVoice {
         room: Option<(String, String)>,
         target: crate::sysvideo::Target,
         settings: crate::sysvideo::Settings,
-        state: Signal<AppState>,
+        state: Store<AppState>,
     ) -> Result<(), String> {
         let Some(key) = room else {
             if let Some(room) = self.screen_video.as_mut()
@@ -1572,7 +1493,8 @@ impl ActiveVoice {
         #[cfg(any(target_os = "android", target_os = "macos", target_os = "windows"))]
         {
             let guard = crate::media_tokens::CallGuard::new(&state.peek());
-            if let Some(channel) = state.peek().server_voice_channel() {
+            let channel = state.peek().server_voice_channel();
+            if let Some(channel) = channel {
                 crate::e2ee::ensure_channel_key(channel, state).await?;
             }
             if !guard.current(&state.peek()) {
@@ -1622,8 +1544,8 @@ impl ActiveVoice {
         &mut self,
         room: Option<(String, String)>,
         device: Option<String>,
-        state: Signal<AppState>,
-        settings: Signal<crate::settings::ClientSettings>,
+        state: Store<AppState>,
+        settings: Store<crate::settings::ClientSettings>,
         gateway: crate::state::GatewayTx,
     ) -> Result<(), String> {
         let Some(key) = room else {
@@ -1636,7 +1558,8 @@ impl ActiveVoice {
             return Ok(());
         };
         let guard = crate::media_tokens::CallGuard::new(&state.peek());
-        if let Some(channel) = state.peek().server_voice_channel() {
+        let channel = state.peek().server_voice_channel();
+        if let Some(channel) = channel {
             crate::e2ee::ensure_channel_key(channel, state).await?;
         }
         if !guard.current(&state.peek()) {
@@ -1680,7 +1603,7 @@ impl ActiveVoice {
     async fn set_screen_audio(
         &mut self,
         room: Option<(String, String)>,
-        mut state: Signal<AppState>,
+        mut state: Store<AppState>,
         controls: &AudioControls,
         token_gateway: Option<&crate::state::GatewayTx>,
     ) {
@@ -1777,7 +1700,7 @@ impl ActiveVoice {
 
     async fn maintain_video(
         &mut self,
-        state: Signal<AppState>,
+        state: Store<AppState>,
         gateway: Option<&crate::state::GatewayTx>,
     ) {
         #[cfg(any(target_os = "android", target_os = "macos", target_os = "windows"))]
@@ -1838,7 +1761,7 @@ impl ActiveVoice {
 
     async fn maintain(
         &mut self,
-        mut state: Signal<AppState>,
+        mut state: Store<AppState>,
         controls: &AudioControls,
         gateway: Option<&crate::state::GatewayTx>,
     ) {
@@ -1964,7 +1887,7 @@ impl ActiveVoice {
     /// One banner line for whatever is down. Both down is its own message: the
     /// output block used to overwrite the microphone's every tick, so a user
     /// whose headset took both lost sight of the microphone failure.
-    fn refresh_device_error(&self, mut state: Signal<AppState>) {
+    fn refresh_device_error(&self, mut state: Store<AppState>) {
         let combined = match (self.mic_error.as_deref(), self.output_error.as_deref()) {
             (Some(_), Some(_)) => {
                 Some("Microphone and output device unavailable — retrying".to_string())
@@ -1978,7 +1901,7 @@ impl ActiveVoice {
         }
     }
 
-    async fn shutdown(self, mut state: Signal<AppState>) {
+    async fn shutdown(self, mut state: Store<AppState>) {
         self.event_task.abort();
         self.meter_task.cancel();
         self.stats_task.cancel();
@@ -2030,7 +1953,7 @@ struct NativeVideoRoom {
     camera_starting: bool,
 }
 
-fn screen_room_options(ice_servers: &[IceServer]) -> RoomOptions {
+pub(crate) fn screen_room_options(ice_servers: &[IceServer]) -> RoomOptions {
     let mut options = RoomOptions::default();
     options.auto_subscribe = false;
     options.encryption = crate::e2ee::room_options();
@@ -2109,7 +2032,7 @@ struct ScreenVideoRoom {
     #[cfg(any(target_os = "android", target_os = "macos", target_os = "windows"))]
     fatal_task: Task,
     #[cfg(any(target_os = "android", target_os = "macos", target_os = "windows"))]
-    state: Signal<AppState>,
+    state: Store<AppState>,
     #[cfg(any(target_os = "android", target_os = "macos", target_os = "windows"))]
     _capture: crate::sysvideo::Capture,
     #[cfg(any(target_os = "android", target_os = "macos", target_os = "windows"))]
@@ -2210,7 +2133,7 @@ impl ScreenVideoRoom {
         room: Arc<Room>,
         target: crate::sysvideo::Target,
         settings: crate::sysvideo::Settings,
-        state: Signal<AppState>,
+        state: Store<AppState>,
     ) -> Result<Self, String> {
         let mut publish_settings = settings;
         let capabilities = crate::sysvideo::codec_capabilities().await?;
@@ -2929,7 +2852,7 @@ impl ScreenAudioRoom {
         token: &str,
         mixer: PlaybackHandle,
         self_pubkey: String,
-        state: Signal<AppState>,
+        state: Store<AppState>,
         ice_servers: &[IceServer],
         mut watched: tokio::sync::watch::Receiver<HashSet<String>>,
     ) -> Result<Self, String> {
@@ -2948,7 +2871,7 @@ impl ScreenAudioRoom {
         let (has_tx, mut has_rx) = unbounded_channel::<StreamAudio>();
         {
             let mut state = state;
-            dioxus::prelude::spawn(async move {
+            crate::service_task::spawn(async move {
                 while let Some(ev) = has_rx.recv().await {
                     let mut s = state.write();
                     match ev {
@@ -3498,8 +3421,8 @@ impl MicMeter {
     }
 }
 
-fn spawn_meter_task(mut state: Signal<AppState>, meter: Arc<MicMeter>) -> Task {
-    dioxus::prelude::spawn(async move {
+fn spawn_meter_task(mut state: Store<AppState>, meter: Arc<MicMeter>) -> Task {
+    crate::service_task::spawn(async move {
         let mut last_speaking = false;
         let mut last_level = u32::MAX;
         let mut last_level_pre = u32::MAX;
@@ -3639,7 +3562,7 @@ enum MicBackend {
 }
 
 fn publish_audio_devices(
-    mut state: Signal<AppState>,
+    mut state: Store<AppState>,
     mic: Option<&MicCapture>,
     playback: &PlaybackMixer,
 ) {
@@ -3659,7 +3582,7 @@ fn publish_audio_devices(
 impl MicCapture {
     fn start(
         frame_tx: crate::audio_queue::AudioSender<f32>,
-        mut state: Signal<AppState>,
+        mut state: Store<AppState>,
         muted: Arc<AtomicBool>,
         gate_stats: Arc<GateStats>,
         faults: UnboundedSender<AudioFault>,
@@ -3709,7 +3632,7 @@ impl MicCapture {
     #[cfg(target_os = "windows")]
     fn maybe_raw(
         frame_tx: &crate::audio_queue::AudioSender<f32>,
-        mut state: Signal<AppState>,
+        mut state: Store<AppState>,
         selected: &Option<String>,
         raw_peak: &Arc<AtomicI32>,
         frames_pushed: &Arc<AtomicU64>,
@@ -3724,7 +3647,7 @@ impl MicCapture {
         // A raw device can only be rebuilt from the session loop, so the death
         // is reported upwards instead of retried here.
         let faults = faults.clone();
-        dioxus::prelude::spawn(async move {
+        crate::service_task::spawn(async move {
             if let Some(e) = fatal_rx.recv().await {
                 match e {
                     crate::rawmic::CaptureFault::Device(error) => {
@@ -3781,7 +3704,7 @@ impl MicCapture {
     #[cfg(not(target_os = "windows"))]
     fn maybe_raw(
         _frame_tx: &crate::audio_queue::AudioSender<f32>,
-        _state: Signal<AppState>,
+        _state: Store<AppState>,
         _selected: &Option<String>,
         _raw_peak: &Arc<AtomicI32>,
         _frames_pushed: &Arc<AtomicU64>,
@@ -4466,7 +4389,7 @@ impl PlaybackMixer {
     /// Never fails: a machine with no output device still joins, and the stream
     /// is opened the moment one appears.
     fn start(
-        mut state: Signal<AppState>,
+        mut state: Store<AppState>,
         controls: AudioControls,
         reference_tx: crate::audio_queue::AudioSender<i16>,
         faults: UnboundedSender<AudioFault>,
@@ -4523,7 +4446,7 @@ impl PlaybackMixer {
 
     fn try_open(
         &mut self,
-        state: &mut Signal<AppState>,
+        state: &mut Store<AppState>,
         controls: &AudioControls,
         faults: &UnboundedSender<AudioFault>,
     ) -> Result<(), String> {
@@ -5160,7 +5083,7 @@ mod tests {
             (3840, 2160, 720),
         ] {
             for fps in [15, 30, 60] {
-                let mut settings = crate::features::screenshare::native_settings("smooth");
+                let mut settings = crate::features::screen_capture::native_settings("smooth");
                 settings.width = width;
                 settings.height = height;
                 settings.fps = fps;
@@ -5195,7 +5118,7 @@ mod tests {
                 assert_eq!(layers[1].height, alternative_height);
             }
         }
-        let mut small = crate::features::screenshare::native_settings("720");
+        let mut small = crate::features::screen_capture::native_settings("720");
         small.width = 640;
         small.height = 360;
         small.adaptive_quality = true;
@@ -5217,7 +5140,7 @@ mod tests {
             (2160, 30, 42_000_000, 12_000_000),
             (2160, 60, 50_000_000, 14_000_000),
         ] {
-            let mut settings = crate::features::screenshare::native_settings("smooth");
+            let mut settings = crate::features::screen_capture::native_settings("smooth");
             settings.height = height;
             settings.fps = fps;
             settings.max_bitrate = cap;
@@ -5245,14 +5168,14 @@ mod tests {
             ("crisp", DegradationPreference::MaintainResolution),
             ("balanced", DegradationPreference::Balanced),
         ] {
-            let settings = crate::features::screenshare::native_settings(preset);
+            let settings = crate::features::screen_capture::native_settings(preset);
             let options = screen_video_options(settings);
             assert_eq!(options.video_codec, VideoCodec::H264);
             assert_eq!(options.video_encoder, VideoEncoderBackend::Hardware);
             assert_eq!(options.degradation_preference, Some(priority));
             assert!(!options.simulcast);
         }
-        let mut settings = crate::features::screenshare::native_settings("smooth");
+        let mut settings = crate::features::screen_capture::native_settings("smooth");
         settings.codec = Codec::Vp8;
         settings.priority = Priority::Detail;
         let options = screen_video_options(settings);
@@ -5531,7 +5454,7 @@ mod tests {
                     }
                 }
             });
-            let mut settings = crate::features::screenshare::native_settings("smooth");
+            let mut settings = crate::features::screen_capture::native_settings("smooth");
             settings.codec = codec;
             settings.encoder = encoder;
             if let Some((width, height, fps)) = mf_load {
@@ -5550,7 +5473,7 @@ mod tests {
                 settings.fps = 30;
                 settings.max_bitrate = 8_000_000;
                 if verify_1440p {
-                    settings = crate::features::screenshare::selected_capture_settings(
+                    settings = crate::features::screen_capture::selected_capture_settings(
                         &crate::settings::ClientSettings {
                             screenshare_quality: "ultra".into(),
                             screenshare_fps: Some(if verify_1440p60 { 60 } else { 30 }),

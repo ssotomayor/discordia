@@ -6,6 +6,9 @@ use image::{ImageDecoder, ImageEncoder, ImageReader};
 
 pub const MAX_BYTES: usize = crate::protocol::MAX_IMAGE_BYTES;
 pub const MAX_DM_BYTES: usize = 10 * 1024 * 1024;
+/// What the crop editor accepts before it crops: an avatar's, and a banner's or sticker's.
+pub(crate) const MAX_AVATAR_INPUT_BYTES: usize = 8_000_000;
+pub(crate) const MAX_BANNER_INPUT_BYTES: usize = 10_000_000;
 const MAX_PIXELS: u64 = 16_000_000;
 const TOO_LARGE: &str = "Image too large (max 2 MiB / 2,097,152 bytes).";
 
@@ -176,15 +179,19 @@ pub fn thumbnail_data_url(bytes: &[u8]) -> Result<String, String> {
     }
 }
 
-pub fn preview_data_url(source_url: &str) -> Result<Option<String>, String> {
-    let payload = source_url
+pub fn data_url_bytes(url: &str) -> Result<Vec<u8>, &'static str> {
+    let payload = url
         .strip_prefix("data:")
         .and_then(|rest| rest.split_once(";base64,"))
         .map(|(_, payload)| payload)
         .ok_or("Invalid image.")?;
-    let bytes = base64::engine::general_purpose::STANDARD
+    base64::engine::general_purpose::STANDARD
         .decode(payload)
-        .map_err(|_| "Invalid image.")?;
+        .map_err(|_| "Invalid image.")
+}
+
+pub fn preview_data_url(source_url: &str) -> Result<Option<String>, String> {
+    let bytes = data_url_bytes(source_url)?;
     Ok(discordia_image_policy::create(&bytes)?
         .map(|preview| data_url(preview.mime, &preview.bytes)))
 }
@@ -228,6 +235,7 @@ fn open_checked(
     Ok((format, decoder))
 }
 
+#[cfg(feature = "ui")]
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn read_clipboard(max_bytes: usize) -> Result<String, String> {
     // The system clipboard is not to be read from two threads at once; a second ask is refused, not queued.
@@ -300,6 +308,13 @@ impl std::io::Write for BoundedBytes {
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
     }
+}
+
+/// What a base64 data URL decodes to.
+pub(crate) fn data_url_len(url: &str) -> usize {
+    let payload = url.split_once(',').map_or("", |(_, payload)| payload);
+    let padding = payload.bytes().rev().take_while(|b| *b == b'=').count();
+    (payload.len() / 4 * 3).saturating_sub(padding)
 }
 
 pub(crate) fn data_url(mime: &str, bytes: &[u8]) -> String {

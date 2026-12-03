@@ -2,6 +2,8 @@ use tokio::sync::mpsc::UnboundedSender;
 
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(all(target_os = "android", feature = "ffi"))]
+pub(crate) use android::{playback_error, playback_samples};
 #[cfg(any(target_os = "android", test))]
 mod pcm;
 

@@ -3,10 +3,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
-use dioxus::prelude::*;
 
 use crate::protocol::{ClientMessage, MediaTokenKind};
 use crate::state::{AppState, GatewayTx};
+use crate::store::{Store, prelude::*};
 
 const RETRY: Duration = Duration::from_secs(15);
 static REQUEST: AtomicU64 = AtomicU64::new(1);
@@ -173,7 +173,16 @@ fn refresh_after(token: &str, now: Instant) -> Option<Instant> {
     ))
 }
 
-pub(crate) fn poll(mut state: Signal<AppState>, gateway: &GatewayTx) {
+pub(crate) async fn renew(state: Store<AppState>, gateway: GatewayTx) {
+    let mut tick = tokio::time::interval(std::time::Duration::from_secs(15));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tick.tick().await;
+        poll(state, &gateway);
+    }
+}
+
+pub(crate) fn poll(mut state: Store<AppState>, gateway: &GatewayTx) {
     let now = Instant::now();
     let wall = chrono::Utc::now().timestamp();
     let due: Vec<_> = {

@@ -1,7 +1,7 @@
 use dioxus::prelude::*;
 use dioxus_grid_layout::NoDrag;
 
-use crate::protocol::{ClientMessage, Id, Permission};
+use crate::protocol::{ClientMessage, Id};
 use crate::state::{use_app_state, use_gateway};
 
 const SEPARATOR: &str = "dxf-rail-sep w-6 h-px shrink-0 bg-[var(--border)] my-1";
@@ -55,19 +55,7 @@ pub fn GuildsSidebar() -> Element {
     let order = settings.read().guild_order.clone();
 
     let snapshot = state.read();
-    let guilds = {
-        let mut v = snapshot.guilds.clone();
-        v.sort_by_key(|g| {
-            (
-                order
-                    .iter()
-                    .position(|id| *id == g.id)
-                    .unwrap_or(usize::MAX),
-                !snapshot.is_owner(g.id),
-            )
-        });
-        v
-    };
+    let guilds = crate::rail::rail_order(&snapshot, &order);
     let owned: Vec<Id> = guilds
         .iter()
         .filter(|g| snapshot.is_owner(g.id))
@@ -158,27 +146,10 @@ pub fn GuildsSidebar() -> Element {
                     active: dm_mode,
                     count: dm_unread,
                     onclick: move |_| {
-                        if let Some(mut tab) = try_consume_context::<Signal<super::workspace::MobileTab>>() {
-                            let mut s = state.write();
-                            crate::channel_selection::remember_current(&mut s);
-                            s.dm_mode = true;
-                            s.selected_channel = s.preferred_dm().map(|dm| dm.channel_id);
+                        let tab = try_consume_context::<Signal<super::workspace::MobileTab>>();
+                        crate::rail::open_dm_home(&mut state.write(), tab.is_some());
+                        if let Some(mut tab) = tab {
                             tab.set(super::workspace::MobileTab::Channels);
-                            return;
-                        }
-                        let mut s = state.write();
-                        crate::channel_selection::remember_current(&mut s);
-                        s.dm_mode = true;
-                        let on_dm = s
-                            .selected_channel
-                            .map(|cid| s.dm_of(cid).is_some())
-                            .unwrap_or(false);
-                        if !on_dm {
-                            let first = s.preferred_dm().map(|dm| dm.channel_id);
-                            s.selected_channel = first;
-                            if let Some(cid) = first {
-                                s.mark_dm_read(cid);
-                            }
                         }
                     },
                 }
@@ -235,14 +206,10 @@ pub fn GuildsSidebar() -> Element {
                                     let gateway = gateway.clone();
                                     move |gid: Id| {
                                         let before = state.peek().selected_channel;
-                                        let target = {
-                                            let mut s = state.write();
-                                            crate::channel_selection::remember_current(&mut s);
-                                            s.dm_mode = false;
-                                            s.selected_guild = Some(gid);
-                                            s.selected_channel = None;
-                                            s.default_channel_of(gid)
-                                        };
+                                        let target = crate::channel_selection::pick_guild(
+                                            &mut state.write(),
+                                            gid,
+                                        );
                                         let Some(cid) = target else { return };
                                         // On a phone a guild is picked to see its channels, not its chat.
                                         match try_consume_context::<super::workspace::RailPick>() {
@@ -312,30 +279,22 @@ pub fn GuildsSidebar() -> Element {
                         {
                             let s = state.read();
                             let gid = m.guild_id;
-                            let is_owner = s.is_owner(gid);
-                            let can_manage = s.can(gid, Permission::ManageGuild);
-                            let can_invite = super::invite::can_invite(&s, gid);
-                            let can_roles = s.can(gid, Permission::ManageRoles);
-                            let is_system = s
-                                .guilds
-                                .iter()
-                                .find(|g| g.id == gid)
-                                .map(|g| g.owner_pubkey.is_empty())
-                                .unwrap_or(false);
+                            let crate::rail::GuildPowers {
+                                is_owner,
+                                manage_guild: can_manage,
+                                invite: can_invite,
+                                manage_roles: can_roles,
+                                is_system,
+                                can_be_default,
+                                is_default,
+                                can_delete,
+                                ..
+                            } = crate::rail::guild_powers(&s, gid);
                             let cur_accent = s
                                 .guilds
                                 .iter()
                                 .find(|g| g.id == gid)
                                 .and_then(|g| g.accent.clone());
-                            let can_be_default = s.is_operator
-                                && s.guilds.iter().any(|g| {
-                                    g.id == gid
-                                        && g.visibility == crate::protocol::GuildVisibility::Public
-                                });
-                            let is_default = s.default_guild == Some(gid);
-                            let can_delete = is_owner
-                                && !is_default
-                                && (!is_system || s.default_guild.is_some());
                             drop(s);
                             let gw_default = gateway.clone();
                             let accent_preview = cur_accent.as_deref().unwrap_or("var(--accent)");
@@ -390,12 +349,7 @@ pub fn GuildsSidebar() -> Element {
                                                 button {
                                                     class: "w-full text-left px-3 py-1.5 rounded text-[var(--text)] hover:bg-white/[0.04] transition-colors",
                                                     onclick: move |_| {
-                                                        let now = !muted;
-                                                        state.write().set_guild_muted(gid, now);
-                                                        let mut next = settings.read().clone();
-                                                        next.set_muted_guild(gid, now);
-                                                        settings.set(next.clone());
-                                                        crate::settings::save(&next);
+                                                        crate::rail::set_guild_muted(state, settings, gid, !muted);
                                                         menu.set(None);
                                                     },
                                                     if muted { {crate::i18n::text("Unmute server", &[])} } else { {crate::i18n::text("Mute server", &[])} }
@@ -408,8 +362,7 @@ pub fn GuildsSidebar() -> Element {
                                                 title: crate::i18n::text("Newcomers to this server join this guild and open it first", &[]),
                                                 onclick: move |_| {
                                                     let next = (!is_default).then_some(gid);
-                                                    state.write().default_guild = next;
-                                                    gw_default.send(ClientMessage::SetDefaultGuild { guild_id: next });
+                                                    crate::rail::set_default_guild(state, &gw_default, next);
                                                     menu.set(None);
                                                 },
                                                 if is_default { {crate::i18n::text("Unset server default", &[])} } else { {crate::i18n::text("Make server default", &[])} }
@@ -758,13 +711,7 @@ pub fn RulesPromptDialog() -> Element {
     };
     let has_rules = !p.rules.trim().is_empty();
 
-    let accept = move |_| {
-        let Some(p) = state.read().rules_prompt.clone() else {
-            return;
-        };
-        gateway.send(p.accept());
-        state.write().rules_prompt = None;
-    };
+    let accept = move |_| crate::rail::accept_rules(state, &gateway);
     let decline = move |_| state.write().rules_prompt = None;
 
     rsx! {

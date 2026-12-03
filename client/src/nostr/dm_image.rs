@@ -1518,7 +1518,7 @@ impl Queue {
     pub fn key(&self, id: crate::protocol::Id) -> Option<String> {
         self.jobs
             .keys()
-            .find(|key| super::service::message_id(key) == id)
+            .find(|key| super::nip17::message_id(key) == id)
             .cloned()
     }
 
@@ -1836,7 +1836,12 @@ mod tests {
     }
 
     #[tokio::test]
+    // A core started meanwhile moves the cache this test wrote to under it.
+    #[allow(clippy::await_holding_lock)]
     async fn obsolete_thumbnail_is_regenerated_without_losing_encrypted_original() {
+        let _dirs = crate::identity::PROCESS_DIRS_IN_USE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let secret = secp256k1::SecretKey::new(&mut rand::thread_rng());
         let owner = event::xonly_hex(&secret);
         let (mut descriptor, ciphertext) = encrypt(PNG).unwrap();
@@ -2051,7 +2056,12 @@ mod tests {
     }
 
     #[tokio::test]
+    // A core started meanwhile moves the cache this test wrote to under it.
+    #[allow(clippy::await_holding_lock)]
     async fn prepared_sender_preview_is_independently_encrypted_and_loads_without_original() {
+        let _dirs = crate::identity::PROCESS_DIRS_IN_USE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let secret = secp256k1::SecretKey::from_slice(&[7; 32]).unwrap();
         let peer = secp256k1::SecretKey::from_slice(&[8; 32]).unwrap();
         let owner = event::xonly_hex(&secret);

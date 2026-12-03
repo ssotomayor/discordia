@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+#[cfg(feature = "ui")]
 use dioxus::prelude::*;
 
 use crate::connection_routes::MediaRoute;
@@ -18,13 +19,13 @@ struct RouteReport {
 }
 
 #[derive(Clone, PartialEq)]
-struct Snapshot {
+pub(crate) struct Snapshot {
     report: RouteReport,
     peers: BTreeSet<String>,
 }
 
 impl Snapshot {
-    fn from_state(state: &AppState) -> Option<Self> {
+    pub(crate) fn from_state(state: &AppState) -> Option<Self> {
         if state.server_session() != ServerSession::Live {
             return None;
         }
@@ -58,12 +59,12 @@ impl Snapshot {
 }
 
 #[derive(Default)]
-struct Reporter {
+pub(crate) struct Reporter {
     previous: Option<Snapshot>,
 }
 
 impl Reporter {
-    fn update(&mut self, next: Option<Snapshot>) -> Option<ClientMessage> {
+    pub(crate) fn update(&mut self, next: Option<Snapshot>) -> Option<ClientMessage> {
         let changed = next.as_ref().is_some_and(|next| {
             self.previous.as_ref().is_none_or(|previous| {
                 next.report != previous.report || !next.peers.is_subset(&previous.peers)
@@ -80,6 +81,7 @@ impl Reporter {
     }
 }
 
+#[cfg(feature = "ui")]
 pub fn use_route_reports(state: Signal<AppState>, gateway: GatewayTx) {
     let snapshot = use_memo(move || Snapshot::from_state(&state.read()));
     let reporter = use_hook(|| std::rc::Rc::new(std::cell::RefCell::new(Reporter::default())));
@@ -93,8 +95,6 @@ pub fn use_route_reports(state: Signal<AppState>, gateway: GatewayTx) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::render_check::Checked;
-    use crate::state::ConnectionStatus;
 
     fn snapshot() -> Snapshot {
         let route = MediaRoute {
@@ -159,8 +159,11 @@ mod tests {
         assert!(reporter.update(Some(current)).is_some());
     }
 
+    #[cfg(feature = "ui")]
     #[tokio::test]
     async fn reactive_reports_ignore_chat_and_voice_flags_but_follow_routes_and_membership() {
+        use crate::render_check::Checked;
+        use crate::state::ConnectionStatus;
         type Export = std::rc::Rc<std::cell::RefCell<Option<Signal<AppState>>>>;
         fn harness(export: Export) -> Element {
             let state = use_signal(|| {

@@ -1,8 +1,9 @@
 use dioxus::prelude::*;
 use dioxus_grid_layout::NoDrag;
 
-use crate::protocol::VoiceState;
-use crate::protocol::{ClientMessage, Id, LevelTier, Leveling, Member, Permission, XpChange};
+use crate::protocol::{ClientMessage, Id, Leveling, Member, XpChange};
+#[cfg(test)]
+use crate::protocol::{LevelTier, Permission, VoiceState};
 use crate::state::{use_app_state, use_gateway};
 use std::collections::HashMap;
 
@@ -58,22 +59,11 @@ fn use_member_sources() -> MemberSources {
     });
     let subtitles = use_memo(move || {
         let s = state.read();
-        let mut lines: HashMap<_, _> = s
-            .profiles
-            .iter()
-            .filter_map(|(pk, p)| {
-                p.custom_status
-                    .as_ref()
-                    .map(|cs| (pk.clone(), (cs.clone(), false)))
-            })
-            .collect();
-        lines.extend(s.activities.iter().map(|(pk, a)| {
-            (
-                pk.clone(),
-                (crate::features::profiles::activity_line(a), true),
-            )
-        }));
-        lines
+        s.profiles
+            .keys()
+            .chain(s.activities.keys())
+            .filter_map(|pk| crate::member_list::subtitle(&s, pk).map(|line| (pk.clone(), line)))
+            .collect::<HashMap<_, _>>()
     });
     let sources = MemberSources {
         metadata,
@@ -100,82 +90,9 @@ enum ModAction {
     Ban,
 }
 
-fn member_menu_permissions(
-    state: &crate::state::AppState,
-    member: &Member,
-) -> (bool, bool, bool, bool) {
-    if member.bot {
-        return (false, false, false, false);
-    }
-    let gid = member.guild_id;
-    let protected = state
-        .self_user
-        .as_ref()
-        .is_some_and(|u| u.pubkey == member.user.pubkey)
-        || state
-            .guilds
-            .iter()
-            .any(|g| g.id == gid && g.owner_pubkey == member.user.pubkey);
-    (
-        !protected && state.can(gid, Permission::KickMembers),
-        !protected && state.can(gid, Permission::BanMembers),
-        state.can(gid, Permission::ManageRoles) && (!protected || state.is_owner(gid)),
-        !protected && state.can(gid, Permission::DisconnectMembers),
-    )
-}
-
-/// Owners only, by choice: `ManageXp` on a role still lets the server accept it.
-fn can_adjust_xp(state: &crate::state::AppState, member: &Member) -> bool {
-    !member.bot && state.is_owner(member.guild_id)
-}
-
-fn voice_here<'a>(
-    voice_states: &'a [VoiceState],
-    guild: Id,
-    pubkey: &str,
-) -> Option<&'a VoiceState> {
-    voice_states
-        .iter()
-        .find(|v| v.guild_id == guild && v.user_pubkey == pubkey && v.channel_id.is_some())
-}
-
-/// A role's id and name, and the online members listed under it.
-type RoleRun = (Option<(Id, String)>, Vec<Member>);
-
-/// Consecutive runs of the same top role, so `members` must already be in
-/// role order. `None` is the run of members holding no role.
-fn group_by_top_role(
-    members: Vec<Member>,
-    top: impl Fn(&Member) -> Option<(Id, String)>,
-) -> Vec<RoleRun> {
-    let mut groups: Vec<RoleRun> = Vec::new();
-    for m in members {
-        let role = top(&m);
-        match groups.last_mut() {
-            Some((last, run)) if last.as_ref().map(|r| r.0) == role.as_ref().map(|r| r.0) => {
-                run.push(m)
-            }
-            _ => groups.push((role, vec![m])),
-        }
-    }
-    groups
-}
-
-/// Consecutive runs of the same rank, so `members` must already be in rank
-/// order. `None` is the run below the first rank.
-fn group_by_rank(members: Vec<Member>, rules: &Leveling) -> Vec<(Option<LevelTier>, Vec<Member>)> {
-    let mut groups: Vec<(Option<LevelTier>, Vec<Member>)> = Vec::new();
-    for m in members {
-        let tier = rules.tier_at(m.xp).cloned();
-        match groups.last_mut() {
-            Some((last, run)) if last.as_ref().map(|t| t.xp) == tier.as_ref().map(|t| t.xp) => {
-                run.push(m)
-            }
-            _ => groups.push((tier, vec![m])),
-        }
-    }
-    groups
-}
+use crate::member_list::{can_adjust_xp, member_menu_permissions, voice_here};
+#[cfg(test)]
+use crate::member_list::{group_by_rank, group_by_top_role};
 
 #[component]
 pub fn MembersPanel() -> Element {
@@ -245,85 +162,37 @@ fn GuildMembersPanel() -> Element {
         let _input = roster_input.read();
         let snapshot = state.peek();
 
-        let guild_id = snapshot.selected_guild;
-        let members: Vec<Member> = guild_id
-            .map(|gid| {
-                snapshot
-                    .members_of(gid)
-                    .into_iter()
-                    .cloned()
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        let rules = guild_id
-            .map(|gid| snapshot.leveling_of(gid))
-            .unwrap_or_default();
-        let by_role = rules.member_sort == crate::protocol::MemberSort::Role;
-        let by_rank = rules.member_sort == crate::protocol::MemberSort::Rank && rules.enabled;
-        let top_roles: std::collections::HashMap<String, (Id, String)> = guild_id
-            .filter(|_| by_role)
-            .map(|gid| {
-                members
-                    .iter()
-                    .filter_map(|m| {
-                        let r = snapshot.top_role(gid, m)?;
-                        Some((m.user.pubkey.clone(), (r.id, r.name.clone())))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        (guild_id, members, rules, by_role, by_rank, top_roles)
+        snapshot
+            .selected_guild
+            .map(|gid| crate::member_list::sections(&snapshot, gid))
+            .unwrap_or_default()
     });
-    let (_, members, rules, by_role, by_rank, top_roles) = roster();
+    let (runs, offline_members) = roster();
     let mut menu = use_signal::<Option<MemberMenu>>(|| None);
 
-    let (online_members, offline_members): (Vec<Member>, Vec<Member>) =
-        members.iter().cloned().partition(|m| m.online);
     // Key, label, the label's emoji, and the run.
-    let online_groups: Vec<(String, String, Option<String>, Vec<Member>)> = if by_rank {
-        group_by_rank(online_members.clone(), &rules)
-            .into_iter()
-            .map(|(tier, run)| match tier {
-                Some(t) => (
-                    format!("rank-{}", t.xp),
-                    format!("{} — {}", t.name, run.len()),
-                    Some(t.emoji),
-                    run,
-                ),
-                None => (
-                    "online".into(),
-                    crate::i18n::text("Online — {0}", &[run.len().to_string()]),
-                    None,
-                    run,
-                ),
-            })
-            .collect()
-    } else if by_role {
-        group_by_top_role(online_members.clone(), |m| {
-            top_roles.get(&m.user.pubkey).cloned()
-        })
+    let online_groups: Vec<(String, String, Option<String>, Vec<Member>)> = runs
         .into_iter()
-        .map(|(role, run)| match role {
-            Some((id, name)) => (id.to_string(), format!("{name} — {}", run.len()), None, run),
-            None => (
+        .map(|(heading, run)| match heading {
+            crate::member_list::Run::Rank(t) => (
+                format!("rank-{}", t.xp),
+                format!("{} — {}", t.name, run.len()),
+                Some(t.emoji),
+                run,
+            ),
+            crate::member_list::Run::Role(id, name) => {
+                (id.to_string(), format!("{name} — {}", run.len()), None, run)
+            }
+            crate::member_list::Run::Online => (
                 "online".into(),
                 crate::i18n::text("Online — {0}", &[run.len().to_string()]),
                 None,
                 run,
             ),
         })
-        .collect()
-    } else if online_members.is_empty() {
-        Vec::new()
-    } else {
-        vec![(
-            "online".into(),
-            crate::i18n::text("Online — {0}", &[online_members.len().to_string()]),
-            None,
-            online_members.clone(),
-        )]
-    };
-    let online_count = members.iter().filter(|m| m.online).count();
+        .collect();
+    let online_count: usize = online_groups.iter().map(|(_, _, _, run)| run.len()).sum();
+    let nobody = online_count == 0 && offline_members.is_empty();
 
     let on_context = use_callback(move |(member, x, y): (Member, f64, f64)| {
         let (kick, ban, roles, disconnect) = member_menu_permissions(&state.read(), &member);
@@ -367,7 +236,7 @@ fn GuildMembersPanel() -> Element {
                             collapsible: true,
                         }
                     }
-                    if members.is_empty() {
+                    if nobody {
                         div { class: "px-4 text-xs text-[var(--text-dim)]", {crate::i18n::text("No members", &[])} }
                     }
                 }
@@ -745,26 +614,10 @@ fn MemberRow(member: Member, on_context: EventHandler<(Member, f64, f64)>) -> El
 
         // A ranked member wears the rank's emoji by their name, never its name on
         // the right; the number is only for someone below every rank.
-        let level = {
-            let rules = state.peek().leveling_of(member.guild_id);
-            let ranked = rules.tier_at(member.xp).is_some();
-            let lv = crate::protocol::level_progress(member.xp).0;
-            (rules.enabled && !ranked && (!rules.tiers.is_empty() || lv > 1))
-                .then(|| format!("Lv{lv}"))
-        };
-        let (crown, operator) = {
-            let s = state.peek();
-            let pk = &member.user.pubkey;
-            let profile = s.profile_of(pk);
-            let owner = s
-                .guilds
-                .iter()
-                .any(|g| g.id == member.guild_id && &g.owner_pubkey == pk);
-            (
-                owner && !profile.is_some_and(|p| p.hide_guild_owner),
-                profile.is_some_and(|p| p.operator),
-            )
-        };
+        let level =
+            crate::member_list::level_badge(&state.peek().leveling_of(member.guild_id), member.xp)
+                .map(|lv| format!("Lv{lv}"));
+        let (crown, operator) = crate::member_list::crown_and_operator(&state.peek(), &member);
 
         (
             is_self,

@@ -333,8 +333,8 @@ impl MuteFollowup {
         })
     }
 
-    pub fn audio(&self) -> [crate::features::voice::VoiceCmd; 2] {
-        use crate::features::voice::VoiceCmd;
+    pub fn audio(&self) -> [crate::voice_cmd::VoiceCmd; 2] {
+        use crate::voice_cmd::VoiceCmd;
         [
             VoiceCmd::SetDeafen {
                 deafened: self.deafened,
@@ -343,7 +343,7 @@ impl MuteFollowup {
         ]
     }
 
-    pub fn send(self, gateway: &crate::state::GatewayTx, voice: &crate::features::voice::VoiceTx) {
+    pub fn send(self, gateway: &crate::state::GatewayTx, voice: &crate::voice_cmd::VoiceTx) {
         if let Some(message) = self.server() {
             gateway.send(message);
         }
@@ -685,11 +685,11 @@ mod tests {
                 }
                 let [deafen, mic] = followup.audio();
                 assert!(
-                    matches!(deafen, crate::features::voice::VoiceCmd::SetDeafen { deafened } if deafened == after.1),
+                    matches!(deafen, crate::voice_cmd::VoiceCmd::SetDeafen { deafened } if deafened == after.1),
                     "{label}"
                 );
                 assert!(
-                    matches!(mic, crate::features::voice::VoiceCmd::SetMute { muted } if muted == after.0),
+                    matches!(mic, crate::voice_cmd::VoiceCmd::SetMute { muted } if muted == after.0),
                     "{label}"
                 );
             }

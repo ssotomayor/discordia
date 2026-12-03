@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use discordia_server::watchdog::{ArmWatch, op_of, watchdog};
 
-use dioxus::prelude::*;
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio_tungstenite::tungstenite::Message as WsMessage;
@@ -19,13 +18,14 @@ pub(crate) use background_socket::say_goodbye;
 
 use link::{Event, Link};
 
-use crate::features::voice::VoiceCmd;
 use crate::host::{HostHandle, start_self_host};
 use crate::protocol::{ClientMessage, Id, ServerMessage};
 use crate::state::{
     AppState, ConnectionStatus, GatewayTx, MuteChange, SessionMode, SessionParams, Transport,
     VoiceEvent, VoicePhase,
 };
+use crate::store::{Store, prelude::*};
+use crate::voice_cmd::VoiceCmd;
 
 fn gateway_diagnostic(detail: std::fmt::Arguments<'_>) {
     if option_env!("DISCORDIA_GATEWAY_DIAGNOSTICS") == Some("1") {
@@ -79,7 +79,7 @@ fn normalize_url(raw: &str) -> Result<String, String> {
 
 pub fn spawn_gateway(
     params: SessionParams,
-    mut state: Signal<AppState>,
+    mut state: Store<AppState>,
     voice_tx: UnboundedSender<VoiceCmd>,
     on_disconnect: impl FnOnce(String) + 'static,
 ) -> (GatewayTx, GatewayShutdown) {
@@ -191,7 +191,7 @@ fn parse_target(raw: &str) -> Result<Dial, String> {
 async fn resolve_session(
     mode: SessionMode,
     identity: crate::identity::Identity,
-    state: &mut Signal<AppState>,
+    state: &mut Store<AppState>,
 ) -> Result<(Dial, Option<HostHandle>), String> {
     match mode {
         SessionMode::Remote { server_url } => Ok((parse_target(&server_url)?, None)),
@@ -423,7 +423,7 @@ async fn run(
     params: SessionParams,
     tx: &UnboundedSender<ClientMessage>,
     mut rx: UnboundedReceiver<ClientMessage>,
-    mut state: Signal<AppState>,
+    mut state: Store<AppState>,
     voice_tx: &UnboundedSender<VoiceCmd>,
     mut shutdown: tokio::sync::watch::Receiver<bool>,
 ) -> Result<(), String> {
@@ -576,7 +576,7 @@ async fn run(
 }
 
 /// The gateway task is the only writer of `status` while it runs.
-fn publish(state: &mut Signal<AppState>, link: Link) {
+fn publish(state: &mut Store<AppState>, link: Link) {
     if let Some(status) = link.status()
         && state.peek().status != status
     {
@@ -670,7 +670,7 @@ async fn run_session<S>(
     ws_stream: tokio_tungstenite::WebSocketStream<S>,
     params: SessionParams,
     origin: String,
-    mut state: Signal<AppState>,
+    mut state: Store<AppState>,
     links: Links<'_>,
 ) -> Result<(), String>
 where
@@ -966,10 +966,11 @@ where
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "ui"))]
 mod graceful_shutdown_tests {
     use super::*;
     use crate::render_check::Checked;
+    use dioxus::prelude::*;
     use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
 
     #[test]
@@ -1725,8 +1726,8 @@ fn apply_ready(
     }
 }
 
-fn apply(
-    state: &mut Signal<AppState>,
+pub(crate) fn apply(
+    state: &mut Store<AppState>,
     msg: ServerMessage,
     tx: &UnboundedSender<ClientMessage>,
     voice_tx: &UnboundedSender<VoiceCmd>,
@@ -2087,16 +2088,14 @@ fn apply(
                 .entry(instance.channel_id)
                 .or_default()
                 .push(instance.clone());
-            crate::features::activities::inbound(crate::features::activities::Inbound::Started(
-                instance,
-            ));
+            crate::ports::activity(crate::ports::Inbound::Started(instance));
         }
         ServerMessage::ActivityEvent {
             instance_id,
             from,
             data,
         } => {
-            crate::features::activities::inbound(crate::features::activities::Inbound::Event {
+            crate::ports::activity(crate::ports::Inbound::Event {
                 instance_id,
                 from,
                 data,
@@ -2283,7 +2282,7 @@ fn apply(
                 }
                 JoinGate::Pow => {
                     if let (Some(challenge), Some(bits)) = (pow_challenge, pow_difficulty) {
-                        spawn(async move {
+                        crate::service_task::spawn(async move {
                             let nonce = solve_pow(&challenge, bits);
                             resend(false, Some(nonce));
                         });
@@ -2445,7 +2444,7 @@ fn apply(
                 s.voice.channel_id(),
                 s.voice.joining_channel_id(),
             ) {
-                crate::features::sounds::sfx("peer-join");
+                crate::native_sounds::play("peer-join");
             }
             if is_self {
                 crate::dlog!(
@@ -2675,10 +2674,11 @@ fn should_play_peer_join(
     !is_self && next.is_some() && previous != next && (listening == next || joining == next)
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "ui"))]
 mod tests {
     use super::*;
     use crate::render_check::Checked;
+    use dioxus::prelude::*;
 
     #[tokio::test]
     async fn hidden_guild_logos_and_known_dm_avatars_are_requested_once() {

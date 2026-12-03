@@ -1,8 +1,6 @@
-use base64::Engine as _;
 use dioxus::prelude::*;
 
 use crate::identity::discriminator;
-use crate::protocol::ClientMessage;
 use crate::state::{use_app_state, use_gateway};
 
 #[component]
@@ -56,10 +54,7 @@ fn ProfileActivity(pubkey: String) -> Element {
     rsx! { if let Some(activity) = activity() { ActivityCard { activity } } }
 }
 
-/// "Playing Factorio" — the one line a member row has space for.
-pub fn activity_line(a: &crate::protocol::Activity) -> String {
-    format!("{} {}", crate::i18n::label(a.kind.verb()), a.name)
-}
+pub use crate::member_list::activity_line;
 
 /// `1:04:12` past the hour mark, `04:12` under it, and nothing at all for a
 /// clock that has not started or that claims to start in the future.
@@ -85,9 +80,9 @@ pub fn status_color(status: &str) -> &'static str {
     }
 }
 
-pub(crate) const EMBED_MAX_BYTES: usize = crate::protocol::MAX_IMAGE_BYTES;
+pub(crate) use crate::image_edit::{embed_image, to_data_url};
 
-pub(crate) const IMAGE_HELP: &str = "PNG, JPEG, GIF or WebP. Originals: avatars up to 8 MB, banners up to 10 MB. Up to 2 MiB once cropped.";
+pub(crate) use crate::profile_editor::IMAGE_HELP;
 
 pub(crate) fn check_image(bytes: &[u8], mime: &str, max_bytes: usize) -> Result<(), String> {
     if bytes.is_empty() {
@@ -103,17 +98,6 @@ pub(crate) fn check_image(bytes: &[u8], mime: &str, max_bytes: usize) -> Result<
         ));
     }
     Ok(())
-}
-
-pub(crate) fn to_data_url(bytes: &[u8], mime: &str) -> String {
-    let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
-    format!("data:{mime};base64,{b64}")
-}
-
-pub(crate) fn data_url_bytes(url: &str) -> Vec<u8> {
-    url.split_once(";base64,")
-        .and_then(|(_, b64)| base64::engine::general_purpose::STANDARD.decode(b64).ok())
-        .unwrap_or_default()
 }
 
 pub(crate) fn image_mime(reported: Option<String>) -> String {
@@ -209,22 +193,6 @@ async fn load_profile_image<T, R: std::future::Future<Output = Result<String, St
     }
 }
 
-/// The server stores the picture and hands back an address, so the only
-/// thing a client ever sends is the bytes themselves — never a link for every
-/// other member's webview to go and fetch.
-pub(crate) fn embed_image(cropped: String) -> (Option<String>, Option<String>) {
-    let n = data_url_bytes(&cropped).len();
-    if n > EMBED_MAX_BYTES {
-        return (
-            None,
-            Some(format!(
-                "This image is {n} bytes after cropping — the limit is 2 MiB (2,097,152 bytes)."
-            )),
-        );
-    }
-    (Some(cropped), None)
-}
-
 fn use_profile_image(
     pubkey: &str,
     banner: bool,
@@ -236,19 +204,7 @@ fn use_profile_image(
         (&pubkey, &account),
         move |(pubkey, account)| {
             let s = state.read();
-            let personal = s
-                .account_pictures
-                .as_ref()
-                .filter(|(owner, _)| owner == &pubkey)
-                .and_then(|(_, pictures)| pictures.avatar.as_deref())
-                .map(String::as_str);
-            let address = if account {
-                personal.or_else(|| s.profiles.get(&pubkey)?.avatar.as_deref())
-            } else if banner {
-                s.banner_address(&pubkey)
-            } else {
-                s.avatar_address(&pubkey)
-            }?;
+            let address = crate::member_list::picture_address(&s, &pubkey, banner, account)?;
             let resolved = s.media_src(address)?;
             if let Some((owner, pictures)) = &s.account_pictures
                 && owner == &pubkey
@@ -368,76 +324,18 @@ pub fn ProfileCard(
     let profile = use_memo(move || {
         let snapshot = state.read();
         let pubkey = peer.clone().or_else(|| snapshot.profile_card.clone())?;
-        let name = snapshot.display_name(&pubkey);
-        let bio = snapshot.bio_of(&pubkey).map(str::to_owned);
-        let status = snapshot.presence_of(&pubkey).to_string();
-        let custom_status = snapshot
-            .profile_of(&pubkey)
-            .and_then(|p| p.custom_status.clone())
-            .filter(|s| !s.trim().is_empty());
-        let global = snapshot.global_xp_of(&pubkey).filter(|g| g.xp > 0);
-        let is_self = snapshot
-            .self_user
-            .as_ref()
-            .map(|u| u.pubkey == pubkey)
-            .unwrap_or(false);
-        drop(snapshot);
-
-        let is_contact = state.read().contacts.contains(&pubkey);
-        let xp = state
-            .read()
-            .selected_guild
-            .filter(|_| !embedded)
-            .and_then(|gid| {
-                state
-                    .read()
-                    .members
-                    .iter()
-                    .find(|m| m.guild_id == gid && m.user.pubkey == pubkey)
-                    .map(|m| m.xp)
-            })
-            .unwrap_or(0);
-        let rules = state
-            .read()
-            .selected_guild
-            .filter(|_| !embedded)
-            .map(|gid| state.read().leveling_of(gid))
-            .unwrap_or_default();
-        let progress = crate::features::leveling::progress(&rules, xp);
-        let member_roles: Vec<crate::protocol::Role> = {
-            let s = state.read();
-            s.selected_guild
-                .filter(|_| !embedded)
-                .map(|gid| {
-                    let assigned = s
-                        .members
-                        .iter()
-                        .find(|m| m.guild_id == gid && m.user.pubkey == pubkey)
-                        .map(|m| m.roles.clone())
-                        .unwrap_or_default();
-                    let mut held: Vec<_> = s
-                        .roles_of(gid)
-                        .iter()
-                        .filter(|r| assigned.contains(&r.id))
-                        .cloned()
-                        .collect();
-                    held.sort_by_key(|r| r.position);
-                    held
-                })
-                .unwrap_or_default()
-        };
-
+        let facts = crate::member_list::card_facts(&snapshot, pubkey, embedded);
         Some((
-            pubkey,
-            name,
-            bio,
-            status,
-            custom_status,
-            global,
-            is_self,
-            is_contact,
-            progress,
-            member_roles,
+            facts.pubkey,
+            facts.name,
+            facts.bio,
+            facts.status,
+            facts.custom_status,
+            facts.global,
+            facts.is_self,
+            facts.is_contact,
+            facts.progress,
+            facts.roles,
         ))
     });
     let Some((
@@ -628,7 +526,7 @@ pub fn ProfileEditor(class: String, children: Element) -> Element {
     let identity_name = identity.display_name.clone();
     let rename = try_use_context::<super::account::RenameAccount>();
     let profile_owner = use_signal(|| identity.pubkey);
-    let mut state = use_app_state();
+    let state = use_app_state();
     let gateway = use_gateway();
     let nostr = use_context::<crate::nostr::service::NostrTx>();
 
@@ -658,121 +556,56 @@ pub fn ProfileEditor(class: String, children: Element) -> Element {
 
     let mut load_current = move || {
         reset_images();
+        let owner = profile_owner.peek().clone();
         let s = state.read();
-        let name = s.display_name_or(&profile_owner.peek(), &identity_name);
+        let name = s.display_name_or(&owner, &identity_name);
         display_name.set(name.clone());
         original_name.set(name);
-        let me = s.self_user.as_ref().map(|u| u.pubkey.clone());
-        if let Some(pk) = me
-            && let Some(p) = s.profile_of(&pk)
+        if let Some(saved) =
+            crate::profile_editor::saved_fields(&s, || crate::profile::load(&owner))
         {
-            avatar.set(p.avatar.clone());
-            banner.set(p.banner.clone());
-            bio.set(p.bio.clone().unwrap_or_default());
-            status.set(p.status.clone().unwrap_or_else(|| "online".into()));
-            custom_status.set(p.custom_status.clone().unwrap_or_default());
-            show_crown.set(!p.hide_guild_owner);
-            show_operator.set(!p.hide_operator);
-            return;
-        }
-        if let Some(local) = crate::profile::load(&profile_owner.peek()) {
-            avatar.set(local.avatar);
-            banner.set(local.banner);
-            bio.set(local.bio.unwrap_or_default());
-            status.set(local.status.unwrap_or_else(|| "online".into()));
-            custom_status.set(local.custom_status.unwrap_or_default());
-            show_crown.set(!local.hide_guild_owner);
-            show_operator.set(!local.hide_operator);
+            avatar.set(saved.avatar);
+            banner.set(saved.banner);
+            bio.set(saved.bio);
+            status.set(saved.status);
+            custom_status.set(saved.custom_status);
+            show_crown.set(saved.show_crown);
+            show_operator.set(saved.show_operator);
         }
     };
 
     let mut save = move || {
-        if let Some(rename) = rename {
-            if display_name.peek().trim().is_empty() {
-                return;
-            }
-            let name = crate::protocol::canonical_username(&display_name());
-            if name != *original_name.peek() {
-                if let Err(message) = rename.0.call(name.clone()) {
-                    err.set(Some(message));
-                    return;
-                }
-                original_name.set(name);
-            }
-        }
-        let bio_val = bio();
-        let bio_opt = {
-            let t = bio_val.trim();
-            if t.is_empty() {
-                None
-            } else {
-                Some(t.chars().take(280).collect::<String>())
-            }
-        };
-        let custom_val = custom_status();
-        let custom_opt = {
-            let t = custom_val.trim();
-            if t.is_empty() {
-                None
-            } else {
-                Some(t.chars().take(80).collect::<String>())
-            }
-        };
-        let status_opt = Some(status());
-        // The local copy is what gets re-sent to the *next* server, and a
-        // `media:` address only means something to the server that issued it.
-        let portable = |img: Option<String>| {
-            img.map(|i| state.read().media_src(&i).map(str::to_string).unwrap_or(i))
-        };
-        let local = crate::profile::LocalProfile {
-            avatar: portable(avatar()),
-            banner: portable(banner()),
-            bio: bio_opt.clone(),
-            status: status_opt.clone(),
-            custom_status: custom_opt.clone(),
-            hide_guild_owner: !show_crown(),
-            hide_operator: !show_operator(),
-            name: crate::profile::load(&profile_owner.peek()).and_then(|p| p.name),
-            updated_at: chrono::Utc::now().timestamp_millis(),
-        };
-        let kind = |v: &Option<String>| match v {
-            None => "none".to_string(),
-            Some(s) if s.starts_with("data:") => format!("data-url ({} chars)", s.len()),
-            Some(s) => format!("url {s}"),
-        };
-        crate::dlog!(
-            "[profile] save avatar={} banner={}",
-            kind(&avatar()),
-            kind(&banner())
-        );
-        if let Err(error) = crate::profile::save(&profile_owner.peek(), &local) {
-            err.set(Some(error));
-            return;
-        }
-        let updated_at = local.updated_at;
-        state
-            .write()
-            .note_account_profile(profile_owner.peek().clone(), local.clone());
-        nostr.send(crate::nostr::service::NostrCmd::PublishProfile(local));
-        gateway.send(ClientMessage::SetProfile {
+        let draft = crate::profile_editor::Draft {
+            name: display_name(),
             avatar: avatar(),
             banner: banner(),
-            bio: bio_opt,
-            status: status_opt,
-            custom_status: custom_opt,
-            hide_guild_owner: !show_crown(),
-            hide_operator: !show_operator(),
-            updated_at,
-        });
-        close.call(());
+            bio: bio(),
+            status: status(),
+            custom_status: custom_status(),
+            show_crown: show_crown(),
+            show_operator: show_operator(),
+        };
+        let mut original = original_name.peek().clone();
+        let saved = crate::profile_editor::save(
+            state,
+            &nostr,
+            &gateway,
+            &profile_owner.peek(),
+            &draft,
+            &mut original,
+            rename.map(|rename| move |name| rename.0.call(name)),
+        );
+        if *original_name.peek() != original {
+            original_name.set(original);
+        }
+        match saved {
+            Ok(true) => close.call(()),
+            Ok(false) => {}
+            Err(message) => err.set(Some(message)),
+        }
     };
 
-    let (owns_a_guild, is_operator) = {
-        let s = state.read();
-        let me = s.self_user.as_ref().map(|u| u.pubkey.as_str());
-        let owns = me.is_some_and(|pk| s.guilds.iter().any(|g| g.owner_pubkey == pk));
-        (owns, s.is_operator)
-    };
+    let (owns_a_guild, is_operator) = crate::profile_editor::visibility(&state.read());
 
     rsx! {
         button {
@@ -888,11 +721,11 @@ pub fn ProfileEditor(class: String, children: Element) -> Element {
 
                     div { class: "text-[10px] uppercase tracking-wider text-[var(--text-muted)] mb-1", {crate::i18n::text("Status", &[])} }
                     div { class: "flex gap-1 mb-3",
-                        for (id, label, color) in [
-                            ("online", "Online", "var(--success)"),
-                            ("away", "Away", "var(--warn)"),
-                            ("dnd", "Do not disturb", "var(--danger)"),
-                        ] {
+                        for ((id, label), color) in crate::profile_editor::STATUSES.into_iter().zip([
+                            "var(--success)",
+                            "var(--warn)",
+                            "var(--danger)",
+                        ]) {
                             {
                                 let selected = status() == id;
                                 let ring = if selected { "border-[var(--accent)] text-[var(--text)]" } else { "border-[var(--border)] text-[var(--text-muted)]" };
@@ -1348,7 +1181,7 @@ mod account_avatar_tests {
         std::fs::write(&path, bytes.get_ref()).unwrap();
         let url = read_profile_image(&path, crate::image_edit::MAX_AVATAR_INPUT_BYTES).unwrap();
         assert!(url.starts_with("data:image/jpeg;base64,"));
-        assert_eq!(data_url_bytes(&url), *bytes.get_ref());
+        assert_eq!(crate::image_edit::data_url_bytes(&url), *bytes.get_ref());
         assert!(crate::image_edit::decode(&url, crate::image_edit::MAX_AVATAR_INPUT_BYTES).is_ok());
         assert!(
             read_profile_image(&path, 16)

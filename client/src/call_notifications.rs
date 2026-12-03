@@ -1,4 +1,4 @@
-use crate::features::dm_call::Phase;
+use crate::features::dm_call_view::Phase;
 use crate::protocol::Id;
 use crate::state::{AppState, MuteChange, VoicePhase};
 use crate::voice_session::MuteFollowup;
@@ -90,7 +90,11 @@ fn apply(
 }
 
 #[cfg(target_os = "android")]
-pub(crate) use native::{use_controls, use_guild_route, wake};
+pub(crate) use native::wake;
+#[cfg(all(target_os = "android", not(feature = "ui")))]
+pub(crate) use native::{Bridge, GuildBinding, act, bind, refresh, start, stop};
+#[cfg(all(target_os = "android", feature = "ui"))]
+pub(crate) use native::{use_controls, use_guild_route};
 
 #[cfg(target_os = "android")]
 mod native {
@@ -99,7 +103,10 @@ mod native {
     use crate::nostr::service::{NostrCmd, NostrTx};
     use crate::protocol::ClientMessage;
     use crate::state::GatewayTx;
+    use crate::store::Store;
+    #[cfg(feature = "ui")]
     use dioxus::prelude::*;
+    #[cfg(feature = "ui")]
     use jni::{
         JNIEnv,
         objects::{JObject, JString},
@@ -136,6 +143,7 @@ mod native {
         }
     }
 
+    #[cfg(feature = "ui")]
     #[unsafe(no_mangle)]
     pub extern "system" fn Java_com_discordia_app_DioxusForegroundService_onCallAction(
         mut env: JNIEnv<'_>,
@@ -143,17 +151,26 @@ mod native {
         key: JString<'_>,
         code: jni::sys::jint,
     ) {
-        let Some(action) = ControlAction::from_code(code) else {
+        if ControlAction::from_code(code).is_none() {
             return;
-        };
+        }
         let key = env.get_string(&key).map(String::from);
         if env.exception_check().unwrap_or(false)
             && let Err(error) = env.exception_clear()
         {
             tracing::warn!(%error, "Could not clear call action JNI exception");
         }
-        if let Ok(token) = key
-            && token.len() <= 256
+        if let Ok(token) = key {
+            act(token, code);
+        }
+    }
+
+    /// A notification button, for the call its token names.
+    pub(crate) fn act(token: String, code: i32) {
+        let Some(action) = ControlAction::from_code(code) else {
+            return;
+        };
+        if token.len() <= 256
             && let Some(current) = registration().lock().as_ref()
         {
             match current.events.try_send(Event::Action { token, action }) {
@@ -171,12 +188,12 @@ mod native {
     }
 
     #[derive(Clone)]
-    struct Bridge {
+    pub(crate) struct Bridge {
         routes: Rc<RefCell<Option<Route>>>,
         events: mpsc::Sender<Event>,
     }
 
-    struct GuildBinding {
+    pub(crate) struct GuildBinding {
         id: Uuid,
         bridge: Bridge,
     }
@@ -198,16 +215,23 @@ mod native {
         }
     }
 
+    /// A session's gateway and voice service, for its guild call's buttons.
+    pub(crate) fn bind(bridge: &Bridge, gateway: GatewayTx, voice: VoiceTx) -> GuildBinding {
+        let id = Uuid::new_v4();
+        bridge.routes.replace(Some(Route { id, gateway, voice }));
+        if let Err(error) = bridge.events.try_send(Event::Refresh) {
+            tracing::debug!(%error, "Could not announce call route");
+        }
+        GuildBinding {
+            id,
+            bridge: bridge.clone(),
+        }
+    }
+
+    #[cfg(feature = "ui")]
     pub fn use_guild_route(gateway: GatewayTx, voice: VoiceTx) {
         let bridge = use_context::<Bridge>();
-        use_hook(move || {
-            let id = Uuid::new_v4();
-            bridge.routes.replace(Some(Route { id, gateway, voice }));
-            if let Err(error) = bridge.events.try_send(Event::Refresh) {
-                tracing::debug!(%error, "Could not announce call route");
-            }
-            Rc::new(GuildBinding { id, bridge })
-        });
+        use_hook(move || Rc::new(bind(&bridge, gateway, voice)));
     }
 
     #[derive(serde::Serialize, PartialEq)]
@@ -264,110 +288,124 @@ mod native {
         crate::android::notification_command("updateCallNotification", payload);
     }
 
-    pub fn use_controls(mut state: Signal<AppState>, nostr: NostrTx) {
-        let (owner, bridge) = use_hook(move || {
-            let owner = Uuid::new_v4();
-            let (events, mut incoming) = mpsc::channel::<Event>(32);
-            *registration().lock() = Some(Registration {
-                owner,
-                events: events.clone(),
-            });
-            let bridge = Bridge {
-                routes: Rc::new(RefCell::new(None)),
-                events,
-            };
-            let routes = bridge.routes.clone();
-            crate::service_task::spawn(async move {
-                let mut ending: Option<String> = None;
-                let mut sent = None;
-                let mut tick = tokio::time::interval(Duration::from_millis(500));
-                tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-                loop {
+    /// The account's call buttons: registers for actions and keeps the ongoing
+    /// call's notification current. Ends with the task's owner.
+    pub(crate) fn start(mut state: Store<AppState>, nostr: NostrTx) -> (Uuid, Bridge) {
+        let owner = Uuid::new_v4();
+        let (events, mut incoming) = mpsc::channel::<Event>(32);
+        *registration().lock() = Some(Registration {
+            owner,
+            events: events.clone(),
+        });
+        let bridge = Bridge {
+            routes: Rc::new(RefCell::new(None)),
+            events,
+        };
+        let routes = bridge.routes.clone();
+        crate::service_task::spawn(async move {
+            let mut ending: Option<String> = None;
+            let mut sent = None;
+            let mut tick = tokio::time::interval(Duration::from_millis(500));
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                let route = routes
+                    .borrow()
+                    .clone()
+                    .filter(|route| !route.gateway.0.is_closed() && !route.voice.0.is_closed());
+                let current = notice(
+                    &state.peek(),
+                    owner,
+                    route.as_ref().map(|route| route.id),
+                    ending.as_deref(),
+                );
+                let active = current_call(&state.peek()).is_some();
+                if sent.as_ref() != Some(&current) {
+                    publish(Some(&current));
+                    sent = Some(current);
+                }
+                let event = tokio::select! {
+                    event = incoming.recv() => match event { Some(event) => event, None => break },
+                    _ = tick.tick(), if active => Event::Refresh,
+                };
+                if let Event::Action { token, action } = event {
+                    if ending.as_deref() == Some(&token) {
+                        continue;
+                    }
                     let route = routes
                         .borrow()
                         .clone()
                         .filter(|route| !route.gateway.0.is_closed() && !route.voice.0.is_closed());
-                    let current = notice(
-                        &state.peek(),
+                    let Some((call, followup)) = apply(
+                        &mut state.write(),
                         owner,
                         route.as_ref().map(|route| route.id),
-                        ending.as_deref(),
-                    );
-                    let active = current_call(&state.peek()).is_some();
-                    if sent.as_ref() != Some(&current) {
-                        publish(Some(&current));
-                        sent = Some(current);
-                    }
-                    let event = tokio::select! {
-                        event = incoming.recv() => match event { Some(event) => event, None => break },
-                        _ = tick.tick(), if active => Event::Refresh,
+                        &token,
+                        action,
+                    ) else {
+                        continue;
                     };
-                    if let Event::Action { token, action } = event {
-                        if ending.as_deref() == Some(&token) {
-                            continue;
-                        }
-                        let route = routes.borrow().clone().filter(|route| {
-                            !route.gateway.0.is_closed() && !route.voice.0.is_closed()
-                        });
-                        let Some((call, followup)) = apply(
-                            &mut state.write(),
-                            owner,
-                            route.as_ref().map(|route| route.id),
-                            &token,
-                            action,
-                        ) else {
-                            continue;
-                        };
-                        match call {
-                            Call::Dm(_) if action == ControlAction::Hangup => {
-                                if nostr
-                                    .try_send(NostrCmd::Call(crate::features::dm_call::Action::End))
-                                {
-                                    ending = Some(token);
-                                }
+                    match call {
+                        Call::Dm(_) if action == ControlAction::Hangup => {
+                            if nostr.try_send(NostrCmd::Call(
+                                crate::features::dm_call_actor::Action::End,
+                            )) {
+                                ending = Some(token);
                             }
-                            Call::Dm(_) => {}
-                            Call::Guild { .. } => {
-                                if let Some(route) = route {
-                                    if action == ControlAction::Hangup {
-                                        route.gateway.send(ClientMessage::LeaveVoice);
-                                        route.voice.send(VoiceCmd::Disconnect { done: None });
-                                        ending = Some(token);
-                                    } else if let Some(followup) = followup {
-                                        followup.send(&route.gateway, &route.voice);
-                                    }
+                        }
+                        Call::Dm(_) => {}
+                        Call::Guild { .. } => {
+                            if let Some(route) = route {
+                                if action == ControlAction::Hangup {
+                                    route.gateway.send(ClientMessage::LeaveVoice);
+                                    route.voice.send(VoiceCmd::Disconnect { done: None });
+                                    ending = Some(token);
+                                } else if let Some(followup) = followup {
+                                    followup.send(&route.gateway, &route.voice);
                                 }
                             }
                         }
                     }
                 }
-            });
-            (owner, bridge)
+            }
         });
+        (owner, bridge)
+    }
+
+    /// The account's state changed: the notification may need to say so.
+    pub(crate) fn refresh(bridge: &Bridge) {
+        if let Err(error) = bridge.events.try_send(Event::Refresh) {
+            tracing::debug!(%error, "Could not refresh call controls");
+        }
+    }
+
+    /// The account is gone: no notification speaks for it.
+    pub(crate) fn stop(owner: Uuid) {
+        let mut current = registration().lock();
+        if current
+            .as_ref()
+            .is_some_and(|current| current.owner == owner)
+        {
+            current.take();
+            publish(None);
+        }
+    }
+
+    #[cfg(feature = "ui")]
+    pub fn use_controls(state: Signal<AppState>, nostr: NostrTx) {
+        let (owner, bridge) = use_hook(move || start(state, nostr));
         provide_context(bridge.clone());
         use_effect(move || {
             let _state = state.read();
-            if let Err(error) = bridge.events.try_send(Event::Refresh) {
-                tracing::debug!(%error, "Could not refresh call controls");
-            }
+            refresh(&bridge);
         });
-        use_drop(move || {
-            let mut current = registration().lock();
-            if current
-                .as_ref()
-                .is_some_and(|current| current.owner == owner)
-            {
-                current.take();
-                publish(None);
-            }
-        });
+        use_drop(move || stop(owner));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::dm_call::CallView;
+    use crate::features::dm_call_view::CallView;
 
     fn guild() -> AppState {
         let mut state = AppState::empty();

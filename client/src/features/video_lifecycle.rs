@@ -8,7 +8,7 @@ static GENERATION: AtomicU64 = AtomicU64::new(1);
 const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(45);
 
 #[derive(Clone, PartialEq, Eq)]
-pub(super) struct Target {
+pub(crate) struct Target {
     pub url: String,
     pub token: String,
     pub voice_epoch: u64,
@@ -17,20 +17,20 @@ pub(super) struct Target {
 
 /// What the page reports for one attempt; serde rejects any other status at the boundary.
 #[derive(serde::Deserialize)]
-pub(super) struct Event {
+pub(crate) struct Event {
     pub generation: u64,
     pub status: Status,
 }
 
 #[derive(Clone, Copy, Debug, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub(super) enum Status {
+pub(crate) enum Status {
     Connected,
     Retry,
     Blocked,
 }
 
-pub(super) enum Action {
+pub(crate) enum Action {
     Connect { target: Target, generation: u64 },
     Disconnect,
 }
@@ -147,7 +147,7 @@ fn step(phase: Phase, status: Status) -> (Phase, Option<Duration>) {
     }
 }
 
-pub(super) async fn run(
+pub(crate) async fn run(
     targets: watch::Receiver<Option<Target>>,
     events: mpsc::UnboundedReceiver<Event>,
     dispatch: impl FnMut(Action),

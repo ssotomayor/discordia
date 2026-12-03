@@ -4,10 +4,12 @@ const { chromium } = require('playwright');
 
 const app = fs.readFileSync('client/src/app.rs', 'utf8');
 const appearance = fs.readFileSync('client/src/features/appearance.rs', 'utf8');
+const themeSource = fs.readFileSync('client/src/themes.rs', 'utf8');
+const tiles = fs.readFileSync('client/src/appearance_settings.rs', 'utf8');
 const css = app.match(/const BASE_CSS: &str = "([\s\S]*?)";/)[1].replace(/\\"/g, '"');
-const themes = [...app.matchAll(/ThemeDef\s*\{\s*id:\s*"([^"]+)",\s*label:\s*"([^"]+)",\s*swatch:\s*"([^"]+)"[\s\S]*?vars:\s*"([^"]+)"/g)]
+const themes = [...themeSource.matchAll(/ThemeDef\s*\{\s*id:\s*"([^"]+)",\s*label:\s*"([^"]+)",\s*swatch:\s*"([^"]+)"[\s\S]*?vars:\s*"([^"]+)"/g)]
   .map(([,id,label,swatch,vars])=>({id,label,swatch,vars:vars.replace(/\\\r?\n\s*/g,'')}));
-const previews = new Map([...appearance.matchAll(/\(\s*"([^"]+)",\s*"[^"]+",\s*"([^"]+)"/g)].map(([,id,style])=>[id,style]));
+const previews = new Map([...tiles.matchAll(/\(\s*"([^"]+)",\s*"[^"]+",\s*"([^"]+)"/g)].map(([,id,style])=>[id,style]));
 assert.equal(themes.length,10);
 assert.equal(new Set(themes.map(theme=>theme.id)).size,10);
 assert.ok(previews.has('mesh') && previews.has('none'));

@@ -1,5 +1,6 @@
 use std::{collections::BTreeMap, sync::OnceLock};
 
+#[cfg(feature = "ui")]
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -20,7 +21,9 @@ impl Language {
     pub fn resolve(self) -> Self {
         if self == Self::System {
             static SYSTEM: OnceLock<Language> = OnceLock::new();
-            *SYSTEM.get_or_init(|| from_tag(&system_language()))
+            *SYSTEM.get_or_init(|| {
+                from_tag(&HOST_LANGUAGE.get().cloned().unwrap_or_else(system_language))
+            })
         } else {
             self
         }
@@ -36,7 +39,19 @@ impl Language {
         }
     }
 
-    fn value(self) -> &'static str {
+    /// What a language selector offers: `system` and the tags `value` gives.
+    pub(crate) fn from_value(value: &str) -> Self {
+        match value {
+            "es" => Language::Spanish,
+            "pt-BR" => Language::Portuguese,
+            "zh-CN" => Language::ChineseSimplified,
+            "ja" => Language::Japanese,
+            "en" => Language::English,
+            _ => Language::System,
+        }
+    }
+
+    pub(crate) fn value(self) -> &'static str {
         match self {
             Self::System => "system",
             Self::English => "en",
@@ -46,6 +61,23 @@ impl Language {
             Self::Japanese => "ja",
         }
     }
+}
+
+/// The settings that remember the language, saved at once.
+pub(crate) fn choose(
+    mut settings: crate::store::Store<crate::settings::ClientSettings>,
+    language: Language,
+) {
+    settings.write().language = language;
+    crate::settings::save(&settings.peek());
+}
+
+/// The system language a native front end reports (#566); read once, at the first `System`.
+static HOST_LANGUAGE: OnceLock<String> = OnceLock::new();
+
+#[cfg(feature = "ffi")]
+pub(crate) fn set_system_language(tag: String) {
+    let _ = HOST_LANGUAGE.set(tag);
 }
 
 pub(crate) fn from_tag(tag: &str) -> Language {
@@ -122,6 +154,7 @@ fn system_language() -> String {
         .unwrap_or_default()
 }
 
+#[cfg(feature = "ui")]
 #[derive(Clone, Copy)]
 pub struct Locale(pub Signal<Language>);
 
@@ -129,14 +162,33 @@ pub struct Locale(pub Signal<Language>);
 pub struct WindowTitle(pub &'static str);
 
 pub fn current() -> Language {
+    locale_in_scope().unwrap_or(Language::English)
+}
+
+#[cfg(feature = "ui")]
+fn locale_in_scope() -> Option<Language> {
     if dioxus::core::Runtime::try_current()
         .and_then(|runtime| runtime.try_current_scope_id())
         .is_some()
         && let Some(locale) = try_consume_context::<Locale>()
     {
-        return *locale.0.read();
+        return Some(*locale.0.read());
     }
-    Language::English
+    None
+}
+
+// No scope to carry one without Dioxus, so the signed-in account sets it for the process.
+#[cfg(not(feature = "ui"))]
+static CURRENT: std::sync::Mutex<Option<Language>> = std::sync::Mutex::new(None);
+
+#[cfg(not(feature = "ui"))]
+pub(crate) fn set_current(language: Language) {
+    *CURRENT.lock().unwrap_or_else(|e| e.into_inner()) = Some(language.resolve());
+}
+
+#[cfg(not(feature = "ui"))]
+fn locale_in_scope() -> Option<Language> {
+    *CURRENT.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn catalog() -> &'static BTreeMap<String, [String; 4]> {
@@ -267,9 +319,10 @@ fn capture(template: &str, source: &str) -> Option<Vec<String>> {
     (rest == pattern).then_some(arguments)
 }
 
+#[cfg(feature = "ui")]
 #[component]
 pub fn LanguageSelector() -> Element {
-    let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
+    let settings = use_context::<Signal<crate::settings::ClientSettings>>();
     let mut locale = use_context::<Locale>().0;
     rsx! {
         label { class: "flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]",
@@ -279,17 +332,9 @@ pub fn LanguageSelector() -> Element {
                 aria_label: text("Language", &[]),
                 value: settings.read().language.value(),
                 onchange: move |event: FormEvent| {
-                    let language = match event.value().as_str() {
-                        "es" => Language::Spanish,
-                        "pt-BR" => Language::Portuguese,
-                        "zh-CN" => Language::ChineseSimplified,
-                        "ja" => Language::Japanese,
-                        "en" => Language::English,
-                        _ => Language::System,
-                    };
-                    settings.write().language = language;
+                    let language = Language::from_value(&event.value());
+                    choose(settings, language);
                     locale.set(language.resolve());
-                    crate::settings::save(&settings.peek());
                 },
                 option { value: "system", {text("Use system language", &[])} }
                 option { value: "en", {crate::i18n::text("English", &[])} }
@@ -302,6 +347,7 @@ pub fn LanguageSelector() -> Element {
     }
 }
 
+#[cfg(feature = "ui")]
 #[component]
 pub fn LanguageDocument() -> Element {
     let window = crate::platform::use_window();
@@ -322,6 +368,7 @@ pub fn LanguageDocument() -> Element {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "ui")]
     use crate::render_check::Checked;
 
     #[test]
@@ -511,6 +558,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "ui")]
     #[tokio::test]
     async fn one_preference_updates_multiple_windows_without_recreating_them() {
         use std::{cell::RefCell, rc::Rc};

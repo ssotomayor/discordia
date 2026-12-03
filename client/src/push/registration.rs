@@ -12,25 +12,14 @@ use sha2::{Digest, Sha256};
 
 use crate::identity::Identity;
 use crate::protocol::push::{
-    CreateHandle, DEFAULT_PUSH_RELAY, DeviceRegistered, HandleCreated, PUBKEY_HEADER,
-    RegisterDevice, SIGNATURE_HEADER, TIME_HEADER, UnregisterDevice, push_audience,
-    request_payload,
+    CreateHandle, DeviceRegistered, HandleCreated, PUBKEY_HEADER, RegisterDevice, SIGNATURE_HEADER,
+    TIME_HEADER, UnregisterDevice, push_audience, request_payload,
 };
 
-pub const RELAY_URL_ENV: &str = "DISCORDIA_PUSH_RELAY_URL";
+pub use crate::push_relay::{RELAY_URL_ENV, relay_url};
 pub const STATE_FILE: &str = "push.json";
 const TIMEOUT: Duration = Duration::from_secs(15);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// Build-time default, overridable at run time like `GIPHY_API_KEY`.
-pub fn relay_url() -> String {
-    std::env::var(RELAY_URL_ENV)
-        .ok()
-        .or_else(|| option_env!("DISCORDIA_PUSH_RELAY_URL").map(str::to_owned))
-        .map(|url| url.trim().trim_end_matches('/').to_owned())
-        .filter(|url| !url.is_empty())
-        .unwrap_or_else(|| DEFAULT_PUSH_RELAY.to_owned())
-}
 
 /// One relay under two spellings: scheme and host in any case, default port
 /// or not, with or without a trailing `/`.

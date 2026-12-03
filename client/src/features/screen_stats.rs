@@ -151,7 +151,7 @@ pub(super) fn voice_video_limited(applied_limit: u64, active: bool, target: f64)
 }
 
 #[derive(Default)]
-pub(super) struct WebViewStats {
+pub(crate) struct WebViewStats {
     outbound: Option<Sample>,
     inbound: Option<Sample>,
 }
@@ -215,7 +215,7 @@ fn rounded_u32(value: f64) -> Option<u32> {
 }
 
 impl WebViewStats {
-    pub(super) fn update(&mut self, msg: &Value, outbound: bool) -> Option<ScreenShareStats> {
+    pub(crate) fn update(&mut self, msg: &Value, outbound: bool) -> Option<ScreenShareStats> {
         let previous = if outbound {
             &mut self.outbound
         } else {

@@ -1,3 +1,9 @@
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CameraDevice {
+    pub id: String,
+    pub label: String,
+}
+
 pub fn supported() -> bool {
     cfg!(any(target_os = "android", target_os = "windows"))
 }
@@ -14,7 +20,7 @@ pub use windows::{Capture, devices, start};
 
 #[cfg(any(target_os = "android", target_os = "windows"))]
 #[path = "camera_preview.rs"]
-mod preview;
+pub(crate) mod preview;
 #[cfg(any(target_os = "android", target_os = "windows"))]
 pub use preview::{PreviewCommand, preview_controller};
 
@@ -27,7 +33,7 @@ mod android {
     use livekit::webrtc::video_source::native::NativeVideoSource;
 
     use crate::camera_quality::CameraQuality;
-    use crate::state::CameraDevice;
+    use crate::syscamera::CameraDevice;
 
     pub struct Capture {
         slot: u32,
@@ -175,7 +181,7 @@ mod windows {
     use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 
     use crate::camera_quality::CameraQuality;
-    use crate::state::CameraDevice;
+    use crate::syscamera::CameraDevice;
 
     struct Apartment;
 

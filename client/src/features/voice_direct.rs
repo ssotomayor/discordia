@@ -24,7 +24,7 @@ pub struct Audio {
 }
 
 impl Audio {
-    pub fn start(factory: &PeerConnectionFactory, state: Signal<AppState>) -> Result<Self, String> {
+    pub fn start(factory: &PeerConnectionFactory, state: Store<AppState>) -> Result<Self, String> {
         let controls = AudioControls::from_state(&state.peek());
         let source =
             NativeAudioSource::new(inert_apm_options(), SAMPLE_RATE, CHANNELS, SOURCE_QUEUE_MS);
@@ -76,7 +76,7 @@ impl Audio {
             track,
             publisher: tokio::spawn(publish_loop(gated_rx, source)),
             meter: spawn_meter_task(state, meter),
-            diagnostics: spawn(async move {
+            diagnostics: crate::service_task::spawn(async move {
                 loop {
                     tokio::time::sleep(std::time::Duration::from_secs(5)).await;
                     let s = state.peek();
@@ -113,7 +113,7 @@ impl Audio {
         )));
     }
 
-    pub fn update(&mut self, mut state: Signal<AppState>) {
+    pub fn update(&mut self, mut state: Store<AppState>) {
         while let Ok(fault) = self.faults_rx.try_recv() {
             match fault {
                 AudioFault::Input => {
@@ -345,10 +345,12 @@ mod tests {
     }
 
     #[cfg(target_os = "windows")]
+    #[cfg(feature = "ui")]
     #[tokio::test]
     #[ignore = "opens local microphone and playback devices"]
     async fn changing_dm_input_and_bypass_reopens_capture_without_replacing_track() {
         use crate::render_check::Checked;
+        use dioxus::prelude::*;
         let mut dom = VirtualDom::new(|| rsx! {});
         dom.rebuild_checked();
         let factory = PeerConnectionFactory::default();

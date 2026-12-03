@@ -3,46 +3,13 @@ use std::collections::HashMap;
 use dioxus::prelude::*;
 use futures_util::StreamExt;
 
-use crate::known_servers::{self, KnownGuild, KnownServer};
+use crate::known_servers::{self, KnownServer};
 use crate::net::Reach;
 use crate::protocol::Id;
-use crate::state::{
-    AppState, ConnectionStatus, ServerSession, SessionMode, SessionParams, use_app_state,
-};
+use crate::state::{AppState, ConnectionStatus, SessionMode, SessionParams, use_app_state};
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum Probe {
-    Checking,
-    Done(Reach),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Stage {
-    /// Asking the server before anything here is torn down.
-    Checking,
-    /// A call or a hosted server would be lost; the person decides.
-    Confirm,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Switch {
-    pub server: KnownServer,
-    pub guild: Option<Id>,
-    pub voice_invite: Option<crate::state::PendingVoiceInvite>,
-    stage: Stage,
-}
-
-#[cfg(test)]
-impl Switch {
-    pub(crate) fn to(server: KnownServer) -> Self {
-        Switch {
-            server,
-            guild: None,
-            voice_invite: None,
-            stage: Stage::Checking,
-        }
-    }
-}
+pub use crate::rail::{Probe, Switch};
+use crate::rail::{Stage, cost_of, learn_name};
 
 /// The servers beside the connected one. Lives in `WorkspaceView`, so it is
 /// re-read from disk on every session and never outlives one.
@@ -172,65 +139,21 @@ pub fn use_server_rail(params: &SessionParams, state: Signal<AppState>) -> Serve
     use_hook(move || {
         let here = known_servers::server_key(&current.peek());
         for server in known.peek().iter() {
-            let named = server.name.is_some() || !matches!(server.mode, SessionMode::ByCode { .. });
-            if server.key() != here || !named {
+            if crate::rail::probe_at_start(server, &here) {
                 rail.check(server.clone());
             }
         }
     });
 
-    // Only a Ready session says what the server's guilds are.
-    let seen = use_memo(move || {
-        let s = state.read();
-        (s.server_session() == ServerSession::Live).then(|| {
-            s.guilds
-                .iter()
-                .map(|g| KnownGuild {
-                    id: g.id,
-                    name: g.name.clone(),
-                    icon: g.icon.clone(),
-                    icon_image: g.icon_image.clone(),
-                })
-                .collect::<Vec<_>>()
-        })
-    });
+    let seen = use_memo(move || crate::session_effects::seen_guilds(&state.read()));
     let named = use_memo(move || state.read().server_info.name.clone());
     use_effect(move || {
         let Some(guilds) = seen() else { return };
         let mut list = known.write();
-        known_servers::upsert(&mut list, mode.clone(), Some(guilds));
-        if let Some(server) = list
-            .iter_mut()
-            .find(|s| s.key() == known_servers::server_key(&mode))
-        {
-            if let Some(name) = named() {
-                server.name = Some(name);
-            }
-            if let Some(origin) = origin() {
-                server.origin = Some(origin);
-            }
-        }
-        known_servers::save(&list);
+        crate::session_effects::remember_live_server(&mut list, &mode, guilds, named(), origin());
     });
 
     rail
-}
-
-fn learn_name(mut known: Signal<Vec<KnownServer>>, key: &str, answer: &Reach) {
-    let Reach::Up { name: Some(name) } = answer else {
-        return;
-    };
-    let stale = known
-        .peek()
-        .iter()
-        .any(|s| s.key() == key && s.name.as_ref() != Some(name));
-    if stale {
-        let mut list = known.write();
-        if let Some(server) = list.iter_mut().find(|s| s.key() == key) {
-            server.name = Some(name.clone());
-        }
-        known_servers::save(&list);
-    }
 }
 
 /// Where the rail stands on one server, for its dot and its tooltip.
@@ -443,13 +366,7 @@ fn OtherGuildTile(
     }
 }
 
-fn cached_icon(root: &std::path::Path, image: &str) -> Option<String> {
-    match image.strip_prefix("media:") {
-        // A disconnected server's cache miss must not fetch from the current server.
-        Some(address) => crate::emoji::load_cached_in(root, address),
-        None => Some(image.to_owned()),
-    }
-}
+use crate::rail::cached_icon;
 
 #[component]
 pub fn AddServerButton() -> Element {
@@ -486,37 +403,12 @@ fn initials(name: &str) -> String {
         .to_uppercase()
 }
 
-/// What switching away would end, said before it does.
-struct Cost {
-    call: Option<String>,
-    hosting: Option<usize>,
-}
-
-fn cost_of(s: &AppState) -> Cost {
-    let call = s
-        .voice
-        .channel_id()
-        .or(s.voice.joining_channel_id())
-        .map(|id| {
-            s.channels
-                .iter()
-                .find(|c| c.id == id)
-                .map(|c| c.name.clone())
-                .unwrap_or_else(|| "voice".into())
-        });
-    let hosting = s
-        .host_info
-        .is_some()
-        .then(|| super::workspace::others_connected(s));
-    Cost { call, hosting }
-}
-
 /// Drives a switch from the rail: ask the server, then ask the person if
 /// something would be lost, then hand it to the workspace to leave.
 #[component]
 pub fn SwitchHost(on_go: EventHandler<Switch>) -> Element {
     let rail = use_context::<ServerRail>();
-    let mut state = use_app_state();
+    let state = use_app_state();
     let mut switch = rail.switch;
 
     use_effect(move || {
@@ -533,22 +425,13 @@ pub fn SwitchHost(on_go: EventHandler<Switch>) -> Element {
             learn_name(rail.known, &key, &answer);
             let mut reach = rail.reach;
             reach.write().insert(key, Probe::Done(answer.clone()));
-            if let Reach::Down(why) = answer {
-                switch.set(None);
-                state.write().error_toast = Some(format!(
-                    "{} isn't answering ({why}). You're still here.",
-                    asked.server.label()
-                ));
-                return;
-            }
-            let cost = cost_of(&state.peek());
-            if cost.call.is_some() || cost.hosting.is_some() {
-                switch.set(Some(Switch {
+            match crate::rail::probed(state, &asked.server, &answer) {
+                crate::rail::Verdict::Down => switch.set(None),
+                crate::rail::Verdict::Confirm => switch.set(Some(Switch {
                     stage: Stage::Confirm,
                     ..asked
-                }));
-            } else {
-                on_go.call(asked);
+                })),
+                crate::rail::Verdict::Go => on_go.call(asked),
             }
         });
     });
@@ -634,21 +517,13 @@ pub fn AddServerDialog() -> Element {
         busy.set(true);
         note.set(None);
         spawn(async move {
-            let mode = match address_mode(&typed) {
-                Some(mode) => mode,
-                None => match crate::net::find_code(&rendezvous, &typed).await {
-                    Some(rendezvous_url) => SessionMode::ByCode {
-                        rendezvous_url,
-                        code: typed.clone(),
-                    },
-                    None => {
-                        busy.set(false);
-                        note.set(Some(
-                            "No rendezvous in your list knows that code. Check it, or add the rendezvous your friend publishes on from the home screen.".into(),
-                        ));
-                        return;
-                    }
-                },
+            let mode = match crate::rail::added_server(&rendezvous, &typed).await {
+                Ok(mode) => mode,
+                Err(why) => {
+                    busy.set(false);
+                    note.set(Some(why.into()));
+                    return;
+                }
             };
             let server = KnownServer::new(mode.clone());
             {
@@ -714,13 +589,6 @@ pub fn AddServerDialog() -> Element {
     }
 }
 
-/// An address is anything with a scheme; everything else is a code or a name.
-fn address_mode(typed: &str) -> Option<SessionMode> {
-    typed.contains("://").then(|| SessionMode::Remote {
-        server_url: typed.to_string(),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -775,13 +643,5 @@ mod tests {
         .await
         .unwrap();
         std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn only_a_scheme_makes_an_address() {
-        assert!(address_mode("quic://abc@1.2.3.4:9001").is_some());
-        assert!(address_mode("wss://chat.example").is_some());
-        assert!(address_mode("Friday Game Night").is_none());
-        assert!(address_mode("purple-fox-42").is_none());
     }
 }

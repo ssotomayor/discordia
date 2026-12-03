@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
 
-use crate::protocol::{ClientMessage, Id, Permission, Poll};
+use crate::protocol::{Id, Poll};
 use crate::state::{use_app_state, use_gateway};
 
 /// The channel the poll dialog is open for. Mounted at the workspace root, not
@@ -8,15 +8,7 @@ use crate::state::{use_app_state, use_gateway};
 #[derive(Clone, Copy)]
 pub struct PollTarget(pub Signal<Option<Id>>);
 
-const DURATIONS: &[(Option<u32>, &str)] = &[
-    (Some(60 * 60), "1 hour"),
-    (Some(4 * 60 * 60), "4 hours"),
-    (Some(24 * 60 * 60), "1 day"),
-    (Some(3 * 24 * 60 * 60), "3 days"),
-    (Some(7 * 24 * 60 * 60), "1 week"),
-    (None, "Until I end it"),
-];
-const DEFAULT_DURATION: usize = 2;
+use crate::poll_card::{DEFAULT_DURATION, DURATIONS};
 
 const FIELD: &str = "w-full bg-[var(--panel2)] border border-[var(--edge-strong)] rounded-[10px] px-3 py-2 text-[12.5px] text-[var(--text)] focus:outline-none focus:border-[var(--accent)] transition-colors";
 
@@ -44,28 +36,18 @@ fn PollForm(channel_id: Id, on_close: EventHandler<()>) -> Element {
     let mut duration = use_signal(|| DEFAULT_DURATION);
     let mut error = use_signal(|| None::<String>);
 
-    let submit = move |_| {
-        let filled: Vec<String> = answers
-            .read()
-            .iter()
-            .filter(|a| !a.trim().is_empty())
-            .cloned()
-            .collect();
-        match crate::protocol::validate_poll(&question.read(), &filled) {
-            Err(message) => error.set(Some(message)),
-            Ok((question, options)) => {
-                gateway.send(ClientMessage::CreatePoll {
-                    channel_id,
-                    question,
-                    options,
-                    anonymous: anonymous(),
-                    multiple: multiple(),
-                    changeable: changeable(),
-                    duration_secs: DURATIONS[duration()].0,
-                });
-                on_close.call(());
-            }
-        }
+    let submit = move |_| match crate::poll_card::create(
+        &gateway,
+        channel_id,
+        &question.read(),
+        &answers.read(),
+        anonymous(),
+        multiple(),
+        changeable(),
+        duration(),
+    ) {
+        Err(message) => error.set(Some(message)),
+        Ok(()) => on_close.call(()),
     };
     let count = answers.read().len();
 
@@ -194,60 +176,6 @@ fn Check(checked: bool, on_change: EventHandler<bool>, label: String, hint: Stri
     }
 }
 
-/// What a press on `option` makes the voter's choices.
-pub(crate) fn next_choices(poll: &Poll, option: u8) -> Vec<u8> {
-    let mut next = poll.mine.clone();
-    if poll.multiple {
-        match next.iter().position(|&c| c == option) {
-            Some(at) => {
-                next.remove(at);
-            }
-            None => {
-                next.push(option);
-                next.sort_unstable();
-            }
-        }
-    } else if next == [option] {
-        next.clear();
-    } else {
-        next = vec![option];
-    }
-    next
-}
-
-/// Shows a vote before the server confirms it; its `PollUpdate` then replaces the counts.
-pub(crate) fn choose(poll: &mut Poll, me: &str, next: Vec<u8>) {
-    for &old in &poll.mine {
-        if let Some(count) = poll.counts.get_mut(usize::from(old)) {
-            *count = count.saturating_sub(1);
-        }
-    }
-    for list in &mut poll.voters {
-        list.retain(|voter| voter != me);
-    }
-    for &new in &next {
-        if let Some(count) = poll.counts.get_mut(usize::from(new)) {
-            *count += 1;
-        }
-        if !poll.anonymous
-            && let Some(list) = poll.voters.get_mut(usize::from(new))
-        {
-            list.push(me.to_string());
-        }
-    }
-    poll.mine = next;
-}
-
-fn time_left(until: chrono::DateTime<chrono::Utc>, now: chrono::DateTime<chrono::Utc>) -> String {
-    let secs = (until - now).num_seconds().max(0);
-    match secs {
-        0..60 => crate::i18n::text("Ends in under a minute", &[]),
-        60..3600 => crate::i18n::text("Ends in {0} min", &[(secs / 60).to_string()]),
-        3600..86_400 => crate::i18n::text("Ends in {0} h", &[(secs / 3600).to_string()]),
-        _ => crate::i18n::text("Ends in {0} d", &[(secs / 86_400).to_string()]),
-    }
-}
-
 #[component]
 pub fn PollCard(
     channel_id: Id,
@@ -256,7 +184,7 @@ pub fn PollCard(
     poll: Poll,
     author: String,
 ) -> Element {
-    let mut state = use_app_state();
+    let state = use_app_state();
     let gateway = use_gateway();
     let mut tick = use_signal(|| 0u32);
     let closes_at = poll.closes_at;
@@ -270,63 +198,27 @@ pub fn PollCard(
     let _ = tick();
 
     let now = chrono::Utc::now();
-    let open = poll.is_open(now);
-    let s = state.read();
-    let me = s
+    let me = state
+        .read()
         .self_user
         .as_ref()
         .map(|u| u.pubkey.clone())
         .unwrap_or_default();
-    let moderates = s
-        .channels
-        .iter()
-        .find(|c| c.id == channel_id)
-        .is_some_and(|c| s.can(c.guild_id, Permission::ManageMessages));
-    let can_end = open && (author == me || moderates);
-    let names: Vec<String> = poll
-        .voters
-        .iter()
-        .map(|voters| {
-            voters
-                .iter()
-                .map(|v| s.display_name(v))
-                .collect::<Vec<_>>()
-                .join(", ")
-        })
-        .collect();
-    drop(s);
-    let total = poll.total();
-    let locked = !open || (!poll.changeable && !poll.mine.is_empty());
-    let status = if !open {
-        crate::i18n::text("Poll ended", &[])
-    } else if let Some(at) = poll.closes_at {
-        time_left(at, now)
-    } else {
-        crate::i18n::text("Open until ended", &[])
-    };
+    let crate::poll_card::View {
+        open: _,
+        locked,
+        can_end,
+        names,
+        total,
+        status,
+        final_note,
+    } = crate::poll_card::view(&state.read(), channel_id, &poll, &author, now);
 
     let vote = {
         let gateway = gateway.clone();
         let poll = poll.clone();
         move |option: u8| {
-            let next = next_choices(&poll, option);
-            if !poll.changeable && !poll.mine.is_empty() {
-                return;
-            }
-            if let Some(shown) = state
-                .write()
-                .messages
-                .get_mut(&channel_id)
-                .and_then(|msgs| msgs.iter_mut().find(|m| m.id == message_id))
-                .and_then(|m| m.poll.as_mut())
-            {
-                choose(shown, &me, next.clone());
-            }
-            gateway.send(ClientMessage::VotePoll {
-                channel_id,
-                message_id,
-                choices: next,
-            });
+            crate::poll_card::vote(state, &gateway, channel_id, message_id, &poll, &me, option)
         }
     };
 
@@ -341,10 +233,10 @@ pub fn PollCard(
                     {
                         let choice = index as u8;
                         let count = poll.counts.get(index).copied().unwrap_or(0);
-                        let percent = if total == 0 { 0 } else { count * 100 / total.max(1) };
+                        let percent = crate::poll_card::percent(&poll, index);
                         let chosen = poll.mine.contains(&choice);
                         let who = names.get(index).cloned().unwrap_or_default();
-                        let mut vote = vote.clone();
+                        let vote = vote.clone();
                         rsx! {
                             button {
                                 key: "{index}",
@@ -384,7 +276,7 @@ pub fn PollCard(
                     span { "·" }
                     span { {crate::i18n::text("Anonymous", &[])} }
                 }
-                if open && !poll.changeable && poll.mine.is_empty() {
+                if final_note {
                     span { "·" }
                     span { {crate::i18n::text("Votes are final", &[])} }
                 }
@@ -393,69 +285,11 @@ pub fn PollCard(
                     button {
                         r#type: "button",
                         class: "px-2 h-6 rounded text-[10px] uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--danger)] transition-colors",
-                        onclick: move |_| gateway.send(ClientMessage::ClosePoll { channel_id, message_id }),
+                        onclick: move |_| crate::poll_card::end(&gateway, channel_id, message_id),
                         {crate::i18n::text("End poll", &[])}
                     }
                 }
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn poll(multiple: bool, anonymous: bool) -> Poll {
-        Poll {
-            options: vec!["a".into(), "b".into(), "c".into()],
-            multiple,
-            anonymous,
-            changeable: true,
-            counts: vec![0, 0, 0],
-            voters: if anonymous {
-                Vec::new()
-            } else {
-                vec![Vec::new(); 3]
-            },
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn a_press_picks_moves_or_takes_back_a_single_choice() {
-        let mut p = poll(false, false);
-        assert_eq!(next_choices(&p, 1), vec![1]);
-        p.mine = vec![1];
-        assert_eq!(next_choices(&p, 2), vec![2]);
-        assert_eq!(next_choices(&p, 1), Vec::<u8>::new());
-    }
-
-    #[test]
-    fn a_press_toggles_one_answer_of_a_multiple_choice() {
-        let mut p = poll(true, false);
-        p.mine = vec![2];
-        assert_eq!(next_choices(&p, 0), vec![0, 2]);
-        p.mine = vec![0, 2];
-        assert_eq!(next_choices(&p, 2), vec![0]);
-    }
-
-    #[test]
-    fn an_early_vote_moves_counts_and_names_only_on_a_public_poll() {
-        let mut p = poll(false, false);
-        choose(&mut p, "me", vec![1]);
-        assert_eq!(
-            (p.counts.clone(), p.voters[1].clone()),
-            (vec![0, 1, 0], vec!["me".to_string()])
-        );
-        choose(&mut p, "me", vec![2]);
-        assert_eq!(p.counts, vec![0, 0, 1]);
-        assert!(p.voters[1].is_empty());
-
-        let mut hidden = poll(false, true);
-        choose(&mut hidden, "me", vec![0]);
-        assert_eq!(hidden.counts, vec![1, 0, 0]);
-        assert!(hidden.voters.is_empty());
-        assert_eq!(hidden.mine, vec![0]);
     }
 }

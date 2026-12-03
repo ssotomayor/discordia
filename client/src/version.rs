@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+#[cfg(feature = "ui")]
 use dioxus::prelude::*;
 
 pub const VERSION: &str = env!("DISCORDIA_VERSION");
@@ -130,6 +131,7 @@ pub fn is_release() -> bool {
     !VERSION.contains("-dev")
 }
 
+#[cfg(feature = "ui")]
 #[component]
 pub fn VersionLabel() -> Element {
     rsx! {

@@ -1,15 +1,11 @@
+#[cfg(feature = "ui")]
 use dioxus::prelude::*;
-use serde::{Deserialize, Serialize};
 
-use crate::protocol::{ChannelKind, Id};
-use crate::state::AppState;
+use crate::protocol::{ChannelKind, ClientMessage, Id};
+use crate::state::{AppState, GatewayTx};
+use crate::store::Store;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RememberedTextChannel {
-    pub server: String,
-    pub guild_id: Id,
-    pub channel_id: Id,
-}
+pub(crate) use crate::settings::RememberedTextChannel;
 
 fn current(state: &AppState) -> Option<RememberedTextChannel> {
     if state.dm_mode {
@@ -61,29 +57,103 @@ pub(crate) fn recalled(state: &AppState, guild_id: Id) -> Option<Id> {
         .map(|channel| channel.id)
 }
 
-pub(crate) fn use_persistence(mut state: Signal<AppState>) {
-    let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
-    let selections = use_memo(move || {
-        let state = state.read();
-        let mut selections = state.last_text_channels.clone();
-        if let Some(selection) = current(&state) {
-            remember(&mut selections, selection);
-        }
-        selections
-    });
-    use_effect(move || {
-        let selections = selections();
-        if state.peek().last_text_channels != selections {
-            state.write().last_text_channels = selections.clone();
-        }
-        // Peeking avoids subscribing this writer to the settings it replaces.
-        if settings.peek().last_text_channels != selections {
-            let mut next = settings.peek().clone();
-            next.last_text_channels = selections;
-            settings.set(next.clone());
-            crate::settings::save_soon(&next);
-        }
-    });
+pub(crate) fn selections(state: &AppState) -> Vec<RememberedTextChannel> {
+    let mut selections = state.last_text_channels.clone();
+    if let Some(selection) = current(state) {
+        remember(&mut selections, selection);
+    }
+    selections
+}
+
+pub(crate) fn persist(
+    selections: Vec<RememberedTextChannel>,
+    mut state: Store<AppState>,
+    mut settings: Store<crate::settings::ClientSettings>,
+) {
+    if state.peek().last_text_channels != selections {
+        state.write().last_text_channels = selections.clone();
+    }
+    // Peeking avoids subscribing this writer to the settings it replaces.
+    if settings.peek().last_text_channels != selections {
+        let mut next = settings.peek().clone();
+        next.last_text_channels = selections;
+        settings.set(next.clone());
+        crate::settings::save_soon(&next);
+    }
+}
+
+/// A guild picked on the rail: where it opens, if it has a text channel.
+pub(crate) fn pick_guild(s: &mut AppState, guild_id: Id) -> Option<Id> {
+    remember_current(s);
+    s.dm_mode = false;
+    s.selected_guild = Some(guild_id);
+    s.selected_channel = None;
+    s.default_channel_of(guild_id)
+}
+
+/// As a click on the guild and then the channel would: the channel when it is a
+/// text channel of that guild, else the guild's default.
+pub(crate) fn mention_target(s: &mut AppState, guild: Id, channel: Id) -> Option<Id> {
+    if !s.guilds.iter().any(|g| g.id == guild) {
+        return None;
+    }
+    remember_current(s);
+    s.dm_mode = false;
+    s.selected_guild = Some(guild);
+    s.selected_channel = None;
+    let text = s
+        .channels
+        .iter()
+        .any(|c| c.id == channel && c.guild_id == guild && c.kind == ChannelKind::Text);
+    if text {
+        Some(channel)
+    } else {
+        s.default_channel_of(guild)
+    }
+}
+
+pub(crate) fn open_text_channel(state: &mut Store<AppState>, gateway: &GatewayTx, channel_id: Id) {
+    let needs_fetch = {
+        let mut s = state.write();
+        s.selected_channel = Some(channel_id);
+        s.dm_mode = false;
+        remember_current(&mut s);
+        s.request_composer_focus(channel_id);
+        s.mark_channel_read(channel_id);
+        !s.history_loaded.contains(&channel_id)
+    };
+    if needs_fetch {
+        gateway.send(ClientMessage::FetchMessages {
+            channel_id,
+            limit: 50,
+            before_ms: None,
+        });
+    }
+}
+
+pub(crate) fn open_dm(state: &mut Store<AppState>, gateway: &GatewayTx, channel_id: Id) {
+    let needs_fetch = {
+        let mut s = state.write();
+        s.dm_mode = true;
+        s.selected_channel = Some(channel_id);
+        s.request_composer_focus(channel_id);
+        s.mark_dm_read(channel_id);
+        !s.messages.contains_key(&channel_id)
+    };
+    if needs_fetch {
+        gateway.send(ClientMessage::FetchMessages {
+            channel_id,
+            limit: 50,
+            before_ms: None,
+        });
+    }
+}
+
+#[cfg(feature = "ui")]
+pub(crate) fn use_persistence(state: Signal<AppState>) {
+    let settings = use_context::<Signal<crate::settings::ClientSettings>>();
+    let selections = use_memo(move || selections(&state.read()));
+    use_effect(move || persist(selections(), state, settings));
 }
 
 #[cfg(test)]

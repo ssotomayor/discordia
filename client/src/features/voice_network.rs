@@ -5,12 +5,11 @@ use std::time::Duration;
 const FEEDBACK_TTL: Duration = Duration::from_secs(7);
 const WINDOW: Duration = Duration::from_secs(5);
 
-#[path = "voice_video_protection.rs"]
-mod video_protection;
+use crate::features::voice_video_protection as video_protection;
 
 #[cfg(any(target_os = "android", target_os = "macos", target_os = "windows"))]
 pub(super) fn spawn_video_budget(
-    state: Signal<AppState>,
+    state: Store<AppState>,
     track: LocalVideoTrack,
     floor: u64,
     ceiling: u64,
@@ -234,13 +233,13 @@ fn codec_line(stats: &[RtcStats], codec_id: &str) -> String {
 }
 
 pub(super) fn spawn_stats_task(
-    mut state: Signal<AppState>,
+    mut state: Store<AppState>,
     room: Arc<Room>,
     audio: LocalAudioTrack,
     self_pubkey: Option<String>,
     controls: AudioControls,
 ) -> Task {
-    spawn(async move {
+    crate::service_task::spawn(async move {
         let mut windows = HashMap::<String, ReceiveWindow>::new();
         let mut uplink = UplinkFeedback::default();
         let mut applied = None;

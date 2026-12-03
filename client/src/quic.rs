@@ -60,11 +60,11 @@ pub struct ConnectionGuard {
 impl ConnectionGuard {
     pub fn watch_route(
         &self,
-        mut state: dioxus::prelude::Signal<crate::state::AppState>,
-    ) -> dioxus::core::Task {
-        use dioxus::prelude::*;
+        mut state: crate::store::Store<crate::state::AppState>,
+    ) -> crate::service_task::Task {
+        use crate::store::prelude::*;
         let conn = self.conn.clone();
-        spawn(async move {
+        crate::service_task::spawn(async move {
             loop {
                 let selected =
                     conn.paths()

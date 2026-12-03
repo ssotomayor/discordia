@@ -1,9 +1,7 @@
-use chrono::{DateTime, Local, NaiveDate, TimeZone, Timelike, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use dioxus::prelude::*;
 
-use crate::protocol::{
-    ChannelKind, ClientMessage, EventDraft, EventRepeat, GuildEvent, Id, Permission,
-};
+use crate::protocol::{EventRepeat, GuildEvent, Id, Permission};
 use crate::state::{use_app_state, use_gateway};
 
 /// The guild whose events dialog is open. Mounted at the workspace root, not in
@@ -11,32 +9,20 @@ use crate::state::{use_app_state, use_gateway};
 #[derive(Clone, Copy)]
 pub struct EventsTarget(pub Signal<Option<Id>>);
 
-const LIVE_NAME_CHARS: usize = 24;
+use crate::rail::{LIVE_NAME_CHARS, shortened};
 const FIELD: &str = "w-full bg-[var(--panel2)] border border-[var(--edge-strong)] rounded-[10px] px-3 py-2 text-[12.5px] text-[var(--text)] focus:outline-none focus:border-[var(--accent)] transition-colors";
 const SECONDARY: &str = "shrink-0 rounded-lg px-3 py-1 text-xs text-[var(--text-muted)] border border-[var(--border)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors";
 
-const REPEATS: &[(EventRepeat, &str)] = &[
-    (EventRepeat::Never, "Does not repeat"),
-    (EventRepeat::Daily, "Every day"),
-    (EventRepeat::Weekly, "Every week"),
-    (EventRepeat::Monthly, "Every month"),
-    (EventRepeat::Yearly, "Every year"),
-];
+use crate::guild_events::{EventRow, REPEATS, host_label, repeat_label};
 
 /// Asks once per guild and session: clearing the session empties the map, so a
 /// reconnect asks again. The empty list stands for a question already asked.
 pub fn use_guild_events(guild_id: Option<Id>) {
-    let mut state = use_app_state();
+    let state = use_app_state();
     let gateway = use_gateway();
     use_effect(use_reactive((&guild_id,), move |(guild_id,)| {
         let Some(gid) = guild_id else { return };
-        let s = state.read();
-        if !s.server_events || s.guild_events.contains_key(&gid) {
-            return;
-        }
-        drop(s);
-        state.write().guild_events.insert(gid, Vec::new());
-        gateway.send(ClientMessage::FetchGuildEvents { guild_id: gid });
+        crate::guild_events::request(state, &gateway, gid);
     }));
 }
 
@@ -51,67 +37,6 @@ fn use_clock() -> DateTime<Utc> {
     });
     let _ = tick();
     Utc::now()
-}
-
-fn shortened(text: &str, chars: usize) -> String {
-    if text.chars().count() <= chars {
-        return text.to_string();
-    }
-    let cut: String = text.chars().take(chars.saturating_sub(1)).collect();
-    format!("{}…", cut.trim_end())
-}
-
-fn local(at: DateTime<Utc>, format: &str) -> String {
-    at.with_timezone(&Local).format(format).to_string()
-}
-
-fn local_parts(at: DateTime<Utc>) -> (NaiveDate, (u32, u32)) {
-    let at = at.with_timezone(&Local);
-    (at.date_naive(), (at.hour(), at.minute()))
-}
-
-fn local_instant(date: NaiveDate, (hour, minute): (u32, u32)) -> Option<DateTime<Utc>> {
-    let naive = date.and_hms_opt(hour, minute, 0)?;
-    Local
-        .from_local_datetime(&naive)
-        .earliest()
-        .map(|at| at.with_timezone(&Utc))
-}
-
-/// An all-day span: local midnight of its first day to that of the day after its last.
-fn day_span(first: NaiveDate, last: NaiveDate) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
-    Some((
-        local_instant(first, (0, 0))?,
-        local_instant(last.succ_opt()?, (0, 0))?,
-    ))
-}
-
-/// The last day an all-day event covers: its end is the next day's midnight.
-fn last_day(ends_at: DateTime<Utc>) -> NaiveDate {
-    local_parts(ends_at - chrono::Duration::seconds(1)).0
-}
-
-fn shown_when(event: &GuildEvent, start: DateTime<Utc>, end: DateTime<Utc>) -> String {
-    let first = local_parts(start).0;
-    if event.all_day {
-        let last = last_day(end);
-        let days = if last > first {
-            format!(
-                "{} – {}",
-                super::date_picker::shown_date(first),
-                super::date_picker::shown_date(last)
-            )
-        } else {
-            super::date_picker::shown_date(first)
-        };
-        crate::i18n::text("All day · {0}", &[days])
-    } else {
-        format!(
-            "{} · {}",
-            super::date_picker::shown_date(first),
-            local(start, "%H:%M")
-        )
-    }
 }
 
 #[component]
@@ -196,30 +121,6 @@ enum Pane {
     Edit(Option<GuildEvent>),
 }
 
-fn host_label(state: &crate::state::AppState, channel_id: Option<Id>) -> Option<String> {
-    let channel = state.channels.iter().find(|c| Some(c.id) == channel_id)?;
-    Some(match channel.kind {
-        ChannelKind::Voice => format!("🔊 {}", channel.name),
-        _ => format!("# {}", channel.name),
-    })
-}
-
-fn repeat_label(repeat: EventRepeat) -> String {
-    let label = REPEATS
-        .iter()
-        .find(|(r, _)| *r == repeat)
-        .map_or("Does not repeat", |(_, l)| l);
-    crate::i18n::label(label).to_string()
-}
-
-/// An event, its current or next run, its host and its cover, as listed.
-type EventRow = (
-    GuildEvent,
-    Option<(DateTime<Utc>, DateTime<Utc>)>,
-    Option<String>,
-    Option<String>,
-);
-
 #[component]
 fn EventsPanel(guild_id: Id, on_close: EventHandler<()>) -> Element {
     let state = use_app_state();
@@ -230,24 +131,16 @@ fn EventsPanel(guild_id: Id, on_close: EventHandler<()>) -> Element {
 
     let s = state.read();
     let can_manage = s.can(guild_id, Permission::ManageEvents);
-    let mut events: Vec<EventRow> = s
-        .guild_events
-        .get(&guild_id)
-        .cloned()
-        .unwrap_or_default()
+    let events: Vec<EventRow> = crate::guild_events::rows(&s, guild_id, now)
         .into_iter()
-        .map(|e| {
-            let run = e.occurrence(now);
-            let host = host_label(&s, e.channel_id);
-            let cover = e
-                .cover
+        .map(|(e, run, host, cover)| {
+            let cover = cover
                 .as_deref()
                 .and_then(|c| crate::image_assets::media_uri(&s, c));
             (e, run, host, cover)
         })
         .collect();
     drop(s);
-    events.sort_by_key(|(e, run, ..)| (run.is_none(), run.map_or(e.starts_at, |r| r.0)));
 
     rsx! {
         div {
@@ -289,12 +182,7 @@ fn EventsPanel(guild_id: Id, on_close: EventHandler<()>) -> Element {
                             for (event, run, host, cover) in events {
                                 {
                                     let id = event.id;
-                                    let when = match run {
-                                        Some((start, _)) if start <= now && event.all_day => crate::i18n::text("Happening now · all day", &[]),
-                                        Some((start, end)) if start <= now => crate::i18n::text("Happening now · until {0}", &[local(end, "%H:%M")]),
-                                        Some((start, end)) => shown_when(&event, start, end),
-                                        None => crate::i18n::text("Ended", &[]),
-                                    };
+                                    let when = crate::guild_events::when(&event, run, now);
                                     let live = run.is_some_and(|(start, _)| start <= now);
                                     let editing = event.clone();
                                     let gateway = gateway.clone();
@@ -329,7 +217,7 @@ fn EventsPanel(guild_id: Id, on_close: EventHandler<()>) -> Element {
                                                                 r#type: "button",
                                                                 class: "shrink-0 rounded-lg px-3 py-1 text-xs text-[var(--danger)] border border-[var(--danger)] transition-colors",
                                                                 onclick: move |_| {
-                                                                    gateway.send(ClientMessage::DeleteGuildEvent { guild_id, event_id: id });
+                                                                    crate::guild_events::delete(&gateway, guild_id, id);
                                                                     confirm_delete.set(None);
                                                                 },
                                                                 {crate::i18n::text("Delete", &[])}
@@ -368,57 +256,22 @@ fn EventForm(guild_id: Id, event: Option<GuildEvent>, on_done: EventHandler<()>)
     let state = use_app_state();
     let gateway = use_gateway();
     let editing = event.as_ref().map(|e| e.id);
-    let (start_default, end_default) = match &event {
-        Some(e) => (e.starts_at, e.ends_at),
-        None => {
-            let next = Local::now() + chrono::Duration::hours(1);
-            let start = next
-                .with_minute(0)
-                .and_then(|t| t.with_second(0))
-                .and_then(|t| t.with_nanosecond(0))
-                .unwrap_or(next)
-                .with_timezone(&Utc);
-            (start, start + chrono::Duration::hours(1))
-        }
-    };
-    let mut name = use_signal(|| event.as_ref().map(|e| e.name.clone()).unwrap_or_default());
-    let mut description = use_signal(|| {
-        event
-            .as_ref()
-            .map(|e| e.description.clone())
-            .unwrap_or_default()
-    });
-    let mut all_day = use_signal(|| event.as_ref().is_some_and(|e| e.all_day));
-    let mut start_date = use_signal(|| local_parts(start_default).0);
-    let mut start_time = use_signal(|| local_parts(start_default).1);
-    let mut end_date = use_signal(|| {
-        if event.as_ref().is_some_and(|e| e.all_day) {
-            last_day(end_default)
-        } else {
-            local_parts(end_default).0
-        }
-    });
-    let mut end_time = use_signal(|| local_parts(end_default).1);
-    let mut repeat = use_signal(|| event.as_ref().map_or(EventRepeat::Never, |e| e.repeat));
-    let mut host = use_signal(|| event.as_ref().and_then(|e| e.channel_id));
-    let mut cover = use_signal(|| event.as_ref().and_then(|e| e.cover.clone()));
+    let opened = crate::guild_events::Form::of(event.as_ref());
+    let mut name = use_signal(|| opened.name.clone());
+    let mut description = use_signal(|| opened.description.clone());
+    let mut all_day = use_signal(|| opened.all_day);
+    let mut start_date = use_signal(|| opened.start_date);
+    let mut start_time = use_signal(|| opened.start_time);
+    let mut end_date = use_signal(|| opened.end_date);
+    let mut end_time = use_signal(|| opened.end_time);
+    let mut repeat = use_signal(|| opened.repeat);
+    let mut host = use_signal(|| opened.host);
+    let mut cover = use_signal(|| opened.cover.clone());
     let mut error = use_signal(|| None::<String>);
 
     let s = state.read();
-    let hosts: Vec<(Id, String)> = s
-        .channels
-        .iter()
-        .filter(|c| {
-            c.guild_id == guild_id && matches!(c.kind, ChannelKind::Text | ChannelKind::Voice)
-        })
-        .map(|c| (c.id, host_label(&s, Some(c.id)).unwrap_or_default()))
-        .collect();
-    let cover_limit = s
-        .guild_file_policies
-        .get(&guild_id)
-        .map_or(crate::protocol::DEFAULT_GUILD_AVATAR_BYTES, |p| {
-            p.max_avatar_bytes
-        }) as usize;
+    let hosts: Vec<(Id, String)> = crate::guild_events::hosts(&s, guild_id);
+    let cover_limit = crate::guild_events::cover_limit(&s, guild_id);
     let cover_src = cover().and_then(|c| {
         if c.starts_with("data:") {
             Some(c)
@@ -429,38 +282,21 @@ fn EventForm(guild_id: Id, event: Option<GuildEvent>, on_done: EventHandler<()>)
     drop(s);
 
     let save = move |_| {
-        let span = if all_day() {
-            day_span(start_date(), end_date())
-        } else {
-            local_instant(start_date(), start_time()).zip(local_instant(end_date(), end_time()))
-        };
-        let Some((starts_at, ends_at)) = span else {
-            error.set(Some(crate::i18n::text(
-                "Pick a start and an end time.",
-                &[],
-            )));
-            return;
-        };
-        let draft = EventDraft {
+        let form = crate::guild_events::Form {
             name: name(),
             description: description(),
-            starts_at,
-            ends_at,
-            channel_id: host(),
-            repeat: repeat(),
-            cover: cover(),
             all_day: all_day(),
+            start_date: start_date(),
+            start_time: start_time(),
+            end_date: end_date(),
+            end_time: end_time(),
+            repeat: repeat(),
+            host: host(),
+            cover: cover(),
         };
-        match draft.validated() {
+        match crate::guild_events::save(&gateway, guild_id, editing, &form) {
             Err(message) => error.set(Some(message)),
-            Ok(draft) => {
-                gateway.send(ClientMessage::SaveGuildEvent {
-                    guild_id,
-                    event_id: editing,
-                    draft,
-                });
-                on_done.call(());
-            }
+            Ok(()) => on_done.call(()),
         }
     };
     let pick_cover = move |_| {
@@ -643,28 +479,5 @@ mod tests {
         let short = shortened(long, 24);
         assert_eq!(short.chars().count(), 24);
         assert!(short.ends_with('…'));
-    }
-
-    #[test]
-    fn a_picked_local_time_round_trips_through_utc() {
-        let day = NaiveDate::from_ymd_opt(2026, 11, 20).unwrap();
-        let at = local_instant(day, (20, 30)).unwrap();
-        assert_eq!(local_parts(at), (day, (20, 30)));
-        assert!(local_instant(day, (24, 0)).is_none());
-    }
-
-    #[test]
-    fn an_all_day_span_covers_its_days_from_local_midnight() {
-        let first = NaiveDate::from_ymd_opt(2026, 11, 20).unwrap();
-        let (start, end) = day_span(first, first).unwrap();
-        assert_eq!(local_parts(start), (first, (0, 0)));
-        assert_eq!(local_parts(end), (first.succ_opt().unwrap(), (0, 0)));
-        assert_eq!(
-            last_day(end),
-            first,
-            "the end is the next midnight, the last day is the first"
-        );
-        let last = NaiveDate::from_ymd_opt(2026, 11, 22).unwrap();
-        assert_eq!(last_day(day_span(first, last).unwrap().1), last);
     }
 }

@@ -1,66 +1,10 @@
 use dioxus::prelude::*;
 
+pub use crate::app_install::{asks_more, blocked_by, read_manifest};
 use crate::identity::{npub_of, pubkey_from_input, truncate_pubkey};
-use crate::nostr::event::Event;
 use crate::nostr::service::{NostrCmd, NostrTx};
-use crate::protocol::{
-    APP_MANIFEST_D, APP_MANIFEST_KIND, AppManifest, BotInstall, ClientMessage, GuildLook, Id,
-    Intent, Permission, validate_manifest,
-};
+use crate::protocol::{AppManifest, BotInstall, ClientMessage, GuildLook, Id, Intent, Permission};
 use crate::state::{use_app_state, use_gateway};
-
-/// Checked here as well as on the host: the consent screen must not draw a
-/// manifest the key never signed.
-pub fn read_manifest(json: &str, author: &str) -> Result<AppManifest, String> {
-    let ev: Event = serde_json::from_str(json).map_err(|e| format!("not an event: {e}"))?;
-    if ev.pubkey != author {
-        return Err("signed by a different key".into());
-    }
-    if u32::from(ev.kind) != APP_MANIFEST_KIND || ev.tag("d") != Some(APP_MANIFEST_D) {
-        return Err("not an app manifest".into());
-    }
-    if !ev.verify() {
-        return Err("the signature does not verify".into());
-    }
-    let raw: AppManifest =
-        serde_json::from_str(&ev.content).map_err(|e| format!("unreadable manifest: {e}"))?;
-    validate_manifest(raw)
-}
-
-/// What `newer` asks for that `pinned` was never granted, in words.
-pub fn asks_more(pinned: &AppManifest, newer: &AppManifest) -> Vec<String> {
-    let mut out: Vec<String> = newer
-        .permissions
-        .iter()
-        .filter(|p| !pinned.permissions.contains(p))
-        .map(|p| crate::i18n::label(p.label()).to_string())
-        .collect();
-    out.extend(
-        newer
-            .intents
-            .iter()
-            .filter(|i| !pinned.intents.contains(i))
-            .map(|i| crate::i18n::label(i.label()).to_string()),
-    );
-    let caps = |m: &AppManifest| {
-        m.activity
-            .as_ref()
-            .map(|a| a.capabilities.clone())
-            .unwrap_or_default()
-    };
-    let old_caps = caps(pinned);
-    out.extend(
-        caps(newer)
-            .into_iter()
-            .filter(|c| !old_caps.contains(c))
-            .map(|c| crate::i18n::label(c.label()).to_string()),
-    );
-    let players = |m: &AppManifest| m.activity.as_ref().map_or(1, |a| a.max_players);
-    if players(newer) > players(pinned) {
-        out.push(format!("Up to {} players", players(newer)));
-    }
-    out
-}
 
 #[component]
 pub fn IntegrationsDialog(guild_id: Id, on_close: EventHandler<()>) -> Element {
@@ -232,11 +176,7 @@ fn ManualInstall(guild_id: Id) -> Element {
     let mut confirming = use_signal(|| false);
 
     let mut submit = move || {
-        if pubkey().trim().is_empty() {
-            error.set(Some("Enter the bot's public key.".into()));
-            return;
-        }
-        let pk = match pubkey_from_input(&pubkey()) {
+        let pk = match crate::app_install::manual_key(&pubkey()) {
             Ok(pk) => pk,
             Err(e) => {
                 error.set(Some(e));
@@ -248,18 +188,13 @@ fn ManualInstall(guild_id: Id) -> Element {
             error.set(None);
             return;
         }
-        let nm = {
-            let n = name().trim().to_string();
-            if n.is_empty() { "Bot".to_string() } else { n }
-        };
-        gateway.send(ClientMessage::InstallBot {
+        gateway.send(crate::app_install::manual_install(
             guild_id,
-            bot_pubkey: pk,
-            name: nm,
-            permissions: perms(),
-            intents: intents(),
-            manifest: None,
-        });
+            pk,
+            &name(),
+            perms(),
+            intents(),
+        ));
         pubkey.set(String::new());
         name.set(String::new());
         perms.set(vec![Permission::SendMessages]);
@@ -388,44 +323,23 @@ fn InstallForm(guild_id: Id) -> Element {
     let mut manual = use_signal(|| false);
 
     let lookup_gw = gateway.clone();
-    let look_up = use_callback(move |_: ()| match pubkey_from_input(&input()) {
-        Ok(key) => {
-            error.set(None);
-            lookup_gw.send(ClientMessage::FetchAppManifest {
-                bot_pubkey: key.clone(),
-            });
-            if let Some(n) = &nostr {
-                n.send(NostrCmd::FetchAppManifest {
-                    author: key.clone(),
-                });
+    let look_up = use_callback(move |_: ()| {
+        match crate::app_install::look_up(&lookup_gw, nostr.as_ref(), &input()) {
+            Ok(key) => {
+                error.set(None);
+                looked_up.set(Some(key));
             }
-            looked_up.set(Some(key));
+            Err(e) => error.set(Some(e)),
         }
-        Err(e) => error.set(Some(e)),
     });
 
     let found = use_memo(move || {
         let key = looked_up()?;
-        let s = state.read();
-        let host = s.app_manifest_events.get(&key).cloned();
-        let relay = s.relay_app_manifests.get(&key).map(|(_, j)| j.clone());
-        let mut best: Option<(AppManifest, String)> = None;
-        let mut problem = None;
-        // Relays first, so a tie goes to what the app publishes now: a host's
-        // copy from an older SDK lacks the `relay` tags that tell us where to reach it.
-        for json in [relay.clone(), host.clone().flatten()]
-            .into_iter()
-            .flatten()
-        {
-            match read_manifest(&json, &key) {
-                Ok(m) if best.as_ref().is_none_or(|(b, _)| m.version > b.version) => {
-                    best = Some((m, json))
-                }
-                Ok(_) => {}
-                Err(e) => problem = Some(e),
-            }
-        }
-        let host_answered = host.is_some();
+        let crate::app_install::Lookup {
+            best,
+            problem,
+            host_answered,
+        } = crate::app_install::lookup(&state.read(), &key);
         Some((key, best, problem, host_answered))
     });
 
@@ -502,28 +416,19 @@ pub(crate) fn AppConsent(
     let blocked = blocked_by(&state.read(), guild_id, &bot_pubkey);
     let privileged = manifest.intents.iter().any(|i| i.is_privileged());
     let npub = npub_of(&bot_pubkey);
-    let address = {
-        let s = state.read();
-        mode.as_ref().and_then(|m| {
-            super::app_notices::dial_address(m, s.host_info.as_ref(), s.resolved_share.as_deref())
-        })
-    };
+    let address = crate::app_install::notice_address(&state.read(), mode.as_ref());
     let unreachable = super::app_notices::unreachable(&event, address.as_deref());
     let install = {
         let manifest = manifest.clone();
         move |_| {
-            gateway.send(ClientMessage::InstallBot {
+            if let Some(p) = crate::app_install::install(
+                &gateway,
                 guild_id,
-                bot_pubkey: bot_pubkey.clone(),
-                name: String::new(),
-                permissions: manifest.permissions.clone(),
-                intents: manifest.intents.clone(),
-                manifest: Some(event.clone()),
-            });
-            let now = chrono::Utc::now().timestamp();
-            if let Some(p) =
-                super::app_notices::pending(&event, &bot_pubkey, guild_id, address.clone(), now)
-            {
+                &bot_pubkey,
+                &manifest,
+                &event,
+                address.clone(),
+            ) {
                 state.write().app_notices.push(p);
             }
             on_done.call(());
@@ -605,98 +510,6 @@ pub(crate) fn AppConsent(
                 {crate::i18n::text("Approve and install", &[])}
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::nostr::event::{sign_with, xonly_hex};
-    use crate::protocol::{ActivityCapability, ActivityManifest};
-
-    fn manifest(version: u64) -> AppManifest {
-        AppManifest {
-            name: "RPS".into(),
-            description: String::new(),
-            icon: "✊".into(),
-            version,
-            permissions: vec![Permission::SendMessages],
-            intents: vec![Intent::GuildMessages],
-            commands: Vec::new(),
-            agent: None,
-            activity: Some(ActivityManifest {
-                sha256: "0".repeat(64),
-                capabilities: vec![ActivityCapability::UserRead],
-                max_players: 2,
-                url: None,
-            }),
-        }
-    }
-
-    fn signed(secret: &secp256k1::SecretKey, kind: u16, d: &str, content: String) -> String {
-        let tags = vec![vec!["d".to_string(), d.to_string()]];
-        serde_json::to_string(&sign_with(secret, 1, kind, tags, content)).unwrap()
-    }
-
-    #[test]
-    fn only_a_signed_manifest_from_that_key_is_read() {
-        let secret = secp256k1::SecretKey::from_slice(&[7; 32]).unwrap();
-        let key = xonly_hex(&secret);
-        let body = serde_json::to_string(&manifest(1)).unwrap();
-        let good = signed(&secret, 31990, APP_MANIFEST_D, body.clone());
-        assert_eq!(read_manifest(&good, &key).unwrap().version, 1);
-
-        assert!(read_manifest(&good, &"1".repeat(64)).is_err());
-        assert!(
-            read_manifest(&signed(&secret, 30078, APP_MANIFEST_D, body.clone()), &key).is_err()
-        );
-        assert!(read_manifest(&signed(&secret, 31990, "other", body.clone()), &key).is_err());
-
-        let mut tampered: Event = serde_json::from_str(&good).unwrap();
-        tampered.content = body.replace("\"version\":1", "\"version\":9");
-        let tampered = serde_json::to_string(&tampered).unwrap();
-        assert!(
-            read_manifest(&tampered, &key)
-                .unwrap_err()
-                .contains("signature")
-        );
-    }
-
-    #[test]
-    fn only_a_followed_list_blocks() {
-        let mut state = crate::state::AppState::empty();
-        let guild = Id::new_v4();
-        let list = crate::protocol::AppBlocklist {
-            curator: "c".repeat(64),
-            created_at: 1,
-            blocked: vec!["b".repeat(64)],
-        };
-        state
-            .guild_blocklists
-            .insert(guild, (vec![list.curator.clone()], vec![list]));
-        assert_eq!(
-            blocked_by(&state, guild, &"b".repeat(64)),
-            Some("c".repeat(64))
-        );
-        assert_eq!(blocked_by(&state, guild, &"a".repeat(64)), None);
-        assert_eq!(blocked_by(&state, Id::new_v4(), &"b".repeat(64)), None);
-    }
-
-    #[test]
-    fn an_update_names_only_what_it_adds() {
-        let v1 = manifest(1);
-        let mut v2 = manifest(2);
-        assert!(asks_more(&v1, &v2).is_empty());
-        v2.permissions.push(Permission::AddReactions);
-        v2.activity
-            .as_mut()
-            .unwrap()
-            .capabilities
-            .push(ActivityCapability::MessageSend);
-        v2.activity.as_mut().unwrap().max_players = 4;
-        let more = asks_more(&v1, &v2);
-        assert_eq!(more.len(), 3, "{more:?}");
-        assert!(more.contains(&"Up to 4 players".to_string()));
     }
 }
 
@@ -1053,17 +866,6 @@ fn AppCallsRow(guild_id: Id, bot: BotInstall, others: Vec<BotInstall>) -> Elemen
             }
         }
     }
-}
-
-/// The curator whose followed list names `app`, from what the host sent.
-pub fn blocked_by(state: &crate::state::AppState, guild_id: Id, app: &str) -> Option<String> {
-    state
-        .guild_blocklists
-        .get(&guild_id)?
-        .1
-        .iter()
-        .find(|l| l.blocked.iter().any(|k| k == app))
-        .map(|l| l.curator.clone())
 }
 
 /// Curators' lists are fetched here, by an admin's client, and handed to the

@@ -1,21 +1,8 @@
 use dioxus::prelude::*;
 
-use crate::protocol::{ClientMessage, Id, Permission, Role};
+use crate::protocol::{Id, Permission, Role};
+use crate::role_admin;
 use crate::state::{use_app_state, use_gateway};
-
-/// Dragging down lands on the target's slot and dragging up takes it too, as
-/// the channel list does.
-fn moved_order(ids: &[Id], moved: Id, target: Id) -> Option<Vec<Id>> {
-    let from = ids.iter().position(|id| *id == moved)?;
-    let to = ids.iter().position(|id| *id == target)?;
-    if from == to {
-        return None;
-    }
-    let mut order = ids.to_vec();
-    let id = order.remove(from);
-    order.insert(to, id);
-    Some(order)
-}
 
 /// A role saves on its own button, not with the guild settings' Save: a role
 /// change reaches members at once, as the server applies it.
@@ -45,26 +32,9 @@ pub fn RolesEditor(guild_id: Id) -> Element {
     let mut submit = {
         let gateway = gateway.clone();
         move || {
-            let n = name().trim().to_string();
-            if n.is_empty() {
-                return;
+            if role_admin::save(&gateway, guild_id, editing(), &name(), color(), perms()) {
+                reset_form();
             }
-            match editing() {
-                Some(role_id) => gateway.send(ClientMessage::UpdateRole {
-                    guild_id,
-                    role_id,
-                    name: n,
-                    color: color(),
-                    permissions: perms(),
-                }),
-                None => gateway.send(ClientMessage::CreateRole {
-                    guild_id,
-                    name: n,
-                    color: color(),
-                    permissions: perms(),
-                }),
-            }
-            reset_form();
         }
     };
 
@@ -78,10 +48,8 @@ pub fn RolesEditor(guild_id: Id) -> Element {
                             let gateway = gateway.clone();
                             let ids = ids.clone();
                             move |_| {
-                                if let (Some(moved), Some(target)) = (dragging(), drop_target())
-                                    && let Some(order) = moved_order(&ids, moved, target)
-                                {
-                                    gateway.send(ClientMessage::ReorderRoles { guild_id, order });
+                                if let (Some(moved), Some(target)) = (dragging(), drop_target()) {
+                                    role_admin::reorder(&gateway, guild_id, &ids, moved, target);
                                 }
                                 dragging.set(None);
                                 drop_target.set(None);
@@ -160,7 +128,7 @@ pub fn RolesEditor(guild_id: Id) -> Element {
                                                 class: "text-[10px] uppercase tracking-wider text-[var(--danger)] border border-[var(--danger)]/40 rounded px-2 py-0.5 hover:bg-[var(--danger)]/10 transition-colors",
                                                 onclick: move |e| {
                                                     e.stop_propagation();
-                                                    gw_del.send(ClientMessage::DeleteRole { guild_id, role_id: rid });
+                                                    role_admin::delete(&gw_del, guild_id, rid);
                                                 },
                                                 {crate::i18n::text("Delete", &[])}
                                             }
@@ -211,10 +179,9 @@ pub fn RolesEditor(guild_id: Id) -> Element {
                             p { class: "text-[11px] text-[var(--text-dim)]",
                                 {crate::i18n::text("Everyone can already read, post, react, upload, send stickers and join voice. A role adds the powers below.", &[])}
                             }
-                            for p in Permission::ALL.iter().copied().filter(|p| p.on_roles()) {
+                            for grant in role_admin::grants(is_owner) {
                                 {
-                                    let owner_only = matches!(p, Permission::ManageRoles | Permission::ManageGuild);
-                                    let locked = owner_only && !is_owner;
+                                    let (p, owner_only, locked) = (grant.permission, grant.owner_only, grant.locked);
                                     rsx! {
                                         label {
                                             class: if locked {
@@ -256,35 +223,5 @@ pub fn RolesEditor(guild_id: Id) -> Element {
                         }
                     }
                 }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::moved_order;
-    use crate::protocol::Id;
-
-    fn ids(n: u128) -> Vec<Id> {
-        (0..n).map(Id::from_u128).collect()
-    }
-
-    #[test]
-    fn dragging_down_and_up_lands_on_the_target_slot() {
-        let v = ids(4);
-        assert_eq!(
-            moved_order(&v, v[0], v[2]).unwrap(),
-            [v[1], v[2], v[0], v[3]]
-        );
-        assert_eq!(
-            moved_order(&v, v[3], v[1]).unwrap(),
-            [v[0], v[3], v[1], v[2]]
-        );
-    }
-
-    #[test]
-    fn a_drop_on_itself_or_a_stranger_sends_nothing() {
-        let v = ids(3);
-        assert!(moved_order(&v, v[1], v[1]).is_none());
-        assert!(moved_order(&v, Id::from_u128(99), v[0]).is_none());
     }
 }

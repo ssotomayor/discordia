@@ -1,172 +1,83 @@
-use crate::nostr::{nip17::ChatMessage, service::conversation_id};
-use crate::state::{AppState, DmStanding};
+#[cfg(target_os = "android")]
+use crate::dm_alerts::apply_action;
+#[cfg(all(feature = "ui", any(target_os = "android", target_os = "windows")))]
+use crate::dm_alerts::notification_read_marks;
+#[cfg(any(target_os = "android", target_os = "windows"))]
+use crate::dm_alerts::{Notice, open_inbox};
+#[cfg(target_os = "android")]
+use crate::nostr::service::conversation_id;
+use crate::state::AppState;
+#[cfg(any(target_os = "android", target_os = "windows"))]
+use crate::state::DmStanding;
+#[cfg(target_os = "android")]
+use crate::store::Store;
+#[cfg(all(target_os = "android", feature = "ui"))]
+use crate::store::prelude::*;
 
-#[derive(serde::Serialize)]
-struct Notice {
-    account: String,
-    peer: String,
-    sender: String,
-    message: String,
-    /// What a locked screen shows in place of `message`.
-    public: String,
-    silent: bool,
-    at: i64,
-    id: String,
-}
-
+/// The read marks no notification was told of yet, each told once.
 #[cfg(any(target_os = "android", target_os = "windows", test))]
-fn notification_read_marks(state: &AppState) -> Vec<(String, i64)> {
-    let mut peers: Vec<_> = state
-        .dm_read_at
-        .iter()
-        .map(|(peer, at)| (peer.clone(), at.saturating_add(state.clock_offset(peer))))
-        .collect();
-    peers.sort();
-    peers
+pub(crate) fn newly_read(
+    marks: Vec<(String, i64)>,
+    dismissed: &std::collections::HashMap<String, i64>,
+) -> Vec<(String, i64)> {
+    marks
+        .into_iter()
+        .filter(|(peer, at)| dismissed.get(peer) != Some(at))
+        .collect()
 }
 
+#[cfg(any(target_os = "android", all(target_os = "windows", feature = "ui")))]
+pub(crate) fn dismiss_read(account: &str, peer: &str, at: i64) {
+    #[cfg(target_os = "windows")]
+    crate::windows_notifications::dismiss_dm_notification(account, peer, at);
+    #[cfg(target_os = "android")]
+    native::dispatch(
+        "dismissReadDmNotification",
+        serde_json::json!({
+            "account": account,
+            "peer": peer,
+            "at": at,
+        })
+        .to_string(),
+    );
+}
+
+#[cfg(feature = "ui")]
 #[cfg(any(target_os = "android", target_os = "windows"))]
 fn use_read_notification_dismissal(state: dioxus::prelude::Signal<AppState>, account: String) {
     use dioxus::prelude::*;
     let peers = use_memo(move || notification_read_marks(&state.read()));
     let mut dismissed = use_signal(std::collections::HashMap::new);
     use_effect(move || {
-        for (peer, at) in peers() {
-            if dismissed.peek().get(&peer) == Some(&at) {
-                continue;
-            }
-            #[cfg(target_os = "windows")]
-            crate::windows_notifications::dismiss_dm_notification(&account, &peer, at);
-            #[cfg(target_os = "android")]
-            native::dispatch(
-                "dismissReadDmNotification",
-                serde_json::json!({
-                    "account": account,
-                    "peer": &peer,
-                    "at": at,
-                })
-                .to_string(),
-            );
+        let fresh = newly_read(peers(), &dismissed.peek());
+        for (peer, at) in fresh {
+            dismiss_read(&account, &peer, at);
             dismissed.write().insert(peer, at);
         }
     });
 }
 
-fn notice(
-    state: &AppState,
-    message: &ChatMessage,
-    account: &str,
-    live: bool,
-    show_text: impl FnOnce() -> bool,
-) -> Option<Notice> {
-    let channel = conversation_id(&message.peer);
-    let at = message.created_at - state.clock_offset(&message.author);
-    if !live
-        || state.account_is_dnd(account)
-        || message.author == account
-        || message.author != message.peer
-        || state.dm_standing(&message.peer) != DmStanding::Inbox
-        || state.is_muted(channel)
-        || state
-            .dm_read_at
-            .get(&message.peer)
-            .is_some_and(|read| at < *read)
-    {
-        return None;
-    }
-    Some(Notice {
-        account: account.into(),
-        peer: message.peer.clone(),
-        sender: state
-            .display_name(&message.peer)
-            .chars()
-            .filter(|c| !c.is_control())
-            .take(100)
-            .collect(),
-        message: crate::push::dm_alert_text(&message.content, show_text(), |key| {
-            crate::i18n::text(key, &[])
-        }),
-        public: crate::i18n::text("New private message", &[]),
-        silent: !crate::native_sounds::sound_enabled("dm"),
-        at: message.created_at,
-        id: message.id.clone(),
-    })
-}
-
-#[cfg(any(target_os = "android", target_os = "windows"))]
-fn shows_text() -> bool {
-    crate::settings::load_or_default().dm_notification_text
-}
-
-fn open_inbox(state: &mut AppState, peer: &str) -> bool {
-    if state.dm_standing(peer) != DmStanding::Inbox {
-        return false;
-    }
-    let channel = conversation_id(peer);
-    if !state.dms.iter().any(|dm| dm.channel_id == channel) {
-        state.dms.push(crate::state::DmInfo {
-            channel_id: channel,
-            other_pubkey: peer.into(),
-        });
-    }
-    state.dm_mode = true;
-    state.selected_channel = Some(channel);
-    state.dm_notification_open = Some(channel);
-    state.dm_opened_by_tap = Some(channel);
-    true
-}
-
 /// A notification's Reply or Mark as read, for the account it was posted for.
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", test))]
 #[derive(Clone, Debug, PartialEq)]
-struct NotificationAction {
+pub(crate) struct NotificationAction {
     account: String,
     peer: String,
     reply: Option<String>,
 }
 
-/// What one does to the running account: a reply goes out as the composer's
-/// would, and either reads the conversation, as answering it in the app does.
-#[cfg(any(target_os = "android", test))]
-fn apply_action(
-    state: &mut AppState,
-    peer: &str,
-    reply: Option<String>,
-) -> Option<crate::nostr::service::NostrCmd> {
-    let text = reply
-        .map(|text| text.trim().to_string())
-        .filter(|text| !text.is_empty())
-        .filter(|text| text.chars().count() <= crate::push::actions::MAX_REPLY_CHARS);
-    let channel = conversation_id(peer);
-    // Listed, never selected: the person is answering from outside the app.
-    if state.dm_of(channel).is_none() && state.dm_standing(peer) == DmStanding::Inbox {
-        state.dms.push(crate::state::DmInfo {
-            channel_id: channel,
-            other_pubkey: peer.into(),
-        });
-    }
-    state.mark_dm_read(channel);
-    text.map(|text| crate::nostr::service::NostrCmd::Send {
-        peer: peer.to_string(),
-        text,
-        reply_to: None,
-        emoji: Vec::new(),
-        replaces: None,
-    })
-}
-
-#[cfg(any(target_os = "android", target_os = "windows"))]
+#[cfg(any(target_os = "android", target_os = "windows", test))]
 #[derive(Clone, Default)]
-struct NativeState {
-    #[cfg(target_os = "android")]
+pub(crate) struct NativeState {
+    #[cfg(any(target_os = "android", test))]
     resumed: bool,
     open: Option<(String, String)>,
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", test))]
     actions: Vec<NotificationAction>,
 }
 
-#[cfg(any(target_os = "android", target_os = "windows"))]
-fn events() -> &'static tokio::sync::watch::Sender<NativeState> {
+#[cfg(any(target_os = "android", target_os = "windows", test))]
+pub(crate) fn events() -> &'static tokio::sync::watch::Sender<NativeState> {
     static EVENTS: std::sync::OnceLock<tokio::sync::watch::Sender<NativeState>> =
         std::sync::OnceLock::new();
     EVENTS.get_or_init(|| tokio::sync::watch::channel(NativeState::default()).0)
@@ -181,19 +92,19 @@ pub fn request_open_dm(account: &str, peer: &str) {
     }
 }
 
+#[cfg(feature = "ui")]
 #[cfg(target_os = "windows")]
-pub(crate) fn received(state: &AppState, message: &ChatMessage, account: &str, live: bool) {
-    if let Some(notice) = notice(state, message, account, live, shows_text) {
-        crate::windows_notifications::show_dm_notification(
-            &notice.account,
-            &notice.sender,
-            &notice.message,
-            &notice.peer,
-            notice.at,
-        );
-    }
+pub(crate) fn show(notice: Notice) {
+    crate::windows_notifications::show_dm_notification(
+        &notice.account,
+        &notice.sender,
+        &notice.message,
+        &notice.peer,
+        notice.at,
+    );
 }
 
+#[cfg(feature = "ui")]
 #[cfg(target_os = "windows")]
 pub(crate) fn use_notifications(mut state: dioxus::prelude::Signal<AppState>, account: String) {
     use dioxus::prelude::*;
@@ -237,11 +148,11 @@ pub(crate) fn use_notifications(mut state: dioxus::prelude::Signal<AppState>, ac
     });
 }
 
+/// The "Direct messages" choice in the notification settings holds on both
+/// paths: the push filter reads it from `push.json`, and so does this.
 #[cfg(target_os = "android")]
-pub(crate) fn received(state: &AppState, message: &ChatMessage, account: &str, live: bool) {
-    if let Some(notice) = notice(state, message, account, live, shows_text)
-        && crate::push::device::preferences().dms
-    {
+pub(crate) fn show(notice: Notice) {
+    if crate::push::device::preferences().dms {
         match serde_json::to_string(&notice) {
             Ok(payload) => native::dispatch("showDmNotification", payload),
             Err(error) => tracing::warn!(%error, "Could not prepare DM notification"),
@@ -249,47 +160,189 @@ pub(crate) fn received(state: &AppState, message: &ChatMessage, account: &str, l
     }
 }
 
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn permission_changes() -> &'static tokio::sync::watch::Sender<u64> {
+    static CHANGES: std::sync::OnceLock<tokio::sync::watch::Sender<u64>> =
+        std::sync::OnceLock::new();
+    CHANGES.get_or_init(|| tokio::sync::watch::channel(0).0)
+}
+
+/// Android's notification permission or settings may have changed.
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn settings_changed() {
+    permission_changes().send_modify(|revision| *revision = revision.wrapping_add(1));
+}
+
+/// The app came to the foreground or left it.
 #[cfg(target_os = "android")]
+pub(crate) fn visibility(resumed: bool) {
+    events().send_modify(|state| state.resumed = resumed);
+    if resumed {
+        crate::android::note_resume();
+    } else {
+        // Android may end the process any time after this without another word.
+        crate::left_off::keep(false);
+    }
+}
+
+/// A DM notification was tapped: its account opens the conversation.
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn tapped(account: String, peer: String) {
+    if account.parse::<secp256k1::XOnlyPublicKey>().is_ok()
+        && peer.parse::<secp256k1::XOnlyPublicKey>().is_ok()
+    {
+        events().send_modify(|state| state.open = Some((account, peer)));
+    }
+}
+
+/// A button on a notification while this account runs: the running service
+/// sends, so the reply joins its outbox like any other.
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn live_action(account: String, peer: String, reply: Option<String>) {
+    if crate::protocol::is_canonical_pubkey(&account) && crate::protocol::is_canonical_pubkey(&peer)
+    {
+        events().send_modify(|state| {
+            state.actions.push(NotificationAction {
+                account,
+                peer,
+                reply,
+            })
+        });
+    }
+}
+
+/// One look at what Android said, for `account`: the foreground flag, its
+/// notification buttons, and a tap. Returns the tapped peer to open.
+#[cfg(target_os = "android")]
+pub(crate) fn take_events(
+    mut state: Store<AppState>,
+    account: &str,
+    event: NativeState,
+    nostr: &crate::nostr::service::NostrTx,
+) -> Option<String> {
+    if state.peek().app_foreground != event.resumed {
+        state.write().app_foreground = event.resumed;
+    }
+    if event.actions.iter().any(|a| a.account == account) {
+        let mut mine = Vec::new();
+        events().send_if_modified(|event| {
+            let (ours, rest): (Vec<NotificationAction>, Vec<NotificationAction>) =
+                std::mem::take(&mut event.actions)
+                    .into_iter()
+                    .partition(|a| a.account == account);
+            event.actions = rest;
+            mine = ours;
+            !mine.is_empty()
+        });
+        for action in mine {
+            if let Some(send) = apply_action(&mut state.write(), &action.peer, action.reply) {
+                nostr.send(send);
+            }
+        }
+    }
+    let (owner, peer) = event.open?;
+    if owner != account {
+        return None;
+    }
+    events().send_if_modified(|event| {
+        if event.open.as_ref() == Some(&(owner.clone(), peer.clone())) {
+            event.open = None;
+            true
+        } else {
+            false
+        }
+    });
+    Some(peer)
+}
+
+/// Opens a tapped conversation once it is in the inbox; false while it is not.
+#[cfg(target_os = "android")]
+pub(crate) fn open_tapped(mut state: Store<AppState>, peer: &str) -> bool {
+    if state.read().dm_standing(peer) != DmStanding::Inbox {
+        return false;
+    }
+    open_inbox(&mut state.write(), peer)
+}
+
+/// The DM on screen, and whether the screen is.
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn viewing(current: &AppState) -> (String, bool) {
+    let peer = current
+        .dm_in_view()
+        .and_then(|channel| current.dm_of(channel))
+        .map(|dm| dm.other_pubkey.clone())
+        .unwrap_or_default();
+    (peer, current.app_foreground)
+}
+
+/// Viewing a DM reads it, and takes its notification away.
+#[cfg(target_os = "android")]
+pub(crate) fn view(mut state: Store<AppState>, (peer, foreground): (String, bool)) {
+    if foreground && !peer.is_empty() {
+        state.write().mark_dm_read(conversation_id(&peer));
+    }
+    native::dispatch("dismissDmNotification", peer);
+}
+
+/// Tells Android whose notifications these are, before anything is shown.
+#[cfg(target_os = "android")]
+pub(crate) fn begin(account: String) {
+    // A push may start a process with no Rust UI; Kotlin keeps these for it.
+    let labels = serde_json::json!({
+        "dm": crate::i18n::text("Private messages", &[]),
+        "mention": crate::i18n::text("Mentions", &[]),
+        "ping": crate::i18n::text("Notifications are working", &[]),
+        "reply": crate::i18n::text("Reply", &[]),
+        "read": crate::i18n::text("Mark as read", &[]),
+    })
+    .to_string();
+    crate::android::set_notification_account(account, labels);
+    // Synchronous, so `push::device` starts from the platform's state, not
+    // from an empty one that reads as "unregister this device".
+    if let Err(error) = crate::android::request_push_token() {
+        tracing::warn!(%error, "Could not read the push platform state");
+    }
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn end(account: String) {
+    native::dispatch("clearDmNotificationAccount", account);
+}
+
+#[cfg(all(target_os = "android", feature = "ui"))]
 pub(crate) use native::{NotificationSettings, use_notifications};
 
 #[cfg(target_os = "android")]
 mod native {
     use super::*;
+    #[cfg(feature = "ui")]
     use dioxus::prelude::*;
+    #[cfg(feature = "ui")]
     use jni::{
         JNIEnv,
         objects::{JObject, JString, JValue},
     };
 
-    fn permission_changes() -> &'static tokio::sync::watch::Sender<u64> {
-        static CHANGES: std::sync::OnceLock<tokio::sync::watch::Sender<u64>> =
-            std::sync::OnceLock::new();
-        CHANGES.get_or_init(|| tokio::sync::watch::channel(0).0)
-    }
-
+    #[cfg(feature = "ui")]
     #[unsafe(no_mangle)]
     pub extern "system" fn Java_dev_dioxus_main_MainActivity_onDmNotificationSettingsChanged(
         _env: JNIEnv<'_>,
         _activity: JObject<'_>,
     ) {
-        permission_changes().send_modify(|revision| *revision = revision.wrapping_add(1));
+        settings_changed();
     }
 
+    #[cfg(feature = "ui")]
     #[unsafe(no_mangle)]
     pub extern "system" fn Java_dev_dioxus_main_MainActivity_onDmNotificationVisibility(
         _env: JNIEnv<'_>,
         _activity: JObject<'_>,
         resumed: jni::sys::jboolean,
     ) {
-        events().send_modify(|state| state.resumed = resumed != 0);
-        if resumed != 0 {
-            crate::android::note_resume();
-        } else {
-            // Android may end the process any time after this without another word.
-            crate::left_off::keep(false);
-        }
+        visibility(resumed != 0);
     }
 
+    #[cfg(feature = "ui")]
     #[unsafe(no_mangle)]
     pub extern "system" fn Java_dev_dioxus_main_MainActivity_onDmNotificationOpened(
         mut env: JNIEnv<'_>,
@@ -309,16 +362,11 @@ mod native {
             }
         }
         if let Ok((account, peer)) = result {
-            if account.parse::<secp256k1::XOnlyPublicKey>().is_ok()
-                && peer.parse::<secp256k1::XOnlyPublicKey>().is_ok()
-            {
-                events().send_modify(|state| state.open = Some((account, peer)));
-            }
+            tapped(account, peer);
         }
     }
 
-    /// A button on a notification while this account runs: the running service
-    /// sends, so the reply joins its outbox like any other.
+    #[cfg(feature = "ui")]
     #[unsafe(no_mangle)]
     pub extern "system" fn Java_com_discordia_app_DioxusDmActions_onLiveAction(
         mut env: JNIEnv<'_>,
@@ -339,17 +387,8 @@ mod native {
         if env.exception_check().unwrap_or(false) {
             let _ = env.exception_clear();
         }
-        if let (Some(account), Some(peer)) = (account, peer)
-            && crate::protocol::is_canonical_pubkey(&account)
-            && crate::protocol::is_canonical_pubkey(&peer)
-        {
-            events().send_modify(|state| {
-                state.actions.push(NotificationAction {
-                    account,
-                    peer,
-                    reply,
-                })
-            });
+        if let (Some(account), Some(peer)) = (account, peer) {
+            live_action(account, peer, reply);
         }
     }
 
@@ -357,46 +396,11 @@ mod native {
         crate::android::notification_command(method, value);
     }
 
-    pub(crate) fn use_notifications(mut state: Signal<AppState>, account: String) {
+    #[cfg(feature = "ui")]
+    pub(crate) fn use_notifications(state: Signal<AppState>, account: String) {
         use_read_notification_dismissal(state, account.clone());
         let setup_account = account.clone();
-        use_hook(move || {
-            // A push may start a process with no Rust UI; Kotlin keeps these for it.
-            let labels = serde_json::json!({
-                "dm": crate::i18n::text("Private messages", &[]),
-                "mention": crate::i18n::text("Mentions", &[]),
-                "ping": crate::i18n::text("Notifications are working", &[]),
-                "reply": crate::i18n::text("Reply", &[]),
-                "read": crate::i18n::text("Mark as read", &[]),
-            })
-            .to_string();
-            crate::platform::wry::prelude::dispatch(move |env, activity, _| {
-                let result = (|| -> Result<(), jni::errors::Error> {
-                    let account = env.new_string(setup_account)?;
-                    let labels = env.new_string(labels)?;
-                    env.call_method(
-                        activity,
-                        "setDmNotificationAccount",
-                        "(Ljava/lang/String;Ljava/lang/String;)V",
-                        &[JValue::Object(&account), JValue::Object(&labels)],
-                    )?;
-                    Ok(())
-                })();
-                if let Err(error) = result {
-                    tracing::warn!(%error, "Could not initialize DM notifications");
-                }
-                if env.exception_check().unwrap_or(false) {
-                    if let Err(error) = env.exception_clear() {
-                        tracing::warn!(%error, "Could not clear notification exception");
-                    }
-                }
-            });
-            // Synchronous, so `push::device` starts from the platform's state, not
-            // from an empty one that reads as "unregister this device".
-            if let Err(error) = crate::android::request_push_token() {
-                tracing::warn!(%error, "Could not read the push platform state");
-            }
-        });
+        use_hook(move || begin(setup_account));
         let mut pending = use_signal(|| None::<String>);
         let active_account = account.clone();
         let nostr = use_context::<crate::nostr::service::NostrTx>();
@@ -405,40 +409,8 @@ mod native {
                 let mut receiver = events().subscribe();
                 loop {
                     let event = receiver.borrow_and_update().clone();
-                    if state.peek().app_foreground != event.resumed {
-                        state.write().app_foreground = event.resumed;
-                    }
-                    if event.actions.iter().any(|a| a.account == active_account) {
-                        let mut mine = Vec::new();
-                        events().send_if_modified(|event| {
-                            let (ours, rest): (Vec<NotificationAction>, Vec<NotificationAction>) =
-                                std::mem::take(&mut event.actions)
-                                    .into_iter()
-                                    .partition(|a| a.account == active_account);
-                            event.actions = rest;
-                            mine = ours;
-                            !mine.is_empty()
-                        });
-                        for action in mine {
-                            if let Some(send) =
-                                apply_action(&mut state.write(), &action.peer, action.reply)
-                            {
-                                nostr.send(send);
-                            }
-                        }
-                    }
-                    if let Some((owner, peer)) = event.open {
-                        if owner == active_account {
-                            pending.set(Some(peer.clone()));
-                            events().send_if_modified(|event| {
-                                if event.open.as_ref() == Some(&(owner.clone(), peer.clone())) {
-                                    event.open = None;
-                                    true
-                                } else {
-                                    false
-                                }
-                            });
-                        }
+                    if let Some(peer) = take_events(state, &active_account, event, &nostr) {
+                        pending.set(Some(peer));
                     }
                     if receiver.changed().await.is_err() {
                         break;
@@ -450,32 +422,16 @@ mod native {
             let Some(peer) = pending() else {
                 return;
             };
-            if state.read().dm_standing(&peer) != DmStanding::Inbox {
-                return;
-            }
-            if open_inbox(&mut state.write(), &peer) {
+            if open_tapped(state, &peer) {
                 pending.set(None);
             }
         });
-        let viewing = use_memo(move || {
-            let current = state.read();
-            let peer = current
-                .dm_in_view()
-                .and_then(|channel| current.dm_of(channel))
-                .map(|dm| dm.other_pubkey.clone())
-                .unwrap_or_default();
-            (peer, current.app_foreground)
-        });
-        use_effect(move || {
-            let (peer, foreground) = viewing();
-            if foreground && !peer.is_empty() {
-                state.write().mark_dm_read(conversation_id(&peer));
-            }
-            dispatch("dismissDmNotification", peer);
-        });
-        use_drop(move || dispatch("clearDmNotificationAccount", account));
+        let viewing = use_memo(move || viewing(&state.read()));
+        use_effect(move || view(state, viewing()));
+        use_drop(move || end(account));
     }
 
+    #[cfg(feature = "ui")]
     async fn notification_state(enable: Option<bool>) -> Result<String, String> {
         crate::android::on_ui(move |env, activity| {
             let value = if let Some(enable) = enable {
@@ -497,6 +453,7 @@ mod native {
         .await
     }
 
+    #[cfg(feature = "ui")]
     /// Optimistic: the box flips at once and flips back only if `push.json` refused.
     fn flip(
         mut preferences: Signal<crate::push::device::Preferences>,
@@ -525,6 +482,7 @@ mod native {
         });
     }
 
+    #[cfg(feature = "ui")]
     #[component]
     pub(crate) fn NotificationSettings() -> Element {
         let mut status = use_signal(|| "loading".to_string());
@@ -642,207 +600,57 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_notification_reply_sends_like_the_composer_and_reads_the_conversation() {
-        let peer = "b".repeat(64);
-        let mut state = AppState::empty();
-        state.choose_dm(&peer, Some(crate::state::DmChoice::Accepted));
-        let channel = conversation_id(&peer);
-        state.change_dm_unread(channel, crate::state::UnreadChange::Arrived);
-        let sent = apply_action(&mut state, &peer, Some("  on my way ".into()));
-        assert!(matches!(
-            sent,
-            Some(crate::nostr::service::NostrCmd::Send { peer: to, text, reply_to: None, replaces: None, .. })
-                if to == peer && text == "on my way"
-        ));
-        assert_eq!(state.dm_unread(channel), 0);
-        state.change_dm_unread(channel, crate::state::UnreadChange::Arrived);
-        assert!(apply_action(&mut state, &peer, None).is_none());
-        assert_eq!(state.dm_unread(channel), 0);
-        assert!(apply_action(&mut state, &peer, Some("   ".into())).is_none());
+    fn a_read_mark_is_told_once_per_time() {
+        let dismissed = [("a".to_string(), 5)].into_iter().collect();
+        let marks = vec![("a".to_string(), 5), ("b".to_string(), 7)];
+        assert_eq!(newly_read(marks, &dismissed), [("b".to_string(), 7)]);
+        let later = vec![("a".to_string(), 6)];
+        assert_eq!(newly_read(later, &dismissed), [("a".to_string(), 6)]);
     }
 
     #[test]
-    fn native_read_marks_use_the_senders_clock_even_before_history_replays() {
-        let mut state = AppState::empty();
-        state.dm_read_at.insert("peer".into(), 100);
-        state.dm_clock_offset.insert("peer".into(), 7);
-        assert_eq!(notification_read_marks(&state), vec![("peer".into(), 107)]);
-        state.change_dm_unread(conversation_id("peer"), crate::state::UnreadChange::Arrived);
-        assert_eq!(notification_read_marks(&state), vec![("peer".into(), 107)]);
-        let mut message = message();
-        message.created_at = 108;
-        state.choose_dm("peer", Some(crate::state::DmChoice::Accepted));
-        assert!(notice(&state, &message, "self", true, || true).is_some());
-    }
+    fn only_real_keys_reach_the_running_account() {
+        let (account, peer) = ("a".repeat(64), "b".repeat(64));
+        let valid =
+            crate::nostr::event::xonly_hex(&secp256k1::SecretKey::from_slice(&[3; 32]).unwrap());
+        tapped("nope".into(), valid.clone());
+        assert!(events().borrow().open.is_none());
+        tapped(valid.clone(), valid.clone());
+        assert_eq!(events().borrow().open, Some((valid.clone(), valid)));
+        events().send_modify(|state| state.open = None);
 
-    #[test]
-    fn do_not_disturb_prevents_native_message_alerts_even_without_a_server() {
-        let mut state = AppState::empty();
-        state.choose_dm("peer", Some(crate::state::DmChoice::Accepted));
-        assert!(notice(&state, &message(), "self", true, || true).is_some());
-        state.profiles.insert(
-            "self".into(),
-            crate::protocol::Profile {
-                pubkey: "self".into(),
-                status: Some("dnd".into()),
-                ..Default::default()
-            },
-        );
-        assert!(notice(&state, &message(), "self", true, || true).is_none());
-        state.note_account_profile(
-            "self".into(),
-            crate::profile::LocalProfile {
-                status: Some("dnd".into()),
-                ..Default::default()
-            },
-        );
-        state.clear_server_session();
-        assert!(notice(&state, &message(), "self", true, || true).is_none());
-        state.account_dnd.as_mut().unwrap().0 = "another-account".into();
-        assert!(notice(&state, &message(), "self", true, || true).is_some());
-    }
-
-    fn message() -> ChatMessage {
-        ChatMessage {
-            id: "event".into(),
-            author: "peer".into(),
-            peer: "peer".into(),
-            content: "private content".into(),
-            created_at: 100,
-            reply_to: None,
-            emoji: vec![],
-            view_once: false,
-        }
-    }
-
-    #[test]
-    fn only_new_unread_inbox_messages_can_notify() {
-        let mut state = AppState::empty();
-        let mut message = message();
-        assert!(notice(&state, &message, "self", true, || true).is_none());
-        state.choose_dm("peer", Some(crate::state::DmChoice::Accepted));
-        assert!(notice(&state, &message, "self", true, || true).is_some());
-        assert!(notice(&state, &message, "self", false, || true).is_none());
-        state.dm_read_at.insert("peer".into(), 101);
-        assert!(notice(&state, &message, "self", true, || true).is_none());
-        state.dm_read_at.clear();
-        state.muted_channels.insert(conversation_id("peer"));
-        assert!(notice(&state, &message, "self", true, || true).is_none());
-        state.muted_channels.clear();
-        message.author = "self".into();
-        assert!(notice(&state, &message, "self", true, || true).is_none());
-    }
-
-    #[test]
-    fn the_dm_body_is_in_the_payload_only_when_the_setting_allows_and_never_in_the_public_line() {
-        let mut state = AppState::empty();
-        state.choose_dm("peer", Some(crate::state::DmChoice::Accepted));
-        let shown = notice(&state, &message(), "self", true, || true).unwrap();
-        assert_eq!(shown.message, "private content");
-        assert_eq!(shown.public, "New private message");
-        let hidden = notice(&state, &message(), "self", true, || false).unwrap();
-        assert!(
-            !serde_json::to_string(&hidden)
-                .unwrap()
-                .contains("private content")
-        );
-    }
-
-    #[test]
-    fn an_alert_line_is_one_bounded_line_and_names_what_is_not_text() {
-        let english = |key: &'static str| key.to_string();
-        let long = "x".repeat(crate::push::DM_ALERT_CHARS + 50);
-        let invite = "discordia://voice/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002";
-        for (content, show, expected) in [
-            ("hello", true, "hello".to_string()),
-            ("hello", false, "New private message".to_string()),
-            (
-                "two\nlines\tand\u{7} a bell",
-                true,
-                "two lines and a bell".to_string(),
-            ),
-            ("  \n ", true, "New private message".to_string()),
-            (
-                crate::nostr::nip17::IMAGE_PLACEHOLDER,
-                true,
-                "Sent a picture".to_string(),
-            ),
-            (
-                crate::nostr::nip17::IMAGE_PLACEHOLDER,
-                false,
-                "New private message".to_string(),
-            ),
-            (invite, true, "Invited you to a voice channel".to_string()),
-            (
-                long.as_str(),
-                true,
-                format!("{}…", "x".repeat(crate::push::DM_ALERT_CHARS)),
-            ),
-        ] {
-            assert_eq!(
-                crate::push::dm_alert_text(content, show, english),
-                expected,
-                "{content:?}"
-            );
-        }
-        let with_note = format!("join us {invite}");
+        live_action("NOT HEX".into(), peer.clone(), None);
+        assert!(events().borrow().actions.is_empty());
+        live_action(account.clone(), peer.clone(), Some("hi".into()));
+        let action = events().borrow().actions[0].clone();
         assert_eq!(
-            crate::push::dm_alert_text(&with_note, true, english),
-            "join us"
+            (action.account, action.peer, action.reply),
+            (account, peer, Some("hi".to_string()))
         );
+        events().send_modify(|state| state.actions.clear());
+        assert!(!events().borrow().resumed);
+
+        let before = *permission_changes().borrow();
+        settings_changed();
+        assert_eq!(*permission_changes().borrow(), before.wrapping_add(1));
     }
 
     #[test]
-    fn background_chat_does_not_mark_incoming_messages_as_read() {
+    fn what_is_viewed_is_the_dm_on_screen_and_whether_the_app_is() {
         let mut state = AppState::empty();
-        let channel = conversation_id("peer");
-        state.choose_dm("peer", Some(crate::state::DmChoice::Accepted));
+        state.app_foreground = false;
+        assert_eq!(viewing(&state), (String::new(), false));
+        let peer = "c".repeat(64);
+        state.choose_dm(&peer, Some(crate::state::DmChoice::Accepted));
+        let channel = crate::nostr::service::conversation_id(&peer);
+        state.dms.push(crate::state::DmInfo {
+            channel_id: channel,
+            other_pubkey: peer.clone(),
+        });
         state.dm_mode = true;
         state.dm_pane_open = true;
         state.selected_channel = Some(channel);
-        state.app_foreground = false;
-        state.note_dm_arrival(channel, "peer", 100);
-        assert_eq!(state.dm_unread(channel), 1);
-        assert!(!state.dm_read_at.contains_key("peer"));
         state.app_foreground = true;
-        state.note_dm_arrival(channel, "peer", 101);
-        assert_eq!(state.dm_read_at.get("peer"), Some(&101));
-    }
-
-    #[test]
-    fn ignored_or_blocked_peers_do_not_notify() {
-        let mut state = AppState::empty();
-        state.choose_dm("peer", Some(crate::state::DmChoice::Ignored));
-        assert!(notice(&state, &message(), "self", true, || true).is_none());
-        state.choose_dm("peer", None);
-        state.choose_dm("peer", Some(crate::state::DmChoice::Accepted));
-        state.mutes = crate::nostr::nip51::MuteList::from_pubkeys(["peer".into()]);
-        assert!(notice(&state, &message(), "self", true, || true).is_none());
-    }
-
-    #[test]
-    fn a_fresh_message_in_the_same_second_as_the_read_mark_can_notify() {
-        let mut state = AppState::empty();
-        state.choose_dm("peer", Some(crate::state::DmChoice::Accepted));
-        state.dm_read_at.insert("peer".into(), 100);
-        assert!(notice(&state, &message(), "self", true, || true).is_some());
-    }
-
-    #[test]
-    fn opening_a_notification_preserves_voice_and_does_not_accept_strangers() {
-        let mut state = AppState::empty();
-        let voice = crate::protocol::Id::new_v4();
-        state.voice.force_channel(Some(voice));
-        assert!(!open_inbox(&mut state, "stranger"));
-        assert!(state.selected_channel.is_none());
-        state.choose_dm("peer", Some(crate::state::DmChoice::Accepted));
-        assert!(open_inbox(&mut state, "peer"));
-        assert_eq!(state.voice.channel_id(), Some(voice));
-        assert_eq!(state.dm_notification_open, Some(conversation_id("peer")));
-        assert!(state.dm_mode);
-        assert_ne!(
-            state.dm_choice("stranger"),
-            Some(crate::state::DmChoice::Accepted)
-        );
+        assert_eq!(viewing(&state), (peer, true));
     }
 }

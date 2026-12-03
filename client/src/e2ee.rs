@@ -40,12 +40,12 @@ pub async fn wait_for_key(
 /// without a key, and `room_options` would otherwise hand the provider its placeholder.
 pub async fn ensure_channel_key(
     channel: crate::protocol::Id,
-    state: dioxus::prelude::Signal<crate::state::AppState>,
+    state: crate::store::Store<crate::state::AppState>,
 ) -> Result<(), String> {
     if !enabled() {
         return Ok(());
     }
-    use dioxus::prelude::*;
+    use crate::store::prelude::*;
     let (epoch, key) = wait_for_key(|| {
         let current = state.peek();
         if current.key_channel() != Some(channel) {
@@ -248,11 +248,8 @@ pub fn clear_key() {
     tell_webview("window.dxScreen.setE2eeKey(null);");
 }
 
-/// State changes outside a Dioxus runtime (tests, a torn-down window) have no page to tell.
 fn tell_webview(js: &str) {
-    if dioxus::core::Runtime::try_current().is_some() {
-        let _ = dioxus::document::eval(js);
-    }
+    crate::ports::webview_js(js);
 }
 
 pub fn current_key() -> Option<String> {

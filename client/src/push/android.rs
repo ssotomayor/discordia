@@ -9,6 +9,8 @@ use jni::JNIEnv;
 use jni::objects::{JObject, JString};
 use jni::sys::{jboolean, jstring};
 
+use super::unix_now;
+
 fn read(env: &mut JNIEnv<'_>, value: &JString<'_>) -> Option<String> {
     if value.is_null() {
         return None;
@@ -20,12 +22,6 @@ fn clear_exception(env: &mut JNIEnv<'_>) {
     if env.exception_check().unwrap_or(false) {
         let _ = env.exception_clear();
     }
-}
-
-fn unix_now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs() as i64)
 }
 
 #[unsafe(no_mangle)]

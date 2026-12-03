@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
 
-use crate::protocol::{ClientMessage, Id};
+use crate::guild_hub_flow::{self as flow, Action, Outcome, Pending};
 use crate::state::{ServerSession, use_app_state, use_gateway};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -10,34 +10,9 @@ enum Tab {
     Discord,
 }
 
-#[derive(Clone, PartialEq)]
-enum Action {
-    Create(String),
-    Join(Id),
-    Invite,
-}
-
-#[derive(Clone, PartialEq)]
-struct Pending {
-    serial: u64,
-    before: Vec<Id>,
-    action: Action,
-    confirmation: Option<(u64, Id)>,
-}
-
-impl Pending {
-    fn completed(&self, id: Id, name: &str, owned: bool) -> bool {
-        match &self.action {
-            Action::Create(expected) => !self.before.contains(&id) && owned && name == expected,
-            Action::Join(expected) => id == *expected,
-            Action::Invite => true,
-        }
-    }
-}
-
 #[component]
 pub fn AddGuildDialog(on_close: EventHandler<()>) -> Element {
-    let mut state = use_app_state();
+    let state = use_app_state();
     let gateway = use_gateway();
     let mut tab = use_signal(|| Tab::Create);
     let mut name = use_signal(String::new);
@@ -50,60 +25,33 @@ pub fn AddGuildDialog(on_close: EventHandler<()>) -> Element {
     let mut catalog_loading = use_signal(|| None::<(u64, u64)>);
     let mut catalog_loaded = use_signal(|| false);
 
-    let observations = use_memo(move || {
-        let s = state.read();
-        (
-            s.guilds
-                .iter()
-                .map(|g| (g.id, g.name.clone(), s.is_owner(g.id)))
-                .collect::<Vec<_>>(),
-            s.error_toast.clone(),
-            s.rules_prompt.clone(),
-            s.server_session(),
-            s.catalog_revision,
-            s.guild_join_confirmation,
-        )
-    });
+    let observations = use_memo(move || flow::seen(&state.read()));
     use_effect(move || {
-        let (guilds, toast, rules, status, revision, confirmation) = observations();
+        let seen = observations();
         if let Some(request) = pending() {
-            if confirmation != request.confirmation
-                && confirmation.is_some_and(|(_, joined)| {
-                    guilds.iter().any(|(id, name, owned)| {
-                        *id == joined && request.completed(*id, name, *owned)
-                    })
-                })
-            {
-                pending.set(None);
-                on_close.call(());
-            } else if rules.as_ref().is_some_and(|p| match request.action {
-                Action::Join(id) => p.guild_id == id,
-                Action::Invite => p.invite_code.as_deref() == Some(invite.peek().trim()),
-                Action::Create(_) => false,
-            }) {
-                // The root rules dialog owns the next step of a gated join.
-                pending.set(None);
-                on_close.call(());
-            } else if let Some(message) = toast.clone() {
-                error.set(Some(message));
-                pending.set(None);
-            } else if status != ServerSession::Live {
-                error.set(Some(
-                    "Connection interrupted. Check your guild list before trying again.".into(),
-                ));
-                pending.set(None);
+            match flow::outcome(&request, &seen, invite.peek().trim()) {
+                Outcome::Done | Outcome::Rules => {
+                    pending.set(None);
+                    on_close.call(());
+                }
+                Outcome::Failed(message) => {
+                    error.set(Some(message));
+                    pending.set(None);
+                }
+                Outcome::Waiting => {}
             }
         }
         if let Some((_, before)) = catalog_loading() {
-            if revision != before {
-                catalog_loading.set(None);
-                catalog_loaded.set(true);
-            } else if let Some(message) = toast {
-                catalog_loading.set(None);
-                error.set(Some(message));
-            } else if status != ServerSession::Live {
-                catalog_loading.set(None);
-                error.set(Some("Reconnect to browse this host's guilds.".into()));
+            match flow::catalog_outcome(before, &seen) {
+                Outcome::Done | Outcome::Rules => {
+                    catalog_loading.set(None);
+                    catalog_loaded.set(true);
+                }
+                Outcome::Failed(message) => {
+                    catalog_loading.set(None);
+                    error.set(Some(message));
+                }
+                Outcome::Waiting => {}
             }
         }
     });
@@ -112,28 +60,22 @@ pub fn AddGuildDialog(on_close: EventHandler<()>) -> Element {
         if pending.peek().is_some() || *import_locked.peek() {
             return false;
         }
-        if state.peek().server_session() != ServerSession::Live {
-            error.set(Some("Connect to a server first.".into()));
-            return false;
-        }
         let next = serial().wrapping_add(1);
+        let request = match flow::begin(state, next, action) {
+            Ok(request) => request,
+            Err(message) => {
+                error.set(Some(message.into()));
+                return false;
+            }
+        };
         serial.set(next);
-        let before = state.peek().guilds.iter().map(|g| g.id).collect();
-        state.write().error_toast = None;
         error.set(None);
-        pending.set(Some(Pending {
-            serial: next,
-            before,
-            action,
-            confirmation: state.peek().guild_join_confirmation,
-        }));
+        pending.set(Some(request));
         spawn(async move {
-            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+            tokio::time::sleep(flow::PATIENCE).await;
             if pending.peek().as_ref().is_some_and(|p| p.serial == next) {
                 pending.set(None);
-                error.set(Some(
-                    "No confirmation received. Check your guild list before trying again.".into(),
-                ));
+                error.set(Some(flow::UNCONFIRMED.into()));
             }
         });
         true
@@ -145,24 +87,22 @@ pub fn AddGuildDialog(on_close: EventHandler<()>) -> Element {
             if catalog_loading.peek().is_some() {
                 return;
             }
-            if state.peek().server_session() != ServerSession::Live {
-                error.set(Some("Connect to a server first.".into()));
-                return;
-            }
-            let revision = state.peek().catalog_revision;
+            let revision = match flow::fetch_catalog(state, &gateway, offset) {
+                Ok(revision) => revision,
+                Err(message) => {
+                    error.set(Some(message.into()));
+                    return;
+                }
+            };
             let next = serial().wrapping_add(1);
             serial.set(next);
             catalog_loading.set(Some((next, revision)));
-            state.write().error_toast = None;
             error.set(None);
-            gateway.send(ClientMessage::FetchCatalog { offset, limit: 0 });
             spawn(async move {
-                tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+                tokio::time::sleep(flow::CATALOG_PATIENCE).await;
                 if *catalog_loading.peek() == Some((next, revision)) {
                     catalog_loading.set(None);
-                    error.set(Some(
-                        "Couldn't load the guild catalog. Try refreshing.".into(),
-                    ));
+                    error.set(Some(flow::CATALOG_FAILED.into()));
                 }
             });
         }
@@ -174,23 +114,8 @@ pub fn AddGuildDialog(on_close: EventHandler<()>) -> Element {
     };
     let locked = import_locked() || pending().is_some();
     let ready = state.read().server_session() == ServerSession::Live;
-    let may_create = {
-        let s = state.read();
-        s.is_operator
-            || s.server_info.limits.guild_creation == crate::protocol::GuildCreation::Anyone
-    };
-    let available = {
-        let s = state.read();
-        let query = filter().trim().to_lowercase();
-        s.catalog
-            .iter()
-            .filter(|g| {
-                !s.guilds.iter().any(|joined| joined.id == g.id)
-                    && g.name.to_lowercase().contains(&query)
-            })
-            .cloned()
-            .collect::<Vec<_>>()
-    };
+    let may_create = flow::may_create(&state.read());
+    let available = flow::available(&state.read(), &filter());
     let catalog_len = state.read().catalog.len();
     let catalog_total = state.read().catalog_total as usize;
 
@@ -251,12 +176,12 @@ pub fn AddGuildDialog(on_close: EventHandler<()>) -> Element {
                                 let gateway = gateway.clone();
                                 let mut begin = begin;
                                 move |_| {
-                                    let value = match crate::protocol::sanitize_name("guild", &name(), 64) {
+                                    let value = match flow::create_name(&name()) {
                                         Ok(value) => value,
                                         Err(message) => { error.set(Some(message)); return; }
                                     };
                                     if begin(Action::Create(value.clone())) {
-                                        gateway.send(ClientMessage::CreateGuild { name: value, template: None });
+                                        flow::create(&gateway, value);
                                     }
                                 }
                             },
@@ -288,7 +213,7 @@ pub fn AddGuildDialog(on_close: EventHandler<()>) -> Element {
                                             span { class: "guild-hub-icon", "{label}" }
                                             div { class: "guild-hub-guild-info", strong { "{g.name}" } span { {crate::i18n::plural("{0} member", "{0} members", (g . member_count) as usize)} } }
                                             button { disabled: locked || !ready, onclick: move |_| {
-                                                if begin(Action::Join(gid)) { gateway.send(ClientMessage::JoinGuild { guild_id: gid, accept: false, pow_nonce: None }); }
+                                                if begin(Action::Join(gid)) { flow::join(&gateway, gid); }
                                             }, {crate::i18n::text("Join", &[])} }
                                         }
                                     }
@@ -302,7 +227,7 @@ pub fn AddGuildDialog(on_close: EventHandler<()>) -> Element {
                                 let mut begin = begin;
                                 move |_| {
                                     let code = invite().trim().to_string();
-                                    if !code.is_empty() && begin(Action::Invite) { gateway.send(ClientMessage::JoinByInvite { code, accept: false, pow_nonce: None }); }
+                                    if !code.is_empty() && begin(Action::Invite) { flow::join_by_invite(&gateway, code); }
                                 }
                             },
                             label { r#for: "guild-hub-invite", {crate::i18n::text("Have an invite code?", &[])} }
@@ -320,33 +245,5 @@ pub fn AddGuildDialog(on_close: EventHandler<()>) -> Element {
                 }
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn confirmation_matches_the_pending_action() {
-        let one = Id::from_u128(1);
-        let two = Id::from_u128(2);
-        let three = Id::from_u128(3);
-        let mut p = Pending {
-            serial: 1,
-            before: vec![one],
-            action: Action::Create("Home".into()),
-            confirmation: None,
-        };
-        assert!(!p.completed(one, "Home", true));
-        assert!(!p.completed(two, "Home", false));
-        assert!(!p.completed(two, "Other", true));
-        assert!(p.completed(two, "Home", true));
-        p.action = Action::Join(three);
-        assert!(!p.completed(two, "Home", false));
-        assert!(p.completed(three, "Other", false));
-        p.action = Action::Invite;
-        assert!(p.completed(one, "Home", false));
-        assert!(p.completed(two, "Other", false));
     }
 }
