@@ -78,7 +78,7 @@ class GuildSettingsViewModel(
     var fileLimits by mutableStateOf<FileLimits?>(null)
         private set
     private val restoredLimits = unpackLimits(saved.get<ArrayList<String>>(LIMITS))
-    private var limitsStored: FileLimitValues? = restoredLimits?.first
+    private var limitsStored by mutableStateOf(restoredLimits?.first)
     var limitsForm by mutableStateOf(restoredLimits?.second)
         private set
 
@@ -261,6 +261,7 @@ class GuildSettingsViewModel(
     fun editLimits(next: FilesForm) {
         val stored = limitsStored ?: return
         storeSaved(false)
+        failure = null
         storeLimits(stored, next)
     }
 
@@ -293,6 +294,8 @@ class GuildSettingsViewModel(
             }
             values
         }
+        failure = null
+        limitsFailure = null
         val before = settings?.draft
         // Armed before the call: the echo can arrive before the call returns.
         echoFrom = before?.takeIf { drafted && changes.unsaved.contains(GuildTab.Overview) }?.let { Triple(it.name, it.icon, it.banner) }
