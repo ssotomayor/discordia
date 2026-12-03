@@ -95,7 +95,7 @@ class GuildAdminMappingTest {
         for (p in FfiPermission.entries) assertEquals(p, ffiPermission(permission(p)))
         for (g in JoinGate.entries) assertEquals(g, joinGate(ffiJoinGate(g)))
         for (s in MemberSort.entries) assertEquals(s, memberSort(ffiMemberSort(s)))
-        assertEquals(GuildTab.entries, FfiGuildTab.entries.map(::guildTab))
+        assertEquals(GuildTab.entries - GuildTab.Files, FfiGuildTab.entries.map(::guildTab))
     }
 
     @Test

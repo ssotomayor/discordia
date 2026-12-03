@@ -35,7 +35,8 @@ class FakeGuildRulesTest {
         assertTrue(settingsTabs(none).isEmpty())
         assertEquals(listOf(GuildTab.Roles), settingsTabs(none.copy(roles = true)))
         assertEquals(5, settingsTabs(none.copy(manage = true, sounds = true)).size)
-        assertEquals(GuildTab.entries.toList(), settingsTabs(SettingsAbilities(true, true, true, true, true, true)))
+        // Files is this app's own page, never one of the core's tabs.
+        assertEquals(GuildTab.entries - GuildTab.Files, settingsTabs(SettingsAbilities(true, true, true, true, true, true)))
     }
 
     @Test
