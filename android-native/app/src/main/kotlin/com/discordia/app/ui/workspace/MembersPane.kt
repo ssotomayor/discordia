@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.i18n.t
 import com.discordia.app.model.Guild
+import com.discordia.app.model.LevelTier
 import com.discordia.app.model.Leveling
 import com.discordia.app.model.Member
 import com.discordia.app.model.Presence
@@ -58,6 +59,7 @@ import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
 import com.discordia.app.ui.components.Avatar
 import com.discordia.app.ui.components.DxIcons
+import com.discordia.app.ui.components.EmojiMark
 import com.discordia.app.ui.components.PressPoint
 import com.discordia.app.ui.components.TouchTarget
 import com.discordia.app.ui.components.trackPress
@@ -148,7 +150,7 @@ private fun GuildMembers(vm: WorkspaceViewModel, guild: Guild?) {
                         group.tier != null -> "${group.tier.name} — ${group.members.size}"
                         else -> i18n.t("Online — {0}", group.members.size.toString())
                     }
-                    SectionHeading(label, group.tier?.emoji)
+                    SectionHeading(label, group.tier)
                 }
                 items(group.members, key = { "on-" + it.pubkey }) { member ->
                     MemberRow(member, rules, onProfile = vm.core::openProfile, onMenu = onMenu)
@@ -174,14 +176,14 @@ private fun GuildMembers(vm: WorkspaceViewModel, guild: Guild?) {
 }
 
 @Composable
-private fun SectionHeading(label: String, emoji: String?) {
+private fun SectionHeading(label: String, tier: LevelTier?) {
     val colors = Ember.colors
     Row(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp).semantics(mergeDescendants = true) { heading() },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        emoji?.let { Text(it, fontSize = 11.sp) }
+        tier?.let { EmojiMark(it.emoji, it.emojiMedia, 11.dp) }
         Text(label.uppercase(), color = colors.textDim, fontFamily = MonoFamily, fontSize = 9.sp, letterSpacing = 0.18.em, maxLines = 1)
     }
 }

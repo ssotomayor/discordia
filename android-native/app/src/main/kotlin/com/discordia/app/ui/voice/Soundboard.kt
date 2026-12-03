@@ -56,6 +56,7 @@ import com.discordia.app.theme.Ember
 import com.discordia.app.ui.components.Backdrop
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.components.DxTextField
+import com.discordia.app.ui.components.EmojiMark
 import com.discordia.app.ui.components.IconAction
 import com.discordia.app.ui.settings.SettingsSlider
 import kotlinx.coroutines.delay
@@ -197,7 +198,7 @@ private fun RowScope.SoundTile(sound: SoundboardSound, enabled: Boolean, onPlay:
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         ) {
-            sound.emoji?.let { Text(it, fontSize = 16.sp, lineHeight = 16.sp) }
+            sound.emoji?.let { EmojiMark(it, sound.emojiMedia, 16.dp, lineHeight = 16.sp) }
             Text(sound.name, color = colors.text, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box(

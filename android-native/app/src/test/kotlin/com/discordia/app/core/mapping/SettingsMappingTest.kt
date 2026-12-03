@@ -242,7 +242,7 @@ class SettingsMappingTest {
 
     @Test
     fun theSoundboardAndTheStripAreTheCallsAsTheCoreListsThem() {
-        val sound = soundboardSound(FfiSoundboardSound("s1", "Airhorn", "🎺", ready = false, favorite = true))
+        val sound = soundboardSound(FfiSoundboardSound("s1", "Airhorn", "🎺", emojiMedia = null, ready = false, favorite = true))
         assertTrue(sound.favorite && !sound.ready)
         assertEquals("🎺", sound.emoji)
         val tile = FfiVideoTile("ab", "Ana", FfiVideoKind.CAMERA, true, false, true, false, 640u, 360u, null, 1uL, "waiting-video", null, emptyList())

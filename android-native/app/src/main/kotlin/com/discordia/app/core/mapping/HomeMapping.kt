@@ -284,4 +284,4 @@ fun voiceInviteDialog(d: FfiVoiceInviteDialog) = VoiceInviteDialog(
 
 fun cameraPreview(p: FfiCameraPreview) = CameraPreview(p.image, p.width?.toInt(), p.height?.toInt(), p.error)
 
-fun soundboardSound(s: FfiSoundboardSound) = SoundboardSound(s.id, s.name, s.emoji, s.ready, s.favorite)
+fun soundboardSound(s: FfiSoundboardSound) = SoundboardSound(s.id, s.name, s.emoji, s.ready, s.favorite, s.emojiMedia)

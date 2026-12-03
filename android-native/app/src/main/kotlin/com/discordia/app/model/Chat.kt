@@ -107,7 +107,7 @@ data class MessageRow(
 
 /** `LevelTier`: drawn as its emoji beside the name. */
 @Immutable
-data class Rank(val name: String, val emoji: String)
+data class Rank(val name: String, val emoji: String, val emojiMedia: String? = null)
 
 @Immutable
 data class ReplyPreview(
