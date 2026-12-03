@@ -16,6 +16,8 @@ use crate::{
 #[derive(Clone, Copy)]
 pub(super) struct Transfers(Signal<Option<Transfer>>);
 
+const TRANSFER_BUSY: &str = "Finish or cancel the active transfer first.";
+
 #[derive(Clone)]
 struct Transfer {
     id: Id,
@@ -61,9 +63,9 @@ impl Transfers {
         total: u64,
         status: &'static str,
         run: impl std::future::Future<Output = Result<(), String>> + 'static,
-    ) {
+    ) -> Result<(), &'static str> {
         if self.active() {
-            return;
+            return Err(TRANSFER_BUSY);
         }
         self.0.set(Some(Transfer {
             id,
@@ -88,6 +90,7 @@ impl Transfers {
             });
         });
         self.update(id, |entry| entry.task = Some(task));
+        Ok(())
     }
 
     fn cancel(self, id: Id) {
@@ -145,7 +148,7 @@ fn safe_name(name: &std::ffi::OsStr) -> String {
     }
 }
 
-pub(super) fn pick(transfers: Transfers, channel: Id, nostr: NostrTx, state: Signal<AppState>) {
+pub(super) fn pick(transfers: Transfers, channel: Id, nostr: NostrTx, mut state: Signal<AppState>) {
     let peer = state
         .peek()
         .dm_of(channel)
@@ -153,7 +156,10 @@ pub(super) fn pick(transfers: Transfers, channel: Id, nostr: NostrTx, state: Sig
     let Some(peer) = peer.filter(|peer| state.peek().dm_standing(peer) == DmStanding::Inbox) else {
         return;
     };
-    let mut state = state;
+    if transfers.active() {
+        state.write().error_toast = Some(TRANSFER_BUSY.into());
+        return;
+    }
     spawn(async move {
         let path = match crate::file_dialog::pick_file(&[]).await {
             Ok(Some(path)) => path,
@@ -168,7 +174,7 @@ pub(super) fn pick(transfers: Transfers, channel: Id, nostr: NostrTx, state: Sig
             .map(safe_name)
             .unwrap_or_else(|| "attachment".into());
         let id = Id::new_v4();
-        transfers.start(
+        let started = transfers.start(
             id,
             channel,
             name.clone(),
@@ -212,6 +218,9 @@ pub(super) fn pick(transfers: Transfers, channel: Id, nostr: NostrTx, state: Sig
                 result.map_err(|e| e.to_string())
             },
         );
+        if let Err(error) = started {
+            state.write().error_toast = Some(error.into());
+        }
     });
 }
 
@@ -316,9 +325,11 @@ pub(super) fn TransferOffer(channel: Id, content: String, mine: bool) -> Element
                             match crate::file_dialog::save_file(&invite.name).await {
                                 Ok(Some(path)) if crate::dm_image_view::allowed(&state.peek(), channel) => {
                                     let offer = invite.offer;
-                                    transfers.start(offer.id, channel, invite.name.clone(), offer.bytes, "Connecting…", async move {
+                                    if let Err(error) = transfers.start(offer.id, channel, invite.name.clone(), offer.bytes, "Connecting…", async move {
                                         download(&invite, path, transfers).await.map_err(|e| e.to_string())
-                                    });
+                                    }) {
+                                        state.write().error_toast = Some(error.into());
+                                    }
                                 }
                                 Ok(_) => {}
                                 Err(error) => state.write().error_toast = Some(error),

@@ -927,6 +927,7 @@
   "Connecting to {0}": ["Conectando a {0}", "Conectando a {0}", "连接到 {0}", "{0} に接続中"],
   "Connecting…": ["Conectando…", "Conectando…", "正在连接…", "接続中…"],
   "Transfer file live": ["Transferir archivo en directo", "Transferir arquivo em tempo real", "实时传输文件", "ファイルを直接転送"],
+  "Finish or cancel the active transfer first.": ["Primero termina o cancela la transferencia activa.", "Primeiro conclua ou cancele a transferência ativa.", "请先完成或取消当前传输。", "先に進行中の転送を完了またはキャンセルしてください。"],
   "Direct file transfer": ["Transferencia directa de archivo", "Transferência direta de arquivo", "直接文件传输", "ファイルの直接転送"],
   "Preparing transfer…": ["Preparando transferencia…", "Preparando transferência…", "正在准备传输…", "転送を準備中…"],
   "Waiting for recipient…": ["Esperando al destinatario…", "Aguardando o destinatário…", "正在等待接收方…", "受信者を待機中…"],
