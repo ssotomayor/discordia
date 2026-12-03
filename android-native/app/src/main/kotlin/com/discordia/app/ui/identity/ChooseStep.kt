@@ -1,6 +1,27 @@
 package com.discordia.app.ui.identity
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.style.TextOverflow
+import com.discordia.app.model.Fingerprint
+import com.discordia.app.model.FoundIdentity
+import com.discordia.app.ui.components.Avatar
+import com.discordia.app.ui.components.IconAction
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,51 +71,191 @@ import com.discordia.app.ui.components.RowChevron
 internal fun ChooseStep(vm: IdentitySetupViewModel, error: String?, language: Language, onLanguage: (Language) -> Unit) {
     val found by vm.identities.collectAsStateWithLifecycle()
     ChooseFrame(language, onLanguage) {
-        if (found.isNotEmpty()) DetectedIdentities(found, vm)
-        Headline(
-            t("Your account is a key, and only you hold it."),
-            t("No email, no password. The same key signs you in on every server you join."),
-            brand = true,
+        if (found.isEmpty()) NoKeyYet(vm, error) else Returning(vm, found, error)
+    }
+}
+
+@Composable
+private fun NoKeyYet(vm: IdentitySetupViewModel, error: String?) {
+    Headline(
+        t("Your account is a key, and only you hold it."),
+        t("No email, no password. The same key signs you in on every server you join."),
+        brand = true,
+    )
+    error?.let { ErrorBox(LocalI18n.current.message(it)) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PrimaryButton(t("Create a new key"), onClick = vm::create, icon = DxIcons.Key)
+        Text(
+            t("You'll get 12 words to write down. They are the only way back in."),
+            color = Ember.colors.textDim,
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
-        error?.let { ErrorBox(LocalI18n.current.message(it)) }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryButton(t("Create a new key"), onClick = vm::create, icon = DxIcons.Key)
-            Text(
-                t("You'll get 12 words to write down. They are the only way back in."),
-                color = Ember.colors.textDim,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            LabelledRule(t("Already have one?"))
-            GroupedList(dividerInset = 50.dp) {
-                if (vm.googleAvailable) {
-                    GroupedRow(
-                        t("Sign in with Google"),
-                        icon = DxIcons.Cloud,
-                        subtitle = t("Bring back a Drive backup"),
-                        minHeight = 60.dp,
-                        onClick = vm::startGoogle,
-                    ) { RowChevron() }
-                }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LabelledRule(t("Already have one?"))
+        GroupedList(dividerInset = 50.dp) {
+            if (vm.googleAvailable) {
                 GroupedRow(
-                    t("Restore from 12 words"),
-                    icon = DxIcons.ChannelList,
-                    subtitle = t("Works with the words from any Nostr wallet"),
+                    t("Sign in with Google"),
+                    icon = DxIcons.Cloud,
+                    subtitle = t("Bring back a Drive backup"),
                     minHeight = 60.dp,
-                    onClick = { vm.choose(SetupStep.RestorePhrase) },
-                ) { RowChevron() }
-                GroupedRow(
-                    t("Import a private key"),
-                    icon = DxIcons.Key,
-                    subtitle = t("A key you copied from another Nostr app"),
-                    minHeight = 60.dp,
-                    onClick = { vm.choose(SetupStep.ImportKey) },
+                    onClick = vm::startGoogle,
                 ) { RowChevron() }
             }
+            GroupedRow(
+                t("Restore from 12 words"),
+                icon = DxIcons.ChannelList,
+                subtitle = t("Works with the words from any Nostr wallet"),
+                minHeight = 60.dp,
+                onClick = { vm.choose(SetupStep.RestorePhrase) },
+            ) { RowChevron() }
+            GroupedRow(
+                t("Import a private key"),
+                icon = DxIcons.Key,
+                subtitle = t("A key you copied from another Nostr app"),
+                minHeight = 60.dp,
+                onClick = { vm.choose(SetupStep.ImportKey) },
+            ) { RowChevron() }
+        }
+    }
+}
+
+/** A key is already here: signing in with it leads, and every other way in sits under it. */
+@Composable
+private fun Returning(vm: IdentitySetupViewModel, found: List<FoundIdentity>, error: String?) {
+    Headline(
+        t("Welcome back"),
+        if (found.size == 1) t("This key is already on this phone.") else t("These keys are already on this phone."),
+    )
+    error?.let { ErrorBox(LocalI18n.current.message(it)) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (identity in found) {
+            key(identity.pubkey) { FoundKeyCard(identity, vm) }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LabelledRule(t("Other ways in"))
+        val ways = buildList {
+            add(Way(DxIcons.Plus, t("New key"), true, vm::create))
+            if (vm.googleAvailable) add(Way(DxIcons.Cloud, t("Google"), false, vm::startGoogle))
+            add(Way(DxIcons.ChannelList, t("12 words"), false) { vm.choose(SetupStep.RestorePhrase) })
+            add(Way(DxIcons.Key, t("Private key"), false) { vm.choose(SetupStep.ImportKey) })
+        }
+        for (pair in ways.chunked(2)) {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (way in pair) WayTile(way, Modifier.weight(1f).fillMaxHeight())
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+private class Way(val icon: ImageVector, val label: String, val lead: Boolean, val onClick: () -> Unit)
+
+@Composable
+private fun WayTile(way: Way, modifier: Modifier = Modifier) {
+    val colors = Ember.colors
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier
+            .heightIn(min = 52.dp)
+            .clip(shape)
+            .border(1.dp, colors.border, shape)
+            .clickable(role = Role.Button, onClick = way.onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(way.icon, contentDescription = null, tint = if (way.lead) colors.accent else colors.textMuted, modifier = Modifier.size(20.dp))
+        Text(way.label, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun FoundKeyCard(identity: FoundIdentity, vm: IdentitySetupViewModel) {
+    val colors = Ember.colors
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.panel2)
+            .border(1.dp, colors.edgeStrong, shape)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Avatar(null, identity.displayName, size = 52.dp, fontSize = 20f)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        identity.displayName,
+                        color = colors.text,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Text("#" + Fingerprint.discriminator(identity.pubkey), color = colors.textDim, fontFamily = MonoFamily, fontSize = 12.sp, maxLines = 1)
+                }
+                Text(
+                    Fingerprint.shortNpub(identity.npub, head = 12, tail = 4),
+                    color = colors.textDim,
+                    fontFamily = MonoFamily,
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            KeyMenu(identity, vm, Modifier.offset(x = 10.dp, y = (-10).dp))
+        }
+        SignatureBars(identity.pubkey, count = 12, height = 5.dp)
+        PrimaryButton(t("Continue as {0}", identity.displayName), onClick = { vm.signIn(identity.pubkey) })
+    }
+}
+
+/** Forgetting cannot be undone, so it is off the card and still asks twice. */
+@Composable
+private fun KeyMenu(identity: FoundIdentity, vm: IdentitySetupViewModel, modifier: Modifier = Modifier) {
+    val colors = Ember.colors
+    var open by remember { mutableStateOf(false) }
+    val asking = vm.confirmingForget == identity.pubkey
+    fun close() {
+        open = false
+        if (vm.confirmingForget == identity.pubkey) vm.confirmingForget = null
+    }
+    Box(modifier) {
+        IconAction(DxIcons.MoreVertical, t("Options for {0}", identity.displayName), { open = true }, iconSize = 22.dp)
+        DropdownMenu(expanded = open, onDismissRequest = ::close, modifier = Modifier.background(colors.panelSolid)) {
+            DropdownMenuItem(
+                leadingIcon = { Icon(DxIcons.Trash, contentDescription = null, tint = colors.danger, modifier = Modifier.size(20.dp)) },
+                text = {
+                    Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            if (asking) t("Tap again to forget") else t("Forget this key"),
+                            color = colors.danger,
+                            fontSize = 14.5.sp,
+                            fontWeight = if (asking) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                        Text(
+                            t("Deletes this key from this phone. Without its recovery words it cannot be brought back."),
+                            color = colors.textDim,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                        )
+                    }
+                },
+                onClick = {
+                    vm.forget(identity.pubkey)
+                    if (asking) open = false
+                },
+            )
         }
     }
 }

@@ -30,7 +30,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -43,7 +42,6 @@ import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.i18n.t
 import com.discordia.app.model.BackupSummary
 import com.discordia.app.model.Fingerprint
-import com.discordia.app.model.FoundIdentity
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
 import com.discordia.app.ui.components.Avatar
@@ -147,125 +145,6 @@ private fun BackupRow(backup: BackupSummary, onClick: () -> Unit) {
         )
         if (backup.protected) {
             Text(t("password").uppercase(), color = colors.textDim, fontSize = 10.sp, letterSpacing = 0.1.em)
-        }
-    }
-}
-
-@Composable
-internal fun DetectedIdentities(found: List<FoundIdentity>, vm: IdentitySetupViewModel) {
-    val colors = Ember.colors
-    val i18n = LocalI18n.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            FieldLabel(t("On this machine"), Modifier.weight(1f))
-            if (found.size > 1) {
-                Text(i18n.plural("{0} key", "{0} keys", found.size), color = colors.textDim, fontSize = 10.sp)
-            }
-        }
-        for (identity in found) {
-            key(identity.pubkey) { FoundRow(identity, vm) }
-        }
-        Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).height(1.dp).background(colors.edge))
-            Text(
-                t("or").uppercase(),
-                color = colors.textDim,
-                fontSize = 10.sp,
-                modifier = Modifier.padding(horizontal = 12.dp),
-            )
-            Box(Modifier.weight(1f).height(1.dp).background(colors.edge))
-        }
-    }
-}
-
-@Composable
-private fun FoundRow(identity: FoundIdentity, vm: IdentitySetupViewModel) {
-    val colors = Ember.colors
-    val shape = RoundedCornerShape(12.dp)
-    val asking = vm.confirmingForget == identity.pubkey
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.panel2)
-            .border(1.dp, colors.edge, shape)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            Modifier
-                .weight(1f)
-                .clickable(role = Role.Button) { vm.signIn(identity.pubkey) },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val initialShape = RoundedCornerShape(8.dp)
-            Box(
-                Modifier
-                    .size(36.dp)
-                    .clip(initialShape)
-                    .background(colors.bg2)
-                    .border(1.dp, colors.edge, initialShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    identity.displayName.firstOrNull()?.let { if (it in 'a'..'z') it - 32 else it }?.toString() ?: "?",
-                    color = colors.accent,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        identity.displayName,
-                        color = colors.text,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Text(
-                        "#" + Fingerprint.discriminator(identity.pubkey),
-                        color = colors.textDim,
-                        fontFamily = MonoFamily,
-                        fontSize = 10.sp,
-                        modifier = Modifier.padding(start = 6.dp),
-                    )
-                }
-                Text(
-                    Fingerprint.shortNpub(identity.npub, head = 12, tail = 4),
-                    color = colors.textDim,
-                    fontFamily = MonoFamily,
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                )
-                SignatureBars(identity.pubkey, count = 12, height = 4.dp, modifier = Modifier.padding(top = 6.dp))
-            }
-        }
-        val forgetShape = RoundedCornerShape(6.dp)
-        Box(
-            Modifier
-                .padding(start = 8.dp)
-                .sizeIn(minWidth = TouchTarget, minHeight = TouchTarget)
-                .clickable(role = Role.Button, onClickLabel = t("Delete this key from this machine. Without its recovery phrase it cannot be brought back.")) {
-                    vm.forget(identity.pubkey)
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            if (asking) {
-                Text(
-                    t("Forget?").uppercase(),
-                    color = colors.danger,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .border(1.dp, colors.danger, forgetShape)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-            } else {
-                Text("✕", color = colors.textDim, fontSize = 11.sp)
-            }
         }
     }
 }
