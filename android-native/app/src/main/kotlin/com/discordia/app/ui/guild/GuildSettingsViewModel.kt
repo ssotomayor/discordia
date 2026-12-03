@@ -54,7 +54,8 @@ class GuildSettingsViewModel(
 
     var guildId by mutableStateOf(saved.get<String>(GUILD))
         private set
-    var tab by mutableStateOf(saved.get<String>(TAB)?.let { name -> GuildTab.entries.firstOrNull { it.name == name } } ?: GuildTab.Overview)
+    /** The section's page on screen; null is the index. */
+    var tab by mutableStateOf(saved.get<String>(TAB)?.let { name -> GuildTab.entries.firstOrNull { it.name == name } })
         private set
     var draft by mutableStateOf(saved.get<ArrayList<String>>(DRAFT)?.let(DraftCodec::decode))
         private set
@@ -68,6 +69,14 @@ class GuildSettingsViewModel(
         private set
     var failure by mutableStateOf<String?>(null)
         private set
+    var saving by mutableStateOf(false)
+        private set
+
+    /** Whether Save has anything to send. */
+    val dirty: Boolean get() = changes.dirty
+
+    /** How many settings moved, as far as the draft itself shows; zero when only the core can tell. */
+    val changeCount: Int get() = settings?.draft?.let { stored -> draft?.let { countChanges(stored, it) } } ?: 0
 
     /** A picture pick that went wrong before the crop editor (`upload_note`). */
     var pictureNote by mutableStateOf<String?>(null)
@@ -108,8 +117,8 @@ class GuildSettingsViewModel(
     private var changesJob: Job? = null
     private var echoFrom: Triple<String, String?, String?>? = null
 
-    /** The dialog opening on [openOn]: nothing from a sheet shown before carries over. */
-    fun open(guildId: String, openOn: GuildTab) {
+    /** Opening on [openOn], or on the index: nothing from a sheet shown before carries over. */
+    fun open(guildId: String, openOn: GuildTab?) {
         detach()
         dropPicked()
         this.guildId = guildId
@@ -118,6 +127,7 @@ class GuildSettingsViewModel(
         storeDraft(null)
         storeSaved(false)
         failure = null
+        saving = false
         pictureNote = null
         newRole()
         storeEmojiPick(null)
@@ -131,7 +141,7 @@ class GuildSettingsViewModel(
     /** The sheet is on screen for [guildId]: the core is asked once, then watched. */
     fun attach(guildId: String) {
         if (attached == guildId) return
-        if (this.guildId != guildId) open(guildId, GuildTab.Overview)
+        if (this.guildId != guildId) open(guildId, null)
         attached = guildId
         core.openGuildSettings(guildId)
         watchers = listOf(
@@ -182,9 +192,9 @@ class GuildSettingsViewModel(
         }
     }
 
-    fun showTab(next: GuildTab) {
+    fun showTab(next: GuildTab?) {
         tab = next
-        saved[TAB] = next.name
+        saved[TAB] = next?.name
     }
 
     fun edit(change: (GuildSettingsDraft) -> GuildSettingsDraft) {
@@ -197,9 +207,14 @@ class GuildSettingsViewModel(
     fun save() {
         val id = guildId ?: return
         val current = draft ?: return
+        if (changes.nameEmpty) {
+            failure = NAME_NEEDED
+            return
+        }
         val before = settings?.draft
         // Armed before the call: the echo can arrive before the call returns.
         echoFrom = before?.takeIf { changes.unsaved.contains(GuildTab.Overview) }?.let { Triple(it.name, it.icon, it.banner) }
+        saving = true
         viewModelScope.launch {
             core.saveGuildSettings(id, current)
                 .onSuccess { storeSaved(true) }
@@ -207,7 +222,16 @@ class GuildSettingsViewModel(
                     echoFrom = null
                     failure = it.message
                 }
+            saving = false
         }
+    }
+
+    /** Discard: every draft goes back to what is saved, and the sheet stays open. */
+    fun discard() {
+        val stored = settings?.draft ?: return
+        failure = null
+        storeSaved(false)
+        storeDraft(stored)
     }
 
     /** The member order applies at once; the draft follows, or Save would send the old order back. */
@@ -455,6 +479,9 @@ class GuildSettingsViewModel(
         const val ROLE_PERMISSIONS = "guildSettings.rolePermissions"
         const val EMOJI_PICK = "guildSettings.emojiPick"
         const val EDITS = "guildSettings.stagedEdits"
+
+        /** What the core answers a Save without a name; said here before anything is sent. */
+        const val NAME_NEEDED = "A guild needs a name."
 
         /** The uploader's `accept`: MP3, OGG (and Opus in it) and WAV. */
         val AUDIO_EXTENSIONS = listOf("mp3", "ogg", "oga", "opus", "wav")

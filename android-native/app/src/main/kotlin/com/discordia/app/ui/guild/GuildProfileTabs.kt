@@ -2,14 +2,11 @@ package com.discordia.app.ui.guild
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -17,96 +14,80 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.i18n.t
-import com.discordia.app.media.PictureSource
 import com.discordia.app.model.CropShape
 import com.discordia.app.model.GuildSettings
 import com.discordia.app.model.GuildSettingsDraft
 import com.discordia.app.model.JoinGate
+import com.discordia.app.model.TabInfo
+import com.discordia.app.ui.components.DxIcons
+import com.discordia.app.ui.components.GroupedList
+import com.discordia.app.ui.components.GroupedRow
+import com.discordia.app.ui.components.IconAction
+import com.discordia.app.ui.components.RowChevron
+import com.discordia.app.ui.components.SectionLabel
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
 import com.discordia.app.ui.components.DxTextField
-import com.discordia.app.ui.components.Picture
-import com.discordia.app.ui.components.dashedBorder
-import com.discordia.app.ui.settings.ButtonRow
 import com.discordia.app.ui.settings.CheckRow
 import com.discordia.app.ui.settings.SelectField
 import com.discordia.app.ui.workspace.truncatePubkey
 
 /** Overview: the name, the description, the icon and the banner. */
 @Composable
-internal fun OverviewTab(vm: GuildSettingsViewModel, settings: GuildSettings, draft: GuildSettingsDraft) {
+internal fun OverviewPage(vm: GuildSettingsViewModel, settings: GuildSettings, draft: GuildSettingsDraft, info: TabInfo, onBack: () -> Unit) {
     val colors = Ember.colors
     val limits = settings.limits
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionLabel(t("Identity"))
-        DxTextField(
-            value = draft.name,
-            onValueChange = { typed -> if (typed.length <= limits.nameChars) vm.edit { it.copy(name = typed) } },
-            placeholder = t("Guild name"),
-            fontSize = 13f,
-        )
-        if (vm.changes.nameEmpty) Hint(t("A guild needs a name."), colors.danger)
-        DxTextField(
-            value = draft.description,
-            onValueChange = { typed -> if (typed.length <= limits.descriptionChars) vm.edit { it.copy(description = typed) } },
-            placeholder = t("Describe this guild…"),
-            singleLine = false,
-            minLines = 2,
-            fontSize = 13f,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                PicturePreview(draft.icon, t("guild icon"), t("none"), Modifier.size(40.dp))
-                Caption(t("Icon"))
+    SectionPage(info.title, onBack, subtitle = info.blurb, bottom = { DraftSaveBar(vm) }) {
+        GuildPreview(draft)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel(t("Identity"))
+            DxTextField(
+                value = draft.name,
+                onValueChange = { typed -> if (typed.length <= limits.nameChars) vm.edit { it.copy(name = typed) } },
+                placeholder = t("Guild name"),
+            )
+            if (vm.changes.nameEmpty) PageNote(t("A guild needs a name."), color = colors.danger)
+            DxTextField(
+                value = draft.description,
+                onValueChange = { typed -> if (typed.length <= limits.descriptionChars) vm.edit { it.copy(description = typed) } },
+                placeholder = t("Describe this guild…"),
+                singleLine = false,
+                minLines = 2,
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel(t("Pictures"))
+            GroupedList(dividerInset = 47.dp) {
+                GroupedRow(title = t("Icon"), icon = DxIcons.Photo, onClick = { vm.pickPicture(CropShape.Square) }, onClickLabel = t("Icon…")) {
+                    if (draft.icon != null) IconAction(DxIcons.Trash, t("Clear icon"), { vm.edit { it.copy(icon = null) } })
+                    RowChevron()
+                }
+                GroupedRow(
+                    title = t("Banner"),
+                    icon = DxIcons.Image,
+                    subtitle = t("Shown above the channel list"),
+                    onClick = { vm.pickPicture(CropShape.Banner) },
+                    onClickLabel = t("Banner…"),
+                ) {
+                    if (draft.banner != null) IconAction(DxIcons.Trash, t("Clear banner"), { vm.edit { it.copy(banner = null) } })
+                    RowChevron()
+                }
             }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                PicturePreview(draft.banner, t("guild banner"), t("no banner"), Modifier.fillMaxWidth().height(40.dp))
-                Caption(t("Banner — shown above the channel list"))
-            }
+            PageNote(settings.imageHelp)
+            vm.pictureNote?.let { PageNote(LocalI18n.current.message(it), color = colors.warn) }
         }
-        ButtonRow {
-            SmallAction(t("Icon…"), colors.textMuted, bordered = true) { vm.pickPicture(CropShape.Square) }
-            if (draft.icon != null) SmallAction(t("Clear icon"), colors.textDim, bordered = false) { vm.edit { it.copy(icon = null) } }
-            SmallAction(t("Banner…"), colors.textMuted, bordered = true) { vm.pickPicture(CropShape.Banner) }
-            if (draft.banner != null) SmallAction(t("Clear banner"), colors.textDim, bordered = false) { vm.edit { it.copy(banner = null) } }
-        }
-        Hint(settings.imageHelp)
-        vm.pictureNote?.let { Hint(LocalI18n.current.message(it), colors.warn) }
     }
-}
-
-@Composable
-private fun PicturePreview(value: String?, description: String, empty: String, modifier: Modifier) {
-    val colors = Ember.colors
-    val shape = RoundedCornerShape(6.dp)
-    val source = remember(value) { PictureSource.of(value) }
-    if (source == null) {
-        Box(modifier.dashedBorder(colors.border, 6.dp), contentAlignment = Alignment.Center) {
-            Text(empty, color = colors.textDim, fontSize = 10.sp, textAlign = TextAlign.Center)
-        }
-    } else {
-        Picture(source, description, modifier.clip(shape).border(1.dp, colors.border, shape), contentScale = ContentScale.Crop, still = true)
-    }
-}
-
-@Composable
-private fun Caption(text: String) {
-    Text(text, color = Ember.colors.textDim, fontSize = 9.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 2.dp))
 }
 
 /** Access: Explore's visibility, the standing code, and what new members must do. */
