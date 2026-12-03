@@ -1,6 +1,6 @@
 # Discordia móvil (Android e iOS)
 
-> El cliente Android nativo (Kotlin/Compose sobre un núcleo Rust) que reemplazará al de Dioxus se construye en `android-native/`: épica #566.
+> El cliente Android nativo (Kotlin/Compose sobre un núcleo Rust) que reemplazará al de Dioxus está en `android-native/` (épica #566): ya cubre todas las pantallas sobre el núcleo real y espera su validación en un dispositivo.
 
 Un solo cliente Dioxus **0.7.10** (Cargo.lock) para escritorio y móvil: misma UI, estado y protocolo; lo propio de cada sistema queda tras `#[cfg(target_os = …)]` y el alias `crate::platform` (`dioxus::desktop`/`dioxus::mobile`, `client/src/lib.rs`). La app móvil es solo cliente. Android ARM64 se publica en cada pre-release; iOS nunca se compiló. Rutas de código Android: `docs/MAP.md`. Firma, publicación y actualizador: `docs/OPS.md`. Trabajo pendiente: GitHub issues.
 
