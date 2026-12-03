@@ -198,7 +198,7 @@ const nativeScreen = bridge.testTracks['self#video|screen'] = track();
 bridge.attach('self', 'camera-self', 'camera');
 bridge.attach('self', 'screen-self', 'screen');
 assert.equal(nativeCamera.elements.length, 1);
-assert.equal(nativeCamera.elements[0].style.transform, 'scaleX(-1)');
+assert.equal(nativeCamera.elements[0].style.transform, undefined);
 assert.equal(nativeScreen.elements.length, 1);
 bridge.detach('camera-self');
 assert.equal(nativeCamera.detached.length, 1);

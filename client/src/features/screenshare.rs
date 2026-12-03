@@ -469,7 +469,6 @@ window.dxScreen = window.dxScreen || (function () {
     el.muted = true; el.autoplay = true; el.playsInline = true;
     el.style.width = '100%'; el.style.height = '100%'; el.style.background = '#000';
     el.style.objectFit = 'contain';
-    if (kind === 'camera' && cid === 'camera-self') el.style.transform = 'scaleX(-1)';
     c.appendChild(el);
     const entry = { identity: identity, kind: kind, track: track, el: el, firstFrame: false };
     attached[cid] = entry;
@@ -1515,7 +1514,6 @@ window.dxScreen = window.dxScreen || (function () {
     el.srcObject = localCameraStream;
     el.muted = true; el.autoplay = true; el.playsInline = true;
     el.style.width = '100%'; el.style.height = '100%'; el.style.objectFit = 'cover'; el.style.background = '#000';
-    el.style.transform = 'scaleX(-1)';
     c.appendChild(el);
   }
   function detachLocalCamera(cid) {

@@ -131,6 +131,8 @@ fn CameraSetupDialog() -> Element {
         let _ = state.write().camera.on(CameraEvent::SetupClosed);
     };
     let can_start = ready() && !submitting();
+    let mirror = super::mirror_camera_preview(&state.read().available_cameras, Some(&device()));
+    let preview_transform = if mirror { "scaleX(-1)" } else { "none" };
     rsx! {
         div {
             class: "dxf-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/50",
@@ -148,7 +150,7 @@ fn CameraSetupDialog() -> Element {
                 div { class: "p-3 space-y-3 overflow-y-auto",
                     div { style: "aspect-ratio: 16 / 9; background: #000; position: relative; overflow: hidden; border-radius: 8px;",
                         if !image().is_empty() {
-                            img { src: image(), alt: crate::i18n::text("Local camera preview", &[]), style: "width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1);" }
+                            img { src: image(), alt: crate::i18n::text("Local camera preview", &[]), style: "width: 100%; height: 100%; object-fit: contain; transform: {preview_transform};" }
                         }
                         div { id: "camera-setup-video", style: "width: 100%; height: 100%;" }
                         if !ready() { p { role: "status", class: "text-xs text-[var(--text-muted)]", style: "position: absolute; inset: 0; display: grid; place-items: center;", if error().is_some() { {crate::i18n::text("Preview unavailable", &[])} } else { {crate::i18n::text("Opening camera…", &[])} } } }
