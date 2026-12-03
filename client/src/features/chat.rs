@@ -1425,9 +1425,10 @@ pub(super) fn MessageRow(
                         sticker: message.image_metadata.as_ref().is_some_and(|metadata| metadata.sticker),
                     }
                 }
-                match state.read().dm_images.get(&message_id).map(|image| image.descriptor.view_once) {
-                    Some(true) => rsx! { super::dm_images::ViewOnce { channel_id, message_id } },
-                    Some(false) => rsx! { super::dm_images::EncryptedImage { channel_id, message_id } },
+                match state.read().dm_images.get(&message_id).map(|image| (image.descriptor.is_file(), image.descriptor.view_once)) {
+                    Some((true, _)) => rsx! { super::dm_images::EncryptedFile { channel_id, message_id } },
+                    Some((false, true)) => rsx! { super::dm_images::ViewOnce { channel_id, message_id } },
+                    Some((false, false)) => rsx! { super::dm_images::EncryptedImage { channel_id, message_id } },
                     None => rsx! {},
                 }
                 if let Some(caption) = state.read().dm_images.get(&message_id).and_then(|image| image.pending_caption().map(str::to_owned)) {
@@ -3321,7 +3322,11 @@ fn Composer(
                 state.write().error_toast = Some(crate::compose::DM_OUTBOX_FULL.into());
                 return false;
             }
-            if let Some(data_url) = image {
+            let is_file = file.is_some();
+            if let Some((name, data_url)) = file
+                .map(|(name, data)| (Some(name), data))
+                .or_else(|| image.map(|data| (image_name, data)))
+            {
                 let request = uuid::Uuid::new_v4();
                 let current_generation = *generation.peek();
                 let sent_text = content.clone();
@@ -3332,10 +3337,10 @@ fn Composer(
                     &nostr_submit,
                     peer,
                     data_url,
-                    image_name,
+                    name,
                     content,
                     reply_to,
-                    *view_once.peek(),
+                    !is_file && *view_once.peek(),
                 ) {
                     Ok(completion) => completion,
                     Err(error) => {
@@ -3357,6 +3362,8 @@ fn Composer(
                         Ok(()) if *generation.peek() == current_generation => {
                             if *draft.peek() == sent_text {
                                 finish_image();
+                            } else if is_file {
+                                pending_file.set(None);
                             } else {
                                 pending_image.set(None);
                             }
@@ -3758,7 +3765,7 @@ fn Composer(
                                     span { class: "block w-4 h-4 shrink-0", dangerous_inner_html: super::icons::IMAGE }
                                     {crate::i18n::text("Image", &[])}
                                 }
-                                if file_guild.is_some() {
+                                if is_dm || file_guild.is_some() {
                                     button {
                                         r#type: "button",
                                         class: "w-full flex items-center gap-2 px-2 h-8 rounded text-left text-[var(--text-muted)] hover:bg-white/[0.04] hover:text-[var(--text)]",

@@ -459,10 +459,10 @@ pub(crate) fn read_file(
     let mut bytes = Vec::new();
     std::fs::File::open(path)
         .map_err(|e| e.to_string())?
-        .take((max_bytes.min(crate::protocol::MAX_GUILD_UPLOAD_BYTES) + 1) as u64)
+        .take(max_bytes.saturating_add(1) as u64)
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
-    if bytes.is_empty() || bytes.len() > max_bytes.min(crate::protocol::MAX_GUILD_UPLOAD_BYTES) {
+    if bytes.is_empty() || bytes.len() > max_bytes {
         return Err(format!(
             "Choose a nonempty file up to {} KB.",
             max_bytes / 1000

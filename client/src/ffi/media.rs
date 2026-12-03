@@ -11,7 +11,6 @@ pub(super) struct Drafts(RefCell<HashMap<String, (Option<String>, String)>>);
 
 const STICKER_TOO_LARGE: &str =
     "That sticker is over this community's {0} KB limit. Zoom in or choose a smaller image.";
-const NO_DM_FILES: &str = "Files cannot be sent in direct messages.";
 
 #[uniffi::export]
 impl Core {
@@ -300,9 +299,6 @@ impl Core {
             let state = inner.state()?;
             let peer = state.peek().dm_of(channel).map(|d| d.other_pubkey.clone());
             if let Some(peer) = peer {
-                if !image {
-                    return Err(NO_DM_FILES.into());
-                }
                 if !crate::compose::dm_has_room(&state.peek()) {
                     return Err(crate::compose::DM_OUTBOX_FULL.into());
                 }
@@ -318,7 +314,7 @@ impl Core {
                         name,
                         content,
                         reply_event,
-                        view_once,
+                        image && view_once,
                     )?
                 };
                 return completion

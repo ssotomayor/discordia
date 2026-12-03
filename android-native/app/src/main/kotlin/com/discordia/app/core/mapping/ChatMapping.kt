@@ -93,6 +93,7 @@ fun dmImage(image: FfiDmImage) = DmImage(
     height = image.height?.toInt(),
     name = image.name,
     pendingCaption = image.pendingCaption,
+    fileBytes = image.fileBytes?.toLong(),
 )
 
 fun messageRow(r: FfiMessageRow): MessageRow = MessageRow(

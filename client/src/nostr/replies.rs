@@ -1,4 +1,7 @@
-use super::{nip17::IMAGE_PLACEHOLDER, service::message_id};
+use super::{
+    nip17::{FILE_PLACEHOLDER, IMAGE_PLACEHOLDER},
+    service::message_id,
+};
 use crate::{
     protocol::{Id, Message, REPLY_EXCERPT_CHARS, ReplyRef},
     state::AppState,
@@ -57,8 +60,10 @@ pub fn waiting(quote: &ReplyRef) -> bool {
 // A caption is sent as a reply to its own picture, stamped the same second; filing
 // may move either up to the clock deadband, so a quick self-reply reads as one too.
 fn is_caption(original: &Message, author: &str, at: i64) -> bool {
-    original.content == IMAGE_PLACEHOLDER
-        && original.author.pubkey == author
+    matches!(
+        original.content.as_str(),
+        IMAGE_PLACEHOLDER | FILE_PLACEHOLDER
+    ) && original.author.pubkey == author
         && (original.created_at.timestamp() - at).abs() <= super::calls::CLOCK_DEADBAND
 }
 

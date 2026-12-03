@@ -109,9 +109,30 @@ fn sanitize_image_name(raw: &str) -> Option<String> {
     (!cleaned.is_empty()).then_some(cleaned)
 }
 
+fn sanitize_file_name(raw: &str) -> Option<String> {
+    let name = sanitize_image_name(raw)?;
+    let name = name.replace([':', '*', '?', '"', '<', '>', '|'], "_");
+    let name = name.trim_end_matches([' ', '.']);
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
 impl Descriptor {
+    pub fn is_file(&self) -> bool {
+        self.mime == "application/octet-stream"
+    }
+
     pub fn validate(&self) -> Result<(), String> {
-        if !supported_mime(&self.mime)
+        if (!supported_mime(&self.mime) && !self.is_file())
+            || (self.is_file()
+                && (self
+                    .name
+                    .as_deref()
+                    .is_none_or(|name| sanitize_file_name(name).as_deref() != Some(name))
+                    || self.width.is_some()
+                    || self.height.is_some()
+                    || self.preview.is_some()
+                    || self.view_once
+                    || self.size == 0))
             || !valid_hash(&self.hash)
             || !valid_hash(&self.original_hash)
             || (self.size != 0 && !(17..=MAX_CIPHER_BYTES).contains(&self.size))
@@ -349,6 +370,13 @@ impl Descriptor {
         if blossom::sha256_hex(&plain) != self.original_hash {
             return Err("Image hash does not match.".into());
         }
+        if self.is_file() {
+            let data = format!(
+                "data:application/octet-stream;base64,{}",
+                base64::engine::general_purpose::STANDARD.encode(plain.as_slice())
+            );
+            return Ok((plain, data));
+        }
         let image = crate::chat_image::from_bytes_with_limit(&plain, MAX_BYTES)?;
         if !image.starts_with(&format!("data:{};base64,", self.mime)) {
             return Err("Image type does not match.".into());
@@ -403,12 +431,20 @@ pub fn encrypt(data_url: &str) -> Result<(Descriptor, Vec<u8>), String> {
     }
     let (mime, bytes) = blossom::split_data_url(data_url).ok_or("Invalid image.")?;
     let bytes = Zeroizing::new(bytes);
-    if !supported_mime(&mime) {
-        return Err("Unsupported image type.".into());
+    if bytes.is_empty() || bytes.len() > MAX_BYTES {
+        return Err("Invalid attachment size (max 10 MiB).".into());
     }
-    crate::chat_image::from_bytes_with_limit(&bytes, MAX_BYTES)?;
-    let (width, height) =
-        discordia_image_policy::shown_size(&bytes).ok_or("Could not read image dimensions.")?;
+    let (width, height) = if mime == "application/octet-stream" {
+        (None, None)
+    } else {
+        if !supported_mime(&mime) {
+            return Err("Unsupported image type.".into());
+        }
+        crate::chat_image::from_bytes_with_limit(&bytes, MAX_BYTES)?;
+        let (width, height) =
+            discordia_image_policy::shown_size(&bytes).ok_or("Could not read image dimensions.")?;
+        (Some(width), Some(height))
+    };
     let mut key = Zeroizing::new([0u8; 32]);
     let mut nonce = [0u8; 12];
     rand::rngs::OsRng.fill_bytes(key.as_mut());
@@ -423,8 +459,8 @@ pub fn encrypt(data_url: &str) -> Result<(Descriptor, Vec<u8>), String> {
             url: String::new(),
             mime,
             name: None,
-            width: Some(width),
-            height: Some(height),
+            width,
+            height,
             key: hex::encode(key.as_ref()),
             nonce: hex::encode(nonce),
             hash: blossom::sha256_hex(&ciphertext),
@@ -1141,20 +1177,31 @@ pub(super) fn prepare(secret: &secp256k1::SecretKey, input: PrepareImage) -> Res
     .map_err(|_| "Invalid image recipient.")?;
     public_url(&server)?;
     let (mut image, bytes) = encrypt(&data)?;
-    image.name = file_name.as_deref().and_then(sanitize_image_name);
-    image.view_once = view_once;
-    let preview_bytes = if let Some(preview) = preview_data_url.filter(|_| !view_once) {
-        let (mime, raw) = blossom::split_data_url(&preview).ok_or("Invalid image preview.")?;
-        if !matches!(mime.as_str(), "image/jpeg" | "image/png") {
-            return Err("Image previews must be static JPEG or PNG files.".into());
-        }
-        discordia_image_policy::validate_preview(&raw)?;
-        let (descriptor, ciphertext) = encrypt(&preview)?;
-        image.preview = Some(Box::new(descriptor));
-        Some(ciphertext)
+    image.name = if image.is_file() {
+        Some(
+            file_name
+                .as_deref()
+                .and_then(sanitize_file_name)
+                .unwrap_or_else(|| "attachment".into()),
+        )
     } else {
-        None
+        file_name.as_deref().and_then(sanitize_image_name)
     };
+    image.view_once = view_once && !image.is_file();
+    image.validate()?;
+    let preview_bytes =
+        if let Some(preview) = preview_data_url.filter(|_| !view_once && !image.is_file()) {
+            let (mime, raw) = blossom::split_data_url(&preview).ok_or("Invalid image preview.")?;
+            if !matches!(mime.as_str(), "image/jpeg" | "image/png") {
+                return Err("Image previews must be static JPEG or PNG files.".into());
+            }
+            discordia_image_policy::validate_preview(&raw)?;
+            let (descriptor, ciphertext) = encrypt(&preview)?;
+            image.preview = Some(Box::new(descriptor));
+            Some(ciphertext)
+        } else {
+            None
+        };
     let job = Job {
         id: uuid::Uuid::new_v4().to_string(),
         peer,
@@ -1609,6 +1656,28 @@ impl Queue {
 mod tests {
     use super::*;
     const PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+    #[test]
+    fn general_attachment_roundtrips_through_a_file_rumor() {
+        let bytes = b"%PDF-1.7\nexample";
+        let data = format!(
+            "data:application/octet-stream;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        );
+        let (mut file, mut ciphertext) = encrypt(&data).unwrap();
+        file.name = sanitize_file_name("../meeting:notes.pdf");
+        file.url = "https://files.example/notes".into();
+        let received =
+            Descriptor::parse(&file.rumor(&"a".repeat(64), &"b".repeat(64), None, 1)).unwrap();
+        assert!(received.is_file());
+        assert_eq!(received.name.as_deref(), Some("meeting_notes.pdf"));
+        assert_eq!(
+            received.decrypt_raw(&ciphertext).unwrap().0.as_slice(),
+            bytes
+        );
+        ciphertext[0] ^= 1;
+        assert!(received.decrypt_raw(&ciphertext).is_err());
+    }
 
     #[tokio::test]
     async fn rejected_preferred_file_server_reaches_the_configured_backup() {

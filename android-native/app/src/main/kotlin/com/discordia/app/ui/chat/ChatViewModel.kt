@@ -379,11 +379,17 @@ class ChatViewModel(
         viewModelScope.launch {
             val error = try {
                 val expired = file.expiresAtMillis?.let { it <= System.currentTimeMillis() } == true
-                val bytes = if (expired) null else core.originalMedia(file.media)
+                val dmId = file.media.takeIf { it.startsWith("dm-file:") }?.removePrefix("dm-file:")
+                val bytes = when {
+                    expired -> null
+                    dmId != null -> core.dmImage(dmId, original = true)
+                    else -> core.originalMedia(file.media)
+                }
+                val limit = if (dmId != null) 10 * 1024 * 1024 else MAX_GUILD_UPLOAD_BYTES
                 when {
                     expired -> "File expired"
                     bytes == null -> "The file is unavailable or expired."
-                    bytes.size.toLong() != file.bytes || bytes.size > MAX_GUILD_UPLOAD_BYTES -> "Invalid file size"
+                    bytes.size.toLong() != file.bytes || bytes.size > limit -> "Invalid file size"
                     else -> {
                         platform.saveDocument(file.name, bytes)
                         null

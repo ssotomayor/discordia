@@ -9,6 +9,77 @@ use crate::{
 use dioxus::prelude::*;
 
 #[component]
+pub(super) fn EncryptedFile(channel_id: Id, message_id: Id) -> Element {
+    let mut state = use_app_state();
+    let identity = use_context::<crate::identity::Identity>();
+    let nostr = use_context::<NostrTx>();
+    let mut busy = use_signal(|| false);
+    let mut error = use_signal(|| None::<String>);
+    let allowed = crate::dm_image_view::allowed(&state.read(), channel_id);
+    let Some(file) = state.read().dm_images.get(&message_id).cloned() else {
+        return rsx! {};
+    };
+    let uploading = file.is_upload();
+    let status = file.status().clone();
+    let descriptor = file.descriptor;
+    let name = descriptor
+        .name
+        .clone()
+        .unwrap_or_else(|| "attachment".into());
+    let size = descriptor.size.saturating_sub(16).div_ceil(1024);
+    let retry = nostr.clone();
+    let can_save = allowed && !uploading && !descriptor.url.is_empty();
+    rsx! {
+        div { class: "dxf-file-card",
+            div { class: "dxf-file-info",
+                div { class: "dxf-file-name", "{name}" }
+                div { class: "dxf-file-meta", "{size} KiB" }
+            }
+            if can_save {
+                button { r#type: "button", disabled: busy(), title: crate::i18n::text("Save a copy to your computer", &[]),
+                    onclick: move |_| {
+                        if busy() { return; }
+                        let descriptor = descriptor.clone();
+                        let name = name.clone();
+                        let owner = identity.pubkey.clone();
+                        busy.set(true);
+                        error.set(None);
+                        spawn(async move {
+                            let result: Result<(), String> = async {
+                                #[cfg(not(target_os = "android"))]
+                                let Some(path) = crate::file_dialog::save_file(&name).await? else { return Ok(()); };
+                                let data = crate::nostr::dm_image::load_original(&owner, &descriptor).await?;
+                                let bytes = crate::chat_image::data_url_bytes(&data)?;
+                                #[cfg(target_os = "android")]
+                                crate::android::document(name, String::new(), Some(bytes)).await?;
+                                #[cfg(not(target_os = "android"))]
+                                tokio::task::spawn_blocking(move || super::chat_tools::save_download(&path, &bytes))
+                                    .await.map_err(|e| e.to_string())??;
+                                Ok(())
+                            }.await;
+                            error.set(result.err());
+                            busy.set(false);
+                        });
+                    },
+                    {crate::i18n::text("Download", &[])}
+                }
+            }
+            if status == Status::Uploading {
+                span { role: "status", {crate::i18n::text("Uploading encrypted file…", &[])} }
+            }
+            if let Status::UploadFailed(reason) = status {
+                span { {crate::i18n::message(&reason)} }
+                button { r#type: "button", onclick: move |_| crate::dm_image_view::retry(&mut state.write(), &retry, message_id), {crate::i18n::text("Retry", &[])} }
+            }
+            if uploading {
+                button { r#type: "button", onclick: move |_| nostr.send(NostrCmd::CancelImage { message_id }), {crate::i18n::text("Cancel", &[])} }
+            }
+            if let Some(reason) = error() { span { role: "alert", {crate::i18n::message(&reason)} } }
+        }
+    }
+}
+
+#[component]
 pub(super) fn EncryptedImage(channel_id: Id, message_id: Id) -> Element {
     let mut state = use_app_state();
     let identity = use_context::<crate::identity::Identity>();

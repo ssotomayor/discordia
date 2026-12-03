@@ -126,7 +126,7 @@ class MappingTest {
 
     @Test
     fun aDmPictureCarriesTheCoresStatusAndACallRowItsRecord() {
-        val picture = FfiDmImage(FfiDmImageStatus.WAITING, false, true, "p.png", 10u, 20u, false, false, null, null)
+        val picture = FfiDmImage(null, FfiDmImageStatus.WAITING, false, true, "p.png", 10u, 20u, false, false, null, null)
         val waiting = messageRow(row(dmImage = picture)).dmImage!!
         assertEquals(DmImageStatus.Waiting, waiting.status)
         assertNull(waiting.error)

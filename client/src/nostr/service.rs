@@ -395,7 +395,7 @@ pub fn spawn_nostr(
                         }
                         let prepared = tokio::task::spawn_blocking(move || {
                             // `prepare` drops a view-once picture's preview, so none is made.
-                            let preview_data_url = (!view_once)
+                            let preview_data_url = (!view_once && !data_url.starts_with("data:application/octet-stream;"))
                                 .then(|| crate::chat_image::preview_data_url(&data_url).ok().flatten())
                                 .flatten();
                             super::dm_image::prepare(
@@ -1531,7 +1531,11 @@ fn show_image_job(
         id: job.id.clone(),
         author: owner.into(),
         peer: job.peer.clone(),
-        content: super::nip17::IMAGE_PLACEHOLDER.into(),
+        content: if job.image.is_file() {
+            super::nip17::FILE_PLACEHOLDER.into()
+        } else {
+            super::nip17::IMAGE_PLACEHOLDER.into()
+        },
         created_at: job.created_at,
         reply_to: job.reply_to.clone(),
         emoji: Vec::new(),
