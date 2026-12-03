@@ -14,7 +14,9 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.discordia.app.media.LocalPictures
 import com.discordia.app.nav.BackStack
@@ -23,6 +25,9 @@ import com.discordia.app.platform.ActivityHost
 import com.discordia.app.ui.AppRoot
 import com.discordia.app.ui.AppViewModel
 import com.discordia.app.ui.identity.IdentitySetupViewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity(), ActivityHost {
     private val backStack = BackStack()
@@ -64,13 +69,16 @@ class MainActivity : ComponentActivity(), ActivityHost {
         onBackPressedDispatcher.addCallback(this, back)
         backStack.onChange = { syncBack() }
         syncBack()
+        startOverOnAccountChange()
 
         setContent {
             val vm: AppViewModel = viewModel(factory = AppViewModel.Factory)
             val setup: IdentitySetupViewModel = viewModel(factory = AppViewModel.Factory)
             val catalog by app.catalog.catalog.collectAsStateWithLifecycle()
+            val account by app.core.activeIdentity.collectAsStateWithLifecycle()
             CompositionLocalProvider(LocalBackStack provides backStack, LocalPictures provides app.pictures.loader) {
-                AppRoot(vm, setup, catalog)
+                // Saved screen state is the account's too: another account restores none of it.
+                key(account?.pubkey) { AppRoot(vm, setup, catalog) }
             }
         }
     }
@@ -94,6 +102,20 @@ class MainActivity : ComponentActivity(), ActivityHost {
     override fun onDestroy() {
         app.platform.bridge.detach(this, finishing = isFinishing && !isChangingConfigurations)
         super.onDestroy()
+    }
+
+    /** Another account, or none, gets screens with nothing of the last one's (trap 6); the core stays. */
+    private fun startOverOnAccountChange() {
+        lifecycleScope.launch {
+            app.core.activeIdentity.map { it?.pubkey }.distinctUntilChanged().collect { account ->
+                val shown = app.shownAccount
+                app.shownAccount = account
+                if (shown != null && shown != account) {
+                    viewModelStore.clear()
+                    recreate()
+                }
+            }
+        }
     }
 
     // From Android 12 the system itself sends a root task back, so an idle callback can stand

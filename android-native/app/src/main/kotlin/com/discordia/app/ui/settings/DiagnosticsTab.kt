@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +34,11 @@ fun DiagnosticsTab(vm: SettingsViewModel) {
     SettingsBlurb(t("The only thing here that configures nothing: it measures."))
     CheckRow(t("Connection stats"), vm.showStats, vm::toggleStats, size = 11f)
     if (vm.showStats) {
+        // `ConnectionStats` polls only while it is mounted: leaving the tab or the dialog stops it.
+        DisposableEffect(vm) {
+            vm.core.setStatsPolling(true)
+            onDispose { vm.core.setStatsPolling(false) }
+        }
         val stats by vm.core.mediaStats.collectAsStateWithLifecycle()
         ConnectionStats(stats)
     }

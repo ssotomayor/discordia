@@ -86,21 +86,19 @@ fun AddGuildSheet(core: Core, onClose: () -> Unit) {
     val hub by remember(filter) { core.guildHub(filter) }.collectAsStateWithLifecycle()
     // Only a finish seen after an unfinished snapshot is this sheet's: the one before the reset is stale.
     var fresh by remember { mutableStateOf(false) }
-    LaunchedEffect(hub.finished) {
-        if (hub.finished == null) fresh = true else if (fresh) onClose()
-    }
     val scope = rememberCoroutineScope()
+    // Closing forgets the token, as the panel's unmount did; a running import refuses it.
+    val finish: () -> Unit = { scope.launch { if (core.closeDiscordImport()) onClose() } }
+    LaunchedEffect(hub.finished) {
+        if (hub.finished == null) fresh = true else if (fresh) finish()
+    }
     val discord by core.discordImport.collectAsStateWithLifecycle()
-    var discordOpened by rememberSaveable { mutableStateOf(false) }
+    // The panel mounts afresh each time its tab shows; a running import survives that.
     LaunchedEffect(tab) {
-        if (tab == HubTab.Discord && !discordOpened) {
-            core.openDiscordImport()
-            discordOpened = true
-        }
+        if (tab == HubTab.Discord) core.openDiscordImport()
     }
     val locked = hub.busy || discord.locked
-    // Closing forgets the token, as the panel's unmount did; a running import refuses it.
-    val close: () -> Unit = { if (!locked) scope.launch { if (core.closeDiscordImport()) onClose() } }
+    val close: () -> Unit = { if (!locked) finish() }
     BackEntry(BackPriority.OVERLAY, onBack = close)
     HubFrame(onDismiss = close) {
         Header(locked = locked, onClose = close)

@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -88,6 +89,8 @@ fun SettingsScreen(vm: SettingsViewModel, language: Language, onLanguage: (Langu
         marks.offsetOf(remedy)?.let { y -> scope.launch { scroll.animateScrollTo((y - lead).toInt().coerceAtLeast(0)) } }
     }
     BackEntry(BackPriority.SETTINGS, onBack = onClose)
+    // `show_stats` is the dialog's signal in Dioxus: it starts unticked each time the dialog opens.
+    DisposableEffect(vm) { onDispose { vm.toggleStats(false) } }
 
     Box(
         Modifier

@@ -130,12 +130,10 @@ class SettingsViewModel(val core: Core, val platform: Platform, private val save
 
     fun toggleStats(on: Boolean) {
         showStats = on
-        core.setStatsPolling(on)
     }
 
     override fun onCleared() {
         pending?.cancel()
-        if (showStats) core.setStatsPolling(false)
     }
 
     private companion object {

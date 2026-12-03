@@ -30,6 +30,9 @@ class DiscordiaApp : Application() {
 
     @Volatile private var started: Core? = null
 
+    /** The account the Activity's screens were built for, kept across its recreation. */
+    var shownAccount: String? = null
+
     val network: NetworkMonitor by lazy {
         NetworkMonitor(this) {
             events.onNetworkChanged()
