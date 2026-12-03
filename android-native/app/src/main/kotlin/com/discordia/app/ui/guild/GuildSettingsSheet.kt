@@ -102,7 +102,7 @@ fun GuildSettingsSheet(vm: GuildSettingsViewModel, guildId: String, onClose: () 
                     GuildTab.Access -> AccessPage(vm, settings, draft, info, toIndex)
                     GuildTab.Files -> FilesPage(vm, settings, draft, info, toIndex)
                     GuildTab.Moderation -> SectionPage(info.title, toIndex, subtitle = info.blurb) { ModerationTab(vm, settings) }
-                    GuildTab.Leveling -> SectionPage(info.title, toIndex, subtitle = info.blurb, bottom = { DraftSaveBar(vm) }) { LevelingTab(vm, settings, draft) }
+                    GuildTab.Leveling -> LevelingPage(vm, settings, draft, info, toIndex)
                     GuildTab.Roles -> SectionPage(info.title, toIndex, subtitle = info.blurb) { RolesTab(vm, settings) }
                     GuildTab.Emoji -> SectionPage(info.title, toIndex, subtitle = info.blurb) { EmojiTab(vm, settings) }
                     GuildTab.Soundboard -> SectionPage(info.title, toIndex, subtitle = info.blurb) { SoundsTab(vm, settings) }
@@ -349,6 +349,21 @@ private fun GuildSettingsDraft.withTier(index: Int, change: (TierDraft) -> TierD
 @Composable
 internal fun PageNote(text: String, modifier: Modifier = Modifier, color: Color = Ember.colors.textDim) {
     Text(text, color = color, fontSize = 12.sp, lineHeight = 17.sp, modifier = modifier)
+}
+
+/** A quiet accent action beside a section's label. */
+@Composable
+internal fun LabelAction(text: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .heightIn(min = TouchTarget)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = Ember.colors.accent, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 // The older sheets' pieces, which the server, agents and apps sheets still draw.
