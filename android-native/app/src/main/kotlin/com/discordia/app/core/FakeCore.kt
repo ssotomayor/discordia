@@ -312,6 +312,7 @@ class FakeCore private constructor(
     override val bookmarks: StateFlow<SavedMessages> = fakeChat.bookmarks
 
     private val tools = FakeTools(
+        scope,
         me = { activeFlow.value?.pubkey },
         operator = { sessionFlow.value?.isOperator == true },
         members = { workspace.members.value },

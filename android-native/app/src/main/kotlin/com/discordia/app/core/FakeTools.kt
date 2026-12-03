@@ -23,14 +23,18 @@ import java.io.File
 import java.time.LocalDate
 import java.util.Base64
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** [FakeCore]'s guild tools: file limits and events. */
+/** [FakeCore]'s guild tools: file limits, events, and the dice bot's commands and private answers. */
 internal class FakeTools(
+    private val scope: CoroutineScope,
     private val me: () -> String?,
     private val operator: () -> Boolean,
     private val members: () -> List<Member>,
