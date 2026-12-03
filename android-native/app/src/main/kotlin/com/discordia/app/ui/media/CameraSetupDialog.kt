@@ -77,6 +77,7 @@ fun CameraSetupDialog(vm: VoiceViewModel, openedFor: String, onClose: () -> Unit
     LaunchedEffect(device, height, fps) { vm.startPreview(device, height, fps) }
     DisposableEffect(Unit) { onDispose { vm.stopPreview() } }
     val ready = preview?.let { it.image != null && it.error == null } == true
+    val mirror = (cameras.firstOrNull { it.id == device } ?: cameras.firstOrNull())?.label == "Front camera"
     val close = {
         vm.stopPreview()
         onClose()
@@ -89,7 +90,7 @@ fun CameraSetupDialog(vm: VoiceViewModel, openedFor: String, onClose: () -> Unit
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            PreviewFrame(preview, ready)
+            PreviewFrame(preview, ready, mirror)
             Text(t("Only you can see this preview."), color = colors.textMuted, fontSize = 12.sp)
             Column {
                 FieldCaption(t("Camera"))
@@ -132,9 +133,8 @@ fun CameraSetupDialog(vm: VoiceViewModel, openedFor: String, onClose: () -> Unit
     }
 }
 
-/** 16:9 and black, mirrored like a mirror; a status until the first frame. */
 @Composable
-private fun PreviewFrame(preview: CameraPreview?, ready: Boolean) {
+private fun PreviewFrame(preview: CameraPreview?, ready: Boolean, mirror: Boolean) {
     val colors = Ember.colors
     val bytes = preview?.image
     var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -153,7 +153,7 @@ private fun PreviewFrame(preview: CameraPreview?, ready: Boolean) {
                 image,
                 contentDescription = t("Local camera preview"),
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = -1f },
+                modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = if (mirror) -1f else 1f },
             )
         }
         if (!ready) {

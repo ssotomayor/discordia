@@ -198,6 +198,18 @@ fn BrowserCameraBridge() -> Element {
 
 const SELF_CHROME: f64 = 32.0;
 
+fn mirror_camera_preview(_cameras: &[crate::state::CameraDevice], _device: Option<&str>) -> bool {
+    #[cfg(target_os = "android")]
+    {
+        _device
+            .and_then(|id| _cameras.iter().find(|camera| camera.id == id))
+            .or_else(|| _cameras.first())
+            .is_some_and(|camera| camera.label == "Front camera")
+    }
+    #[cfg(not(target_os = "android"))]
+    true
+}
+
 #[component]
 pub fn CameraSelfPreview() -> Element {
     let state = use_app_state();
@@ -235,6 +247,10 @@ pub fn CameraSelfPreview() -> Element {
     if !on() && !starting() {
         return rsx! { Fragment {} };
     }
+    let mirror = mirror_camera_preview(
+        &state.read().available_cameras,
+        settings.read().camera_device_id.as_deref(),
+    );
 
     rsx! {
         if drag().is_some() {
@@ -280,7 +296,7 @@ pub fn CameraSelfPreview() -> Element {
                     {crate::i18n::text("Stop", &[])}
                 }
             }
-            div { id: "camera-self", class: "flex-1 min-h-0 bg-black" }
+            div { id: "camera-self", class: "flex-1 min-h-0 bg-black", style: if mirror { "transform: scaleX(-1);" } else { "transform: none;" } }
             div {
                 class: "dxf-media-resize absolute right-0 bottom-0 w-3 h-3 cursor-nwse-resize",
                 onmousedown: move |e| {

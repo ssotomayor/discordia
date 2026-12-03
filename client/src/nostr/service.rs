@@ -758,7 +758,7 @@ pub fn spawn_nostr(
                 _ = delivery_tick.tick(), if outbox.queued() => {
                     for (id, wraps) in outbox.dispatch(std::time::Instant::now()) {
                         show(&mut state, &outbox, id);
-                        let delivery = senders.publish(wraps.theirs, routes.targets(&wraps.peer, &relays));
+                        let delivery = senders.publish_dm(wraps.theirs, routes.targets(&wraps.peer, &relays));
                         let result_tx = delivery_tx.clone();
                         pool.publish(wraps.ours);
                         spawn(async move {

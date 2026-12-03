@@ -669,8 +669,10 @@ class MainActivity : WryActivity() {
     private fun startCameraCapturer(slot: Int, device: String?, width: Int, height: Int, fps: Int): Boolean {
         return try {
             val enumerator = Camera2Enumerator(this)
-            val name = device?.takeIf { enumerator.deviceNames.contains(it) }
-                ?: enumerator.deviceNames.firstOrNull()
+            val names = enumerator.deviceNames
+            val name = device?.takeIf { it in names }
+                ?: names.firstOrNull { enumerator.isFrontFacing(it) }
+                ?: names.firstOrNull()
                 ?: return false
             val capturer = enumerator.createCapturer(name, cameraEvents(slot)) ?: return false
             cameraSlot = slot

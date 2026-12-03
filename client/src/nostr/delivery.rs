@@ -130,6 +130,7 @@ impl Senders {
                     message,
                 } = event
                 {
+                    let accepted = accepted || message.starts_with("duplicate:");
                     if !accepted {
                         eprintln!("[nostr] {relay}: rejected event {id} ({message})");
                     }
@@ -158,6 +159,32 @@ impl Senders {
             self.pool(url).publish(event.clone());
         }
         await_answers(answers, event.id, expected, ANSWER_DEADLINE)
+    }
+
+    pub fn publish_dm(
+        &mut self,
+        event: Event,
+        urls: Vec<String>,
+    ) -> impl Future<Output = Delivery> + use<> {
+        let expected: HashSet<String> = urls.into_iter().collect();
+        let pools: Vec<_> = expected.iter().map(|url| self.pool(url)).collect();
+        let has_targets = !pools.is_empty();
+        let answers = self.answers.clone();
+        retry_dm(
+            move || {
+                let receiver = answers.subscribe();
+                for pool in &pools {
+                    pool.publish(event.clone());
+                }
+                await_answers(
+                    receiver,
+                    event.id.clone(),
+                    expected.clone(),
+                    ANSWER_DEADLINE,
+                )
+            },
+            has_targets,
+        )
     }
 
     /// Publish a call signal to every relay, retrying each once, for as long
@@ -209,6 +236,24 @@ impl Senders {
             }
         }
     }
+}
+
+async fn retry_dm<F: Future<Output = Delivery>>(
+    mut attempt: impl FnMut() -> F,
+    has_targets: bool,
+) -> Delivery {
+    if !has_targets {
+        return Delivery::Failed;
+    }
+    for delay in [0, 2, 6] {
+        if delay != 0 {
+            tokio::time::sleep(Duration::from_secs(delay)).await;
+        }
+        if attempt().await == Delivery::Accepted {
+            return Delivery::Accepted;
+        }
+    }
+    Delivery::Failed
 }
 
 async fn await_answers(
@@ -328,6 +373,27 @@ pub async fn persist(pubkey: &str, outbox: &super::outbox::Outbox) -> Result<(),
 mod tests {
     use super::super::{event, nip17};
     use super::*;
+
+    #[tokio::test]
+    async fn dm_publication_retries_until_a_relay_accepts() {
+        let mut attempts = [Delivery::Failed, Delivery::Accepted].into_iter();
+        assert_eq!(
+            retry_dm(|| std::future::ready(attempts.next().unwrap()), true).await,
+            Delivery::Accepted
+        );
+
+        let mut attempts = 0;
+        let result = retry_dm(
+            || {
+                attempts += 1;
+                std::future::ready(Delivery::Failed)
+            },
+            true,
+        )
+        .await;
+        assert_eq!(result, Delivery::Failed);
+        assert_eq!(attempts, 3);
+    }
 
     #[test]
     fn known_inboxes_publish_without_the_discovery_delay() {
@@ -564,7 +630,7 @@ mod tests {
         let mut senders = Senders::new();
         assert_eq!(
             senders
-                .publish(event.clone(), vec![rejected, accepted])
+                .publish_dm(event.clone(), vec![rejected, accepted])
                 .await,
             Delivery::Accepted
         );

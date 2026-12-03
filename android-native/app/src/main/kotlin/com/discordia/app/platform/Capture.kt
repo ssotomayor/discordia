@@ -122,7 +122,10 @@ class Capturers(private val app: Application, private val platform: AndroidPlatf
 
     private fun openCamera(slot: Int, device: String?, width: Int, height: Int, fps: Int): Boolean = try {
         val enumerator = Camera2Enumerator(app)
-        val name = device?.takeIf { enumerator.deviceNames.contains(it) } ?: enumerator.deviceNames.firstOrNull()
+        val names = enumerator.deviceNames
+        val name = device?.takeIf { it in names }
+            ?: names.firstOrNull { enumerator.isFrontFacing(it) }
+            ?: names.firstOrNull()
         val capturer = name?.let { enumerator.createCapturer(it, cameraEvents(slot)) }
         if (capturer == null) {
             false
