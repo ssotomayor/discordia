@@ -6,9 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +28,13 @@ import com.discordia.app.model.GuildSettings
 import com.discordia.app.model.GuildSettingsDraft
 import com.discordia.app.model.JoinGate
 import com.discordia.app.model.TabInfo
+import com.discordia.app.theme.colorMix
+import com.discordia.app.ui.components.AppliesAtOnceTag
+import com.discordia.app.ui.components.CodeField
+import com.discordia.app.ui.components.FieldAction
+import com.discordia.app.ui.components.RadioList
+import com.discordia.app.ui.components.RadioOption
+import com.discordia.app.ui.components.SwitchRow
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.components.GroupedList
 import com.discordia.app.ui.components.GroupedRow
@@ -39,8 +44,6 @@ import com.discordia.app.ui.components.SectionLabel
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
 import com.discordia.app.ui.components.DxTextField
-import com.discordia.app.ui.settings.CheckRow
-import com.discordia.app.ui.settings.SelectField
 import com.discordia.app.ui.workspace.truncatePubkey
 
 /** Overview: the name, the description, the icon and the banner. */
@@ -92,62 +95,66 @@ internal fun OverviewPage(vm: GuildSettingsViewModel, settings: GuildSettings, d
 
 /** Access: Explore's visibility, the standing code, and what new members must do. */
 @Composable
-internal fun AccessTab(vm: GuildSettingsViewModel, settings: GuildSettings, draft: GuildSettingsDraft) {
+internal fun AccessPage(vm: GuildSettingsViewModel, settings: GuildSettings, draft: GuildSettingsDraft, info: TabInfo, onBack: () -> Unit) {
     val colors = Ember.colors
     var copied by rememberSaveable(settings.invite) { mutableStateOf(false) }
-    Section {
-        SectionLabel(t("Visibility"))
-        CheckRow(t("Private (invite-only)"), draft.`private`, { on -> vm.edit { it.copy(`private` = on) } })
-        Hint(t("Private guilds are hidden from the browse directory; people join with the invite code below."))
-    }
-    Section {
-        SectionLabel(t("Invite code"))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            val shape = RoundedCornerShape(4.dp)
-            Text(
-                settings.invite ?: "…",
-                color = colors.text,
-                fontFamily = MonoFamily,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).border(1.dp, colors.border, shape).padding(horizontal = 8.dp, vertical = 8.dp),
+    SectionPage(info.title, onBack, subtitle = info.blurb, bottom = { DraftSaveBar(vm) }) {
+        GroupedList {
+            SwitchRow(
+                title = t("Private (invite-only)"),
+                checked = draft.`private`,
+                onCheckedChange = { on -> vm.edit { it.copy(`private` = on) } },
+                subtitle = t("Private guilds are hidden from the browse directory; people join with the invite code below."),
+                minHeight = 64.dp,
             )
-            SmallAction(if (copied) t("Copied!") else t("Copy"), colors.accent, bordered = true, enabled = settings.invite != null) {
-                settings.invite?.let { copied = vm.copy(it) }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel(t("Invite code"), Modifier.weight(1f))
+                AppliesAtOnceTag(text = t("Rotate applies at once"))
             }
-            SmallAction(t("Rotate"), colors.warn, bordered = true) {
-                copied = false
-                vm.core.rotateInvite(settings.guildId)
+            CodeField(value = settings.invite ?: "…", onValueChange = {}, readOnly = true, mono = true, label = t("Invite code")) {
+                FieldAction(
+                    if (copied) DxIcons.Check else DxIcons.Copy,
+                    if (copied) t("Copied!") else t("Copy"),
+                    { settings.invite?.let { copied = vm.copy(it) } },
+                    enabled = settings.invite != null,
+                    tint = colors.accent,
+                )
+                FieldAction(DxIcons.Rotate, t("Rotate"), {
+                    copied = false
+                    vm.core.rotateInvite(settings.guildId)
+                })
             }
         }
-        Hint(t("Rotating takes effect at once — it is not held for the Save button."))
-    }
-    Section {
-        SectionLabel(t("Community safety"))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(t("New members must…"), color = colors.textMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-            val current = settings.gates.firstOrNull { it.gate == draft.gate }
-            SelectField(
-                t("New members must…"),
-                current?.label.orEmpty(),
-                settings.gates.map { it.gate to it.label },
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel(t("New members must…"))
+            RadioList(
+                settings.gates.map { RadioOption(it.gate, it.label.replaceFirstChar(Char::titlecase), it.hint) },
+                draft.gate,
                 { gate -> vm.edit { it.copy(gate = gate) } },
-                modifier = Modifier.weight(1f),
+            )
+            if (draft.gate == JoinGate.Rules) {
+                DxTextField(
+                    value = draft.rules,
+                    onValueChange = { typed -> if (typed.length <= settings.limits.rulesChars) vm.edit { it.copy(rules = typed) } },
+                    placeholder = t("Rules new members must accept…"),
+                    singleLine = false,
+                    minLines = 3,
+                )
+            }
+        }
+        GroupedList(border = colorMix(colors.danger, 0.35f, Color.Transparent, 0f), fill = Color.Transparent) {
+            SwitchRow(
+                title = t("Lockdown"),
+                checked = draft.panicMode,
+                onCheckedChange = { on -> vm.edit { it.copy(panicMode = on) } },
+                icon = DxIcons.Alert,
+                subtitle = t("Reject all new joins"),
+                danger = true,
+                minHeight = 60.dp,
             )
         }
-        if (draft.gate == JoinGate.Rules) {
-            DxTextField(
-                value = draft.rules,
-                onValueChange = { typed -> if (typed.length <= settings.limits.rulesChars) vm.edit { it.copy(rules = typed) } },
-                placeholder = t("Rules new members must accept…"),
-                singleLine = false,
-                minLines = 3,
-                fontSize = 13f,
-            )
-        }
-        settings.gates.firstOrNull { it.gate == draft.gate }?.let { Hint(it.hint) }
-        CheckRow(t("🚨 Lockdown — reject all new joins"), draft.panicMode, { on -> vm.edit { it.copy(panicMode = on) } })
     }
 }
 

@@ -98,7 +98,7 @@ fun GuildSettingsSheet(vm: GuildSettingsViewModel, guildId: String, onClose: () 
                 BackEntry(BackPriority.SETTINGS, onBack = toIndex)
                 when (info.tab) {
                     GuildTab.Overview -> OverviewPage(vm, settings, draft, info, toIndex)
-                    GuildTab.Access -> SectionPage(info.title, toIndex, subtitle = info.blurb, bottom = { DraftSaveBar(vm) }) { AccessTab(vm, settings, draft) }
+                    GuildTab.Access -> AccessPage(vm, settings, draft, info, toIndex)
                     GuildTab.Moderation -> SectionPage(info.title, toIndex, subtitle = info.blurb, bottom = { DraftSaveBar(vm) }) { ModerationTab(vm, settings, draft) }
                     GuildTab.Leveling -> SectionPage(info.title, toIndex, subtitle = info.blurb, bottom = { DraftSaveBar(vm) }) { LevelingTab(vm, settings, draft) }
                     GuildTab.Roles -> SectionPage(info.title, toIndex, subtitle = info.blurb) { RolesTab(vm, settings) }
