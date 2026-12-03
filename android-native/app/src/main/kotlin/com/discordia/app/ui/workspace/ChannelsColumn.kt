@@ -591,7 +591,7 @@ private fun DmRowItem(dm: DmRow, active: Boolean, onMenu: (Offset) -> Unit, onCl
                 .then(if (dm.muted) Modifier.semantics { contentDescription = "${dm.name}, $muted" } else Modifier),
         )
         val badge = countBadge(dm.unread)
-        if (badge is Badge.Count) CountPill(badge.text, colors.accent, Color(0xFF1A1206))
+        if (badge is Badge.Count) CountPill(badge.text, colors.accent, colors.onAccent)
     }
 }
 

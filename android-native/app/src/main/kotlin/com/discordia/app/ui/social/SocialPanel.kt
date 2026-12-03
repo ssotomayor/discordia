@@ -341,6 +341,6 @@ private fun UnreadBadge(count: Int) {
             .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(count.toString(), color = Color(0xFF1A1206), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+        Text(count.toString(), color = Ember.colors.onAccent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
     }
 }

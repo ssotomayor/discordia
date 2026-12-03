@@ -161,7 +161,7 @@ private fun PollOption(answer: PollAnswer, multiple: Boolean, locked: Boolean, o
                     .then(if (chosen) Modifier else Modifier.border(1.dp, colors.edgeStrong, CircleShape)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (chosen) Icon(DxIcons.Check, contentDescription = null, tint = Color(0xFF1A1206), modifier = Modifier.size(12.dp))
+                if (chosen) Icon(DxIcons.Check, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(12.dp))
             }
             Text(answer.text, color = colors.text, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
             Text("${answer.percent}% · ${answer.count}", color = colors.textMuted, fontSize = 11.sp)

@@ -21,6 +21,8 @@ data class EmberColors(
     val accent: Color,
     val accentSoft: Color,
     val accentStrong: Color,
+    /** Text and icons drawn on an accent fill. */
+    val onAccent: Color,
     val up: Color,
     val success: Color,
     val violet: Color,
@@ -55,6 +57,7 @@ data class EmberColors(
             accent = Color(0xFFE8933A),
             accentSoft = Color(0xFFE8933A).copy(alpha = 0.16f),
             accentStrong = Color(0xFFF5AB5C),
+            onAccent = Color(0xFF121110),
             up = Color(0xFF6DBF6A),
             success = Color(0xFF6DBF6A),
             violet = Color(0xFFB98CFF),

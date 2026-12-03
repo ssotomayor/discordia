@@ -64,7 +64,7 @@ fun CtaButton(text: String, enabled: Boolean, onClick: () -> Unit, modifier: Mod
     ) {
         Text(
             text = text,
-            color = if (enabled) Color(0xFF1A1206) else colors.textDim,
+            color = if (enabled) colors.onAccent else colors.textDim,
             fontSize = 14.sp,
             fontWeight = if (enabled) FontWeight.Bold else FontWeight.SemiBold,
             textAlign = TextAlign.Center,

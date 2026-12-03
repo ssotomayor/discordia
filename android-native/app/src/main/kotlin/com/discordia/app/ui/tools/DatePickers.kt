@@ -248,7 +248,7 @@ private fun DayCell(date: LocalDate, modifier: Modifier, selected: Boolean, toda
         Text(
             date.dayOfMonth.toString(),
             color = when {
-                selected -> Color(0xFF1A1206)
+                selected -> colors.onAccent
                 outside -> colors.textDim
                 else -> colors.text
             },
@@ -310,7 +310,7 @@ private fun TimeColumn(title: String, values: List<Int>, chosen: Int, onPick: (I
                 ) {
                     Text(
                         twoDigits(value),
-                        color = if (on) Color(0xFF1A1206) else colors.text,
+                        color = if (on) colors.onAccent else colors.text,
                         fontSize = 12.sp,
                         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                     )

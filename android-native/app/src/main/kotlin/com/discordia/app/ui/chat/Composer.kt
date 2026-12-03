@@ -396,7 +396,7 @@ private fun SendButton(onSend: () -> Unit) {
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(DxIcons.Send, contentDescription = null, tint = Color(0xFF1A1206), modifier = Modifier.size(16.dp))
+        Icon(DxIcons.Send, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(16.dp))
     }
 }
 

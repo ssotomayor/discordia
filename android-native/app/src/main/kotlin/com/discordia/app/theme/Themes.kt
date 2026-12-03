@@ -14,11 +14,12 @@ private fun palette(
     accent: Long, accentSoft: Color, accentStrong: Long,
     up: Long, violet: Long, amber: Long, danger: Long,
     panelSolid: Long = panel,
+    onAccent: Long = 0xFF121110,
 ) = EmberColors(
     bg = Color(bg), bg2 = Color(bg2), panelSolid = Color(panelSolid), panel = Color(panel), panel2 = Color(panel2),
     edge = edge, edgeStrong = edgeStrong, border = edge, borderStrong = edgeStrong,
     text = Color(text), textMuted = Color(textMuted), textDim = Color(textDim),
-    accent = Color(accent), accentSoft = accentSoft, accentStrong = Color(accentStrong),
+    accent = Color(accent), accentSoft = accentSoft, accentStrong = Color(accentStrong), onAccent = Color(onAccent),
     up = Color(up), success = Color(up), violet = Color(violet), amber = Color(amber), warn = Color(amber), danger = Color(danger),
 )
 
@@ -63,6 +64,7 @@ val THEMES: List<ThemeDef> = listOf(
             0xFF2A2320, 0xFF6B615A, 0xFFA99E92,
             0xFFE8730A, rgba(232, 115, 10, .12f), 0xFFC65F00,
             0xFF2F9E6A, 0xFF8B5CF6, 0xFFC77D1A, 0xFFC0392B,
+            onAccent = 0xFF2A2320,
         ),
         light = true,
     ),
