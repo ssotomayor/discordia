@@ -360,6 +360,7 @@ pub struct FileRef {
 /// `accepted` is whether its conversation is in my inbox, the only standing that loads.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct DmImage {
+    pub file_bytes: Option<u64>,
     pub status: super::social::DmImageStatus,
     pub mine: bool,
     pub accepted: bool,
@@ -1413,6 +1414,7 @@ fn dm_image(
         .map(|u| u.pubkey.as_str())
         .unwrap_or_default();
     DmImage {
+        file_bytes: d.is_file().then(|| d.size.saturating_sub(16) as u64),
         status: super::social::dm_image_status(image.status()),
         mine: m.author.pubkey == me,
         accepted: crate::dm_image_view::allowed(s, image.channel_id),

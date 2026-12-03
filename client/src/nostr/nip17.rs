@@ -53,6 +53,7 @@ pub struct ChatMessage {
 
 /// What an image message carries as text; the picture itself is in its tags.
 pub const IMAGE_PLACEHOLDER: &str = "[Encrypted image]";
+pub const FILE_PLACEHOLDER: &str = "[Encrypted file]";
 
 pub fn chat_rumor(
     from_pubkey: &str,
@@ -224,7 +225,11 @@ pub fn open_rumor(our_pubkey: &str, rumor: &Rumor) -> Result<ChatMessage, String
         author: rumor.pubkey.clone(),
         peer,
         content: if rumor.kind == super::dm_image::KIND {
-            IMAGE_PLACEHOLDER.into()
+            if rumor.tag("file-type") == Some("application/octet-stream") {
+                FILE_PLACEHOLDER.into()
+            } else {
+                IMAGE_PLACEHOLDER.into()
+            }
         } else {
             rumor.content.clone()
         },

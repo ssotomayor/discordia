@@ -437,7 +437,15 @@ private fun Body(row: MessageRow, customEmoji: Set<String>, zone: ZoneId, action
     if (row.pinned) Text(t("📌 Pinned"), color = colors.textDim, fontSize = 12.sp)
     row.attachment?.let { FileCard(it, zone, actions.downloadOf(it.media), actions.onDownload) }
     row.image?.let { ChatImage(it, actions.onImage) }
-    row.dmImage?.let { DmPicture(row, it, actions) }
+    row.dmImage?.let { image ->
+        val bytes = image.fileBytes
+        if (bytes == null || image.upload) {
+            DmPicture(row, image, actions)
+        } else if (image.accepted) {
+            val file = FileRef(image.name ?: "attachment", "dm-file:${row.id}", bytes, null)
+            FileCard(file, zone, actions.downloadOf(file.media), actions.onDownload)
+        }
+    }
     if (row.voiceInvite && row.voiceInviteCard != null) actions.voiceInvite(row)
     if (row.reactions.isNotEmpty()) Reactions(row, customEmoji, actions)
 }

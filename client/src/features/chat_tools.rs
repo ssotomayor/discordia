@@ -549,7 +549,7 @@ pub(super) fn FileAttachment(attachment: Attachment) -> Element {
 }
 
 #[cfg(not(target_os = "android"))]
-fn save_download(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+pub(super) fn save_download(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         let mut zone = path.as_os_str().to_owned();

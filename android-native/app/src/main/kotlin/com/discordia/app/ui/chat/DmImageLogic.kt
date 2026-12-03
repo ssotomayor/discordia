@@ -17,7 +17,7 @@ data class EncryptedLook(val text: DmImageText?, val action: StringKey?, val can
 
 fun encryptedLook(image: DmImage): EncryptedLook {
     val text = when (image.status) {
-        DmImageStatus.Uploading -> DmImageText.Key(StringKey("Uploading encrypted image…"))
+        DmImageStatus.Uploading -> DmImageText.Key(StringKey(if (image.fileBytes == null) "Uploading encrypted image…" else "Uploading encrypted file…"))
         DmImageStatus.Loading -> DmImageText.Key(StringKey("Loading encrypted image…"))
         DmImageStatus.Waiting -> DmImageText.Key(StringKey("Encrypted image — accept this conversation to load it."))
         DmImageStatus.Evicted -> DmImageText.Key(StringKey("Image ready to load."))

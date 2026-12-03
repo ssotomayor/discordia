@@ -47,4 +47,5 @@ data class DmImage(
     val name: String? = null,
     /** `pending_caption`: the text going out with my picture, drawn dimmed until it has. */
     val pendingCaption: String? = null,
+    val fileBytes: Long? = null,
 )

@@ -40,8 +40,7 @@ data class ChatWindow(
     /** `!is_dm && server_polls`: the attach menu's Poll item. */
     val polls: Boolean = false,
 ) {
-    /** `file_guild`: the attach menu's File item has the stickers' condition. */
-    val files: Boolean get() = stickers
+    val files: Boolean get() = isDm || stickers
 }
 
 @Immutable
