@@ -189,7 +189,7 @@ private fun FoundKeyCard(identity: FoundIdentity, vm: IdentitySetupViewModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Avatar(null, identity.displayName, size = 52.dp, fontSize = 20f)
+            Avatar(null, identity.displayName, size = 52.dp, fontSize = 20f, corner = 14.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(

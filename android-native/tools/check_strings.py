@@ -15,8 +15,6 @@ CATALOG = ROOT / "client/locales/messages.json"
 # Shown untranslated by the Dioxus client too; drop an entry once the catalog has its key.
 UNTRANSLATED = {
     "Offline — {0}": "members.rs formats the offline heading with format!, not text()",
-    "Direct": "home.rs passes the Social tab chips' labels as plain strings",
-    "Friends": "home.rs passes the Social tab chips' labels as plain strings",
 }
 
 LITERAL = r'"((?:[^"\\]|\\.)*)"'

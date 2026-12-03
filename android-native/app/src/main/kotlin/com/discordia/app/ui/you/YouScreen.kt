@@ -124,7 +124,7 @@ fun YouScreen(vm: AppViewModel, identity: Identity, connected: Boolean, onOpenSe
                         GroupedRow(
                             t("File servers"),
                             icon = DxIcons.Image,
-                            subtitle = t("Emoji in DMs · encrypted DM images"),
+                            subtitle = t("Saved emoji · emoji in DMs · encrypted DM images"),
                             onClick = { fileServers = true },
                         ) { RowChevron() }
                         keyFile?.let { path ->

@@ -56,6 +56,7 @@ import com.discordia.app.ui.components.RadioList
 import com.discordia.app.ui.components.RadioOption
 import com.discordia.app.ui.components.SectionLabel
 import com.discordia.app.ui.components.ToneButton
+import com.discordia.app.ui.profile.SavedEmojiSection
 import com.discordia.app.ui.components.TouchTarget
 import kotlinx.coroutines.launch
 
@@ -64,7 +65,7 @@ import kotlinx.coroutines.launch
 internal fun FileServersPage(core: Core, onBack: () -> Unit) {
     val servers by core.blobServers.collectAsStateWithLifecycle()
     FullPage {
-        PageHeader(t("File servers"), onBack, subtitle = t("Emoji in DMs · encrypted DM images"))
+        PageHeader(t("File servers"), onBack, subtitle = t("Saved emoji · emoji in DMs · encrypted DM images"))
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -73,6 +74,7 @@ internal fun FileServersPage(core: Core, onBack: () -> Unit) {
                 Modifier.widthIn(max = 706.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
+                SavedEmojiSection(core)
                 EmojiServer(servers, core::setEmojiServer, core::addEmojiServer, core::removeBlobServer)
                 DmFileServer(servers, core::setDmFileServer, core::addDmFileServer)
             }

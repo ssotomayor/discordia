@@ -68,4 +68,13 @@ class SocialLogicTest {
 
     @Test
     fun theTimeIsTheHourAndMinute() = assertEquals("09:05", clockTime(9 * 3_600_000L + 5 * 60_000L, ZoneOffset.UTC))
+
+    @Test
+    fun onlySomethingShapedLikeAKeyEarnsTheKeysError() {
+        assertTrue(looksLikeKey("npub1qqqsyqcyq5rqwzqfpg9scrgwpugpzysn"))
+        assertTrue(looksLikeKey("a".repeat(64)))
+        assertFalse(looksLikeKey("ana"))
+        assertFalse(looksLikeKey("g".repeat(64)))
+        assertFalse(looksLikeKey("a".repeat(63)))
+    }
 }

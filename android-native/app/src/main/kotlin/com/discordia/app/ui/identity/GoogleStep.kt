@@ -103,7 +103,7 @@ private fun BackupRow(backup: BackupSummary, onClick: () -> Unit) {
         subtitle = "#" + Fingerprint.discriminator(backup.pubkey),
         minHeight = 60.dp,
         onClick = onClick,
-        leading = { Avatar(null, backup.displayName, size = 36.dp, fontSize = 15f) },
+        leading = { Avatar(null, backup.displayName, size = 36.dp, fontSize = 15f, corner = 10.dp) },
     ) {
         if (backup.protected) {
             Icon(DxIcons.Lock, contentDescription = null, tint = colors.textDim, modifier = Modifier.size(14.dp))

@@ -137,7 +137,7 @@ private fun CardColumn(
         ) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Box(Modifier.clip(RoundedCornerShape(20.dp)).background(surface).padding(4.dp)) {
-                    Avatar(card.avatar, card.name, size = 64.dp, modifier = Modifier.clip(RoundedCornerShape(16.dp)), fontSize = 26f)
+                    Avatar(card.avatar, card.name, size = 64.dp, fontSize = 26f, corner = 16.dp)
                 }
                 Box(Modifier.weight(1f))
                 VerifiedChip(Modifier.padding(bottom = 4.dp))

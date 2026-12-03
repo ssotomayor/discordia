@@ -104,6 +104,7 @@ fun AppShell(vm: AppViewModel, identity: Identity, session: Session?, onOpenSett
     val profile: ProfileViewModel = viewModel(factory = AppViewModel.Factory)
     val core = vm.core
     val dms by core.dms.collectAsStateWithLifecycle()
+    val relays by vm.relays.collectAsStateWithLifecycle()
     val status by vm.connection.collectAsStateWithLifecycle()
     val guilds by vm.guilds.collectAsStateWithLifecycle()
     val opened by core.dmNotificationOpen.collectAsStateWithLifecycle()
@@ -179,7 +180,7 @@ fun AppShell(vm: AppViewModel, identity: Identity, session: Session?, onOpenSett
                                 WorkspaceScreen(vm, session, onOpenSettings = onOpenSettings, onDeep = { serverPageDeep = it })
                             }
                         }
-                        ShellTab.Messages -> MessagesScreen(home, onLeave = { select(ShellTab.Servers) })
+                        ShellTab.Messages -> MessagesScreen(home, relays)
                         ShellTab.You -> YouScreen(vm, identity, connected, onOpenSettings = onOpenSettings)
                     }
                 }

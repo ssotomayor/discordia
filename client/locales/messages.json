@@ -2560,7 +2560,6 @@
   "connected": ["conectado", "conectado", "已连接", "接続済み"],
   "Your key": ["Tu clave", "Sua chave", "你的密钥", "あなたの鍵"],
   "File servers": ["Servidores de archivos", "Servidores de arquivos", "文件服务器", "ファイルサーバー"],
-  "Emoji in DMs · encrypted DM images": ["Emoji en MD · imágenes cifradas de MD", "Emoji em DMs · imagens criptografadas de DM", "私信中的表情 · 加密的私信图片", "DMの絵文字 · 暗号化されたDM画像"],
   "Emoji in DMs": ["Emoji en MD", "Emoji em DMs", "私信中的表情", "DMの絵文字"],
   "Sign out": ["Cerrar sesión", "Sair da conta", "退出登录", "サインアウト"],
   "Shown only while you are not connected to a server. Disconnect to see it.": ["Solo se muestra cuando no estás conectado a un servidor. Desconéctate para verla.", "Só aparece quando você não está conectado a um servidor. Desconecte para ver.", "仅在未连接服务器时显示。请先断开连接再查看。", "サーバーに接続していないときだけ表示されます。確認するには切断してください。"],
@@ -2612,5 +2611,8 @@
   "Yours, from any channel": ["Tuyos, de cualquier canal", "Seus, de qualquer canal", "你保存的，来自任意频道", "あなたが保存したもの（どのチャンネルからでも）"],
   "Upload sizes, how long things are kept": ["Tamaños de subida y cuánto se conserva todo", "Tamanhos de envio e por quanto tempo tudo é mantido", "上传大小与保留时长", "アップロードサイズと保存期間"],
   "Add emoji": ["Añadir emoji", "Adicionar emoji", "添加表情", "絵文字を追加"],
-  "PNG, JPEG, GIF or WebP · up to {0} KB": ["PNG, JPEG, GIF o WebP · hasta {0} KB", "PNG, JPEG, GIF ou WebP · até {0} KB", "PNG、JPEG、GIF 或 WebP · 最大 {0} KB", "PNG、JPEG、GIF、WebP · 最大 {0} KB"]
+  "PNG, JPEG, GIF or WebP · up to {0} KB": ["PNG, JPEG, GIF o WebP · hasta {0} KB", "PNG, JPEG, GIF ou WebP · até {0} KB", "PNG、JPEG、GIF 或 WebP · 最大 {0} KB", "PNG、JPEG、GIF、WebP · 最大 {0} KB"],
+  "Chats": ["Chats", "Conversas", "聊天", "チャット"],
+  "Friends": ["Amigos", "Amigos", "好友", "フレンド"],
+  "Saved emoji · emoji in DMs · encrypted DM images": ["Emoji guardados · emoji en MD · imágenes cifradas de MD", "Emoji salvos · emoji em DMs · imagens criptografadas de DM", "已保存的表情 · 私信中的表情 · 加密的私信图片", "保存した絵文字 · DMの絵文字 · 暗号化されたDM画像"]
 }
