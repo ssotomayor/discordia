@@ -1,5 +1,6 @@
 package com.discordia.app.ui.media
 
+import com.discordia.app.ui.components.CoversChrome
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -275,6 +276,7 @@ fun StreamViewers(names: List<String>, tint: Color) {
 fun FullscreenStream(vm: VoiceViewModel, tiles: List<VideoTile>) {
     val view = vm.streamView as? InlineView.Fullscreen ?: return
     val tile = tiles.firstOrNull { it.kind == VideoKind.Screen && it.pubkey == view.sharer && it.watching } ?: return
+    CoversChrome()
     StreamTile(vm, tile, multiple = false, fullscreen = true, modifier = Modifier.fillMaxSize())
 }
 
