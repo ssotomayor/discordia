@@ -89,9 +89,10 @@ fun GuildSettingsSheet(vm: GuildSettingsViewModel, guildId: String, onClose: () 
         if (settings == null || draft == null) {
             FullPage { PageHeader(t("Guild settings"), onClose, backIcon = DxIcons.Close, backLabel = t("Close")) }
         } else {
-            val info = settings.tabs.firstOrNull { it.tab == shownPage(settings.tabs.map(TabInfo::tab), vm.tab) }
+            val pages = pagesOf(settings)
+            val info = pages.firstOrNull { it.tab == shownPage(pages.map(TabInfo::tab), vm.tab) }
             if (info == null) {
-                IndexPage(vm, settings, draft, onClose)
+                IndexPage(vm, settings, draft, pages, onClose)
             } else {
                 val toIndex = { vm.showTab(null) }
                 // Composed after the sheet's own, so among equals Back leaves the page before the sheet.
@@ -99,7 +100,8 @@ fun GuildSettingsSheet(vm: GuildSettingsViewModel, guildId: String, onClose: () 
                 when (info.tab) {
                     GuildTab.Overview -> OverviewPage(vm, settings, draft, info, toIndex)
                     GuildTab.Access -> AccessPage(vm, settings, draft, info, toIndex)
-                    GuildTab.Moderation -> SectionPage(info.title, toIndex, subtitle = info.blurb, bottom = { DraftSaveBar(vm) }) { ModerationTab(vm, settings, draft) }
+                    GuildTab.Files -> FilesPage(vm, settings, draft, info, toIndex)
+                    GuildTab.Moderation -> SectionPage(info.title, toIndex, subtitle = info.blurb) { ModerationTab(vm, settings) }
                     GuildTab.Leveling -> SectionPage(info.title, toIndex, subtitle = info.blurb, bottom = { DraftSaveBar(vm) }) { LevelingTab(vm, settings, draft) }
                     GuildTab.Roles -> SectionPage(info.title, toIndex, subtitle = info.blurb) { RolesTab(vm, settings) }
                     GuildTab.Emoji -> SectionPage(info.title, toIndex, subtitle = info.blurb) { EmojiTab(vm, settings) }
@@ -113,9 +115,15 @@ fun GuildSettingsSheet(vm: GuildSettingsViewModel, guildId: String, onClose: () 
     }
 }
 
+/** The pages I may open: the core's, and Files & retention, which the core does not list. */
+@Composable
+private fun pagesOf(settings: GuildSettings): List<TabInfo> =
+    withFilesPage(settings.tabs, TabInfo(GuildTab.Files, t("Files & retention"), t("Upload sizes, and how long things are kept.")), settings.can.manage)
+
 internal fun iconOf(tab: GuildTab): ImageVector = when (tab) {
     GuildTab.Overview -> DxIcons.Gear
     GuildTab.Access -> DxIcons.Shield
+    GuildTab.Files -> DxIcons.Folder
     GuildTab.Moderation -> DxIcons.UserX
     GuildTab.Leveling -> DxIcons.Award
     GuildTab.Roles -> DxIcons.Users
@@ -125,9 +133,9 @@ internal fun iconOf(tab: GuildTab): ImageVector = when (tab) {
 
 /** The way in: the guild as it will look, then a row per section saying where it stands. */
 @Composable
-private fun IndexPage(vm: GuildSettingsViewModel, settings: GuildSettings, draft: GuildSettingsDraft, onClose: () -> Unit) {
+private fun IndexPage(vm: GuildSettingsViewModel, settings: GuildSettings, draft: GuildSettingsDraft, pages: List<TabInfo>, onClose: () -> Unit) {
     val colors = Ember.colors
-    val unsaved = vm.changes.unsaved
+    val unsaved = vm.unsaved
     val dotLabel = t("Unsaved changes here")
     FullPage {
         PageHeader(t("Guild settings"), onClose, subtitle = settings.name, backIcon = DxIcons.Close, backLabel = t("Close"))
@@ -137,12 +145,12 @@ private fun IndexPage(vm: GuildSettingsViewModel, settings: GuildSettings, draft
         ) {
             GuildPreview(draft)
             GroupedList(dividerInset = 49.dp) {
-                for (info in settings.tabs) {
+                for (info in pages) {
                     key(info.tab) {
                         GroupedRow(
                             title = info.title,
                             icon = iconOf(info.tab),
-                            subtitle = summaryOf(info.tab, settings, draft),
+                            subtitle = summaryOf(info.tab, settings, draft, vm.limitsForm),
                             minHeight = 60.dp,
                             onClick = { vm.showTab(info.tab) },
                         ) {
@@ -161,7 +169,7 @@ private fun IndexPage(vm: GuildSettingsViewModel, settings: GuildSettings, draft
 
 /** A section's row on the index: what the draft holds now, in a line. */
 @Composable
-private fun summaryOf(tab: GuildTab, settings: GuildSettings, draft: GuildSettingsDraft): String {
+private fun summaryOf(tab: GuildTab, settings: GuildSettings, draft: GuildSettingsDraft, limits: FilesForm?): String {
     val i18n = LocalI18n.current
     return when (tab) {
         GuildTab.Overview -> t("Name, description, icon, banner")
@@ -169,6 +177,10 @@ private fun summaryOf(tab: GuildTab, settings: GuildSettings, draft: GuildSettin
             if (draft.`private`) t("Private") else t("Public"),
             settings.gates.firstOrNull { it.gate == draft.gate }?.label,
             if (draft.panicMode) t("Lockdown") else null,
+        ).joinToString(" · ")
+        GuildTab.Files -> listOfNotNull(
+            limits?.let { t("Chat {0} MB", it.filesMb) },
+            (draft.retention.ifBlank { null } ?: settings.limits.retentionCap?.toString())?.let { t("messages kept {0} days", it) } ?: t("messages kept forever"),
         ).joinToString(" · ")
         GuildTab.Moderation -> listOfNotNull(
             when {

@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -158,25 +155,10 @@ internal fun AccessPage(vm: GuildSettingsViewModel, settings: GuildSettings, dra
     }
 }
 
-/** Moderation: retention, the bans for whoever may lift them, and the newest of the audit log. */
+/** Moderation: the bans for whoever may lift them, and the newest of the audit log. */
 @Composable
-internal fun ModerationTab(vm: GuildSettingsViewModel, settings: GuildSettings, draft: GuildSettingsDraft) {
+internal fun ModerationTab(vm: GuildSettingsViewModel, settings: GuildSettings) {
     val colors = Ember.colors
-    Section {
-        SectionLabel(t("Message retention"))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            DxTextField(
-                value = draft.retention,
-                onValueChange = { typed -> vm.edit { it.copy(retention = typed.filter(Char::isDigit).take(4)) } },
-                placeholder = settings.limits.retentionCap?.toString() ?: t("forever"),
-                fontSize = 13f,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.width(96.dp),
-            )
-            Text(t("days"), color = colors.textMuted, fontSize = 12.sp)
-        }
-        Hint(settings.retentionHint)
-    }
     if (settings.can.ban) {
         Section {
             SectionLabel(t("Bans"))
