@@ -361,7 +361,7 @@ pub fn spawn_nostr(
                     }
                 }
             }
-            images.pump(secret, &image_tx);
+            images.pump(secret, &settings.peek().blob_servers, &image_tx);
             tokio::select! {
                 Some((key, result)) = image_rx.recv() => {
                     if !images.jobs.contains_key(&key) { continue; }
