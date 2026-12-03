@@ -67,17 +67,19 @@ class HomeViewModel(val core: Core, private val platform: Platform, private val 
 
     fun enter(host: Listed) = launchConnect { core.joinByCode(host.host.shortcode, host.rendezvous) }
 
-    fun submit() {
+    /** The code field's arrow: asked of the rendezvous it was picked from, else of every one. */
+    fun submitCode() {
         val rendezvous = core.rendezvousServers.value
-        when (joinBy(address, code, rendezvous)) {
-            JoinBy.Url -> launchConnect { core.connectAddress(address.trim()) }
-            JoinBy.Code -> {
-                val typed = code.trim()
-                val through = codeRendezvous(typed, picked, rendezvous)
-                launchConnect(lookup = through == null) { core.joinByCode(typed, through) }
-            }
-            JoinBy.Nothing -> Unit
-        }
+        if (joinBy("", code, rendezvous) != JoinBy.Code) return
+        val typed = code.trim()
+        val through = codeRendezvous(typed, picked, rendezvous)
+        launchConnect(lookup = through == null) { core.joinByCode(typed, through) }
+    }
+
+    /** Advanced's address, straight to a gateway. */
+    fun submitAddress() {
+        if (joinBy(address, "", emptyList()) != JoinBy.Url) return
+        launchConnect { core.connectAddress(address.trim()) }
     }
 
     fun reconnect() {

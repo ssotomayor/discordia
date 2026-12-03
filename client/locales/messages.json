@@ -2536,7 +2536,13 @@
   "{0} ban": ["{0} expulsión permanente", "{0} banimento", "{0} 个封禁", "BAN {0} 件"],
   "{0} bans": ["{0} expulsiones permanentes", "{0} banimentos", "{0} 个封禁", "BAN {0} 件"],
   "On": ["Activado", "Ativado", "开启", "オン"],
-  "{0} rank": ["{0} rango", "{0} patente", "{0} 个等级", "ランク {0} 個"],
-  "{0} ranks": ["{0} rangos", "{0} patentes", "{0} 个等级", "ランク {0} 個"],
-  "{0} of {1} sounds": ["{0} de {1} sonidos", "{0} de {1} sons", "{0}/{1} 个音效", "サウンド {0}/{1} 件"]
+  "{0} rank": ["{0} rango", "{0} classificação", "{0} 个等级", "ランク {0} 個"],
+  "{0} ranks": ["{0} rangos", "{0} classificações", "{0} 个等级", "ランク {0} 個"],
+  "{0} of {1} sounds": ["{0} de {1} sonidos", "{0} de {1} sons", "{0}/{1} 个音效", "サウンド {0}/{1} 件"],
+  "Type or paste the words from Discordia or any other Nostr wallet.": ["Escribe o pega las palabras de Discordia o de cualquier otra billetera Nostr.", "Digite ou cole as palavras do Discordia ou de qualquer outra carteira Nostr.", "输入或粘贴来自 Discordia 或其他任何 Nostr 钱包的单词。", "Discordia やほかの Nostr ウォレットの単語を入力するか貼り付けてください。"],
+  "Recovery phrase · {0} / {1}": ["Frase de recuperación · {0} / {1}", "Frase de recuperação · {0} / {1}", "恢复短语 · {0} / {1}", "復元フレーズ · {0} / {1}"],
+  "Paste all": ["Pegar todo", "Colar tudo", "全部粘贴", "すべて貼り付け"],
+  "Word {0}": ["Palabra {0}", "Palavra {0}", "第 {0} 个单词", "{0} 番目の単語"],
+  "The words are hidden from the keyboard's suggestions and history.": ["El teclado no guarda estas palabras ni las sugiere.", "O teclado não guarda nem sugere estas palavras.", "键盘不会记录这些单词，也不会给出联想。", "これらの単語はキーボードの予測変換や履歴には残りません。"],
+  "Restore key": ["Restaurar clave", "Restaurar chave", "恢复密钥", "鍵を復元"]
 }
