@@ -28,6 +28,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -91,7 +93,7 @@ private enum class ListView { Chats, Friends }
  * conversation first (`SOCIAL_CHAT`), then the tab (`SCREEN`, in the shell).
  */
 @Composable
-fun MessagesScreen(home: HomeViewModel, relays: RelayCount, modifier: Modifier = Modifier) {
+fun MessagesScreen(home: HomeViewModel, relays: RelayCount, onConversation: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val core = home.core
     val chatVm: ChatViewModel = viewModel(factory = AppViewModel.Factory)
     val calls: CallViewModel = viewModel(factory = AppViewModel.Factory)
@@ -104,7 +106,10 @@ fun MessagesScreen(home: HomeViewModel, relays: RelayCount, modifier: Modifier =
     var origin by remember { mutableStateOf(Offset.Zero) }
     val inChat = home.chat && selection.dmMode && selection.channelId != null
 
-    BackEntry(BackPriority.SOCIAL_CHAT, enabled = home.chat) { home.showChat(false) }
+    BackEntry(BackPriority.SOCIAL_CHAT, enabled = inChat) { home.showChat(false) }
+    // What is on screen, not what was asked for: a row's tap asks before the core has selected it.
+    LaunchedEffect(inChat) { onConversation(inChat) }
+    DisposableEffect(Unit) { onDispose { onConversation(false) } }
 
     Box(modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {

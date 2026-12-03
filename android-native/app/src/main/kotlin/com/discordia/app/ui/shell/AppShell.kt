@@ -116,6 +116,7 @@ fun AppShell(vm: AppViewModel, identity: Identity, session: Session?, onOpenSett
     val toast by core.errorToast.collectAsStateWithLifecycle()
     val holder = rememberSaveableStateHolder()
     var serverPageDeep by remember { mutableStateOf(false) }
+    var dmChatShown by remember { mutableStateOf(false) }
     var barHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
 
@@ -123,7 +124,7 @@ fun AppShell(vm: AppViewModel, identity: Identity, session: Session?, onOpenSett
     val connected = session != null
     val inWorkspace = tab == ShellTab.Servers && connected
     val chrome = remember { Chrome() }
-    val hidden = chrome.covers > 0 || tabsHidden(tab, connected, serverPageDeep, home.chat)
+    val hidden = chrome.covers > 0 || tabsHidden(tab, connected, serverPageDeep, dmChatShown)
 
     // The workspace has no DM list any more: entering it while a DM is selected returns to the guild.
     fun leaveDms() {
@@ -185,7 +186,7 @@ fun AppShell(vm: AppViewModel, identity: Identity, session: Session?, onOpenSett
                                     WorkspaceScreen(vm, session, onOpenSettings = onOpenSettings, onDeep = { serverPageDeep = it })
                                 }
                             }
-                            ShellTab.Messages -> MessagesScreen(home, relays)
+                            ShellTab.Messages -> MessagesScreen(home, relays, onConversation = { dmChatShown = it })
                             ShellTab.You -> YouScreen(vm, identity, connected, onOpenSettings = onOpenSettings)
                         }
                     }
