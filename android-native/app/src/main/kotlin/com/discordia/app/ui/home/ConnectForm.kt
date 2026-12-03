@@ -57,7 +57,7 @@ import com.discordia.app.model.LastSession
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
 import com.discordia.app.theme.colorMix
-import com.discordia.app.ui.components.CtaButton
+import com.discordia.app.ui.components.PrimaryButton
 import com.discordia.app.ui.components.Disclosure
 import com.discordia.app.ui.components.DxTextField
 import com.discordia.app.ui.components.TouchTarget
@@ -97,7 +97,7 @@ fun ConnectForm(vm: HomeViewModel, modifier: Modifier = Modifier) {
         AddressFold(vm.address, vm::editAddress)
         BrowseServers(vm, rendezvous)
         Column(Modifier.padding(top = 8.dp)) {
-            CtaButton(
+            PrimaryButton(
                 if (vm.lookingUp) t("Looking up the code…") else t("Connect →"),
                 enabled = !disabled,
                 onClick = vm::submit,

@@ -70,7 +70,7 @@ import com.discordia.app.ui.components.Avatar
 import com.discordia.app.ui.components.Picture
 import com.discordia.app.ui.components.PictureState
 import com.discordia.app.ui.components.Backdrop
-import com.discordia.app.ui.components.CtaButton
+import com.discordia.app.ui.components.PrimaryButton
 import com.discordia.app.ui.components.TouchTarget
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -233,7 +233,7 @@ fun ProfileCardBody(
             if (!embedded) commands()
             if (!card.isSelf) {
                 ContactButton(card.isContact, onContact)
-                if (!embedded) CtaButton(t("Message"), enabled = true, onClick = onMessage, modifier = Modifier.padding(top = 8.dp))
+                if (!embedded) PrimaryButton(t("Message"), enabled = true, onClick = onMessage, modifier = Modifier.padding(top = 8.dp))
             }
         }
     }

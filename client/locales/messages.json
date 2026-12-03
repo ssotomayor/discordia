@@ -2477,5 +2477,8 @@
   "Only this server's operator can do that.": ["Solo el operador de este servidor puede hacer eso.", "Só o operador deste servidor pode fazer isso.", "只有此服务器的运营者可以这样做。", "それができるのはこのサーバーの運営者だけです。"],
   "This server has no address an agent could connect to.": ["Este servidor no tiene una dirección a la que un agente pueda conectarse.", "Este servidor não tem um endereço ao qual um agente possa se conectar.", "此服务器没有智能体可以连接的地址。", "このサーバーにはエージェントが接続できるアドレスがありません。"],
   "The server has not sent its settings yet.": ["El servidor aún no ha enviado su configuración.", "O servidor ainda não enviou suas configurações.", "服务器尚未发送其设置。", "サーバーはまだ設定を送信していません。"],
-  "That deletes older messages. Confirm to save.": ["Eso elimina los mensajes más antiguos. Confirma para guardar.", "Isso apaga as mensagens mais antigas. Confirme para salvar.", "这会删除较早的消息。请确认以保存。", "古いメッセージが削除されます。保存するには確認してください。"]
+  "That deletes older messages. Confirm to save.": ["Eso elimina los mensajes más antiguos. Confirma para guardar.", "Isso apaga as mensagens mais antigas. Confirme para salvar.", "这会删除较早的消息。请确认以保存。", "古いメッセージが削除されます。保存するには確認してください。"],
+  "Applies at once": ["Se aplica al instante", "Aplica na hora", "立即生效", "すぐに適用"],
+  "{0} unsaved change": ["{0} cambio sin guardar", "{0} alteração não salva", "{0} 项未保存的更改", "未保存の変更 {0} 件"],
+  "{0} unsaved changes": ["{0} cambios sin guardar", "{0} alterações não salvas", "{0} 项未保存的更改", "未保存の変更 {0} 件"]
 }

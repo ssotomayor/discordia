@@ -62,7 +62,7 @@ import com.discordia.app.theme.DisplayTracking
 import com.discordia.app.theme.Ember
 import com.discordia.app.ui.appearance.AccentPalette
 import com.discordia.app.ui.components.Backdrop
-import com.discordia.app.ui.components.CtaButton
+import com.discordia.app.ui.components.PrimaryButton
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.components.IconAction
 import com.discordia.app.ui.components.TouchTarget
@@ -232,7 +232,7 @@ private fun Footer(vm: GuildSettingsViewModel, onClose: () -> Unit) {
             status?.let { Text(it, color = if (failure != null) colors.danger else colors.textDim, fontSize = 11.sp) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlineButton(if (changes.dirty) t("Discard") else t("Close"), onClose, color = colors.textMuted)
-                CtaButton(t("Save changes"), enabled = changes.dirty && !changes.nameEmpty, onClick = vm::save, modifier = Modifier.weight(1f))
+                PrimaryButton(t("Save changes"), enabled = changes.dirty && !changes.nameEmpty, onClick = vm::save, modifier = Modifier.weight(1f))
             }
         }
     }

@@ -48,7 +48,7 @@ import com.discordia.app.nav.BackEntry
 import com.discordia.app.nav.BackPriority
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
-import com.discordia.app.ui.components.CtaButton
+import com.discordia.app.ui.components.PrimaryButton
 import com.discordia.app.ui.components.DxTextField
 import com.discordia.app.ui.components.FullSheet
 import com.discordia.app.ui.components.TouchTarget
@@ -285,7 +285,7 @@ private fun Footer(vm: ServerSettingsViewModel) {
     }
     if (saveShown(vm.section, vm.changes.dirty)) {
         vm.error?.let { Text(i18n.message(it), color = colors.danger, fontSize = 12.sp) }
-        CtaButton(t("Save"), enabled = vm.changes.dirty && vm.confirm == null, onClick = vm::save)
+        PrimaryButton(t("Save"), enabled = vm.changes.dirty && vm.confirm == null, onClick = vm::save)
     }
 }
 

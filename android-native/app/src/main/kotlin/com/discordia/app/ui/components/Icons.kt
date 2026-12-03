@@ -283,6 +283,94 @@ object DxIcons {
         )
     }.build()
 
+    val ArrowLeft = stroke("arrow_left", "M19 12H5", "M12 19l-7-7 7-7")
+    val ArrowRight = stroke("arrow_right", "M5 12h14", "M12 5l7 7-7 7")
+    val ChevronRight = stroke("chevron_right", "M9 18l6-6-6-6")
+    val ChevronDown = stroke("chevron_down", "M6 9l6 6 6-6")
+    val ChevronUp = stroke("chevron_up", "M18 15l-6-6-6 6")
+    val MoreVertical = stroke(
+        "more_vertical",
+        "M11 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+        "M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+        "M11 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+    )
+    val Refresh = stroke("refresh", "M23 4v6h-6", "M20.49 15a9 9 0 1 1-2.12-9.36L23 10")
+    val Rotate = stroke("rotate", "M23 4v6h-6", "M1 20v-6h6", "M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15")
+    val Trash = stroke(
+        "trash",
+        "M3 6h18",
+        "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2",
+        "M10 11v6",
+        "M14 11v6",
+    )
+    val Edit = stroke("edit", "M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z")
+    val Lock = stroke("lock", "M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z", "M7 11V7a5 5 0 0 1 10 0v4")
+    val Key = stroke(
+        "key",
+        "M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4",
+    )
+    val Star = stroke("star", "M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z")
+    val BellOff = stroke(
+        "bell_off",
+        "M13.73 21a2 2 0 0 1-3.46 0",
+        "M18.63 13A17.89 17.89 0 0 1 18 8",
+        "M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14",
+        "M18 8a6 6 0 0 0-9.33-5",
+        "M1 1l22 22",
+    )
+    val LogOut = stroke("log_out", "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4", "M16 17l5-5-5-5", "M21 12H9")
+    val Cloud = stroke("cloud", "M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z")
+    val Folder = stroke("folder", "M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z")
+    val Globe = stroke(
+        "globe",
+        "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0",
+        "M2 12h20",
+        "M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z",
+    )
+    val Swap = stroke("swap", "M17 1l4 4-4 4", "M3 11V9a4 4 0 0 1 4-4h14", "M7 23l-4-4 4-4", "M21 13v2a4 4 0 0 1-4 4H3")
+    val Apps = stroke("apps", "M3 3h7v7H3z", "M14 3h7v7h-7z", "M14 14h7v7h-7z", "M3 14h7v7H3z")
+    val Grip = stroke(
+        "grip",
+        "M8 6a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+        "M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+        "M8 18a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+        "M14 6a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+        "M14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+        "M14 18a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+    )
+    val Info = stroke("info", "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0", "M12 16v-4", "M12 8h.01")
+    val Alert = stroke(
+        "alert",
+        "M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z",
+        "M12 9v4",
+        "M12 17h.01",
+    )
+    val Hash = stroke("hash", "M4 9h16", "M4 15h16", "M10 3L8 21", "M16 3l-2 18")
+    val Relay = stroke(
+        "relay",
+        "M10 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+        "M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14",
+    )
+    val User = stroke("user", "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2", "M8 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0")
+    val Ban = stroke("ban", "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0", "M4.93 4.93l14.14 14.14")
+    val Upload = stroke("upload", "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "M17 8l-5-5-5 5", "M12 3v12")
+    val EyeOff = stroke(
+        "eye_off",
+        "M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24",
+        "M1 1l22 22",
+    )
+    val Clipboard = stroke(
+        "clipboard",
+        "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2",
+        "M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z",
+    )
+    val TrendingUp = stroke("trending_up", "M23 6l-9.5 9.5-5-5L1 18", "M17 6h6v6")
+    val Photo = stroke(
+        "photo",
+        "M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z",
+        "M8 13a4 4 0 1 0 8 0a4 4 0 1 0 -8 0",
+    )
+
     private fun stroke(name: String, vararg paths: String, width: Float = 2f, faded: Set<Int> = emptySet()): ImageVector =
         ImageVector.Builder(
             name = name,

@@ -42,7 +42,7 @@ import com.discordia.app.model.Member
 import com.discordia.app.model.Role as GuildRole
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
-import com.discordia.app.ui.components.CtaButton
+import com.discordia.app.ui.components.PrimaryButton
 import com.discordia.app.ui.components.DxTextField
 import com.discordia.app.ui.components.IconAction
 import com.discordia.app.ui.components.DxIcons
@@ -113,7 +113,7 @@ fun ChannelAccessDialog(
         }
         ModalFooter {
             ModalButton(t("Cancel"), colors.textMuted, outlined = true, onClick = onClose)
-            CtaButton(
+            PrimaryButton(
                 t("Save").uppercase(),
                 enabled = true,
                 onClick = { onSave(if (restricted) ChannelAccess(picked, users) else null) },

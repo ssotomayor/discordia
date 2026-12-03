@@ -54,7 +54,7 @@ import com.discordia.app.theme.DisplayTracking
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
 import com.discordia.app.ui.components.Avatar
-import com.discordia.app.ui.components.CtaButton
+import com.discordia.app.ui.components.PrimaryButton
 import com.discordia.app.ui.components.DxTextField
 import com.discordia.app.ui.components.FieldLabel
 import com.discordia.app.ui.components.LanguageSelector
@@ -174,7 +174,7 @@ private fun GoogleStep(vm: IdentitySetupViewModel) {
             GooglePhase.Opening -> Text(t("Opening your identity…"), color = colors.textMuted, fontSize = 14.sp)
             GooglePhase.Empty -> {
                 Text(t("No Discordia identities are backed up in that Google account."), color = colors.textMuted, fontSize = 14.sp)
-                CtaButton(t("Try again"), enabled = true, onClick = vm::fetchBackups)
+                PrimaryButton(t("Try again"), enabled = true, onClick = vm::fetchBackups)
             }
             is GooglePhase.Choosing -> {
                 Text(t("Choose the identity to sign in with."), color = colors.textMuted, fontSize = 14.sp)
@@ -186,11 +186,11 @@ private fun GoogleStep(vm: IdentitySetupViewModel) {
                 Text(t("{0} is protected with a backup password.", phase.backup.displayName), color = colors.textMuted, fontSize = 14.sp)
                 PasswordField(vm.backupPassword, t("Backup password"), onDone = { vm.unlockBackup(phase.backup) }) { vm.backupPassword = it }
                 vm.unlockError?.let { Text(i18n.message(it), color = colors.danger, fontSize = 12.sp) }
-                CtaButton(t("Unlock"), enabled = vm.backupPassword.isNotEmpty(), onClick = { vm.unlockBackup(phase.backup) })
+                PrimaryButton(t("Unlock"), enabled = vm.backupPassword.isNotEmpty(), onClick = { vm.unlockBackup(phase.backup) })
             }
             is GooglePhase.Failed -> {
                 ErrorBox(i18n.message(phase.message))
-                CtaButton(t("Try again"), enabled = true, onClick = vm::fetchBackups)
+                PrimaryButton(t("Try again"), enabled = true, onClick = vm::fetchBackups)
             }
         }
         TextAction(t("← back"), onClick = vm::cancelGoogle)
@@ -446,7 +446,7 @@ private fun CreateStep(vm: IdentitySetupViewModel) {
             )
         }
         DisplayNameField(vm, placeholder = null)
-        CtaButton(
+        PrimaryButton(
             t("I've saved my phrase — continue"),
             enabled = !busy && vm.displayName.isNotBlank(),
             onClick = vm::confirm,
@@ -471,7 +471,7 @@ private fun RestoreStep(vm: IdentitySetupViewModel) {
             )
         }
         DisplayNameField(vm, placeholder = t("your-handle"))
-        CtaButton(
+        PrimaryButton(
             t("Restore identity"),
             enabled = !busy && vm.displayName.isNotBlank() && vm.phrase.isNotBlank(),
             onClick = vm::restore,
@@ -515,7 +515,7 @@ private fun ImportStep(vm: IdentitySetupViewModel) {
             fontSize = 10.sp,
             lineHeight = 16.sp,
         )
-        CtaButton(
+        PrimaryButton(
             t("Import identity"),
             enabled = !busy && vm.displayName.isNotBlank() && vm.privateKey.isNotBlank(),
             onClick = vm::importKey,
