@@ -1358,13 +1358,12 @@ fn a_switch_asks_first_can_be_cancelled_and_then_goes() {
         .into_iter()
         .find(|c| c.kind == ChannelKind::Voice)
         .expect("a voice channel");
-    front.call(front.core.join_voice(voice.id.clone()));
-    // The join is only sent here; with no SFU the server soon takes it back.
-    front.until(
-        "the join sent",
-        |core| async move { core.voice().await },
-        |v| (v.joining_channel_id.is_some() || v.channel_id.is_some()).then_some(()),
-    );
+    // A real join is taken back once no SFU answers, sometimes before the switch reads its cost.
+    let dialing: Id = voice.id.parse().unwrap();
+    front.call(front.core.run(move |inner| async move {
+        inner.state()?.write().voice.force_channel(Some(dialing));
+        Ok(())
+    }));
     front.call(front.core.request_switch(there_key.clone(), None));
     let prompt = front.until(
         "the switch to ask",
