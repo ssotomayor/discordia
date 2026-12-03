@@ -2610,5 +2610,7 @@
   "Jump": ["Ir", "Ir", "跳转", "移動"],
   "End-to-end encrypted · via relays": ["Cifrado de extremo a extremo · por relays", "Criptografia de ponta a ponta · via relays", "端到端加密 · 经由中继", "エンドツーエンド暗号化 · リレー経由"],
   "Yours, from any channel": ["Tuyos, de cualquier canal", "Seus, de qualquer canal", "你保存的，来自任意频道", "あなたが保存したもの（どのチャンネルからでも）"],
-  "Upload sizes, how long things are kept": ["Tamaños de subida y cuánto se conserva todo", "Tamanhos de envio e por quanto tempo tudo é mantido", "上传大小与保留时长", "アップロードサイズと保存期間"]
+  "Upload sizes, how long things are kept": ["Tamaños de subida y cuánto se conserva todo", "Tamanhos de envio e por quanto tempo tudo é mantido", "上传大小与保留时长", "アップロードサイズと保存期間"],
+  "Add emoji": ["Añadir emoji", "Adicionar emoji", "添加表情", "絵文字を追加"],
+  "PNG, JPEG, GIF or WebP · up to {0} KB": ["PNG, JPEG, GIF o WebP · hasta {0} KB", "PNG, JPEG, GIF ou WebP · até {0} KB", "PNG、JPEG、GIF 或 WebP · 最大 {0} KB", "PNG、JPEG、GIF、WebP · 最大 {0} KB"]
 }
