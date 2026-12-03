@@ -17,6 +17,11 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,6 +103,7 @@ fun PageHeader(
 @Composable
 fun FullPage(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val colors = Ember.colors
+    CoversChrome()
     Column(
         modifier
             .fillMaxSize()
@@ -107,4 +113,22 @@ fun FullPage(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
             .imePadding(),
         content = content,
     )
+}
+
+/** What stands under every tab: a count of the things now covering the screen, so its bar can step aside. */
+class Chrome {
+    var covers by mutableIntStateOf(0)
+        internal set
+}
+
+val LocalChrome = staticCompositionLocalOf<Chrome?> { null }
+
+/** Called by anything that takes the whole screen: an in-tree overlay cannot draw over a bar that is its sibling's. */
+@Composable
+fun CoversChrome() {
+    val chrome = LocalChrome.current ?: return
+    DisposableEffect(chrome) {
+        chrome.covers++
+        onDispose { chrome.covers-- }
+    }
 }

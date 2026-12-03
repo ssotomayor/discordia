@@ -36,6 +36,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -77,6 +78,8 @@ import com.discordia.app.ui.appearance.AppearanceViewModel
 import com.discordia.app.ui.call.CallPanel
 import com.discordia.app.ui.call.CallViewModel
 import com.discordia.app.ui.components.Avatar
+import com.discordia.app.ui.components.Chrome
+import com.discordia.app.ui.components.LocalChrome
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.home.HomeViewModel
 import com.discordia.app.ui.home.ServersHome
@@ -119,7 +122,8 @@ fun AppShell(vm: AppViewModel, identity: Identity, session: Session?, onOpenSett
     val tab = shell.tab
     val connected = session != null
     val inWorkspace = tab == ShellTab.Servers && connected
-    val hidden = tabsHidden(tab, connected, serverPageDeep, home.chat)
+    val chrome = remember { Chrome() }
+    val hidden = chrome.covers > 0 || tabsHidden(tab, connected, serverPageDeep, home.chat)
 
     // The workspace has no DM list any more: entering it while a DM is selected returns to the guild.
     fun leaveDms() {
@@ -167,68 +171,70 @@ fun AppShell(vm: AppViewModel, identity: Identity, session: Session?, onOpenSett
     BackEntry(BackPriority.SCREEN, enabled = tab != ShellTab.Servers) { select(ShellTab.Servers) }
     BackEntry(BackPriority.OVERLAY, enabled = !inWorkspace && card != null) { core.closeProfile() }
 
-    Box(Modifier.fillMaxSize().background(colors.bg)) {
-        Column(Modifier.fillMaxSize()) {
-            val below = if (hidden) Modifier else Modifier.consumeWindowInsets(PaddingValues(bottom = barHeight))
-            Box(Modifier.weight(1f).fillMaxWidth().then(below)) {
-                holder.SaveableStateProvider(tab.name) {
-                    when (tab) {
-                        ShellTab.Servers -> if (session == null) {
-                            ServersHome(home)
-                        } else {
-                            key(session.server.key) {
-                                WorkspaceScreen(vm, session, onOpenSettings = onOpenSettings, onDeep = { serverPageDeep = it })
+    CompositionLocalProvider(LocalChrome provides chrome) {
+        Box(Modifier.fillMaxSize().background(colors.bg)) {
+            Column(Modifier.fillMaxSize()) {
+                val below = if (hidden) Modifier else Modifier.consumeWindowInsets(PaddingValues(bottom = barHeight))
+                Box(Modifier.weight(1f).fillMaxWidth().then(below)) {
+                    holder.SaveableStateProvider(tab.name) {
+                        when (tab) {
+                            ShellTab.Servers -> if (session == null) {
+                                ServersHome(home)
+                            } else {
+                                key(session.server.key) {
+                                    WorkspaceScreen(vm, session, onOpenSettings = onOpenSettings, onDeep = { serverPageDeep = it })
+                                }
                             }
+                            ShellTab.Messages -> MessagesScreen(home, relays)
+                            ShellTab.You -> YouScreen(vm, identity, connected, onOpenSettings = onOpenSettings)
                         }
-                        ShellTab.Messages -> MessagesScreen(home, relays)
-                        ShellTab.You -> YouScreen(vm, identity, connected, onOpenSettings = onOpenSettings)
                     }
                 }
+                AnimatedVisibility(!hidden, enter = expandVertically(), exit = shrinkVertically()) {
+                    ShellTabs(
+                        tab = tab,
+                        unread = unreadTotal(dms),
+                        identity = identity,
+                        reconnecting = connected && status == ConnectionStatus.Reconnecting,
+                        onSelect = ::select,
+                        modifier = Modifier.onSizeChanged { barHeight = with(density) { it.height.toDp() } },
+                    )
+                }
             }
-            AnimatedVisibility(!hidden, enter = expandVertically(), exit = shrinkVertically()) {
-                ShellTabs(
-                    tab = tab,
-                    unread = unreadTotal(dms),
-                    identity = identity,
-                    reconnecting = connected && status == ConnectionStatus.Reconnecting,
-                    onSelect = ::select,
-                    modifier = Modifier.onSizeChanged { barHeight = with(density) { it.height.toDp() } },
-                )
-            }
-        }
-        val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val reach = if (hidden) navInset else barHeight
-        if (appearance.open) AppearanceSheet(appearance, navReach = reach)
-        ProfileEditor(profile)
-        if (call != null && !inWorkspace && tab != ShellTab.Messages) FloatingCall(calls, reach)
-        if (!inWorkspace) {
-            card?.let { shown ->
-                ProfileCardDialog(
-                    shown,
-                    onCopy = { home.copy(shown.pubkey) },
-                    onContact = { core.setContact(shown.pubkey, !shown.isContact) },
-                    onMessage = {
-                        core.closeProfile()
-                        core.startDm(shown.pubkey)
-                        // Already the selected conversation: no change of selection will turn the tab.
-                        val selection = core.selection.value
-                        if (selection.dmMode && dms.any { it.peerPubkey == shown.pubkey && it.channelId == selection.channelId }) {
-                            shell.show(ShellTab.Messages)
-                            home.showChat(true)
-                        }
-                    },
-                    onClose = core::closeProfile,
-                )
-            }
-            toast?.let { message ->
-                ErrorToast(
-                    message,
-                    onDismiss = core::dismissToast,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                        .padding(start = 16.dp, end = 16.dp, bottom = reach + 16.dp),
-                )
+            val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val reach = if (hidden) navInset else barHeight
+            if (appearance.open) AppearanceSheet(appearance, navReach = reach)
+            ProfileEditor(profile)
+            if (call != null && !inWorkspace && tab != ShellTab.Messages) FloatingCall(calls, reach)
+            if (!inWorkspace) {
+                card?.let { shown ->
+                    ProfileCardDialog(
+                        shown,
+                        onCopy = { home.copy(shown.pubkey) },
+                        onContact = { core.setContact(shown.pubkey, !shown.isContact) },
+                        onMessage = {
+                            core.closeProfile()
+                            core.startDm(shown.pubkey)
+                            // Already the selected conversation: no change of selection will turn the tab.
+                            val selection = core.selection.value
+                            if (selection.dmMode && dms.any { it.peerPubkey == shown.pubkey && it.channelId == selection.channelId }) {
+                                shell.show(ShellTab.Messages)
+                                home.showChat(true)
+                            }
+                        },
+                        onClose = core::closeProfile,
+                    )
+                }
+                toast?.let { message ->
+                    ErrorToast(
+                        message,
+                        onDismiss = core::dismissToast,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .padding(start = 16.dp, end = 16.dp, bottom = reach + 16.dp),
+                    )
+                }
             }
         }
     }

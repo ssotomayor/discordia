@@ -36,6 +36,7 @@ import com.discordia.app.theme.Ember
 @Composable
 fun FullSheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val colors = Ember.colors
+    CoversChrome()
     Box(Modifier.fillMaxSize()) {
         Backdrop(dim = true, onDismiss = onClose)
         val shape = RoundedCornerShape(8.dp)

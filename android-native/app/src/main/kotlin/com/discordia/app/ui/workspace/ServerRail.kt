@@ -216,11 +216,13 @@ private fun ServerChip(label: String, dot: Dot, onClick: () -> Unit) {
     val description = "$label · ${dot.text}"
     Column(
         Modifier
-            .size(width = 56.dp, height = 60.dp)
+            .width(56.dp)
+            .heightIn(min = 60.dp)
             .clip(shape)
             .border(1.dp, colors.edgeStrong, shape)
             .clickable(role = Role.Button, onClickLabel = t("Server menu"), onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = description },
+            .semantics(mergeDescendants = true) { contentDescription = description }
+            .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
     ) {

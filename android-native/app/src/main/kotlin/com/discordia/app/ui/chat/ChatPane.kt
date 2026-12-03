@@ -245,7 +245,7 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, nav: ChatNav, mo
                         fontStyle = FontStyle.Italic,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp).height(16.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp).heightIn(min = 16.dp),
                     )
                 }
                 Composer(

@@ -74,6 +74,7 @@ fun BottomSheet(
     val release = with(LocalDensity.current) { 96.dp.toPx() }
     LaunchedEffect(Unit) { drop.animateTo(0f, tween(180)) }
     BackEntry(backPriority) { onDismiss() }
+    CoversChrome()
 
     Box(Modifier.fillMaxSize()) {
         Backdrop(dim = true, onDismiss = onDismiss)

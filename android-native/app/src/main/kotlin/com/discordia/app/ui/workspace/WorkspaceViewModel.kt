@@ -36,9 +36,6 @@ sealed interface Overlay {
 
     data class ChannelAccess(val channelId: String) : Overlay
 
-    /** `DmMenuPopover`, at a conversation's long press. */
-    data class DmMenu(val channelId: String, val at: Offset) : Overlay
-
     /** `VoiceMenuPopover` on someone in a call. */
     data class VoiceMenu(val pubkey: String, val at: Offset) : Overlay
 
@@ -103,7 +100,6 @@ class WorkspaceViewModel(
             Overlay.ServerMenu -> arrayListOf("serverMenu", "")
             is Overlay.NewChannel -> arrayListOf("newChannel", overlay.guildId)
             is Overlay.ChannelAccess -> arrayListOf("access", overlay.channelId)
-            is Overlay.DmMenu -> arrayListOf("dm", overlay.channelId, overlay.at.x.toString(), overlay.at.y.toString(), "")
             is Overlay.VoiceMenu -> arrayListOf("voice", overlay.pubkey, overlay.at.x.toString(), overlay.at.y.toString(), "")
             is Overlay.VoiceDiagnostics -> arrayListOf("signal", overlay.pubkey, overlay.at.x.toString(), overlay.at.y.toString(), "")
             is Overlay.VoiceInvite -> arrayListOf("invite", overlay.channelId)
@@ -137,7 +133,6 @@ class WorkspaceViewModel(
             val mode = parts.getOrNull(4) ?: return null
             val at = Offset(x, y)
             return when (parts[0]) {
-                "dm" -> Overlay.DmMenu(id, at)
                 "voice" -> Overlay.VoiceMenu(id, at)
                 "signal" -> Overlay.VoiceDiagnostics(id, at)
                 "channel" -> Overlay.ChannelMenu.Mode.entries.firstOrNull { it.name == mode }?.let { Overlay.ChannelMenu(id, at, it) }

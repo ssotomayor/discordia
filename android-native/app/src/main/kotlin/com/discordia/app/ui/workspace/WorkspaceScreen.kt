@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -64,7 +63,6 @@ import com.discordia.app.ui.AppViewModel
 import com.discordia.app.ui.chat.ChatNav
 import com.discordia.app.ui.chat.ChatPane
 import com.discordia.app.ui.chat.ChatViewModel
-import com.discordia.app.ui.social.DmMenu
 import com.discordia.app.model.CropShape
 import com.discordia.app.ui.connection.ConnectionDialog
 import com.discordia.app.ui.profile.CropEditor
@@ -169,8 +167,8 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
                 .background(colors.bg)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
         ) {
-            // The resized WebView kept the bar above the keyboard, with the composer on top of it.
-            Column(Modifier.fillMaxSize().imePadding()) {
+            // The larger of the keyboard and the navigation bar; the shell has already taken its tab bar's share.
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
                 HorizontalPager(
                     state = pager,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -484,7 +482,6 @@ private fun WorkspaceOverlays(
                     onClose = close,
                 )
             }
-            is Overlay.DmMenu -> DmMenu(core, overlay.channelId, overlay.at - origin, onClose = close)
             is Overlay.VoiceMenu -> {
                 // Whoever it was opened on may leave the call, or we may; the menu goes with them.
                 val occupant = occupants.firstOrNull { it.pubkey == overlay.pubkey }
