@@ -66,6 +66,12 @@ fun moveTarget(ids: List<String>, id: String, up: Boolean): String? {
     return ids.getOrNull(if (up) at - 1 else at + 1)
 }
 
+/** The slot a role dragged [offset] px from [from] lands on, counting in rows of its own [height]; -1 while nothing is dragged. */
+fun dropSlot(from: Int, offset: Float, height: Int, count: Int): Int {
+    if (from < 0 || height <= 0 || count <= 0) return -1
+    return (from + Math.round(offset / height)).coerceIn(0, count - 1)
+}
+
 /** `sanitize_name`, as `sound_name` calls it: the cleaned name, or null when it would be refused. */
 fun soundName(raw: String, maxChars: Int): String? {
     val kept = buildString {

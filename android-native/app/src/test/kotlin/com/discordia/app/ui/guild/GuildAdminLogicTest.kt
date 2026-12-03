@@ -133,4 +133,15 @@ class GuildAdminLogicTest {
         )
         assertEquals(5, countChanges(stored, moved))
     }
+
+    @Test
+    fun aDraggedRoleLandsOnTheSlotItsOffsetReaches() {
+        assertEquals(-1, dropSlot(-1, 40f, 60, 5))
+        assertEquals(-1, dropSlot(2, 40f, 0, 5))
+        assertEquals(2, dropSlot(2, 20f, 60, 5))
+        assertEquals(3, dropSlot(2, 40f, 60, 5))
+        assertEquals(1, dropSlot(2, -45f, 60, 5))
+        assertEquals(0, dropSlot(2, -900f, 60, 5))
+        assertEquals(4, dropSlot(2, 900f, 60, 5))
+    }
 }

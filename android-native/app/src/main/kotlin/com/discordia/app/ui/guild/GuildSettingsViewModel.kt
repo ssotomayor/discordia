@@ -120,7 +120,11 @@ class GuildSettingsViewModel(
     var picker by mutableStateOf(restorePicker())
         private set
 
-    // The Roles tab's form: the role being edited, or a new one.
+    /** The role's own page is up, over the list. */
+    var roleOpen by mutableStateOf(saved.get<Boolean>(ROLE_OPEN) == true)
+        private set
+
+    // The role page's form: the role being edited, or a new one.
     var editingRole by mutableStateOf(saved.get<String>(ROLE_ID))
         private set
     var roleName by mutableStateOf(saved.get<String>(ROLE_NAME).orEmpty())
@@ -168,6 +172,7 @@ class GuildSettingsViewModel(
         saving = false
         pictureNote = null
         newRole()
+        showRole(false)
         storeEmojiPick(null)
         emojiError = null
         storeEdits(emptyMap())
@@ -369,9 +374,23 @@ class GuildSettingsViewModel(
 
     fun editRole(role: RoleRow) {
         storeRole(role.id, role.name, role.color, role.permissions)
+        showRole(true)
     }
 
-    fun newRole() = storeRole(null, "", null, emptyList())
+    fun openNewRole() {
+        newRole()
+        showRole(true)
+    }
+
+    /** Back from the role's page: what was typed and not saved goes, as picking another role always dropped it. */
+    fun closeRole() = showRole(false)
+
+    private fun newRole() = storeRole(null, "", null, emptyList())
+
+    private fun showRole(open: Boolean) {
+        roleOpen = open
+        saved[ROLE_OPEN] = open
+    }
 
     fun typeRoleName(name: String) = storeRole(editingRole, name, roleColor, rolePermissions)
 
@@ -392,7 +411,12 @@ class GuildSettingsViewModel(
         val name = roleName
         val color = roleColor
         val grants = rolePermissions
-        viewModelScope.launch { core.saveRole(id, role, name, color, grants).onSuccess { newRole() } }
+        viewModelScope.launch {
+            core.saveRole(id, role, name, color, grants).onSuccess {
+                newRole()
+                closeRole()
+            }
+        }
     }
 
     // Emoji.
@@ -568,6 +592,7 @@ class GuildSettingsViewModel(
         const val DRAFT = "guildSettings.draft"
         const val SAVED = "guildSettings.saved"
         const val PICKER = "guildSettings.picker"
+        const val ROLE_OPEN = "guildSettings.roleOpen"
         const val ROLE_ID = "guildSettings.roleId"
         const val ROLE_NAME = "guildSettings.roleName"
         const val ROLE_COLOR = "guildSettings.roleColor"

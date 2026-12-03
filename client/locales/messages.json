@@ -2602,5 +2602,8 @@
   "Only the chosen channels earn.": ["Solo los canales elegidos otorgan experiencia.", "Só os canais escolhidos concedem experiência.", "只有所选频道可获得经验。", "選んだチャンネルでのみ経験値を獲得できます。"],
   "Edit rank": ["Editar rango", "Editar classificação", "编辑等级", "ランクを編集"],
   "Experience needed": ["Experiencia necesaria", "Experiência necessária", "所需经验", "必要な経験値"],
-  "Leveling is off. Turn it on to choose what earns experience and to name the ranks.": ["La experiencia y los niveles están desactivados. Actívalos para elegir qué otorga experiencia y poner nombre a los rangos.", "Experiência e níveis estão desativados. Ative para escolher o que concede experiência e dar nome às classificações.", "等级功能已关闭。开启后可选择哪些行为获得经验，并为等级命名。", "レベリングはオフです。オンにすると、経験値を獲得できる行動を選び、ランクに名前を付けられます。"]
+  "Leveling is off. Turn it on to choose what earns experience and to name the ranks.": ["La experiencia y los niveles están desactivados. Actívalos para elegir qué otorga experiencia y poner nombre a los rangos.", "Experiência e níveis estão desativados. Ative para escolher o que concede experiência e dar nome às classificações.", "等级功能已关闭。开启后可选择哪些行为获得经验，并为等级命名。", "レベリングはオフです。オンにすると、経験値を獲得できる行動を選び、ランクに名前を付けられます。"],
+  "No roles yet. Create one with New role, then assign it from the member list.": ["Aún no hay roles. Crea uno con Nuevo rol y asígnalo desde la lista de miembros.", "Ainda não há cargos. Crie um com Novo cargo e atribua pela lista de membros.", "还没有角色。用“新角色”创建一个，然后在成员列表中分配。", "役割はまだありません。「新しい役割」で作成し、メンバー一覧から割り当ててください。"],
+  "No extra powers": ["Sin poderes adicionales", "Sem poderes extras", "没有额外权限", "追加の権限なし"],
+  "Position": ["Posición", "Posição", "位置", "位置"]
 }

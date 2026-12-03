@@ -103,7 +103,7 @@ fun GuildSettingsSheet(vm: GuildSettingsViewModel, guildId: String, onClose: () 
                     GuildTab.Files -> FilesPage(vm, settings, draft, info, toIndex)
                     GuildTab.Moderation -> SectionPage(info.title, toIndex, subtitle = info.blurb) { ModerationTab(vm, settings) }
                     GuildTab.Leveling -> LevelingPage(vm, settings, draft, info, toIndex)
-                    GuildTab.Roles -> SectionPage(info.title, toIndex, subtitle = info.blurb) { RolesTab(vm, settings) }
+                    GuildTab.Roles -> RolesPage(vm, settings, info, toIndex)
                     GuildTab.Emoji -> SectionPage(info.title, toIndex, subtitle = info.blurb) { EmojiTab(vm, settings) }
                     GuildTab.Soundboard -> SectionPage(info.title, toIndex, subtitle = info.blurb) { SoundsTab(vm, settings) }
                 }
