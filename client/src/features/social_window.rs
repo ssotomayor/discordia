@@ -33,6 +33,8 @@ pub(super) fn use_social_window(state: Signal<AppState>) -> (Signal<bool>, Event
     let mut generation = use_signal(|| 0_u64);
     let settings = use_context::<Signal<ClientSettings>>();
     let nostr = use_context::<NostrTx>();
+    #[cfg(not(target_os = "ios"))]
+    let transfers = try_use_context::<super::dm_transfer::Transfers>();
     let identity = use_context::<Identity>();
     let gateway = use_context::<GatewayTx>();
     let invite_connector = use_context::<super::voice_invite::VoiceInviteConnector>();
@@ -96,6 +98,11 @@ pub(super) fn use_social_window(state: Signal<AppState>) -> (Signal<bool>, Event
         .with_root_context(identity.clone())
         .with_root_context(gateway.clone());
         let dom = dom.with_root_context(invite_connector.clone());
+        #[cfg(not(target_os = "ios"))]
+        let dom = match transfers {
+            Some(transfers) => dom.with_root_context(transfers),
+            None => dom,
+        };
         let config = crate::app::desktop_config(crate::i18n::current())
             .with_window(
                 crate::platform::tao::window::WindowBuilder::new()

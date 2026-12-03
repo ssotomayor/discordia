@@ -44,6 +44,8 @@ mod dm_images;
 pub(crate) mod dm_menu;
 #[cfg(feature = "ui")]
 mod dm_requests;
+#[cfg(all(feature = "ui", not(any(target_os = "android", target_os = "ios"))))]
+mod dm_transfer;
 #[cfg(feature = "ui")]
 mod events;
 #[cfg(feature = "ui")]

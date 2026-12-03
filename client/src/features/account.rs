@@ -58,6 +58,8 @@ pub fn AccountView(
         crate::nostr::service::spawn_nostr(identity.clone(), relays, state, settings, handoff)
     });
     provide_context(state);
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    super::dm_transfer::provide();
     let rename_owner = identity.pubkey.clone();
     let rename_nostr = nostr.clone();
     let rename = use_callback(move |name: String| {

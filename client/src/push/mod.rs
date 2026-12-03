@@ -64,6 +64,9 @@ pub(crate) fn dm_alert_text(
     if content == crate::nostr::nip17::FILE_PLACEHOLDER {
         return translate("Sent a file");
     }
+    if crate::dm_transfer::Invitation::from_message(content).is_some() {
+        return translate("Direct file transfer");
+    }
     let invited = crate::features::parse_voice_invite(content).is_some();
     let content = crate::features::strip_voice_invite(content);
     // An alert cannot ask before showing, so a spoiler never reaches one.

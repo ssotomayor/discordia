@@ -1079,6 +1079,24 @@ pub(super) fn MessageRow(
     let author_pubkey = message.author.pubkey.clone();
     let channel_id = message.channel_id;
     let message_id = message.id;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let direct_file = state.read().dm_of(channel_id).is_some()
+        && crate::dm_transfer::Invitation::from_message(&message.content).is_some();
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let direct_file = false;
+    let has_text = has_text && !direct_file;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let direct_card = direct_file.then(|| {
+        rsx! {
+            super::dm_transfer::TransferOffer {
+                channel: channel_id,
+                content: message.content.clone(),
+                mine: self_pubkey.as_deref() == Some(author_pubkey.as_str()),
+            }
+        }
+    });
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let direct_card: Option<Element> = None;
     let author_name = state
         .read()
         .display_name_or(&message.author.pubkey, &message.author.username);
@@ -1416,6 +1434,7 @@ pub(super) fn MessageRow(
                 if let Some(attachment) = message.attachment.clone() {
                     super::chat_tools::FileAttachment { attachment }
                 }
+                if let Some(card) = direct_card.clone() { {card} }
                 if let Some(address) = message.image.as_ref() {
                     ChatImage {
                         address: address.clone(),
@@ -3131,6 +3150,10 @@ fn Composer(
     let gateway_submit = gateway.clone();
     let nostr_submit = use_context::<crate::nostr::service::NostrTx>();
     let nostr_gif = nostr_submit.clone();
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let direct_nostr = nostr_submit.clone();
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let direct_transfers = try_use_context::<super::dm_transfer::Transfers>();
     let settings = use_context::<Signal<crate::settings::ClientSettings>>();
     let identity = use_context::<crate::identity::Identity>();
     let composer_id = format!("dxf-composer-{channel_id}");
@@ -3203,6 +3226,25 @@ fn Composer(
     });
 
     let is_dm = state.read().dm_of(channel_id).is_some();
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let direct_menu = direct_transfers.filter(|_| is_dm).map(|transfers| rsx! {
+        button {
+            r#type: "button",
+            class: "w-full px-2 min-h-8 rounded text-left text-[var(--text-muted)] hover:bg-white/[0.04]",
+            onclick: move |_| {
+                show_attach.set(false);
+                super::dm_transfer::pick(transfers, channel_id, direct_nostr.clone(), state);
+            },
+            {crate::i18n::text("Transfer file live", &[])}
+        }
+    });
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let direct_menu: Option<Element> = None;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let direct_status =
+        is_dm.then(|| rsx! { super::dm_transfer::TransferStatus { channel: channel_id } });
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let direct_status: Option<Element> = None;
     let markdown = state
         .read()
         .channels
@@ -3712,6 +3754,7 @@ fn Composer(
             if let Some(err) = attach_err() {
                 div { class: "mb-2 text-[10px] text-[var(--danger)]", {crate::i18n::message(&(err).to_string())} }
             }
+            if let Some(status) = direct_status { {status} }
 
             if let Some((name, data_url)) = pending_file() {
                 div { class: "mb-2 flex items-center gap-2",
@@ -3777,6 +3820,7 @@ fn Composer(
                                         {crate::i18n::text("File", &[])}
                                     }
                                 }
+                                if let Some(menu) = direct_menu.clone() { {menu} }
                                 if let Some(super::polls::PollTarget(mut target)) = poll_target.filter(|_| crate::poll_card::polls_allowed(&state.read(), is_dm)) {
                                     button {
                                         r#type: "button",
