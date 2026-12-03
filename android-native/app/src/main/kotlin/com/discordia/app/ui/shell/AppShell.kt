@@ -180,7 +180,7 @@ fun AppShell(vm: AppViewModel, identity: Identity, session: Session?, onOpenSett
                             }
                         }
                         ShellTab.Messages -> MessagesScreen(home, onLeave = { select(ShellTab.Servers) })
-                        ShellTab.You -> YouScreen(vm, identity, onOpenSettings = onOpenSettings)
+                        ShellTab.You -> YouScreen(vm, identity, connected, onOpenSettings = onOpenSettings)
                     }
                 }
             }

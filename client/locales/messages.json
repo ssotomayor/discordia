@@ -2549,5 +2549,20 @@
   "Reject all new joins": ["Rechazar todas las nuevas entradas", "Recusar todas as novas entradas", "拒绝所有新加入", "新しい参加をすべて拒否"],
   "Import key": ["Importar clave", "Importar chave", "导入密钥", "鍵をインポート"],
   "Starts with nsec1, or is 64 letters and digits.": ["Empieza por nsec1, o tiene 64 letras y números.", "Começa com nsec1, ou tem 64 letras e números.", "以 nsec1 开头，或由 64 位字母和数字组成。", "nsec1 で始まるもの、または 64 桁の英数字です。"],
-  "A key brought in this way has no recovery words. Keep the key itself somewhere safe if you want to restore it later.": ["Una clave importada así no tiene palabras de recuperación. Guarda la propia clave en un lugar seguro si quieres restaurarla más adelante.", "Uma chave importada assim não tem palavras de recuperação. Guarde a própria chave em um lugar seguro se quiser restaurá-la depois.", "这样导入的密钥没有恢复单词。如果以后想恢复，请把密钥本身保存在安全的地方。", "この方法で取り込んだ鍵には復元用の単語がありません。あとで復元したい場合は、鍵そのものを安全な場所に保管してください。"]
+  "A key brought in this way has no recovery words. Keep the key itself somewhere safe if you want to restore it later.": ["Una clave importada así no tiene palabras de recuperación. Guarda la propia clave en un lugar seguro si quieres restaurarla más adelante.", "Uma chave importada assim não tem palavras de recuperação. Guarde a própria chave em um lugar seguro se quiser restaurá-la depois.", "这样导入的密钥没有恢复单词。如果以后想恢复，请把密钥本身保存在安全的地方。", "この方法で取り込んだ鍵には復元用の単語がありません。あとで復元したい場合は、鍵そのものを安全な場所に保管してください。"],
+  "Change avatar": ["Cambiar avatar", "Trocar avatar", "更换头像", "アバターを変更"],
+  "Remove avatar": ["Quitar avatar", "Remover avatar", "移除头像", "アバターを削除"],
+  "Change banner": ["Cambiar banner", "Trocar banner", "更换横幅", "バナーを変更"],
+  "Remove banner": ["Quitar banner", "Remover banner", "移除横幅", "バナーを削除"],
+  "Changes your name everywhere in Discordia. Your key stays the same.": ["Cambia tu nombre en todo Discordia. Tu clave sigue siendo la misma.", "Muda seu nome em todo o Discordia. Sua chave continua a mesma.", "会更改你在 Discordia 各处显示的名称。你的密钥保持不变。", "Discordia 全体であなたの名前が変わります。鍵はそのままです。"],
+  "About": ["Acerca de ti", "Sobre você", "简介", "自己紹介"],
+  "Long-press a guild's emoji in the picker to keep it here. Saved emoji work in DMs.": ["Mantén pulsado un emoji de una comunidad en el selector para guardarlo aquí. Los emojis guardados funcionan en los MD.", "Toque e segure um emoji de uma comunidade no seletor para guardá-lo aqui. Os emojis salvos funcionam nas MDs.", "在选择器中长按社区的表情即可保存到这里。已保存的表情可在私信中使用。", "ピッカーでコミュニティの絵文字を長押しすると、ここに保存されます。保存した絵文字は DM で使えます。"],
+  "connected": ["conectado", "conectado", "已连接", "接続済み"],
+  "Your key": ["Tu clave", "Sua chave", "你的密钥", "あなたの鍵"],
+  "File servers": ["Servidores de archivos", "Servidores de arquivos", "文件服务器", "ファイルサーバー"],
+  "Emoji in DMs · encrypted DM images": ["Emoji en MD · imágenes cifradas de MD", "Emoji em DMs · imagens criptografadas de DM", "私信中的表情 · 加密的私信图片", "DMの絵文字 · 暗号化されたDM画像"],
+  "Emoji in DMs": ["Emoji en MD", "Emoji em DMs", "私信中的表情", "DMの絵文字"],
+  "Sign out": ["Cerrar sesión", "Sair da conta", "退出登录", "サインアウト"],
+  "Shown only while you are not connected to a server. Disconnect to see it.": ["Solo se muestra cuando no estás conectado a un servidor. Desconéctate para verla.", "Só aparece quando você não está conectado a um servidor. Desconecte para ver.", "仅在未连接服务器时显示。请先断开连接再查看。", "サーバーに接続していないときだけ表示されます。確認するには切断してください。"],
+  "Connect to a server to edit your picture, status and About.": ["Conéctate a un servidor para editar tu foto, estado y Acerca de.", "Conecte-se a um servidor para editar sua foto, status e Sobre.", "连接到服务器后即可编辑头像、状态和简介。", "サーバーに接続すると、画像・ステータス・自己紹介を編集できます。"]
 }
