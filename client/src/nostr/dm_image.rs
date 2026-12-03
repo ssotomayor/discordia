@@ -1038,7 +1038,11 @@ impl Job {
         }
     }
 
-    pub async fn upload(&self, secret: &secp256k1::SecretKey) -> Result<Self, String> {
+    pub async fn upload(
+        &self,
+        secret: &secp256k1::SecretKey,
+        backups: &[String],
+    ) -> Result<Self, String> {
         let mut job = self.clone();
         let owner = event::xonly_hex(secret);
         let path = self.path(&owner)?;
@@ -1047,7 +1051,8 @@ impl Job {
         {
             let preview_path = path.with_extension("preview-bin");
             let bytes = read_pending_blob(&preview_path, preview.size).await?;
-            let url = upload(&self.server, secret, bytes, &preview.hash).await?;
+            let url =
+                upload_with_backups(&self.server, backups, secret, bytes, &preview.hash).await?;
             job.image
                 .preview
                 .as_deref_mut()
@@ -1057,11 +1062,38 @@ impl Job {
         }
         if job.image.url.is_empty() {
             let bytes = read_pending_blob(&path.with_extension("bin"), job.image.size).await?;
-            job.image.url = upload(&self.server, secret, bytes, &job.image.hash).await?;
+            job.image.url =
+                upload_with_backups(&self.server, backups, secret, bytes, &job.image.hash).await?;
             job.save(secret)?;
         }
         Ok(job)
     }
+}
+
+async fn upload_with_backups(
+    preferred: &str,
+    backups: &[String],
+    secret: &secp256k1::SecretKey,
+    bytes: Vec<u8>,
+    hash: &str,
+) -> Result<String, String> {
+    let mut unique = vec![preferred.trim_end_matches('/')];
+    for backup in backups.iter().take(8) {
+        let server = backup.trim_end_matches('/');
+        if !unique.contains(&server) {
+            unique.push(server);
+        }
+    }
+    let mut servers = unique.into_iter().peekable();
+    while let Some(server) = servers.next() {
+        if servers.peek().is_none() {
+            return upload(server, secret, bytes, hash).await;
+        }
+        if let Ok(url) = upload(server, secret, bytes.clone(), hash).await {
+            return Ok(url);
+        }
+    }
+    Err("No file server is configured.".into())
 }
 
 async fn read_pending_blob(path: &std::path::Path, expected: usize) -> Result<Vec<u8>, String> {
@@ -1539,6 +1571,7 @@ impl Queue {
     pub fn pump(
         &mut self,
         secret: secp256k1::SecretKey,
+        backups: &[String],
         tx: &tokio::sync::mpsc::UnboundedSender<(String, Result<Job, String>)>,
     ) {
         let mut jobs: Vec<_> = self.jobs.values().cloned().collect();
@@ -1560,10 +1593,11 @@ impl Queue {
             }
             let key = job.id.clone();
             let result = tx.clone();
+            let backups = backups.to_vec();
             self.tasks.insert(
                 key.clone(),
                 tokio::spawn(async move {
-                    let uploaded = job.upload(&secret).await;
+                    let uploaded = job.upload(&secret, &backups).await;
                     let _ = result.send((key, uploaded));
                 }),
             );
@@ -1575,6 +1609,22 @@ impl Queue {
 mod tests {
     use super::*;
     const PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+    #[tokio::test]
+    async fn rejected_preferred_file_server_reaches_the_configured_backup() {
+        let secret = secp256k1::SecretKey::from_slice(&[7; 32]).unwrap();
+        let (image, bytes) = encrypt(PNG).unwrap();
+        let error = upload_with_backups(
+            "https://localhost",
+            &["https://127.0.0.1".into()],
+            &secret,
+            bytes,
+            &image.hash,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error, "Private file server addresses are not allowed.");
+    }
 
     fn view(status: Status) -> Image {
         let (descriptor, _) = encrypt(PNG).unwrap();
@@ -2329,7 +2379,7 @@ mod tests {
         queue.failed.insert("job1".into());
 
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-        queue.pump(secret, &tx);
+        queue.pump(secret, &[], &tx);
 
         assert!(
             !queue.tasks.contains_key("job1"),
@@ -2374,7 +2424,7 @@ mod tests {
         queue.jobs.insert(job2.id.clone(), job2);
 
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-        queue.pump(secret, &tx);
+        queue.pump(secret, &[], &tx);
 
         assert!(queue.tasks.contains_key("job1"), "first job should start");
         assert!(
