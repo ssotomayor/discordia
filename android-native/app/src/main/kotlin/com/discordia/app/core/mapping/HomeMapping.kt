@@ -2,6 +2,7 @@ package com.discordia.app.core.mapping
 
 import com.discordia.app.model.BackupSummary
 import com.discordia.app.model.BlobServers
+import com.discordia.app.model.CameraPreview
 import com.discordia.app.model.CallOutcome
 import com.discordia.app.model.CallPhase
 import com.discordia.app.model.CallRecord
@@ -14,9 +15,11 @@ import com.discordia.app.model.DmRow
 import com.discordia.app.model.FoundIdentity
 import com.discordia.app.model.GeoPoint
 import com.discordia.app.model.Identity
+import com.discordia.app.model.InviteCandidate
 import com.discordia.app.model.KnownGuild
 import com.discordia.app.model.KnownServer
 import com.discordia.app.model.LastSession
+import com.discordia.app.model.MyShare
 import com.discordia.app.model.MyVoice
 import com.discordia.app.model.PublicHost
 import com.discordia.app.model.RelayCount
@@ -26,11 +29,13 @@ import com.discordia.app.model.SoundboardSound
 import com.discordia.app.model.VideoKind
 import com.discordia.app.model.VideoState
 import com.discordia.app.model.VideoTile
+import com.discordia.app.model.VoiceInviteDialog
 import com.discordia.app.model.VoiceOccupant
 import com.discordia.app.model.VoicePhase
 import com.discordia.app.model.VoiceSignal
 import com.discordia.app.ffi.BackupSummary as FfiBackupSummary
 import com.discordia.app.ffi.BlobServers as FfiBlobServers
+import com.discordia.app.ffi.CameraPreview as FfiCameraPreview
 import com.discordia.app.ffi.CallOutcome as FfiCallOutcome
 import com.discordia.app.ffi.CallPhase as FfiCallPhase
 import com.discordia.app.ffi.CallRecord as FfiCallRecord
@@ -43,17 +48,21 @@ import com.discordia.app.ffi.DmRow as FfiDmRow
 import com.discordia.app.ffi.FoundIdentity as FfiFoundIdentity
 import com.discordia.app.ffi.Health as FfiHealth
 import com.discordia.app.ffi.Identity as FfiIdentity
+import com.discordia.app.ffi.InviteCandidate as FfiInviteCandidate
 import com.discordia.app.ffi.KnownServer as FfiKnownServer
 import com.discordia.app.ffi.LastSession as FfiLastSession
 import com.discordia.app.ffi.PublicHost as FfiPublicHost
 import com.discordia.app.ffi.RelayCount as FfiRelayCount
+import com.discordia.app.ffi.ScreenStats as FfiScreenStats
 import com.discordia.app.ffi.Selection as FfiSelection
 import com.discordia.app.ffi.Session as FfiSession
 import com.discordia.app.ffi.SoundboardSound as FfiSoundboardSound
+import com.discordia.app.ffi.StreamAudio as FfiStreamAudio
 import com.discordia.app.ffi.Video as FfiVideo
 import com.discordia.app.ffi.VideoKind as FfiVideoKind
 import com.discordia.app.ffi.VideoTile as FfiVideoTile
 import com.discordia.app.ffi.Voice as FfiVoice
+import com.discordia.app.ffi.VoiceInviteDialog as FfiVoiceInviteDialog
 import com.discordia.app.ffi.VoiceOccupant as FfiVoiceOccupant
 import com.discordia.app.ffi.VoicePhase as FfiVoicePhase
 
@@ -161,7 +170,6 @@ fun signal(h: FfiHealth) = when (h) {
     FfiHealth.LOST -> VoiceSignal.Lost
 }
 
-/** Whether I may disconnect them, and their stats, are not exported (gap(#566)): neither drawn. */
 fun voiceOccupant(o: FfiVoiceOccupant) = VoiceOccupant(
     channelId = o.channelId,
     pubkey = o.pubkey,
@@ -179,6 +187,8 @@ fun voiceOccupant(o: FfiVoiceOccupant) = VoiceOccupant(
     recentSound = o.recentSound,
     signal = o.health?.let(::signal),
     avatar = o.avatar,
+    canDisconnect = o.canDisconnect,
+    stats = o.stats?.let(::trackStats),
 )
 
 /** The call bar: [video] says whether a camera or a share could start here at all. */
@@ -212,8 +222,8 @@ fun videoKind(k: FfiVideoKind) = when (k) {
     FfiVideoKind.SCREEN -> VideoKind.Screen
 }
 
-/** Who watches a screen, its audio and the broadcaster's rates are not exported (gap(#566)): none drawn. */
-fun videoTile(t: FfiVideoTile) = VideoTile(
+/** [audio] is a screen's stream level; the broadcaster's rates are not exported (gap(#566)): none drawn. */
+fun videoTile(t: FfiVideoTile, audio: FfiStreamAudio? = null) = VideoTile(
     pubkey = t.pubkey,
     name = t.name,
     kind = videoKind(t.kind),
@@ -227,9 +237,49 @@ fun videoTile(t: FfiVideoTile) = VideoTile(
     frames = t.frames.toLong(),
     health = t.health.orEmpty(),
     quality = t.quality.orEmpty(),
+    viewers = t.viewers,
+    hasAudio = audio?.hasAudio ?: false,
+    audioVolume = audio?.volume?.toInt() ?: 100,
+    audioMuted = audio?.muted ?: false,
 )
 
-/** My own share's capture numbers are not exported (gap(#566)). */
-fun videoState(v: FfiVideo) = VideoState(tiles = v.tiles.map(::videoTile))
+/**
+ * A screen's audio is the stream bar's ([streams]); my share's measured numbers come with
+ * [screenOut], which the core holds only while stats are polled.
+ */
+fun videoState(v: FfiVideo, streams: List<FfiStreamAudio> = emptyList(), screenOut: FfiScreenStats? = null) = VideoState(
+    tiles = v.tiles.map { tile ->
+        videoTile(tile, streams.firstOrNull { it.pubkey == tile.pubkey }.takeIf { tile.kind == FfiVideoKind.SCREEN })
+    },
+    share = if (v.sharing) {
+        MyShare(
+            selectedWidth = v.shareWidth.toInt(),
+            selectedHeight = v.shareHeight.toInt(),
+            selectedFps = v.shareFps.toInt(),
+            captureFps = screenOut?.takeIf { it.outbound }?.captureFps?.let { Math.round(it).toInt() },
+            codec = screenOut?.takeIf { it.outbound }?.codec,
+            encoder = screenOut?.takeIf { it.outbound }?.codecImplementation,
+        )
+    } else {
+        null
+    },
+)
+
+fun inviteCandidate(c: FfiInviteCandidate) = InviteCandidate(c.pubkey, c.name, c.discriminator, c.avatar, c.canSend, c.queued)
+
+fun voiceInviteDialog(d: FfiVoiceInviteDialog) = VoiceInviteDialog(
+    available = d.available,
+    channelName = d.channelName,
+    restricted = d.restricted,
+    people = d.people.map(::inviteCandidate),
+    address = d.address,
+    code = d.code,
+    needsAddress = d.needsAddress,
+    fetchingCode = d.fetchingCode,
+    anyQueued = d.anyQueued,
+    error = d.error,
+)
+
+fun cameraPreview(p: FfiCameraPreview) = CameraPreview(p.image, p.width?.toInt(), p.height?.toInt(), p.error)
 
 fun soundboardSound(s: FfiSoundboardSound) = SoundboardSound(s.id, s.name, s.emoji, s.ready, s.favorite)

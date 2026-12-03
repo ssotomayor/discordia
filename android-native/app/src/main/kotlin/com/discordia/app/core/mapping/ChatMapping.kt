@@ -22,6 +22,7 @@ import com.discordia.app.model.ReplyPreview
 import com.discordia.app.model.Sticker
 import com.discordia.app.model.StickerShelf
 import com.discordia.app.model.UnicodeEmoji
+import com.discordia.app.model.VoiceInviteCard
 import com.discordia.app.ffi.AttachmentDraft as FfiAttachmentDraft
 import com.discordia.app.ffi.ChatWindow as FfiChatWindow
 import com.discordia.app.ffi.CustomEmoji as FfiCustomEmoji
@@ -37,6 +38,7 @@ import com.discordia.app.ffi.MessageRow as FfiMessageRow
 import com.discordia.app.ffi.NodeKind as FfiNodeKind
 import com.discordia.app.ffi.StickerShelf as FfiStickerShelf
 import com.discordia.app.ffi.UnicodeEmoji as FfiUnicodeEmoji
+import com.discordia.app.ffi.VoiceInviteCard as FfiVoiceInviteCard
 
 fun arenaNode(node: FfiFlatNode) = ArenaNode(
     kind = when (node.kind) {
@@ -132,8 +134,20 @@ fun messageRow(r: FfiMessageRow): MessageRow = MessageRow(
     gif = r.gif,
     dmImage = r.dmImage?.let(::dmImage),
     call = r.call?.let(::callRecord),
-    // The core marks an invite row but not its guild and channel (gap(#566)): no card is drawn.
-    voiceInvite = null,
+    voiceInvite = r.voiceInvite,
+    voiceInviteCard = r.voiceInviteCard?.let(::voiceInviteCard),
+    poll = r.poll?.let(::poll),
+    eventHost = r.eventHost,
+)
+
+fun voiceInviteCard(c: FfiVoiceInviteCard) = VoiceInviteCard(
+    guildId = c.guildId,
+    channelId = c.channelId,
+    guildName = c.guildName,
+    channelName = c.channelName,
+    server = c.server,
+    expiresAtMillis = c.expiresAtMillis,
+    connected = c.connected,
 )
 
 fun customEmoji(e: FfiCustomEmoji) = CustomEmoji(e.shortcode, e.media, e.guildId, e.guildName, e.savedAs)
@@ -156,6 +170,7 @@ fun chatWindow(w: FfiChatWindow) = ChatWindow(
     gifs = w.gifs,
     stickers = w.stickers,
     dmPeer = w.dmPeer,
+    polls = w.polls,
 )
 
 fun mentionCandidate(c: FfiMentionCandidate) = MentionCandidate(c.pubkey, c.username, c.displayName, c.avatar)

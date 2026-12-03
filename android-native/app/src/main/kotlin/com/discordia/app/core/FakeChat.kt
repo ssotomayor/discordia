@@ -17,14 +17,26 @@ import com.discordia.app.model.ImageRef
 import com.discordia.app.model.MentionCandidate
 import com.discordia.app.model.MessageCard
 import com.discordia.app.model.MessageRow
+import com.discordia.app.model.MessageJump
 import com.discordia.app.model.Node
+import com.discordia.app.model.Poll
+import com.discordia.app.model.PollAnswer
+import com.discordia.app.model.PollDuration
+import com.discordia.app.model.PollRules
 import com.discordia.app.model.Rank
 import com.discordia.app.model.ReactionChip
 import com.discordia.app.model.ReplyPreview
+import com.discordia.app.model.SavedGroup
+import com.discordia.app.model.SavedMessage
+import com.discordia.app.model.SavedMessages
+import com.discordia.app.model.SearchQuery
+import com.discordia.app.model.SearchResults
 import com.discordia.app.model.Sticker
 import com.discordia.app.model.UnicodeEmoji
 import com.discordia.app.model.VoiceInviteCard
 import java.io.File
+import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +56,8 @@ internal class FakeChat(
     private val operator: () -> Boolean,
     private val media: FakeMedia,
     private val guildName: (String) -> String,
+    private val origin: () -> String?,
+    private val connectedVoice: () -> String?,
 ) {
     private val flow = MutableStateFlow<ChatWindow?>(null)
     val window: StateFlow<ChatWindow?> = flow.asStateFlow()
@@ -55,7 +69,14 @@ internal class FakeChat(
     private data class Stored(val row: MessageRow, val reactors: Map<String, List<String>>)
 
     private val histories = HashMap<String, History>()
-    private val bookmarks = HashSet<String>()
+    /** One saved message with the conversation it groups under, newest saved first. */
+    private data class Saved(val key: String, val label: String, val origin: String?, val jumpChannelId: String?, val message: SavedMessage)
+
+    private var saved = emptyList<Saved>()
+    private val bookmarkFlow = MutableStateFlow(SavedMessages())
+    val bookmarks: StateFlow<SavedMessages> = bookmarkFlow.asStateFlow()
+    private val jumpFlow = MutableStateFlow<MessageJump?>(null)
+    val jump: StateFlow<MessageJump?> = jumpFlow.asStateFlow()
     private val recentFlow = MutableStateFlow<List<String>>(emptyList())
     val recent: StateFlow<List<String>> = recentFlow.asStateFlow()
 
@@ -123,6 +144,7 @@ internal class FakeChat(
             delay(LOAD)
             histories[channel.id] = sample(channel)
             publish()
+            stepJump()
         }
     }
 
@@ -189,10 +211,160 @@ internal class FakeChat(
     fun pin(channelId: String, messageId: String, pinned: Boolean) =
         update(channelId, messageId) { it.copy(row = it.row.copy(pinned = pinned)) }
 
+    /** `bookmarks::toggle`: the newest saved goes first. */
     fun toggleBookmark(channelId: String, messageId: String) {
-        if (!bookmarks.add(messageId)) bookmarks.remove(messageId)
+        val row = histories[channelId]?.rows?.firstOrNull { it.row.id == messageId }?.row ?: return
+        val open = channel ?: return
+        val peer = dmPeers[channelId]
+        val key = peer?.let { "dm:${it.key}" } ?: "channel:${origin()}/${open.guildId}/$channelId"
+        saved = if (saved.any { it.key == key && it.message.id == messageId }) {
+            saved.filterNot { it.key == key && it.message.id == messageId }
+        } else {
+            val label = peer?.let { "@${it.name}" } ?: "${guildName(open.guildId)} · #${open.name}"
+            val message = SavedMessage(row.id, row.authorPubkey, row.authorName, row.content, row.createdAtMillis, row.image?.media, row.attachment?.name)
+            listOf(Saved(key, label, origin().takeIf { peer == null }, channelId, message)) + saved
+        }
+        publishBookmarks()
         publish()
     }
+
+    fun removeBookmark(key: String, messageId: String) {
+        saved = saved.filterNot { it.key == key && it.message.id == messageId }
+        publishBookmarks()
+        publish()
+    }
+
+    private fun isSaved(channelId: String, messageId: String): Boolean = saved.any { it.jumpChannelId == channelId && it.message.id == messageId }
+
+    /** `bookmarks::groups`: one per conversation, in the order its newest was saved. */
+    private fun publishBookmarks() {
+        val groups = saved.groupBy { it.key }.map { (key, items) ->
+            val first = items.first()
+            SavedGroup(key, first.label, items.size, first.jumpChannelId, first.origin, items.map { it.message })
+        }
+        bookmarkFlow.value = bookmarkFlow.value.copy(groups = groups)
+    }
+
+    /** The sealed store opens a moment after sign-in; rows offer Save only once it has. */
+    fun loadBookmarks() {
+        bookmarkFlow.value = bookmarkFlow.value.copy(busy = true, error = false)
+        publish()
+        scope.launch {
+            delay(LOAD)
+            bookmarkFlow.value = bookmarkFlow.value.copy(loaded = true, busy = false)
+            publish()
+        }
+    }
+
+    /** `chat_view::jump_step` against what this fake holds: older pages come in until the row is held. */
+    fun jumpTo(channelId: String, messageId: String, atMillis: Long) {
+        val history = histories[channelId]
+        val index = history?.rows?.indexOfFirst { it.row.id == messageId } ?: -1
+        if (history == null || index < 0 || channel?.id != channelId ||
+            (index < history.from && channelId in dmPeers) || history.rows[index].row.createdAtMillis > atMillis
+        ) {
+            jumpFlow.value = null
+            return
+        }
+        if (index < history.from) history.from = (index / PAGE) * PAGE
+        jumpFlow.value = MessageJump(channelId, messageId, history.rows[(index / PAGE) * PAGE].row.id, loading = false)
+        publish()
+    }
+
+    fun jumpDone() {
+        jumpFlow.value = null
+    }
+
+    /** The server's `search_messages` over what this fake holds: newest first, a page of 100. */
+    suspend fun search(channelId: String, query: SearchQuery, offset: Int): Result<SearchResults> {
+        delay(GIF_SEARCH)
+        val after = query.after.takeIf { it.isNotEmpty() }?.let { day(it) ?: return Result.failure(CoreError("Invalid start date.")) }
+        val before = query.before.takeIf { it.isNotEmpty() }?.let { day(it)?.plus(DAY) ?: return Result.failure(CoreError("Invalid end date.")) }
+        if (after != null && before != null && after >= before) return Result.failure(CoreError("The end date must follow the start date."))
+        val history = histories[channelId] ?: return Result.success(SearchResults(emptyList(), offset, offset > 0, false))
+        val myKey = me()?.first
+        val rows = history.rows.asSequence()
+            .map { dress(it, myKey) }
+            .filter { query.text.isEmpty() || it.content.contains(query.text, ignoreCase = true) }
+            .filter { query.author.isEmpty() || it.authorPubkey == query.author }
+            .filter { after == null || it.createdAtMillis >= after }
+            .filter { before == null || it.createdAtMillis < before }
+            .filter { !query.hasAttachment || it.image != null || it.attachment != null }
+            .filter { !query.pinnedOnly || it.pinned }
+            .sortedWith(compareByDescending<MessageRow> { it.createdAtMillis }.thenByDescending { it.id })
+            .drop(offset)
+            .take(SEARCH_PAGE)
+            .toList()
+        return Result.success(SearchResults(rows, offset, offset > 0, rows.size == SEARCH_PAGE))
+    }
+
+    private fun day(text: String): Long? =
+        runCatching { LocalDate.parse(text).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
+
+    fun createPoll(channelId: String, question: String, answers: List<String>, anonymous: Boolean, multiple: Boolean, changeable: Boolean, duration: Int): Result<Unit> {
+        val rules = POLL_RULES
+        val kept = answers.map { it.trim() }.filter { it.isNotEmpty() }
+        if (question.isBlank() || kept.size !in rules.minAnswers..rules.maxAnswers) {
+            return Result.failure(CoreError("a poll has ${rules.minAnswers} to ${rules.maxAnswers} answers"))
+        }
+        val seconds = rules.durations.firstOrNull { it.index == duration }?.seconds
+        val poll = Poll(
+            answers = kept.map { PollAnswer(it, 0, 0, false, "") },
+            multiple = multiple,
+            anonymous = anonymous,
+            changeable = changeable,
+            total = 0,
+            open = true,
+            locked = false,
+            canEnd = true,
+            status = if (seconds == null) "Open until ended" else "Ends in ${seconds / 3600} h",
+            finalNote = !changeable,
+            closesAtMillis = seconds?.let { System.currentTimeMillis() + it * 1000L },
+        )
+        return post(channelId, question.trim(), null) { it.copy(card = MessageCard.Poll, poll = poll, replyExcerpt = excerpt(question, false)) }
+    }
+
+    /** `poll_card::vote`: a press toggles one answer, or moves a single choice; shown before the server says so. */
+    fun votePoll(messageId: String, option: Int) {
+        val myName = me()?.second ?: return
+        val channelId = channelOf(messageId) ?: return
+        update(channelId, messageId) { stored ->
+            val poll = stored.row.poll?.takeIf { !it.locked && option in it.answers.indices } ?: return@update stored
+            val next = poll.answers.mapIndexed { i, a ->
+                when {
+                    i == option -> !a.chosen
+                    poll.multiple -> a.chosen
+                    else -> false
+                }
+            }
+            val answers = poll.answers.mapIndexed { i, a ->
+                val count = (a.count + (if (next[i]) 1 else 0) - (if (a.chosen) 1 else 0)).coerceAtLeast(0)
+                val others = a.voters.split(", ").filter { it.isNotEmpty() && it != myName }
+                a.copy(count = count, chosen = next[i], voters = if (poll.anonymous) "" else (others + listOfNotNull(myName.takeIf { next[i] })).joinToString(", "))
+            }
+            val total = answers.sumOf { it.count }
+            val cast = next.any { it }
+            stored.copy(
+                row = stored.row.copy(
+                    poll = poll.copy(
+                        answers = answers.map { it.copy(percent = if (total == 0) 0 else it.count * 100 / total) },
+                        total = total,
+                        locked = !poll.changeable && cast,
+                        finalNote = !poll.changeable && !cast,
+                    ),
+                ),
+            )
+        }
+    }
+
+    fun endPoll(messageId: String) {
+        val channelId = channelOf(messageId) ?: return
+        update(channelId, messageId) { stored ->
+            stored.copy(row = stored.row.copy(poll = stored.row.poll?.copy(open = false, locked = true, canEnd = false, finalNote = false, status = "Poll ended")))
+        }
+    }
+
+    private fun channelOf(messageId: String): String? = histories.entries.firstOrNull { (_, h) -> h.rows.any { it.row.id == messageId } }?.key
 
     fun retry(messageId: String) {
         val channelId = histories.entries.firstOrNull { (_, h) -> h.rows.any { it.row.id == messageId } }?.key ?: return
@@ -323,7 +495,7 @@ internal class FakeChat(
     fun receiveInvite(channelId: String, authorKey: String, authorName: String, invite: VoiceInviteCard) {
         val now = System.currentTimeMillis()
         val row = row("$channelId-invite-${sent++}", channelId, authorKey, authorName, now, inviteText(invite), expires = now + INVITE_LIFETIME)
-            .copy(voiceInvite = invite)
+            .withInvite(invite)
         val history = histories[channelId]
         if (history == null) {
             arrivals.getOrPut(channelId) { mutableListOf() } += row
@@ -361,6 +533,9 @@ internal class FakeChat(
         publish()
     }
 
+    /** Again with the same rows: a card's Connected follows my call. */
+    fun refresh() = publish()
+
     private fun publish() {
         val open = channel ?: return
         val history = histories[open.id] ?: return
@@ -381,8 +556,10 @@ internal class FakeChat(
             canEdit = mine && row.card != MessageCard.Poll,
             canDelete = mine || operator(),
             canPin = operator(),
-            canBookmark = true,
-            bookmarked = row.id in bookmarks,
+            canBookmark = bookmarkFlow.value.loaded && !bookmarkFlow.value.busy,
+            bookmarked = isSaved(row.channelId, row.id),
+            poll = row.poll?.copy(canEnd = mine || operator()),
+            voiceInviteCard = row.voiceInviteCard?.let { it.copy(connected = connectedVoice() == it.channelId) },
         )
     }
 
@@ -415,6 +592,7 @@ internal class FakeChat(
         gifs = true,
         stickers = channel.id !in dmPeers,
         dmPeer = dmPeers[channel.id]?.key,
+        polls = channel.id !in dmPeers,
     )
 
     /** `quick_reactions`: the latest usable here, topped up from the defaults. */
@@ -513,13 +691,55 @@ internal class FakeChat(
             image = ImageRef(STICKERS[0].media, 160, 160, null, uploadPending = false, sticker = true)))
         add(row("${channel.id}-file", channel.id, bruno.first, bruno.second, 0, "",
             attachment = FileRef("notes.pdf", NOTES, 245_000, now + 6 * DAY)))
-        add(row("${channel.id}-poll", channel.id, chiara.first, chiara.second, 0, "Saturday or Sunday?", card = MessageCard.Poll))
+        add(
+            row("${channel.id}-poll", channel.id, chiara.first, chiara.second, 0, "Saturday or Sunday?", card = MessageCard.Poll).copy(
+                poll = Poll(
+                    answers = listOf(
+                        PollAnswer("Saturday", 2, 66, false, "${ana.second}, ${bruno.second}"),
+                        PollAnswer("Sunday", 1, 33, false, chiara.second),
+                        PollAnswer("Either", 0, 0, false, ""),
+                    ),
+                    multiple = false,
+                    anonymous = false,
+                    changeable = true,
+                    total = 3,
+                    open = true,
+                    locked = false,
+                    canEnd = false,
+                    status = "Ends in 26 h",
+                    finalNote = false,
+                    closesAtMillis = now + 26 * 60 * MINUTE,
+                ),
+            ),
+        )
+        add(
+            row("${channel.id}-poll-closed", channel.id, ana.first, ana.second, 0, "Pizza toppings?", card = MessageCard.Poll).copy(
+                poll = Poll(
+                    answers = listOf(
+                        PollAnswer("Mushroom", 3, 50, true, ""),
+                        PollAnswer("Pineapple", 1, 16, false, ""),
+                        PollAnswer("Olives", 2, 33, true, ""),
+                    ),
+                    multiple = true,
+                    anonymous = true,
+                    changeable = false,
+                    total = 6,
+                    open = false,
+                    locked = true,
+                    canEnd = false,
+                    status = "Poll ended",
+                    finalNote = false,
+                    closesAtMillis = null,
+                ),
+            ),
+        )
+        add(row("${channel.id}-event", channel.id, BOT_KEY, "dice", 0, "Catan night", card = MessageCard.EventNotice, bot = true).copy(eventHost = "🔊 Hangout"))
         add(row("${channel.id}-pinned", channel.id, ana.first, ana.second, 0, "house rules: be kind, no spoilers without bars", pinned = true))
         add(row("${channel.id}-bot", channel.id, BOT_KEY, "dice", 0, "rolled a 17", bot = true))
         add(row("${channel.id}-me", channel.id, bruno.first, bruno.second, 0, "@$myName you're up next", mentionsMe = true, rank = Rank("Regular", "⭐")))
         add(row("${channel.id}-failed", channel.id, myKey, myName, 0, "did this go through?", delivery = Delivery.Failed))
         val hangout = VoiceInviteCard(channel.guildId, "${channel.guildId}/voice", guildName(channel.guildId), "Hangout")
-        add(row("${channel.id}-invite", channel.id, chiara.first, chiara.second, 0, inviteText(hangout), expires = now + 90_000).copy(voiceInvite = hangout))
+        add(row("${channel.id}-invite", channel.id, chiara.first, chiara.second, 0, inviteText(hangout), expires = now + 90_000).withInvite(hangout))
         val general = channel.name == "general"
         return History(
             rows,
@@ -561,7 +781,7 @@ internal class FakeChat(
         add(row("$channelId-failed", channelId, myKey, myName, 0, "did this go through?", delivery = Delivery.Failed))
         add(row("$channelId-pending", channelId, myKey, myName, 0, "bringing snacks", delivery = Delivery.Pending))
         val makers = VoiceInviteCard("g-makers", "g-makers/voice", "Makers", "Hangout")
-        add(row("$channelId-invite", channelId, peer.key, peer.name, 0, inviteText(makers), expires = now + INVITE_LIFETIME / 2).copy(voiceInvite = makers))
+        add(row("$channelId-invite", channelId, peer.key, peer.name, 0, inviteText(makers), expires = now + INVITE_LIFETIME / 2).withInvite(makers))
         arrivals.remove(channelId)?.forEach { rows.add(Stored(it, emptyMap())) }
         return History(rows, from = (rows.size - PAGE).coerceAtLeast(0), unread = false, firstUnread = null)
     }
@@ -623,6 +843,23 @@ internal class FakeChat(
 
     companion object {
         const val PAGE = 50
+        const val SEARCH_PAGE = 100
+
+        /** `poll_card`'s rules and `DURATIONS`, the default a day. */
+        val POLL_RULES = PollRules(
+            questionChars = 300,
+            answerChars = 80,
+            minAnswers = 2,
+            maxAnswers = 10,
+            durations = listOf(
+                PollDuration(0, "1 hour", 3_600, false),
+                PollDuration(1, "4 hours", 14_400, false),
+                PollDuration(2, "1 day", 86_400, true),
+                PollDuration(3, "3 days", 259_200, false),
+                PollDuration(4, "1 week", 604_800, false),
+                PollDuration(5, "Until I end it", null, false),
+            ),
+        )
         const val HISTORY = 160
         const val LOAD = 600L
         const val SETTLE = 700L
@@ -731,6 +968,10 @@ internal class FakeChat(
 
         /** `REPLY_EXCERPT_CHARS`, over the text with its whitespace folded. */
         const val INVITE_LIFETIME = 24 * 60 * 60 * 1000L
+
+        /** The card `voice_invite_card` reads from the link, ending when the row does. */
+        fun MessageRow.withInvite(invite: VoiceInviteCard): MessageRow =
+            copy(voiceInvite = true, voiceInviteCard = invite.copy(expiresAtMillis = expiresAtMillis))
 
         /** `invitation`'s text for a member, which is what remains once the link is stripped. */
         fun inviteText(invite: VoiceInviteCard): String =

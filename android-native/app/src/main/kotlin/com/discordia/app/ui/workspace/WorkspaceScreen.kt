@@ -98,7 +98,15 @@ import com.discordia.app.ui.media.mediaPanelVisible
 import com.discordia.app.ui.media.mediaStarted
 import com.discordia.app.ui.voice.SignalInfo
 import com.discordia.app.ui.voice.SoundboardPopover
+import com.discordia.app.ui.tools.BotCommandsSection
+import com.discordia.app.ui.tools.ToolsViewModel
 import com.discordia.app.ui.voice.VoiceInviteDialog
+import com.discordia.app.model.GuildTab
+import com.discordia.app.ui.guild.AddGuildSheet
+import com.discordia.app.ui.guild.GuildAccentDialog
+import com.discordia.app.ui.guild.GuildInviteDialog
+import com.discordia.app.ui.guild.GuildSettingsSheet
+import com.discordia.app.ui.guild.GuildSettingsViewModel
 import com.discordia.app.ui.voice.VoiceMenu
 import com.discordia.app.ui.voice.VoiceMenuActions
 import com.discordia.app.ui.voice.VoiceViewModel
@@ -208,6 +216,7 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
                                 },
                                 onGuildMenu = { id, at -> workspace.show(Overlay.GuildMenu(id, at, Overlay.GuildMenu.Mode.Menu)) },
                                 onSwitch = { server, guildId -> core.requestSwitch(server.key, guildId) },
+                                onAddGuild = { workspace.show(Overlay.AddGuild) },
                                 modifier = Modifier.width(64.dp),
                             )
                             Box(Modifier.width(1.dp).fillMaxHeight().background(colors.mobileLine))
@@ -303,8 +312,14 @@ private fun WorkspaceOverlays(
     val toast by core.errorToast.collectAsStateWithLifecycle()
     val occupants by core.voiceOccupants.collectAsStateWithLifecycle()
     val video by core.video.collectAsStateWithLifecycle()
+    val tools: ToolsViewModel = viewModel(factory = AppViewModel.Factory)
+    val guildSettings: GuildSettingsViewModel = viewModel(factory = AppViewModel.Factory)
     var origin by remember { mutableStateOf(Offset.Zero) }
     val close = { vm.show(null) }
+    val openSettings = { guildId: String, tab: GuildTab ->
+        guildSettings.open(guildId, tab)
+        vm.show(Overlay.Settings(guildId, tab))
+    }
     val overlay = vm.overlay
 
     BackEntry(BackPriority.OVERLAY, enabled = overlay != null) { vm.show(null) }
@@ -323,6 +338,10 @@ private fun WorkspaceOverlays(
                 myVoice,
                 anchor = calls.soundboardAnchor?.let { it - origin },
                 canManage = guilds.firstOrNull { it.id == guildId }?.can?.manageGuild == true,
+                onAddSounds = {
+                    core.toggleSoundboard()
+                    guildId?.let { openSettings(it, GuildTab.Soundboard) }
+                },
             )
         }
         when (overlay) {
@@ -422,6 +441,10 @@ private fun WorkspaceOverlays(
                         candidates = { core.membersOf(guild.id) },
                         actions = GuildMenuActions(
                             onMode = { vm.show(overlay.copy(mode = it)) },
+                            onInvite = { vm.show(Overlay.Invite(guild.id)) },
+                            onAccent = { vm.show(Overlay.Accent(guild.id)) },
+                            onSettings = { openSettings(guild.id, GuildTab.Overview) },
+                            onRoles = { openSettings(guild.id, GuildTab.Roles) },
                             onMute = {
                                 core.setGuildMuted(guild.id, it)
                                 close()
@@ -490,6 +513,22 @@ private fun WorkspaceOverlays(
                     key(overlay.channelId) { CameraSetupDialog(calls, overlay.channelId, onClose = close) }
                 }
             }
+            is Overlay.Invite -> key(overlay.guildId) { GuildInviteDialog(core, overlay.guildId, onCopy = vm::copy, onClose = close) }
+            Overlay.AddGuild -> AddGuildSheet(core, onClose = close)
+            is Overlay.Settings -> key(overlay.guildId) {
+                GuildSettingsSheet(guildSettings, overlay.guildId) {
+                    guildSettings.close()
+                    close()
+                }
+            }
+            is Overlay.Accent -> {
+                val guild = guilds.firstOrNull { it.id == overlay.guildId }
+                if (guild == null) {
+                    LaunchedEffect(overlay) { vm.show(null) }
+                } else {
+                    key(guild.id) { GuildAccentDialog(guild, onApply = { vm.setGuildAccent(guild.id, it) }, onClose = close) }
+                }
+            }
             is Overlay.ChannelAccess -> {
                 val channel = channels.firstOrNull { it.id == overlay.channelId }
                 val owner = guilds.firstOrNull { it.id == channel?.guildId }
@@ -523,7 +562,13 @@ private fun WorkspaceOverlays(
                     core.startDm(card.pubkey)
                 },
                 onClose = core::closeProfile,
-            )
+            ) {
+                val guildId = selection.guildId
+                if (guildId != null) {
+                    val commands by remember(guildId, card.pubkey) { core.botCommands(guildId, card.pubkey) }.collectAsStateWithLifecycle()
+                    commands?.let { set -> BotCommandsSection(set) { command -> tools.press(guildId, set, command) } }
+                }
+            }
         }
         switchPrompt?.let { SwitchConfirmDialog(it, onSwitch = core::confirmSwitch, onStay = core::cancelSwitch) }
         rules?.let { RulesPromptDialog(it, onAccept = core::acceptRules, onDecline = core::declineRules) }

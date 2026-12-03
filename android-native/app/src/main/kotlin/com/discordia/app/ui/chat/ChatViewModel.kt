@@ -455,6 +455,17 @@ class ChatViewModel(
             viewOnce = viewOnce.finish(row.id)
         }
     }
+    /** The original is older than the reply, so the reply's time bounds the search; the reply's channel is the open one. */
+    fun jumpToQuoted(row: MessageRow) {
+        row.reply?.let { core.jumpToMessage(row.channelId, it.messageId, row.createdAtMillis) }
+    }
+
+    fun messageJump(channelId: String) = core.messageJump(channelId)
+    fun jumpDone() = core.jumpDone()
+    fun vote(row: MessageRow, option: Int) = core.votePoll(row.id, option)
+    fun endPoll(row: MessageRow) = core.endPoll(row.id)
+    fun dismissNote(invocationId: String) = core.dismissCommandNote(invocationId)
+    fun commandNotes(channelId: String) = core.commandNotes(channelId)
     fun copy(row: MessageRow) = platform.copyText(row.content)
     fun openLink(url: String) = platform.openExternal(url)
     fun loadOlder(channelId: String) = core.loadOlder(channelId)

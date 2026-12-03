@@ -19,6 +19,14 @@ class DmKeyTest {
     }
 
     @Test
+    fun aKeyIsSpelledAsItsNpubAndBack() {
+        val npub = "npub1td55dnw953wekmqyzqwq55np5f67w5me4e0wj8zflxmvdt360ydqrt7val"
+        assertEquals(npub, npubOf(hex))
+        assertEquals(hex, pubkeyFromInput(npubOf(hex)).getOrNull())
+        assertEquals("not a key", npubOf("not a key"))
+    }
+
+    @Test
     fun hexInEitherCaseComesBackLowercase() {
         assertEquals(hex, pubkeyFromInput(hex.uppercase()).getOrNull())
     }

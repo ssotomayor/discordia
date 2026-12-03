@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,29 +25,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.discordia.app.i18n.t
 import com.discordia.app.model.MessageRow
 import com.discordia.app.model.VoiceInviteCard
 import com.discordia.app.theme.Ember
 import com.discordia.app.ui.components.DxIcons
-import com.discordia.app.ui.voice.InviteCardState
 import com.discordia.app.ui.voice.VoiceViewModel
-import com.discordia.app.ui.voice.inviteCardState
 
-/** [row]'s invite card, against the call I am in now. */
+/** [row]'s invite card; the core drops the row once the invitation expires. */
 @Composable
-fun VoiceInviteRowCard(vm: VoiceViewModel, conversationId: String, row: MessageRow) {
-    val invite = row.voiceInvite ?: return
-    val voice by vm.core.myVoice.collectAsStateWithLifecycle()
-    val state = inviteCardState(invite.channelId, voice.channelId, row.expiresAtMillis, System.currentTimeMillis())
-    VoiceInviteCardRow(invite, state) { vm.acceptInvite(conversationId, row.id) }
+fun VoiceInviteRowCard(vm: VoiceViewModel, row: MessageRow) {
+    val invite = row.voiceInviteCard?.takeIf { row.voiceInvite } ?: return
+    VoiceInviteCardRow(invite) { vm.followInvite(row.id) }
 }
 
-/** `VoiceInviteCardRow` under an invite's text; an expired one is never drawn, its row being gone. */
+/** `VoiceInviteCardRow` under an invite's text: Connected while my call is up in that channel. */
 @Composable
-fun VoiceInviteCardRow(invite: VoiceInviteCard, state: InviteCardState, onJoin: () -> Unit) {
-    if (state == InviteCardState.Expired) return
+fun VoiceInviteCardRow(invite: VoiceInviteCard, onJoin: () -> Unit) {
     val colors = Ember.colors
     val shape = RoundedCornerShape(12.dp)
     Row(
@@ -71,16 +64,16 @@ fun VoiceInviteCardRow(invite: VoiceInviteCard, state: InviteCardState, onJoin: 
         }
         Column(Modifier.weight(1f)) {
             Text(
-                invite.channelName.ifEmpty { t("Voice channel") },
+                invite.channelName,
                 color = colors.text,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(invite.guildName.ifEmpty { t("Community") }, color = colors.textDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(invite.guildName, color = colors.textDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (state == InviteCardState.Connected) {
+        if (invite.connected) {
             Text(
                 t("Connected"),
                 color = colors.up,

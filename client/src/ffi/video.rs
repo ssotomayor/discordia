@@ -51,6 +51,8 @@ pub struct VideoTile {
     pub health: Option<String>,
     /// `sender` or `receiver`: who lowered the layer this device receives.
     pub quality: Option<String>,
+    /// A screen's watchers in its call, by name (`screen_viewer_names`); empty for a camera.
+    pub viewers: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -80,6 +82,10 @@ pub struct Video {
     pub share_available: bool,
     pub share_quality: String,
     pub share_audio: bool,
+    /// What the next or live share captures (`selected_capture_settings`).
+    pub share_width: u32,
+    pub share_height: u32,
+    pub share_fps: u32,
     /// The last error the call's media reported, in the client's English.
     pub error: Option<String>,
 }
@@ -343,6 +349,7 @@ pub(crate) fn video(s: &AppState, settings: &ClientSettings, tiles: &Tiles) -> V
     let quality =
         crate::features::screen_capture::quality_for_platform(&settings.screenshare_quality);
     let camera = settings.camera_quality.normalized();
+    let selected = crate::features::screen_capture::selected_capture_settings(settings);
     Video {
         tiles: out,
         camera_on: s.camera.is_on(),
@@ -359,6 +366,9 @@ pub(crate) fn video(s: &AppState, settings: &ClientSettings, tiles: &Tiles) -> V
         share_available: s.screen_capture_available || crate::sysvideo::supported(),
         share_quality: quality.to_string(),
         share_audio: settings.screenshare_audio,
+        share_width: selected.width,
+        share_height: selected.height,
+        share_fps: selected.fps,
         error: s.error_toast.clone(),
     }
 }
@@ -386,6 +396,10 @@ fn tile_of(
         frames: tile.frames,
         health: text(tile.health_reason),
         quality: text(tile.quality_reason),
+        viewers: match kind {
+            Kind::Screen => s.screen_viewer_names(pubkey),
+            Kind::Camera => Vec::new(),
+        },
     }
 }
 

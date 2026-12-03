@@ -421,6 +421,8 @@ pub struct MessageRow {
     pub card: Option<MessageCard>,
     /// The poll card's reading when `card` is `Poll`.
     pub poll: Option<super::polls::PollCard>,
+    /// An event notice's host as `EventNoticeCard` names it; `None` when I cannot see it.
+    pub event_host: Option<String>,
     pub voice_invite: bool,
     /// The voice invitation's card when `voice_invite`; `follow_voice_invite` joins it.
     pub voice_invite_card: Option<super::invites::VoiceInviteCard>,
@@ -1532,6 +1534,10 @@ pub(crate) fn message_row(
             None
         },
         poll: super::polls::poll_card(s, m, chrono::Utc::now()),
+        event_host: m
+            .event_notice
+            .as_ref()
+            .and_then(|notice| crate::guild_events::host_label(s, notice.channel_id)),
         voice_invite: invite,
         voice_invite_card: link
             .as_ref()
@@ -1944,6 +1950,27 @@ mod tests {
             let row = message_row(&s, &m, &NO_BOOKMARKS);
             assert_eq!(row.nodes[0].kind, first, "markdown {markdown}");
         }
+    }
+
+    #[test]
+    fn an_event_notice_names_its_host_only_when_it_is_seen() {
+        let (s, channel) = with_channel(false);
+        let mut m = Message {
+            channel_id: channel,
+            ..message(&"ab".repeat(32), "Game night")
+        };
+        m.event_notice = Some(crate::protocol::EventNotice {
+            event_id: Id::new_v4(),
+            channel_id: Some(channel),
+        });
+        let row = message_row(&s, &m, &NO_BOOKMARKS);
+        assert_eq!(row.card, Some(MessageCard::EventNotice));
+        assert_eq!(row.event_host.as_deref(), Some("# general"));
+        m.event_notice = Some(crate::protocol::EventNotice {
+            event_id: Id::new_v4(),
+            channel_id: Some(Id::new_v4()),
+        });
+        assert_eq!(message_row(&s, &m, &NO_BOOKMARKS).event_host, None);
     }
 
     #[test]

@@ -65,10 +65,10 @@ import com.discordia.app.ui.components.TouchTarget
 
 /**
  * `accent_palette::Palette`, staged until Apply: a saturation/value field, a hue slider, RGB and
- * hex fields, and Theme default. [onApply] gets `#rrggbb` or null.
+ * hex fields, and Theme default. [onApply] gets `#rrggbb` or null; [title] names whose colour it is.
  */
 @Composable
-fun AccentPalette(initial: String?, onCancel: () -> Unit, onApply: (String?) -> Unit) {
+fun AccentPalette(initial: String?, onCancel: () -> Unit, onApply: (String?) -> Unit, title: String? = null) {
     val colors = Ember.colors
     var hue by rememberSaveable { mutableStateOf(AccentDraft.start(initial).color.hue) }
     var saturation by rememberSaveable { mutableStateOf(AccentDraft.start(initial).color.saturation) }
@@ -106,7 +106,7 @@ fun AccentPalette(initial: String?, onCancel: () -> Unit, onApply: (String?) -> 
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
         ) {
-            Text(t("Accent"), color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
+            Text(title ?: t("Accent"), color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
             ColorField(draft.color) { stage(draft.select(it)) }
             Text(t("Hue"), color = colors.textMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
             HueSlider(draft.color.hue) { stage(draft.select(draft.color.copy(hue = it))) }

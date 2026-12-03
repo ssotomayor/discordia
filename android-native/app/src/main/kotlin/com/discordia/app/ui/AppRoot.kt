@@ -32,6 +32,7 @@ import com.discordia.app.theme.ShellColors
 import com.discordia.app.theme.UiSizes
 import com.discordia.app.ui.chat.ImageViewer
 import com.discordia.app.ui.chat.ImageViewerModel
+import com.discordia.app.ui.chat.ViewerTarget
 import com.discordia.app.ui.components.AppBackground
 import com.discordia.app.ui.components.PATTERNS
 import com.discordia.app.ui.home.HomeScreen
@@ -44,6 +45,8 @@ import com.discordia.app.ui.settings.UpdateBanner
 import com.discordia.app.ui.settings.UpdateCommands
 import com.discordia.app.ui.settings.UpdateDialog
 import com.discordia.app.ui.settings.bannerTitle
+import com.discordia.app.ui.tools.ToolDialogs
+import com.discordia.app.ui.tools.ToolsViewModel
 import com.discordia.app.ui.workspace.WorkspaceScreen
 
 /**
@@ -55,6 +58,7 @@ import com.discordia.app.ui.workspace.WorkspaceScreen
 fun AppRoot(vm: AppViewModel, setup: IdentitySetupViewModel, catalog: Catalog?) {
     val viewer: ImageViewerModel = viewModel(factory = AppViewModel.Factory)
     val settings: SettingsViewModel = viewModel(factory = AppViewModel.Factory)
+    val tools: ToolsViewModel = viewModel(factory = AppViewModel.Factory)
     val language by vm.language.collectAsStateWithLifecycle()
     val identity by vm.identity.collectAsStateWithLifecycle()
     val session by vm.session.collectAsStateWithLifecycle()
@@ -110,6 +114,7 @@ fun AppRoot(vm: AppViewModel, setup: IdentitySetupViewModel, catalog: Catalog?) 
                                 }
                             }
                         }
+                        ToolDialogs(tools) { viewer.open(ViewerTarget.Media(it)) }
                         if (settingsOpen && account != null) {
                             SettingsScreen(settings, language, vm::setLanguage, commands, onClose = { settingsOpen = false })
                         }

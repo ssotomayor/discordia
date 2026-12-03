@@ -1,5 +1,7 @@
 package com.discordia.app.media
 
+import java.security.MessageDigest
+
 /** Where a picture comes from: only what the core hands over, never an address a message wrote. */
 sealed interface PictureSource {
     /** A blob the core resolves (trap 3). */
@@ -17,12 +19,22 @@ sealed interface PictureSource {
     /** Bytes held by whoever shows them: an opened view-once picture, whose message is already gone. */
     class Held(val bytes: ByteArray) : PictureSource
 
+    /**
+     * A picture the core made or holds as a `data:` URL (a crop, an event cover, my own avatar),
+     * which `Core.media` resolves to its own bytes. [key] stands for it in caches.
+     */
+    class Embedded(val url: String, val key: String) : PictureSource {
+        override fun equals(other: Any?): Boolean = other is Embedded && other.key == key
+        override fun hashCode(): Int = key.hashCode()
+    }
+
     companion object {
-        /** Anything else draws nothing: a model field is either a sentinel or a GIPHY rendition. */
+        /** Anything else draws nothing: a model field is a sentinel, a GIPHY rendition or an embedded picture. */
         fun of(raw: String?): PictureSource? {
             if (raw == null) return null
             MediaSentinel.parse(raw)?.let { return Media(it) }
-            return GiphyUrl.check(raw)?.let(::Giphy)
+            GiphyUrl.check(raw)?.let { return Giphy(it) }
+            return DataPicture.check(raw)?.let { Embedded(it, DataPicture.key(it)) }
         }
     }
 }
@@ -62,4 +74,34 @@ object GiphyUrl {
 
     /** `giphy::preview_url` and `embed_url` exactly, which is all the core ever builds from an id. */
     fun check(raw: String): String? = raw.takeIf { RENDITION.matches(it) }
+}
+
+object DataPicture {
+    /** What the core encodes or reads back as a picture: `image_edit::data_url`, `read_file_with_limit`. */
+    val MIME_TYPES = setOf("image/png", "image/jpeg", "image/gif", "image/webp", "image/avif")
+
+    private const val BASE64 = ";base64,"
+
+    /** [raw] when it is a base64 `data:` URL of a picture type, else null: no other scheme or media type. */
+    fun check(raw: String): String? {
+        if (!raw.startsWith("data:")) return null
+        val comma = raw.indexOf(BASE64)
+        if (comma < 0 || raw.substring("data:".length, comma) !in MIME_TYPES) return null
+        val start = comma + BASE64.length
+        if (start == raw.length || (raw.length - start) % 4 != 0) return null
+        for (i in start until raw.length) {
+            val c = raw[i]
+            val ok = c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c == '+' || c == '/' || (c == '=' && i >= raw.length - 2)
+            if (!ok) return null
+        }
+        return raw
+    }
+
+    fun mimeType(url: String): String? = url.substringAfter("data:").substringBefore(";").takeIf { it in MIME_TYPES }
+
+    /** A multi-megabyte URL is never a cache key itself. */
+    fun key(url: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(url.toByteArray(Charsets.UTF_8))
+        return "data:" + digest.joinToString("") { "%02x".format(it) }
+    }
 }

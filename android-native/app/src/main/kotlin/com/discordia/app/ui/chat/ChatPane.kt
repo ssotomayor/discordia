@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +23,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +51,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.i18n.t
 import com.discordia.app.model.ChatWindow
+import com.discordia.app.model.FileLimits
 import com.discordia.app.model.UnicodeEmoji
 import com.discordia.app.nav.BackEntry
 import com.discordia.app.nav.BackPriority
@@ -59,7 +62,15 @@ import com.discordia.app.theme.MonoFamily
 import com.discordia.app.ui.AppViewModel
 import com.discordia.app.ui.call.CallButton
 import com.discordia.app.ui.call.CallViewModel
+import com.discordia.app.ui.components.DxIcons
+import com.discordia.app.ui.tools.ChatToolButtons
+import com.discordia.app.ui.tools.ChatToolsPanel
+import com.discordia.app.ui.tools.GuildEventsButton
+import com.discordia.app.ui.tools.HeaderTool
+import com.discordia.app.ui.tools.ResultActions
+import com.discordia.app.ui.tools.ToolsViewModel
 import com.discordia.app.ui.voice.VoiceViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /** `ChatView` on a phone: header, history, who is typing, composer; the long-press menu over all of it. */
 @Composable
@@ -95,7 +106,17 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, modifier: Modifi
     BackEntry(BackPriority.OVERLAY, enabled = overlay != null) { overlay = null }
     BackEntry(BackPriority.OVERLAY, enabled = vm.panel != null) { vm.showPanel(null) }
     BackEntry(BackPriority.OVERLAY, enabled = vm.reacting != null) { vm.closeReactions() }
-    val jumps = remember { JumpRequests() }
+    val tools: ToolsViewModel = viewModel(factory = AppViewModel.Factory)
+    val core = tools.core
+    val selection by core.selection.collectAsStateWithLifecycle()
+    val members by core.members.collectAsStateWithLifecycle()
+    val guildId = selection.guildId.takeIf { !window.isDm }
+    val noLimits = remember { MutableStateFlow<FileLimits?>(null) }
+    val limits by remember(guildId) { guildId?.let(core::fileLimits) ?: noLimits }.collectAsStateWithLifecycle()
+    val toolsShown = !window.isDm && window.stickers
+    if (toolsShown) LaunchedEffect(window.channelId) { core.openChatTools(window.channelId) }
+    val toolPanel = tools.panel?.takeIf { toolsShown && tools.panelChannel == window.channelId }
+    BackEntry(BackPriority.OVERLAY, enabled = toolPanel != null) { tools.closePanel() }
     val customEmoji = remember(window.customEmoji) { window.customEmoji.mapTo(HashSet()) { it.shortcode } }
     val pictures = remember(window.customEmoji) { window.customEmoji.associate { it.shortcode to it.media } }
     val recent by vm.recentEmoji.collectAsStateWithLifecycle()
@@ -103,12 +124,12 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, modifier: Modifi
     val saving = remember(vm) { EmojiSaving(vm::saveEmoji, vm::removeSavedEmoji) }
     val calls: CallViewModel = viewModel(factory = AppViewModel.Factory)
     val voice: VoiceViewModel = viewModel(factory = AppViewModel.Factory)
-    val actions = remember(vm, jumps, viewer, calls, voice) {
+    val actions = remember(vm, viewer, calls, voice) {
         RowActions(
             onLongPress = { row, at, bounds -> overlay = RowOverlay.Menu(row, at - origin, bounds.translate(-origin)) },
             onSwipeReply = vm::swipeReply,
             onReaction = vm::toggleReaction,
-            onJump = jumps::jump,
+            onJump = vm::jumpToQuoted,
             onLink = vm::openLink,
             onRetry = vm::retry,
             onAuthor = vm::openProfile,
@@ -125,7 +146,16 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, modifier: Modifi
             onViewOnce = { row -> vm.openViewOnce(row) { bytes -> viewer.open(ViewerTarget.Held(bytes)) } },
             viewOnceOpening = { it in vm.viewOnce.opening },
             callBack = { window.dmPeer?.let { CallButton(calls, it, redial = true) } },
-            voiceInvite = { row -> VoiceInviteRowCard(voice, window.channelId, row) },
+            voiceInvite = { row -> VoiceInviteRowCard(voice, row) },
+            onVote = vm::vote,
+            onEndPoll = vm::endPoll,
+        )
+    }
+    val results = remember(vm, tools) {
+        ResultActions(
+            onJump = tools::jumpToResult,
+            onLongPress = { row, at, bounds -> overlay = RowOverlay.Menu(row, at - origin, bounds.translate(-origin)) },
+            onLink = vm::openLink,
         )
     }
 
@@ -143,14 +173,18 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, modifier: Modifi
     CompositionLocalProvider(LocalEmojiPictures provides pictures) {
         Box(modifier.fillMaxWidth().onGloballyPositioned { origin = it.positionInRoot() }) {
             Column(Modifier.fillMaxSize()) {
-                Header(window, calls)
+                Header(window, calls) {
+                    if (guildId != null) GuildEventsButton(core, guildId) { tools.openEvents(guildId) }
+                    if (toolsShown) ChatToolButtons(toolPanel, limits?.canEdit == true) { tools.toggle(window.channelId, it) }
+                    HeaderTool(DxIcons.Bookmark, t("Saved messages"), active = false, onClick = tools::openBookmarks)
+                }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when {
                         window.loading -> HistorySkeleton()
                         window.rows.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(if (window.isDm) t("No messages yet. Say hi 👋") else t("No messages yet."), color = colors.textDim, fontSize = 12.sp)
                         }
-                        else -> MessageList(window, vm, overlay?.row?.id ?: reactingRow?.id, actions, jumps)
+                        else -> MessageList(window, vm, overlay?.row?.id ?: reactingRow?.id, actions)
                     }
                     if (token != null && suggestions.isNotEmpty()) {
                         SuggestionList(
@@ -162,7 +196,10 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, modifier: Modifi
                             modifier = Modifier.align(Alignment.BottomCenter),
                         )
                     }
-                    ComposerPanelHost(window, vm, recent, unicode, saving)
+                    ComposerPanelHost(window, vm, recent, unicode, saving) {
+                        vm.showPanel(null)
+                        tools.openPoll(window.channelId)
+                    }
                 }
                 typingLabel(window.typing, i18n)?.let {
                     Text(
@@ -208,6 +245,9 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, modifier: Modifi
                         onPasteImage = { vm.pasteImage(window.channelId) },
                     ),
                 )
+            }
+            if (toolPanel != null) {
+                ChatToolsPanel(tools, window.channelId, guildId, members, customEmoji, limits, results)
             }
             when (val shown = overlay) {
                 null -> Unit
@@ -270,6 +310,7 @@ private fun BoxScope.ComposerPanelHost(
     recent: List<String>,
     unicode: List<UnicodeEmoji>,
     saving: EmojiSaving,
+    onPoll: () -> Unit,
 ) {
     val panel = vm.panel ?: return
     val shelf by vm.stickers.collectAsStateWithLifecycle()
@@ -307,8 +348,10 @@ private fun BoxScope.ComposerPanelHost(
         }
         ComposerPanel.Attach -> AttachMenu(
             files = window.files,
+            poll = window.polls,
             onImage = { vm.pickImage(window.channelId) },
             onFile = { vm.pickFile(window.channelId) },
+            onPoll = onPoll,
             modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 8.dp),
         )
     }
@@ -383,16 +426,26 @@ private fun MarkReadWhileShown(window: ChatWindow, vm: ChatViewModel) {
 }
 
 @Composable
-private fun Header(window: ChatWindow, calls: CallViewModel) {
+private fun Header(window: ChatWindow, calls: CallViewModel, tools: @Composable RowScope.() -> Unit) {
     val colors = Ember.colors
     Row(
         Modifier
             .fillMaxWidth()
             .height(48.dp)
             .drawBehind { drawRect(colors.border, topLeft = Offset(0f, size.height - 1.dp.toPx())) }
-            .padding(horizontal = 14.dp),
+            .padding(start = 14.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        HeaderTitle(window, calls)
+        tools()
+    }
+}
+
+/** The name, a DM's call button and badge, and the topic, yielding width to the tools after them. */
+@Composable
+private fun RowScope.HeaderTitle(window: ChatWindow, calls: CallViewModel) {
+    val colors = Ember.colors
+    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
         Text(if (window.isDm) "@" else "#", color = colors.textDim, fontFamily = MonoFamily, fontSize = 16.sp)
         Text(
             window.name,
@@ -430,6 +483,7 @@ private fun Header(window: ChatWindow, calls: CallViewModel) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .padding(start = 12.dp)
                     .drawBehind { drawRect(colors.borderStrong, size = size.copy(width = 1.dp.toPx())) }
                     .padding(start = 12.dp),

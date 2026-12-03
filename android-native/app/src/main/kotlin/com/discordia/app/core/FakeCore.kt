@@ -4,6 +4,7 @@ import com.discordia.app.i18n.Language
 import com.discordia.app.model.AttachmentDraft
 import com.discordia.app.model.BackupSummary
 import com.discordia.app.model.BlobServers
+import com.discordia.app.model.BotCommands
 import com.discordia.app.model.CallOutcome
 import com.discordia.app.model.CallRecord
 import com.discordia.app.model.CameraPreview
@@ -12,8 +13,15 @@ import com.discordia.app.model.ChannelAccess
 import com.discordia.app.model.ChannelKind
 import com.discordia.app.model.ChannelPosition
 import com.discordia.app.model.ChatWindow
+import com.discordia.app.model.CommandDialog
+import com.discordia.app.model.CommandInput
+import com.discordia.app.model.CommandNote
+import com.discordia.app.model.CommandPerson
 import com.discordia.app.model.ConnectionStatus
 import com.discordia.app.model.Contact
+import com.discordia.app.model.CropRect
+import com.discordia.app.model.CropShape
+import com.discordia.app.model.CroppedImage
 import com.discordia.app.model.CustomEmoji
 import com.discordia.app.model.DirectoryAnswer
 import com.discordia.app.model.DividerStyle
@@ -21,35 +29,56 @@ import com.discordia.app.model.DmCall
 import com.discordia.app.model.DmImageStatus
 import com.discordia.app.model.DmLast
 import com.discordia.app.model.DmRow
+import com.discordia.app.model.DraftState
+import com.discordia.app.model.EventForm
+import com.discordia.app.model.EventFormChoices
+import com.discordia.app.model.EventHost
+import com.discordia.app.model.EventList
+import com.discordia.app.model.FileLimits
 import com.discordia.app.model.FoundIdentity
 import com.discordia.app.model.Gif
 import com.discordia.app.model.Guild
+import com.discordia.app.model.GuildHub
+import com.discordia.app.model.GuildInvite
+import com.discordia.app.model.GuildSettings
+import com.discordia.app.model.GuildSettingsDraft
 import com.discordia.app.model.Identity
 import com.discordia.app.model.IdentityDraft
 import com.discordia.app.model.KnownGuild
 import com.discordia.app.model.KnownServer
 import com.discordia.app.model.LastSession
 import com.discordia.app.model.Member
+import com.discordia.app.model.MemberSort
 import com.discordia.app.model.MentionCandidate
+import com.discordia.app.model.MessageJump
+import com.discordia.app.model.MessageRow
 import com.discordia.app.model.MyAccount
 import com.discordia.app.model.MyVoice
+import com.discordia.app.model.Permission
+import com.discordia.app.model.PollRules
 import com.discordia.app.model.ProfileCard
 import com.discordia.app.model.RailState
 import com.discordia.app.model.RelayCount
 import com.discordia.app.model.Role
 import com.discordia.app.model.RulesPrompt
+import com.discordia.app.model.SavedMessages
+import com.discordia.app.model.SearchQuery
+import com.discordia.app.model.SearchResults
 import com.discordia.app.model.Selection
 import com.discordia.app.model.ServerReach
 import com.discordia.app.model.Session
+import com.discordia.app.model.SoundUpload
 import com.discordia.app.model.SoundboardSound
+import com.discordia.app.model.StagedSound
 import com.discordia.app.model.Sticker
 import com.discordia.app.model.StickerShelf
 import com.discordia.app.model.SwitchPrompt
 import com.discordia.app.model.UnicodeEmoji
 import com.discordia.app.model.VideoState
 import com.discordia.app.model.VoiceInviteCard
-import com.discordia.app.model.VoiceInviteTarget
+import com.discordia.app.model.VoiceInviteDialog
 import com.discordia.app.model.VoiceOccupant
+import com.discordia.app.model.VoicePhase
 import java.io.File
 import java.security.MessageDigest
 import kotlin.random.Random
@@ -61,6 +90,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -152,6 +182,7 @@ class FakeCore private constructor(
     private var callScheduled = false
 
     private fun signedIn() {
+        fakeChat.loadBookmarks()
         if (callScheduled) return
         callScheduled = true
         call.scheduleIncoming(PEOPLE[1].pubkey, after = INCOMING_AFTER)
@@ -226,8 +257,61 @@ class FakeCore private constructor(
         operator = { sessionFlow.value?.isOperator == true },
         media = blobs,
         guildName = { id -> workspace.guilds.value.firstOrNull { it.id == id }?.name.orEmpty() },
+        origin = { sessionFlow.value?.server?.label },
+        connectedVoice = { workspace.voice.value.takeIf { it.phase == VoicePhase.Connected }?.channelId },
     )
     override val chat: StateFlow<ChatWindow?> = fakeChat.window
+
+    init {
+        scope.launch { workspace.voice.map { it.phase to it.channelId }.distinctUntilChanged().collect { fakeChat.refresh() } }
+    }
+
+    private var rulesAccepted: (() -> Unit)? = null
+
+    private val admin = FakeGuildAdmin(
+        scope,
+        workspace,
+        blobs,
+        PEOPLE,
+        me = { activeFlow.value },
+        operator = { sessionFlow.value?.isOperator == true },
+        connection = connectionFlow,
+        addresses = { inviteAddresses() },
+        onJoined = { id -> selectGuild(id) },
+        askRules = { prompt, accept ->
+            rulesAccepted = accept
+            rulesFlow.value = prompt
+        },
+    )
+
+    /** `server_addresses`: a code with the address it resolved to, a remote URL unless it is loopback. */
+    private fun inviteAddresses(): List<String> {
+        val key = sessionFlow.value?.server?.key.orEmpty()
+        return when {
+            key.startsWith("code:") -> listOf(key.substringAfter('|'), "quic://5b6946cd@203.0.113.7:9001")
+            key.startsWith("remote:") -> listOf(key.removePrefix("remote:")).filterNot { "127.0.0.1" in it || "localhost" in it || "[::1]" in it }
+            else -> emptyList()
+        }
+    }
+    override val bookmarks: StateFlow<SavedMessages> = fakeChat.bookmarks
+
+    private val tools = FakeTools(
+        scope,
+        me = { activeFlow.value?.pubkey },
+        operator = { sessionFlow.value?.isOperator == true },
+        members = { workspace.members.value },
+        hosts = { guildId ->
+            workspace.channels.value.filter { it.guildId == guildId && (it.kind == ChannelKind.Text || it.kind == ChannelKind.Voice) }
+                .map { EventHost(it.id, if (it.kind == ChannelKind.Voice) "🔊 ${it.name}" else "# ${it.name}") }
+        },
+        openTextChannel = {
+            val picked = selectionFlow.value
+            workspace.channels.value.firstOrNull { it.id == picked.channelId && it.guildId == picked.guildId && it.kind == ChannelKind.Text }
+                ?.let { it.id to it.name }
+        },
+    )
+
+    private val jumps = HashMap<String, StateFlow<MessageJump?>>()
     override val recentEmoji: StateFlow<List<String>> = fakeChat.recent
 
     init {
@@ -269,7 +353,6 @@ class FakeCore private constructor(
     override val video: StateFlow<VideoState> = media.video
     override val cameraPreview: StateFlow<CameraPreview?> = media.preview
     override val soundboard: StateFlow<List<SoundboardSound>> = media.sounds
-    override val voiceInvite: StateFlow<VoiceInviteTarget?> = media.invite
     private var pendingVoice: String? = null
 
     private val remembered = mutableMapOf<String, String>()
@@ -426,6 +509,9 @@ class FakeCore private constructor(
         pendingSwitch = null
         media.left()
         fakeChat.close()
+        tools.clear()
+        admin.clear()
+        rulesAccepted = null
         sessionFlow.value = null
         connectionFlow.value = ConnectionStatus.Disconnected
         workspace.clear()
@@ -461,6 +547,7 @@ class FakeCore private constructor(
         dmProfileFlow.value = null
         workspace.markRead(channelId)
         fakeChat.open(channel)
+        tools.publish()
     }
 
     override fun loadOlder(channelId: String) = fakeChat.loadOlder(channelId)
@@ -497,6 +584,7 @@ class FakeCore private constructor(
     override suspend fun sendGif(channelId: String, gifId: String, replyTo: String?): Result<Unit> = fakeChat.sendGif(channelId, gifId, replyTo)
 
     override fun refreshStickers() {
+        tools.publish()
         val guildId = selectionFlow.value.guildId ?: return
         val held = stickerFlow.value.takeIf { it.guildId == guildId }?.stickers ?: FakeChat.STICKERS
         stickerFlow.value = StickerShelf(guildId, held, canManage = sessionFlow.value?.isOperator == true, maxBytes = STICKER_BYTES)
@@ -590,10 +678,13 @@ class FakeCore private constructor(
 
     override fun acceptRules() {
         rulesFlow.value = null
+        rulesAccepted?.invoke()
+        rulesAccepted = null
     }
 
     override fun declineRules() {
         rulesFlow.value = null
+        rulesAccepted = null
     }
 
     // The channel column.
@@ -837,17 +928,23 @@ class FakeCore private constructor(
     override fun startCameraPreview(deviceId: String?, height: Int, fps: Int) = media.startPreview(deviceId, height)
     override fun stopCameraPreview() = media.stopPreview()
     override fun playSound(soundId: String) = media.playSound(soundId)
-    override fun setSoundFavorite(soundId: String, favorite: Boolean) = media.setFavorite(soundId, favorite)
-    override fun openVoiceInvite(channelId: String) = media.openInvite(channelId)
-    override fun closeVoiceInvite() = media.closeInvite()
-    override fun sendVoiceInvite(channelId: String, pubkey: String): Boolean = voiceInvite.value?.available == true
 
-    override fun acceptVoiceInvite(conversationId: String, messageId: String) {
-        val row = fakeChat.rowOf(messageId) ?: return
-        val invite = row.voiceInvite ?: return
+    override fun toggleSoundFavorite(soundId: String) {
+        val now = !(soundboard.value.firstOrNull { it.id == soundId }?.favorite ?: admin.isFavorite(soundId))
+        media.setFavorite(soundId, now)
+        admin.setFavorite(soundId, now)
+    }
+
+    override fun openVoiceInvite(channelId: String) = media.openInvite(channelId)
+    override fun voiceInviteDialog(channelId: String, query: String): StateFlow<VoiceInviteDialog> = media.inviteDialog(channelId, query)
+    override suspend fun sendVoiceInvite(channelId: String, pubkey: String): Result<Unit> = media.sendInvite(channelId, pubkey)
+
+    override suspend fun followVoiceInvite(messageId: String): Result<Unit> {
+        val row = fakeChat.rowOf(messageId) ?: return failure("That message is not a voice invitation.")
+        val invite = row.voiceInviteCard?.takeIf { row.voiceInvite } ?: return failure("That message is not a voice invitation.")
         when {
-            row.expiresAtMillis?.let { System.currentTimeMillis() >= it } == true -> toastFlow.value = "This invitation has expired."
-            workspace.voice.value.dmCall -> toastFlow.value = "End your DM call before joining a voice channel."
+            row.expiresAtMillis?.let { System.currentTimeMillis() >= it } == true -> return failure("This invitation has expired.")
+            workspace.voice.value.dmCall -> return failure("End your DM call before joining a voice channel.")
             workspace.voice.value.channelId == invite.channelId -> Unit
             channels.value.any { it.id == invite.channelId } -> {
                 if (selectionFlow.value.guildId != invite.guildId || selectionFlow.value.dmMode) pickGuild(invite.guildId)
@@ -855,14 +952,12 @@ class FakeCore private constructor(
             }
             else -> {
                 val server = SERVERS.firstOrNull { s -> s.known.guilds.any { it.id == invite.guildId } }
-                if (server == null) {
-                    toastFlow.value = "Server connection details are missing from this invitation."
-                } else {
-                    pendingVoice = invite.channelId
-                    requestSwitch(server.known.key, invite.guildId)
-                }
+                    ?: return failure("Server connection details are missing from this invitation.")
+                pendingVoice = invite.channelId
+                requestSwitch(server.known.key, invite.guildId)
             }
         }
+        return Result.success(Unit)
     }
 
     // Members.
@@ -912,11 +1007,121 @@ class FakeCore private constructor(
         toastFlow.value = null
     }
 
+    // Jumps, chat tools, polls, events, bookmarks, bot commands.
+
+    override fun jumpToMessage(channelId: String, messageId: String, atMillis: Long) = fakeChat.jumpTo(channelId, messageId, atMillis)
+
+    override fun messageJump(channelId: String): StateFlow<MessageJump?> = jumps.getOrPut(channelId) {
+        fakeChat.jump.map { it?.takeIf { jump -> jump.channelId == channelId } }.stateIn(scope, SharingStarted.Eagerly, null)
+    }
+
+    override fun jumpDone() = fakeChat.jumpDone()
+    override fun openChatTools(channelId: String) = tools.publish()
+
+    override suspend fun searchMessages(channelId: String, query: SearchQuery, offset: Int): Result<SearchResults> =
+        fakeChat.search(channelId, query, offset)
+
+    override suspend fun pinnedMessages(channelId: String, offset: Int): Result<SearchResults> =
+        fakeChat.search(channelId, SearchQuery(pinnedOnly = true), offset)
+
+    override fun fileLimits(guildId: String): StateFlow<FileLimits?> = tools.fileLimits(guildId)
+
+    override suspend fun setFileLimits(guildId: String, filesKb: Long, avatarsKb: Long, stickersKb: Long, days: Int): Result<Unit> =
+        tools.setFileLimits(guildId, filesKb, avatarsKb, stickersKb, days)
+
+    override fun pollRules(): PollRules = FakeChat.POLL_RULES
+
+    override suspend fun createPoll(
+        channelId: String,
+        question: String,
+        answers: List<String>,
+        anonymous: Boolean,
+        multiple: Boolean,
+        changeable: Boolean,
+        duration: Int,
+    ): Result<Unit> = fakeChat.createPoll(channelId, question, answers, anonymous, multiple, changeable, duration)
+
+    override fun votePoll(messageId: String, option: Int) = fakeChat.votePoll(messageId, option)
+    override fun endPoll(messageId: String) = fakeChat.endPoll(messageId)
+
+    override fun guildEvents(guildId: String): StateFlow<EventList> = tools.guildEvents(guildId)
+    override suspend fun eventForm(guildId: String, eventId: String?): Result<EventFormChoices> = tools.eventForm(guildId, eventId)
+    override suspend fun saveEvent(guildId: String, eventId: String?, form: EventForm): Result<Unit> = tools.saveEvent(guildId, eventId, form)
+    override fun deleteEvent(guildId: String, eventId: String) = tools.deleteEvent(guildId, eventId)
+    override suspend fun eventCover(guildId: String, path: String): Result<String> = tools.eventCover(path)
+
+    override fun removeBookmark(key: String, messageId: String) = fakeChat.removeBookmark(key, messageId)
+    override fun reloadBookmarks() = fakeChat.loadBookmarks()
+
+    override fun botCommands(guildId: String, botPubkey: String): StateFlow<BotCommands?> = tools.botCommands(guildId, botPubkey)
+
+    override suspend fun commandDialog(guildId: String, botPubkey: String, commandId: String, inputs: List<CommandInput>): Result<CommandDialog?> =
+        Result.success(tools.commandDialog(guildId, botPubkey, commandId, inputs))
+
+    override suspend fun commandPeople(guildId: String, query: String, picked: List<String>): List<CommandPerson> = tools.commandPeople(query, picked)
+
+    override suspend fun invokeCommand(guildId: String, channelId: String, botPubkey: String, commandId: String, inputs: List<CommandInput>): Result<Unit> =
+        tools.invoke(guildId, channelId, botPubkey, commandId, inputs).onSuccess { closeProfile() }
+
+    override fun commandNotes(channelId: String): StateFlow<List<CommandNote>> = tools.commandNotes(channelId)
+    override fun dismissCommandNote(invocationId: String) = tools.dismissNote(invocationId)
+
+    // Invites, Add guild and guild settings (`FakeGuildAdmin`).
+
+    override fun openGuildInvite(guildId: String) = admin.openInvite(guildId)
+    override fun guildInvite(guildId: String): StateFlow<GuildInvite?> = admin.invite(guildId)
+    override fun rotateInvite(guildId: String) = admin.rotate(guildId)
+    override fun openGuildHub() = admin.openHub()
+    override fun guildHub(filter: String): StateFlow<GuildHub> = admin.hub(filter)
+    override suspend fun createGuild(name: String): Result<Unit> = admin.create(name)
+    override suspend fun joinGuild(guildId: String): Result<Unit> = admin.join(guildId)
+    override suspend fun joinByInvite(code: String): Result<Unit> = admin.joinByInvite(code)
+    override suspend fun browseGuilds(more: Boolean): Result<Unit> = admin.browse(more)
+    override fun openGuildSettings(guildId: String) = admin.openSettings(guildId)
+    override fun guildSettings(guildId: String): StateFlow<GuildSettings?> = admin.settings(guildId)
+    override suspend fun guildSettingsChanges(guildId: String, draft: GuildSettingsDraft): Result<DraftState> = admin.changes(guildId, draft)
+    override suspend fun saveGuildSettings(guildId: String, draft: GuildSettingsDraft): Result<Unit> = admin.save(guildId, draft)
+    override fun setMemberSort(guildId: String, sort: MemberSort) = admin.setMemberSort(guildId, sort)
+    override fun unban(guildId: String, pubkey: String) = admin.unban(guildId, pubkey)
+
+    override suspend fun saveRole(guildId: String, roleId: String?, name: String, color: String?, permissions: List<Permission>): Result<Unit> =
+        admin.saveRole(guildId, roleId, name, color, permissions)
+
+    override fun deleteRole(guildId: String, roleId: String) = admin.deleteRole(guildId, roleId)
+    override fun moveRole(guildId: String, roleId: String, targetId: String) = admin.moveRole(guildId, roleId, targetId)
+    override suspend fun addEmoji(guildId: String, shortcode: String, path: String): Result<Unit> = admin.addEmoji(guildId, shortcode, path)
+    override suspend fun renameEmoji(guildId: String, emojiId: String, shortcode: String): Result<Unit> = admin.renameEmoji(guildId, emojiId, shortcode)
+    override fun deleteEmoji(guildId: String, emojiId: String) = admin.deleteEmoji(guildId, emojiId)
+    override suspend fun stageSound(guildId: String, path: String): Result<StagedSound> = admin.stageSound(guildId, path)
+    override fun stagedSounds(guildId: String): StateFlow<List<StagedSound>> = admin.staged(guildId)
+
+    // The fake has no audio to play: a preview is the press itself.
+    override fun previewStagedSound(key: Long) = Unit
+    override fun discardSound(key: Long) = admin.discard(key)
+
+    // The fake plays no audio, staged or stored.
+    override fun previewSound(guildId: String, soundId: String) = Unit
+    override suspend fun addSounds(guildId: String, sounds: List<SoundUpload>): Result<Unit> = admin.addSounds(guildId, sounds)
+    override suspend fun renameSound(guildId: String, soundId: String, name: String): Result<Unit> = admin.renameSound(guildId, soundId, name)
+    override fun setSoundEmoji(guildId: String, soundId: String, emoji: String?) = admin.setSoundEmoji(guildId, soundId, emoji)
+    override fun deleteSound(guildId: String, soundId: String) = admin.deleteSound(guildId, soundId)
+    override suspend fun setGuildAccent(guildId: String, hex: String?): Result<Unit> = admin.setAccent(guildId, hex)
+
+    override suspend fun profilePicture(path: String, shape: CropShape, rect: CropRect): Result<String> {
+        val cropped = prefs.cropImage(path, shape, rect).getOrElse { return Result.failure(it) }
+        val bytes = withContext(Dispatchers.IO) { File(cropped.path).let { file -> file.readBytes().also { file.delete() } } }
+        if (bytes.size > PICTURE_BYTES) {
+            return Result.failure(CoreError("This image is ${bytes.size} bytes after cropping — the limit is 2 MiB (2,097,152 bytes)."))
+        }
+        return Result.success(blobs.store(bytes, "png"))
+    }
+
     private class SampleServer(val known: KnownServer, val operator: Boolean)
 
     private companion object {
         const val SHORT = 250L
         const val STICKER_BYTES = 2L * 1024 * 1024
+        const val PICTURE_BYTES = 2_097_152
         const val CONNECT = 700L
         const val PROBE = 500L
         const val RENDEZVOUS = FakeHome.RENDEZVOUS

@@ -1,7 +1,7 @@
 package com.discordia.app.ui.chat
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -32,7 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,11 +51,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.discordia.app.i18n.Language
 import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.i18n.t
 import com.discordia.app.model.ChatWindow
 import com.discordia.app.theme.Ember
+import com.discordia.app.ui.tools.CommandNoteCard
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.launch
@@ -71,7 +72,6 @@ fun MessageList(
     vm: ChatViewModel,
     activeRow: String?,
     actions: RowActions,
-    jumps: JumpRequests,
     modifier: Modifier = Modifier,
 ) {
     val zone = remember { ZoneId.systemDefault() }
@@ -86,6 +86,8 @@ fun MessageList(
     val ours = remember { ScrollFlag() }
     val flash = remember { Animatable(0f) }
     var flashId by remember { mutableStateOf<String?>(null) }
+    val notes by remember(window.channelId) { vm.commandNotes(window.channelId) }.collectAsStateWithLifecycle()
+    val jump by remember(window.channelId) { vm.messageJump(window.channelId) }.collectAsStateWithLifecycle()
 
     LaunchedEffect(keys.isNotEmpty()) {
         if (placed || keys.isEmpty()) return@LaunchedEffect
@@ -93,11 +95,12 @@ fun MessageList(
         ours.scroll {
             when (val open = opening(keys, window.firstUnreadId, vm.kept(window.channelId))) {
                 Opening.Bottom -> list.scrollToItem(0)
-                is Opening.Kept -> list.scrollToItem(open.index, open.offset)
+                is Opening.Kept -> list.scrollToItem(open.index + notes.size, open.offset)
                 is Opening.Unread -> {
-                    list.scrollToItem(open.index)
+                    val at = open.index + notes.size
+                    list.scrollToItem(at)
                     withFrameNanos { }
-                    val height = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == open.index }?.size ?: 0
+                    val height = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == at }?.size ?: 0
                     list.scrollBy(-unreadLift(list.layoutInfo.viewportSize.height, height).toFloat())
                 }
             }
@@ -120,19 +123,21 @@ fun MessageList(
         following = true
         ours.scroll { list.scrollToItem(0) }
     }
-    SideEffect {
-        jumps.handler = { target ->
-            val index = keys.indexOf(target)
-            // The original is older than the reply, so one not held is not looked for.
-            if (index >= 0) {
-                scope.launch {
-                    ours.scroll { centre(list, index) }
-                    flashId = target
-                    flash.snapTo(1f)
-                    flash.animateTo(0f, tween(1600, easing = FastOutSlowInEasing))
-                }
-            }
+    LaunchedEffect(notes.size) {
+        if (placed && following && notes.isNotEmpty()) ours.scroll { list.scrollToItem(0) }
+    }
+    val jumpAt = if (placed) jumpIndex(jump, keys, notes.size) else null
+    LaunchedEffect(jump?.messageId, jumpAt) {
+        val target = jump?.messageId ?: return@LaunchedEffect
+        val index = jumpAt ?: return@LaunchedEffect
+        // Its own scope: ending the jump changes this effect's key, which would cancel the glow.
+        scope.launch {
+            ours.scroll { centre(list, index) }
+            flashId = target
+            flash.snapTo(1f)
+            flash.animateTo(0f, tween(JUMP_FLASH_MILLIS, easing = CSS_EASE_OUT))
         }
+        vm.jumpDone()
     }
     DisposableEffect(window.channelId) {
         onDispose {
@@ -149,6 +154,9 @@ fun MessageList(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(vertical = 16.dp),
     ) {
+        items(notes.asReversed(), key = { "note:" + it.invocationId }, contentType = { "note" }) { note ->
+            CommandNoteCard(note) { vm.dismissNote(note.invocationId) }
+        }
         items(places, key = { it.row.id }, contentType = { "row" }) { place ->
             MessageItem(
                 place = place,
@@ -172,6 +180,9 @@ fun MessageList(
 
 private const val OLDER_KEY = "older"
 
+/** CSS `ease-out`, which `JUMP_JS` animates with. */
+private val CSS_EASE_OUT = CubicBezierEasing(0f, 0f, 0.58f, 1f)
+
 /** Set while a scroll is ours, so it never reads as the reader leaving the bottom. */
 private class ScrollFlag {
     var active = false
@@ -184,15 +195,6 @@ private class ScrollFlag {
         } finally {
             active = false
         }
-    }
-}
-
-/** A reply's quote asks the list to bring its original into view; the list answers while it is shown. */
-class JumpRequests {
-    var handler: ((String) -> Unit)? = null
-
-    fun jump(messageId: String) {
-        handler?.invoke(messageId)
     }
 }
 

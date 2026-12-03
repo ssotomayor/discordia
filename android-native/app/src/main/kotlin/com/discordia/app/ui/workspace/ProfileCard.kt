@@ -77,7 +77,14 @@ import kotlinx.coroutines.delay
 
 /** `ProfileCard` as the modal over everything: 22 rem wide, its outside closes it. */
 @Composable
-fun ProfileCardDialog(card: ProfileCard, onCopy: () -> Unit, onContact: () -> Unit, onMessage: () -> Unit, onClose: () -> Unit) {
+fun ProfileCardDialog(
+    card: ProfileCard,
+    onCopy: () -> Unit,
+    onContact: () -> Unit,
+    onMessage: () -> Unit,
+    onClose: () -> Unit,
+    commands: @Composable () -> Unit = {},
+) {
     val colors = Ember.colors
     val shape = RoundedCornerShape(16.dp)
     Box(Modifier.fillMaxSize()) {
@@ -92,6 +99,7 @@ fun ProfileCardDialog(card: ProfileCard, onCopy: () -> Unit, onContact: () -> Un
                 onCopy = onCopy,
                 onContact = onContact,
                 onMessage = onMessage,
+                commands = commands,
                 modifier = Modifier
                     .widthIn(max = 352.dp)
                     .fillMaxWidth()
@@ -117,6 +125,7 @@ fun ProfileCardBody(
     onContact: () -> Unit,
     onMessage: () -> Unit,
     modifier: Modifier = Modifier,
+    commands: @Composable () -> Unit = {},
 ) {
     val colors = Ember.colors
     val i18n = LocalI18n.current
@@ -221,7 +230,7 @@ fun ProfileCardBody(
                     )
                 }
             }
-            // `bot_commands::BotCommandsSection` comes with the apps step.
+            if (!embedded) commands()
             if (!card.isSelf) {
                 ContactButton(card.isContact, onContact)
                 if (!embedded) CtaButton(t("Message"), enabled = true, onClick = onMessage, modifier = Modifier.padding(top = 8.dp))

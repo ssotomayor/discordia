@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -82,12 +81,15 @@ import com.discordia.app.i18n.t
 import com.discordia.app.model.Delivery
 import com.discordia.app.model.FileRef
 import com.discordia.app.model.ImageRef
+import com.discordia.app.model.MessageCard
 import com.discordia.app.model.MessageRow
 import com.discordia.app.model.ReactionChip
 import com.discordia.app.model.ReplyPreview
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
 import com.discordia.app.ui.components.Avatar
+import com.discordia.app.ui.tools.EventNoticeCard
+import com.discordia.app.ui.tools.PollCard
 import java.time.ZoneId
 import kotlin.math.abs
 import kotlinx.coroutines.delay
@@ -98,7 +100,8 @@ class RowActions(
     val onLongPress: (MessageRow, Offset, Rect) -> Unit,
     val onSwipeReply: (MessageRow) -> Unit,
     val onReaction: (MessageRow, String) -> Unit,
-    val onJump: (String) -> Unit,
+    /** A reply's quote: its original, fetched first when it is not held. */
+    val onJump: (MessageRow) -> Unit,
     val onLink: (String) -> Unit,
     val onRetry: (MessageRow) -> Unit,
     /** The avatar opens the author's profile card, as `chat.rs` does; a mention opens nothing. */
@@ -121,6 +124,9 @@ class RowActions(
     val callBack: @Composable () -> Unit = {},
     /** A voice invite's card, which reads the call I am in. */
     val voiceInvite: @Composable (MessageRow) -> Unit = {},
+    /** A press on one answer, by its index; the core works out the vote. */
+    val onVote: (MessageRow, Int) -> Unit = { _, _ -> },
+    val onEndPoll: (MessageRow) -> Unit = {},
 )
 
 /** One history row with the dividers above it: `MessagePage`'s loop body and `MessageRow`. */
@@ -153,7 +159,7 @@ fun MessageItem(
             CallHistoryRow(row, zone, actions)
             return@Column
         }
-        row.reply?.let { ReplyQuote(it) { actions.onJump(it.messageId) } }
+        row.reply?.let { ReplyQuote(it) { actions.onJump(row) } }
         MessageBody(row, place.grouped, customEmoji, editText, highlighted, flash, zone, actions)
     }
 }
@@ -423,12 +429,16 @@ private fun Body(row: MessageRow, customEmoji: Set<String>, zone: ZoneId, action
     } else if (failed) {
         Box(Modifier.fillMaxWidth().padding(top = 2.dp), contentAlignment = Alignment.CenterEnd) { FailedMark { actions.onRetry(row) } }
     }
-    row.card?.let { CardSeam(row.content) }
+    when (row.card) {
+        MessageCard.Poll -> row.poll?.let { poll -> PollCard(row.content, poll, onVote = { actions.onVote(row, it) }, onEnd = { actions.onEndPoll(row) }) }
+        MessageCard.EventNotice -> EventNoticeCard(row.content, row.eventHost)
+        null -> Unit
+    }
     if (row.pinned) Text(t("📌 Pinned"), color = colors.textDim, fontSize = 12.sp)
     row.attachment?.let { FileCard(it, zone, actions.downloadOf(it.media), actions.onDownload) }
     row.image?.let { ChatImage(it, actions.onImage) }
     row.dmImage?.let { DmPicture(row, it, actions) }
-    if (row.voiceInvite != null) actions.voiceInvite(row)
+    if (row.voiceInvite && row.voiceInviteCard != null) actions.voiceInvite(row)
     if (row.reactions.isNotEmpty()) Reactions(row, customEmoji, actions)
 }
 
@@ -459,27 +469,6 @@ private fun FailedMark(onRetry: () -> Unit) {
             modifier = Modifier.clickable(role = Role.Button, onClick = onRetry),
         )
     }
-}
-
-/** A poll's or an event notice's card comes with its own step; until then its title shows framed. */
-@Composable
-private fun CardSeam(title: String) {
-    val colors = Ember.colors
-    val shape = RoundedCornerShape(12.dp)
-    Text(
-        title,
-        color = colors.text,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier
-            .padding(top = 8.dp)
-            .widthIn(max = 448.dp)
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.panel2)
-            .border(1.dp, colors.border, shape)
-            .padding(12.dp),
-    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

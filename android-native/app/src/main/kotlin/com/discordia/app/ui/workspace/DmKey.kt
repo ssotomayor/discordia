@@ -22,6 +22,9 @@ fun pubkeyFromInput(raw: String): Result<String> {
     return Result.success(hex(bytes))
 }
 
+/** `identity::npub_of`; a string that is not a hex key comes back as it was. */
+fun npubOf(pubkey: String): String = unhex(pubkey)?.takeIf { it.size == 32 }?.let { Bech32.encode("npub", it) } ?: pubkey
+
 private fun fail(message: String): Result<String> = Result.failure(IllegalArgumentException(message))
 
 private fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
@@ -66,6 +69,30 @@ internal object Bech32 {
         val residue = polymod(expand(hrp) + data)
         if (residue != BECH32 && residue != BECH32M) return Result.Checksum
         return Result.Ok(hrp, toBytes(data.copyOf(data.size - 6)))
+    }
+
+    /** Plain bech32, as NIP-19 spells keys. */
+    fun encode(hrp: String, bytes: ByteArray): String {
+        val data = toGroups(bytes)
+        val check = polymod(expand(hrp) + data + IntArray(6)) xor BECH32
+        val sum = IntArray(6) { i -> (check shr (5 * (5 - i))) and 31 }
+        return hrp + "1" + (data + sum).joinToString("") { CHARSET[it].toString() }
+    }
+
+    private fun toGroups(bytes: ByteArray): IntArray {
+        val out = ArrayList<Int>((bytes.size * 8 + 4) / 5)
+        var acc = 0
+        var bits = 0
+        for (byte in bytes) {
+            acc = ((acc shl 8) or (byte.toInt() and 0xFF)) and 0x1FFF
+            bits += 8
+            while (bits >= 5) {
+                bits -= 5
+                out.add((acc shr bits) and 31)
+            }
+        }
+        if (bits > 0) out.add((acc shl (5 - bits)) and 31)
+        return out.toIntArray()
     }
 
     private fun expand(hrp: String): IntArray =

@@ -21,6 +21,7 @@ import com.discordia.app.ffi.AudioSettings as FfiAudioSettings
 import com.discordia.app.ffi.BlobServers as FfiBlobServers
 import com.discordia.app.ffi.CallOutcome as FfiCallOutcome
 import com.discordia.app.ffi.ConnectionLeg as FfiConnectionLeg
+import com.discordia.app.ffi.ConnectionTransport as FfiConnectionTransport
 import com.discordia.app.ffi.DirectoryAnswer as FfiDirectoryAnswer
 import com.discordia.app.ffi.GeneralSettings as FfiGeneralSettings
 import com.discordia.app.ffi.GeoPoint as FfiGeoPoint
@@ -65,7 +66,7 @@ class SettingsMappingTest {
     private val video = FfiVideo(
         tiles = emptyList(), cameraOn = false, cameraStarting = false, cameraAvailable = true, cameraDevice = "1",
         cameraHeight = 1080u, cameraFps = 60u, sharing = false, shareAvailable = true, shareQuality = "crisp",
-        shareAudio = false, error = null,
+        shareAudio = false, shareWidth = 1920u, shareHeight = 1080u, shareFps = 60u, error = null,
     )
 
     @Test
@@ -150,7 +151,7 @@ class SettingsMappingTest {
             FfiConnectionLeg("channels · members", "Server", "host:7443", FfiSeal.END_TO_END, "QUIC", true, true, "via relay"),
             FfiConnectionLeg("your key", "Stays here", "never sent", FfiSeal.LOCAL, "never", false, false, null),
         )
-        val mapped = topology(FfiYourConnection("this client", "On the server's disk", legs))
+        val mapped = topology(FfiYourConnection("this client", "On the server's disk", legs, FfiConnectionTransport.QUIC, voiceSealed = true, listedPublic = false))
         assertEquals("this client", mapped.you)
         assertEquals(listOf(Seal.EndToEnd, Seal.Local), mapped.legs.map { it.seal })
         assertEquals("host:7443", mapped.legs[0].where)
@@ -244,7 +245,7 @@ class SettingsMappingTest {
         val sound = soundboardSound(FfiSoundboardSound("s1", "Airhorn", "🎺", ready = false, favorite = true))
         assertTrue(sound.favorite && !sound.ready)
         assertEquals("🎺", sound.emoji)
-        val tile = FfiVideoTile("ab", "Ana", FfiVideoKind.CAMERA, true, false, true, false, 640u, 360u, null, 1uL, "waiting-video", null)
+        val tile = FfiVideoTile("ab", "Ana", FfiVideoKind.CAMERA, true, false, true, false, 640u, 360u, null, 1uL, "waiting-video", null, emptyList())
         val state = videoState(video.copy(tiles = listOf(tile)))
         assertEquals(VideoKind.Camera, state.tiles.single().kind)
         assertTrue(state.tiles.single().isSelf)

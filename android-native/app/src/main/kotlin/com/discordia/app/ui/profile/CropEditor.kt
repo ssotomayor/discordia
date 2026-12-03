@@ -56,6 +56,7 @@ import com.discordia.app.core.Core
 import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.i18n.t
 import com.discordia.app.media.PictureSource
+import com.discordia.app.model.CropRect
 import com.discordia.app.model.CropShape
 import com.discordia.app.model.CropSource
 import com.discordia.app.model.CroppedImage
@@ -88,6 +89,20 @@ fun CropEditor(
     onOriginal: (() -> Unit)? = null,
     originalBytes: Long = 0,
     originalLimit: Long = 0,
+) = CropEditorFor(core, path, shape, { core.cropImage(path, shape, it) }, onCancel, onApply, onOriginal, originalBytes, originalLimit)
+
+/** The same editor for any output: [crop] turns the chosen rectangle into what [onApply] takes. */
+@Composable
+fun <T> CropEditorFor(
+    core: Core,
+    path: String,
+    shape: CropShape,
+    crop: suspend (CropRect) -> Result<T>,
+    onCancel: () -> Unit,
+    onApply: (T) -> Unit,
+    onOriginal: (() -> Unit)? = null,
+    originalBytes: Long = 0,
+    originalLimit: Long = 0,
 ) {
     val colors = Ember.colors
     var load by remember(path, shape) { mutableStateOf<CropLoad>(CropLoad.Loading) }
@@ -113,7 +128,7 @@ fun CropEditor(
                 }
             }
             is CropLoad.Ready -> Card {
-                Positioner(core, path, shape, state.source, onCancel, onApply, onOriginal?.takeIf { offersOriginal(shape, state.source, originalBytes, originalLimit) })
+                Positioner(path, shape, state.source, crop, onCancel, onApply, onOriginal?.takeIf { offersOriginal(shape, state.source, originalBytes, originalLimit) })
             }
         }
     }
@@ -135,13 +150,13 @@ private fun Card(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Positioner(
-    core: Core,
+private fun <T> Positioner(
     path: String,
     shape: CropShape,
     source: CropSource,
+    crop: suspend (CropRect) -> Result<T>,
     onCancel: () -> Unit,
-    onApply: (CroppedImage) -> Unit,
+    onApply: (T) -> Unit,
     onOriginal: (() -> Unit)?,
 ) {
     val colors = Ember.colors
@@ -220,7 +235,7 @@ private fun Positioner(
                     working = true
                     error = null
                     scope.launch {
-                        core.cropImage(path, shape, cropRect(current, frame, source))
+                        crop(cropRect(current, frame, source))
                             .onSuccess(onApply)
                             .onFailure { error = it.message }
                         working = false

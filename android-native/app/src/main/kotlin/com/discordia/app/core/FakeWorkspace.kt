@@ -48,14 +48,15 @@ internal class FakeWorkspace(
     /** A guild as stored: a null [owner] means mine, so it follows whoever signs in. */
     private class GuildSeed(
         val id: String,
-        val name: String,
+        var name: String,
         var owner: String?,
-        val accent: Long?,
-        val leveling: Leveling,
+        var accent: Long?,
+        var leveling: Leveling,
         val perms: Set<Perm>,
-        val public: Boolean,
+        var public: Boolean,
         var muted: Boolean = false,
         val liveEvent: String? = null,
+        var iconImage: String? = FakeMedia.sentinel("icon:$id", "png").takeIf { id.hashCode() % 2 == 0 },
     )
 
     private data class Seat(
@@ -191,6 +192,55 @@ internal class FakeWorkspace(
     }
 
     fun guildName(guildId: String): String? = guildSeeds.firstOrNull { it.id == guildId }?.name
+
+    // What guild settings and Add guild change (`FakeGuildAdmin`).
+
+    fun setProfile(guildId: String, name: String, iconImage: String?) = editGuild(guildId) {
+        it.name = name
+        it.iconImage = iconImage
+    }
+
+    fun setAccent(guildId: String, argb: Long?) = editGuild(guildId) { it.accent = argb }
+
+    fun setLeveling(guildId: String, leveling: Leveling) = editGuild(guildId) { it.leveling = leveling }
+
+    fun setPublic(guildId: String, listed: Boolean) = editGuild(guildId) { it.public = listed }
+
+    private fun editGuild(guildId: String, change: (GuildSeed) -> Unit) {
+        guildSeeds.firstOrNull { it.id == guildId }?.let(change) ?: return
+        publishAll()
+    }
+
+    /** [owner] null is mine: a guild I created; anyone else's is one I joined. */
+    fun addGuild(id: String, name: String, owner: String?, listed: Boolean) {
+        if (guildSeeds.any { it.id == id }) return
+        guildSeeds += GuildSeed(id, name, owner, null, Leveling(), emptySet(), listed)
+        channelStore += sampleChannels(id)
+        seats[id] = buildList {
+            add(selfSeat())
+            owner?.let { add(Seat(it, Presence.Online, xp = 120)) }
+            add(Seat(people[8].pubkey, Presence.Away, xp = 40))
+        }.toMutableList()
+        roleStore[id] = emptyList()
+        publishAll()
+    }
+
+    fun rolesOf(guildId: String): List<Role> = roleStore[guildId].orEmpty().sortedBy { it.position }
+
+    /** A role gone is also gone from everyone who held it. */
+    fun setRoles(guildId: String, roles: List<Role>) {
+        roleStore[guildId] = roles
+        val kept = roles.mapTo(HashSet()) { it.id }
+        seats[guildId]?.replaceAll { seat -> seat.copy(roles = seat.roles.filter { it in kept }) }
+        publishMembers()
+    }
+
+    fun canBan(guildId: String): Boolean {
+        val seed = guildSeeds.firstOrNull { it.id == guildId } ?: return false
+        return (seed.owner ?: me()?.pubkey) == me()?.pubkey || Perm.Ban in seed.perms
+    }
+
+    fun isPublic(guildId: String): Boolean = guildSeeds.firstOrNull { it.id == guildId }?.public == true
 
     // Channels.
 
@@ -444,7 +494,7 @@ internal class FakeWorkspace(
                 muted = seed.muted,
                 liveEvent = seed.liveEvent,
                 leveling = seed.leveling,
-                iconImage = FakeMedia.sentinel("icon:${seed.id}", "png").takeIf { seed.id.hashCode() % 2 == 0 },
+                iconImage = seed.iconImage,
                 can = GuildAbilities(
                     manageChannels = iOwn || Perm.ManageChannels in seed.perms,
                     invite = iOwn || Perm.Invite in seed.perms || Perm.ManageGuild in seed.perms,

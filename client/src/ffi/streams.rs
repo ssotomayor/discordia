@@ -9,6 +9,8 @@ pub struct StreamAudio {
     /// 0–200 %, 100 until set.
     pub volume: u32,
     pub muted: bool,
+    /// Its share carries audio (`stream_has_audio`): without it the slider has nothing to set.
+    pub has_audio: bool,
     /// What playback applies now: 0 when not watched, muted or deafened.
     /// A stream with no gain plays silent (trap 28's receivers).
     pub gain: f32,
@@ -45,6 +47,7 @@ pub(crate) fn stream_audio(s: &AppState) -> Vec<StreamAudio> {
             name: s.display_name(&pubkey),
             volume: s.stream_volumes.get(&pubkey).copied().unwrap_or(100),
             muted: s.stream_muted.contains(&pubkey),
+            has_audio: s.stream_has_audio.contains(&pubkey),
             gain,
             pubkey,
         })
@@ -62,6 +65,10 @@ mod tests {
         crate::stream_audio::set_volume(&mut s, "alice", 900);
         let read = stream_audio(&s);
         assert_eq!((read[0].volume, read[0].gain), (200, 2.0));
+        assert!(!read[0].has_audio);
+        s.stream_has_audio
+            .set(crate::stream_audio::Source::Voice, "alice#audio", true);
+        assert!(stream_audio(&s)[0].has_audio);
         crate::stream_audio::set_muted(&mut s, "alice", true);
         let read = stream_audio(&s);
         assert!(read[0].muted && read[0].gain == 0.0);

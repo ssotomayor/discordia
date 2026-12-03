@@ -37,6 +37,8 @@ data class ChatWindow(
     val stickers: Boolean,
     /** A DM's other person, whom the header's call button rings. */
     val dmPeer: String? = null,
+    /** `!is_dm && server_polls`: the attach menu's Poll item. */
+    val polls: Boolean = false,
 ) {
     /** `file_guild`: the attach menu's File item has the stickers' condition. */
     val files: Boolean get() = stickers
@@ -95,8 +97,13 @@ data class MessageRow(
     val dmImage: DmImage? = null,
     /** A call-history entry (`CallHistoryRow`): the row draws only this. */
     val call: CallRecord? = null,
-    /** `parse_voice_invite`: the card drawn under the text, which [content] no longer carries. */
-    val voiceInvite: VoiceInviteCard? = null,
+    /** A voice invitation: [voiceInviteCard] is drawn under the text, which no longer carries the link. */
+    val voiceInvite: Boolean = false,
+    val voiceInviteCard: VoiceInviteCard? = null,
+    /** With [card] `Poll`: the question is [content]. */
+    val poll: Poll? = null,
+    /** With [card] `EventNotice`: its host as `host_label` names it; null when I cannot see it. */
+    val eventHost: String? = null,
 )
 
 /** `LevelTier`: drawn as its emoji beside the name. */

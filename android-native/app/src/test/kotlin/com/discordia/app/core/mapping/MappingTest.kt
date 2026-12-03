@@ -47,6 +47,7 @@ import com.discordia.app.ffi.NodeKind as FfiNodeKind
 import com.discordia.app.ffi.RailState as FfiRailState
 import com.discordia.app.ffi.ReactionChip as FfiReactionChip
 import com.discordia.app.ffi.ServerReach as FfiServerReach
+import com.discordia.app.ffi.TrackStats as FfiTrackStats
 import com.discordia.app.ffi.Video as FfiVideo
 import com.discordia.app.ffi.VideoKind as FfiVideoKind
 import com.discordia.app.ffi.VideoTile as FfiVideoTile
@@ -92,7 +93,9 @@ class MappingTest {
         call = call,
         card = FfiMessageCard.POLL,
         poll = null,
+        eventHost = null,
         voiceInvite = false,
+        voiceInviteCard = null,
         pinned = true,
         delivery = delivery,
         editPending = false,
@@ -135,7 +138,8 @@ class MappingTest {
         assertTrue(refused.mine && refused.upload)
         val missed = messageRow(row(call = FfiCallRecord(FfiCallOutcome.MISSED, false))).call
         assertEquals(CallRecord(CallOutcome.Missed, outgoing = false), missed)
-        assertNull(messageRow(row()).voiceInvite)
+        assertFalse(messageRow(row()).voiceInvite)
+        assertNull(messageRow(row()).voiceInviteCard)
     }
 
     @Test
@@ -184,7 +188,7 @@ class MappingTest {
         val video = FfiVideo(
             tiles = emptyList(), cameraOn = false, cameraStarting = false, cameraAvailable = true, cameraDevice = null,
             cameraHeight = 720u, cameraFps = 30u, sharing = false, shareAvailable = false, shareQuality = "medium",
-            shareAudio = false, error = "Not available in this build yet.",
+            shareAudio = false, shareWidth = 1280u, shareHeight = 720u, shareFps = 30u, error = "Not available in this build yet.",
         )
         val mapped = myVoice(voice, video)
         assertEquals(VoicePhase.Connecting, mapped.phase)
@@ -201,13 +205,19 @@ class MappingTest {
         val occupant = FfiVoiceOccupant(
             pubkey = "ab", name = "Ana", isSelf = false, speaking = true, muted = false, deafened = false, camera = false,
             streaming = true, mobile = false, health = null, volume = 80u, locallyMuted = false, channelId = "v1",
-            watchingScreen = true, watchingCamera = false, recentSound = "airhorn", avatar = null,
+            watchingScreen = true, watchingCamera = false, recentSound = "airhorn", avatar = null, stats = null,
+            canDisconnect = false,
         )
         val mapped = voiceOccupant(occupant)
         assertTrue(mapped.sharing && mapped.watchingScreen)
         assertEquals(80, mapped.volume)
         assertNull(mapped.signal)
         assertEquals(VoiceSignal.Poor, voiceOccupant(occupant.copy(health = FfiHealth.POOR)).signal)
+        assertFalse(mapped.canDisconnect)
+        assertNull(mapped.stats)
+        val inMyCall = voiceOccupant(occupant.copy(canDisconnect = true, stats = FfiTrackStats.Unavailable("Ana")))
+        assertTrue(inMyCall.canDisconnect)
+        assertTrue(inMyCall.stats != null)
     }
 
     @Test
@@ -259,6 +269,7 @@ class MappingTest {
         val tile = FfiVideoTile(
             pubkey = "ab", name = "Ana", kind = FfiVideoKind.SCREEN, isSelf = false, watching = true, hasTrack = true,
             stalled = false, width = 1280u, height = 720u, fps = 30.0, frames = 12uL, health = null, quality = "medium",
+            viewers = listOf("Ben"),
         )
         val mapped = videoTile(tile)
         assertEquals(VideoKind.Screen, mapped.kind)
@@ -268,5 +279,8 @@ class MappingTest {
         assertEquals("medium", mapped.quality)
         assertEquals("", mapped.health)
         assertEquals(0, videoTile(tile.copy(width = null)).width)
+        assertEquals(listOf("Ben"), mapped.viewers)
+        assertFalse(mapped.hasAudio)
+        assertEquals(100, mapped.audioVolume)
     }
 }

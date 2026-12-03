@@ -4,42 +4,68 @@ import com.discordia.app.i18n.Language
 import com.discordia.app.model.AttachmentDraft
 import com.discordia.app.model.BackupSummary
 import com.discordia.app.model.BlobServers
+import com.discordia.app.model.BotCommands
+import com.discordia.app.model.CameraPreview
 import com.discordia.app.model.Channel
 import com.discordia.app.model.ChannelAccess
 import com.discordia.app.model.ChannelKind
 import com.discordia.app.model.ChannelPosition
-import com.discordia.app.model.CameraPreview
 import com.discordia.app.model.ChatWindow
+import com.discordia.app.model.CommandDialog
+import com.discordia.app.model.CommandInput
+import com.discordia.app.model.CommandNote
+import com.discordia.app.model.CommandPerson
 import com.discordia.app.model.ConnectionStatus
 import com.discordia.app.model.Contact
+import com.discordia.app.model.CropRect
+import com.discordia.app.model.CropShape
 import com.discordia.app.model.DirectoryAnswer
 import com.discordia.app.model.DividerStyle
 import com.discordia.app.model.DmCall
 import com.discordia.app.model.DmRow
+import com.discordia.app.model.DraftState
+import com.discordia.app.model.EventForm
+import com.discordia.app.model.EventFormChoices
+import com.discordia.app.model.EventList
+import com.discordia.app.model.FileLimits
 import com.discordia.app.model.FoundIdentity
 import com.discordia.app.model.Gif
 import com.discordia.app.model.Guild
+import com.discordia.app.model.GuildHub
+import com.discordia.app.model.GuildInvite
+import com.discordia.app.model.GuildSettings
+import com.discordia.app.model.GuildSettingsDraft
 import com.discordia.app.model.Identity
 import com.discordia.app.model.IdentityDraft
 import com.discordia.app.model.KnownServer
 import com.discordia.app.model.LastSession
 import com.discordia.app.model.Member
+import com.discordia.app.model.MemberSort
 import com.discordia.app.model.MentionCandidate
+import com.discordia.app.model.MessageJump
+import com.discordia.app.model.MessageRow
 import com.discordia.app.model.MyAccount
 import com.discordia.app.model.MyVoice
+import com.discordia.app.model.Permission
+import com.discordia.app.model.PollRules
 import com.discordia.app.model.ProfileCard
 import com.discordia.app.model.RailState
 import com.discordia.app.model.RelayCount
 import com.discordia.app.model.Role
 import com.discordia.app.model.RulesPrompt
+import com.discordia.app.model.SavedMessages
+import com.discordia.app.model.SearchQuery
+import com.discordia.app.model.SearchResults
 import com.discordia.app.model.Selection
 import com.discordia.app.model.Session
+import com.discordia.app.model.SoundUpload
 import com.discordia.app.model.SoundboardSound
+import com.discordia.app.model.StagedSound
 import com.discordia.app.model.StickerShelf
 import com.discordia.app.model.SwitchPrompt
 import com.discordia.app.model.UnicodeEmoji
 import com.discordia.app.model.VideoState
-import com.discordia.app.model.VoiceInviteTarget
+import com.discordia.app.model.VoiceInviteDialog
 import com.discordia.app.model.VoiceOccupant
 import kotlinx.coroutines.flow.StateFlow
 
@@ -357,19 +383,22 @@ interface Core : SettingsCore {
 
     /** `play_sound`: the core decodes and plays it, and a failure is [errorToast]. */
     fun playSound(soundId: String)
-    fun setSoundFavorite(soundId: String, favorite: Boolean)
 
-    // Voice invites (`voice_invite.rs`).
-    /** Opens [voiceInvite] for a channel and asks for the invite code (`CreateInvite`). */
+    /** The star: this device's favourites, listed first. */
+    fun toggleSoundFavorite(soundId: String)
+
+    // Voice invitations (`voice_invite.rs`), offered only from inside the call.
+    /** As the dialog opens: a fresh 24 h code, and nobody queued yet. */
     fun openVoiceInvite(channelId: String)
-    fun closeVoiceInvite()
-    val voiceInvite: StateFlow<VoiceInviteTarget?>
 
-    /** Queues the DM (`NostrCmd::Send`); false when it could not be queued. */
-    fun sendVoiceInvite(channelId: String, pubkey: String): Boolean
+    /** The people who may be invited, searched by name or key and sorted by the core. */
+    fun voiceInviteDialog(channelId: String, query: String): StateFlow<VoiceInviteDialog>
 
-    /** The card's Join: `invite_route`, then joins here or switches server first; a refusal is [errorToast]. */
-    fun acceptVoiceInvite(conversationId: String, messageId: String)
+    /** One DM per person per dialog; a refusal is also [VoiceInviteDialog.error]. */
+    suspend fun sendVoiceInvite(channelId: String, pubkey: String): Result<Unit>
+
+    /** A card's Join: here, after joining its guild, or on its server; a failure is the card's toast. */
+    suspend fun followVoiceInvite(messageId: String): Result<Unit>
 
     /** Null outside a session. */
     val myAccount: StateFlow<MyAccount?>
@@ -403,6 +432,163 @@ interface Core : SettingsCore {
 
     /** The Activity resumed or paused. */
     fun onAppVisibility(resumed: Boolean)
+
+    // Jumping to a message (`jump.rs`): select its channel first; the core pages back until the row is held.
+    /** [atMillis] is a time the message is no later than: a reply's own time, a result's, a saved one's. */
+    fun jumpToMessage(channelId: String, messageId: String, atMillis: Long)
+
+    /** The channel's jump underway; null once done or given up. */
+    fun messageJump(channelId: String): StateFlow<MessageJump?>
+
+    /** The row is scrolled to and glowing: the jump is over. */
+    fun jumpDone()
+
+    // Chat tools (`chat_tools.rs`), where [ChatWindow.stickers] (`server_chat_tools`).
+    /** As the header mounts its tools: asks for the guild's file limits. */
+    fun openChatTools(channelId: String)
+
+    /** One page from [offset]; the server's answer, or the failure after 30 s. */
+    suspend fun searchMessages(channelId: String, query: SearchQuery, offset: Int): Result<SearchResults>
+    suspend fun pinnedMessages(channelId: String, offset: Int): Result<SearchResults>
+
+    /** Null until a session holds the guild. */
+    fun fileLimits(guildId: String): StateFlow<FileLimits?>
+
+    /** Checked against the server's ceilings; the refusal is the form's English. */
+    suspend fun setFileLimits(guildId: String, filesKb: Long, avatarsKb: Long, stickersKb: Long, days: Int): Result<Unit>
+
+    // Polls (`polls.rs`), where [ChatWindow.polls]. The core shows my vote before the server confirms it.
+    /** The form's limits and durations; the same for every poll. */
+    fun pollRules(): PollRules
+
+    /** [duration] is a [PollDuration.index]; refused as `validate_poll` refuses. */
+    suspend fun createPoll(
+        channelId: String,
+        question: String,
+        answers: List<String>,
+        anonymous: Boolean,
+        multiple: Boolean,
+        changeable: Boolean,
+        duration: Int,
+    ): Result<Unit>
+
+    /** A press on an answer: the core works out my next choices. */
+    fun votePoll(messageId: String, option: Int)
+    fun endPoll(messageId: String)
+
+    // Events (`events.rs`): the core asks the server once per guild and session.
+    fun guildEvents(guildId: String): StateFlow<EventList>
+
+    /** A new event's form with [eventId] null, else the event's. */
+    suspend fun eventForm(guildId: String, eventId: String?): Result<EventFormChoices>
+
+    /** Checked as `EventDraft::validated`; the refusal is its English. */
+    suspend fun saveEvent(guildId: String, eventId: String?, form: EventForm): Result<Unit>
+    fun deleteEvent(guildId: String, eventId: String)
+
+    /** A picked picture within the guild's limit, as the `data:` URL [EventForm.cover] takes. */
+    suspend fun eventCover(guildId: String, path: String): Result<String>
+
+    // Saved messages (`bookmarks.rs`): sealed on this device to the account; a row toggles with [toggleBookmark].
+    val bookmarks: StateFlow<SavedMessages>
+    fun removeBookmark(key: String, messageId: String)
+    fun reloadBookmarks()
+
+    // Bot commands (`apps.rs`): on a bot's profile card; who may run one is the server's to decide (traps 5, 37).
+    /** Null when the card shows none. */
+    fun botCommands(guildId: String, botPubkey: String): StateFlow<BotCommands?>
+
+    /** The dialog for [inputs] so far; null once the command is gone. */
+    suspend fun commandDialog(guildId: String, botPubkey: String, commandId: String, inputs: List<CommandInput>): Result<CommandDialog?>
+
+    /** A Members field's search, without those already [picked]. */
+    suspend fun commandPeople(guildId: String, query: String, picked: List<String>): List<CommandPerson>
+
+    /** Checked as the dialog checks it ("Times must be a whole number"); closes the profile card. */
+    suspend fun invokeCommand(guildId: String, channelId: String, botPubkey: String, commandId: String, inputs: List<CommandInput>): Result<Unit>
+
+    /** Bots' private answers in [channelId], oldest first; only this session has them. */
+    fun commandNotes(channelId: String): StateFlow<List<CommandNote>>
+    fun dismissCommandNote(invocationId: String)
+
+    // A guild's invite (`invite.rs`): one standing code per guild, no expiry or use limit.
+    /** As the dialog opens: asks for the standing code (`CreateInvite`, not rotating). */
+    fun openGuildInvite(guildId: String)
+    fun guildInvite(guildId: String): StateFlow<GuildInvite?>
+
+    /** The old code stops working at once, not with Save. */
+    fun rotateInvite(guildId: String)
+
+    // Add guild (`guild_hub.rs`): each request waits up to 30 s for the server's word.
+    /** As the sheet opens: nothing pending, no error, no catalog yet. */
+    fun openGuildHub()
+
+    /** [filter] narrows Explore's catalog by name. */
+    fun guildHub(filter: String): StateFlow<GuildHub>
+
+    /** Failures are also [GuildHub.error]; the name is checked as the form checks it. */
+    suspend fun createGuild(name: String): Result<Unit>
+    suspend fun joinGuild(guildId: String): Result<Unit>
+
+    /** "Have an invite code?": a gated guild answers with [rulesPrompt]. */
+    suspend fun joinByInvite(code: String): Result<Unit>
+
+    /** Explore's first page and Refresh with [more] false, Load more with it true. */
+    suspend fun browseGuilds(more: Boolean): Result<Unit>
+
+    // Guild settings (`guild_settings.rs`): one Save for Overview, Access, Moderation and Leveling.
+    /** As the sheet opens: the invite code, the audit log, the bans, and the sounds' audio. */
+    fun openGuildSettings(guildId: String)
+
+    /** Null once the guild is gone. */
+    fun guildSettings(guildId: String): StateFlow<GuildSettings?>
+
+    /** What Save would send: whether it is offered, and the dots on the tabs. */
+    suspend fun guildSettingsChanges(guildId: String, draft: GuildSettingsDraft): Result<DraftState>
+
+    /** Only what moved; refused without a name. */
+    suspend fun saveGuildSettings(guildId: String, draft: GuildSettingsDraft): Result<Unit>
+
+    /** The Roles tab's member-list order: applies at once. */
+    fun setMemberSort(guildId: String, sort: MemberSort)
+    fun unban(guildId: String, pubkey: String)
+
+    /** Create role with [roleId] null, else Save role; applies at once, refused with a blank name. */
+    suspend fun saveRole(guildId: String, roleId: String?, name: String, color: String?, permissions: List<Permission>): Result<Unit>
+    fun deleteRole(guildId: String, roleId: String)
+
+    /** [roleId] to [targetId]'s slot; the whole order goes to the server. */
+    fun moveRole(guildId: String, roleId: String, targetId: String)
+
+    /** The picked file as it is, up to [SettingsLimits.emojiBytes]; `:Wave:` becomes `wave`. */
+    suspend fun addEmoji(guildId: String, shortcode: String, path: String): Result<Unit>
+    suspend fun renameEmoji(guildId: String, emojiId: String, shortcode: String): Result<Unit>
+    fun deleteEmoji(guildId: String, emojiId: String)
+
+    /** Decoded and checked as the uploader does; the failure is its "Skipped name: why." line. */
+    suspend fun stageSound(guildId: String, path: String): Result<StagedSound>
+    fun stagedSounds(guildId: String): StateFlow<List<StagedSound>>
+
+    /** Only to this device, at the soundboard volume. */
+    fun previewStagedSound(key: Long)
+    fun discardSound(key: Long)
+
+    /** A stored sound, only to this device at the soundboard volume; a decode failure is [errorToast]. */
+    fun previewSound(guildId: String, soundId: String)
+
+    /** Every name valid and room for all, or nothing; then one upload every 400 ms. */
+    suspend fun addSounds(guildId: String, sounds: List<SoundUpload>): Result<Unit>
+    suspend fun renameSound(guildId: String, soundId: String, name: String): Result<Unit>
+
+    /** Null takes it off. */
+    fun setSoundEmoji(guildId: String, soundId: String, emoji: String?)
+    fun deleteSound(guildId: String, soundId: String)
+
+    /** Null is "Theme default"; sent only when it changes and I may manage the guild (trap 21). */
+    suspend fun setGuildAccent(guildId: String, hex: String?): Result<Unit>
+
+    /** A cropped icon or banner as a draft holds it (`profile_picture`). */
+    suspend fun profilePicture(path: String, shape: CropShape, rect: CropRect): Result<String>
 }
 
 /** A failure the core reports in English, as `Result<_, String>` does in Rust. */

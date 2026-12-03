@@ -1,7 +1,9 @@
 package com.discordia.app.media
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PictureSourceTest {
@@ -51,11 +53,51 @@ class PictureSourceTest {
             "https://media.giphy.com/media/../x/200.webp",
             "https://media.giphy.com/media/abc/200.webp?x=1",
             "https://example.com/cat.png",
-            "data:image/png;base64,AAAA",
             "file:///sdcard/x.png",
         )) {
             assertNull(raw, PictureSource.of(raw))
         }
+    }
+
+    // `profile_picture`, `event_cover` and my own avatar hand back `data:` URLs, which `Core.media` resolves.
+    @Test
+    fun anEmbeddedPictureIsABase64DataUrlOfAPictureType() {
+        for (raw in listOf(
+            "data:image/png;base64,iVBORw0KGgo=",
+            "data:image/jpeg;base64,/9j/4AAQ",
+            "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
+            "data:image/webp;base64,UklGRg==",
+        )) {
+            val source = PictureSource.of(raw)
+            assertTrue(raw, source is PictureSource.Embedded)
+            assertEquals(raw, (source as PictureSource.Embedded).url)
+        }
+        assertEquals("image/jpeg", DataPicture.mimeType("data:image/jpeg;base64,/9j/4AAQ"))
+        for (raw in listOf(
+            "data:image/png,iVBORw0KGgo=",
+            "data:image/png;base64,",
+            "data:image/png;base64,iVBORw0KGgo",
+            "data:image/png;base64,iVBO Rw0K",
+            "data:image/png;base64,iV=ORw0K",
+            "data:image/svg+xml;base64,PHN2Zz4=",
+            "data:text/html;base64,PGI+aGk8L2I+",
+            "data:;base64,AAAA",
+            "DATA:image/png;base64,AAAA",
+            "blob:image/png;base64,AAAA",
+            "https://example.com/data:image/png;base64,AAAA",
+        )) {
+            assertNull(raw, PictureSource.of(raw))
+        }
+    }
+
+    @Test
+    fun aLargeDataUrlIsCachedUnderItsDigest() {
+        val big = "data:image/png;base64," + "A".repeat(4 * 1024 * 1024)
+        val key = DataPicture.key(big)
+        assertEquals("data:".length + 64, key.length)
+        assertTrue(key.removePrefix("data:").all { it in '0'..'9' || it in 'a'..'f' })
+        assertEquals(PictureSource.of(big), PictureSource.of(big))
+        assertNotEquals(key, DataPicture.key(big.dropLast(4) + "AAAB"))
     }
 
     @Test

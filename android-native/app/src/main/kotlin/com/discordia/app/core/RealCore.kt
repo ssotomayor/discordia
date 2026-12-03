@@ -8,9 +8,14 @@ import com.discordia.app.core.mapping.attachmentDraft
 import com.discordia.app.core.mapping.audioState
 import com.discordia.app.core.mapping.backupSummary
 import com.discordia.app.core.mapping.blobServers as blobServersOf
+import com.discordia.app.core.mapping.botCommands as botCommandsOf
 import com.discordia.app.core.mapping.cameraDevice
+import com.discordia.app.core.mapping.cameraPreview as cameraPreviewOf
 import com.discordia.app.core.mapping.channel
 import com.discordia.app.core.mapping.chatWindow
+import com.discordia.app.core.mapping.commandDialog as commandDialogOf
+import com.discordia.app.core.mapping.commandNote
+import com.discordia.app.core.mapping.commandPerson
 import com.discordia.app.core.mapping.connectionStatus
 import com.discordia.app.core.mapping.contact
 import com.discordia.app.core.mapping.cropExtension
@@ -22,31 +27,47 @@ import com.discordia.app.core.mapping.dataUrlOf
 import com.discordia.app.core.mapping.directoryAnswer
 import com.discordia.app.core.mapping.dmCall as dmCallOf
 import com.discordia.app.core.mapping.dmRow
+import com.discordia.app.core.mapping.draftState as draftStateOf
+import com.discordia.app.core.mapping.eventFormChoices as eventFormChoicesOf
+import com.discordia.app.core.mapping.eventList as eventListOf
 import com.discordia.app.core.mapping.ffiAccess
 import com.discordia.app.core.mapping.ffiAttachmentDraft
 import com.discordia.app.core.mapping.ffiChannelKind
+import com.discordia.app.core.mapping.ffiCommandInput
 import com.discordia.app.core.mapping.ffiCropRect
 import com.discordia.app.core.mapping.ffiCropShape
 import com.discordia.app.core.mapping.ffiDivider
+import com.discordia.app.core.mapping.ffiEventForm
+import com.discordia.app.core.mapping.ffiGuildSettingsDraft
+import com.discordia.app.core.mapping.ffiMemberSort
 import com.discordia.app.core.mapping.ffiMicConfig
 import com.discordia.app.core.mapping.ffiMicProfile
 import com.discordia.app.core.mapping.ffiMicTestMode
+import com.discordia.app.core.mapping.ffiPermission
 import com.discordia.app.core.mapping.ffiPosition
 import com.discordia.app.core.mapping.ffiProfileDraft
+import com.discordia.app.core.mapping.ffiSearchQuery
+import com.discordia.app.core.mapping.ffiSoundUpload
+import com.discordia.app.core.mapping.fileLimits as fileLimitsOf
 import com.discordia.app.core.mapping.foundIdentity
 import com.discordia.app.core.mapping.gif
 import com.discordia.app.core.mapping.guild
+import com.discordia.app.core.mapping.guildHub as guildHubOf
+import com.discordia.app.core.mapping.guildInvite as guildInviteOf
+import com.discordia.app.core.mapping.guildSettings as guildSettingsOf
 import com.discordia.app.core.mapping.identity
 import com.discordia.app.core.mapping.knownServer
 import com.discordia.app.core.mapping.lastSession as lastSessionOf
 import com.discordia.app.core.mapping.mediaStats as mediaStatsOf
 import com.discordia.app.core.mapping.member
 import com.discordia.app.core.mapping.mentionCandidate
-import com.discordia.app.core.mapping.pictureMime
+import com.discordia.app.core.mapping.messageJump as messageJumpOf
 import com.discordia.app.core.mapping.micConfig as micConfigOf
 import com.discordia.app.core.mapping.micTest as micTestOf
 import com.discordia.app.core.mapping.myAccount as myAccountOf
 import com.discordia.app.core.mapping.myVoice as myVoiceOf
+import com.discordia.app.core.mapping.pictureMime
+import com.discordia.app.core.mapping.pollRules as pollRulesOf
 import com.discordia.app.core.mapping.profileCard as profileCardOf
 import com.discordia.app.core.mapping.profileEditing as profileEditingOf
 import com.discordia.app.core.mapping.pushPreferences as pushPreferencesOf
@@ -55,15 +76,19 @@ import com.discordia.app.core.mapping.relayCount
 import com.discordia.app.core.mapping.releaseNumber
 import com.discordia.app.core.mapping.role
 import com.discordia.app.core.mapping.rulesPrompt as rulesPromptOf
+import com.discordia.app.core.mapping.savedMessages as savedMessagesOf
+import com.discordia.app.core.mapping.searchResults as searchResultsOf
 import com.discordia.app.core.mapping.selection as selectionOf
 import com.discordia.app.core.mapping.session as sessionOf
 import com.discordia.app.core.mapping.soundboardSound
+import com.discordia.app.core.mapping.stagedSound as stagedSoundOf
 import com.discordia.app.core.mapping.stickerShelf
 import com.discordia.app.core.mapping.switchPrompt as switchPromptOf
 import com.discordia.app.core.mapping.topology as topologyOf
 import com.discordia.app.core.mapping.unicodeEmoji as unicodeEmojiOf
 import com.discordia.app.core.mapping.updateState
 import com.discordia.app.core.mapping.videoState
+import com.discordia.app.core.mapping.voiceInviteDialog as voiceInviteDialogOf
 import com.discordia.app.core.mapping.voiceOccupant
 import com.discordia.app.i18n.Language
 import com.discordia.app.model.AppSettings
@@ -72,6 +97,7 @@ import com.discordia.app.model.AttachmentDraft
 import com.discordia.app.model.AudioState
 import com.discordia.app.model.BackupSummary
 import com.discordia.app.model.BlobServers
+import com.discordia.app.model.BotCommands
 import com.discordia.app.model.CameraDevice
 import com.discordia.app.model.CameraPreview
 import com.discordia.app.model.Channel
@@ -79,6 +105,10 @@ import com.discordia.app.model.ChannelAccess
 import com.discordia.app.model.ChannelKind
 import com.discordia.app.model.ChannelPosition
 import com.discordia.app.model.ChatWindow
+import com.discordia.app.model.CommandDialog
+import com.discordia.app.model.CommandInput
+import com.discordia.app.model.CommandNote
+import com.discordia.app.model.CommandPerson
 import com.discordia.app.model.ConnectionStatus
 import com.discordia.app.model.Contact
 import com.discordia.app.model.CropRect
@@ -90,22 +120,35 @@ import com.discordia.app.model.DirectoryAnswer
 import com.discordia.app.model.DividerStyle
 import com.discordia.app.model.DmCall
 import com.discordia.app.model.DmRow
+import com.discordia.app.model.DraftState
+import com.discordia.app.model.EventForm
+import com.discordia.app.model.EventFormChoices
+import com.discordia.app.model.EventList
+import com.discordia.app.model.FileLimits
 import com.discordia.app.model.FoundIdentity
 import com.discordia.app.model.Gif
 import com.discordia.app.model.Guild
+import com.discordia.app.model.GuildHub
+import com.discordia.app.model.GuildInvite
+import com.discordia.app.model.GuildSettings
+import com.discordia.app.model.GuildSettingsDraft
 import com.discordia.app.model.Identity
 import com.discordia.app.model.IdentityDraft
 import com.discordia.app.model.KnownServer
 import com.discordia.app.model.LastSession
 import com.discordia.app.model.MediaStats
 import com.discordia.app.model.Member
+import com.discordia.app.model.MemberSort
 import com.discordia.app.model.MentionCandidate
+import com.discordia.app.model.MessageJump
 import com.discordia.app.model.MicConfig
 import com.discordia.app.model.MicProfile
 import com.discordia.app.model.MicTest
 import com.discordia.app.model.MicTestMode
 import com.discordia.app.model.MyAccount
 import com.discordia.app.model.MyVoice
+import com.discordia.app.model.Permission
+import com.discordia.app.model.PollRules
 import com.discordia.app.model.ProfileCard
 import com.discordia.app.model.ProfileDraft
 import com.discordia.app.model.ProfileEditing
@@ -114,19 +157,25 @@ import com.discordia.app.model.RailState
 import com.discordia.app.model.RelayCount
 import com.discordia.app.model.Role
 import com.discordia.app.model.RulesPrompt
+import com.discordia.app.model.SavedMessages
+import com.discordia.app.model.SearchQuery
+import com.discordia.app.model.SearchResults
 import com.discordia.app.model.Selection
 import com.discordia.app.model.Session
+import com.discordia.app.model.SoundUpload
 import com.discordia.app.model.SoundboardSound
+import com.discordia.app.model.StagedSound
 import com.discordia.app.model.StickerShelf
 import com.discordia.app.model.SwitchPrompt
 import com.discordia.app.model.Topology
 import com.discordia.app.model.UnicodeEmoji
 import com.discordia.app.model.UpdateState
 import com.discordia.app.model.VideoState
-import com.discordia.app.model.VoiceInviteTarget
+import com.discordia.app.model.VoiceInviteDialog
 import com.discordia.app.model.VoiceOccupant
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -171,6 +220,12 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
         val flow = MutableStateFlow(initial)
         val watched: Boolean get() = always || flow.subscriptionCount.value > 0
 
+        init {
+            scope.launch {
+                flow.subscriptionCount.map { it > 0 }.distinctUntilChanged().filter { it }.collect { pulls.trySend(Unit) }
+            }
+        }
+
         suspend fun pull(core: Ffi, picked: Selection) {
             try {
                 flow.value = read(core, picked)
@@ -182,10 +237,19 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
         }
     }
 
-    private val slices = ArrayList<Slice<*>>()
+    // Keyed slices are added from the UI thread while the pull loop walks the list.
+    private val slices = CopyOnWriteArrayList<Slice<*>>()
 
     private fun <T> slice(initial: T, always: Boolean = false, read: suspend (Ffi, Selection) -> T): StateFlow<T> =
         Slice(initial, always, read).also { slices.add(it) }.flow.asStateFlow()
+
+    private val keyedSlices = HashMap<String, StateFlow<*>>()
+
+    /** A slice for one guild, channel or query, made once per [key] and kept: the UI remembers it by the same key. */
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> keyed(key: String, initial: T, read: suspend (Ffi) -> T): StateFlow<T> = synchronized(keyedSlices) {
+        keyedSlices.getOrPut(key) { slice(initial) { core, _ -> read(core) } } as StateFlow<T>
+    }
 
     private val selectionSlice = Slice(NO_SELECTION, always = true) { core, _ -> selectionOf(core.selection()) }
     private val sessionSlice = Slice<Session?>(null, always = true) { core, _ -> core.session()?.let(::sessionOf) }
@@ -252,7 +316,10 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
     override val voiceOccupants: StateFlow<List<VoiceOccupant>> =
         slice(emptyList()) { core, _ -> core.allVoiceOccupants().map(::voiceOccupant) }
     override val myVoice: StateFlow<MyVoice> = slice(MyVoice()) { core, _ -> myVoiceOf(core.voice(), core.video()) }
-    override val video: StateFlow<VideoState> = slice(VideoState()) { core, _ -> videoState(core.video()) }
+    override val video: StateFlow<VideoState> = slice(VideoState()) { core, _ ->
+        val video = core.video()
+        videoState(video, core.streamAudio(), if (video.sharing) core.mediaStats().screenOut else null)
+    }
     override val soundboard: StateFlow<List<SoundboardSound>> = slice(emptyList()) { core, _ -> core.soundboard().map(::soundboardSound) }
     override val myAccount: StateFlow<MyAccount?> = slice(null) { core, _ -> core.myAccount()?.let(::myAccountOf) }
     override val profileCard: StateFlow<ProfileCard?> = slice(null) { core, _ -> core.profileCard()?.let(::profileCardOf) }
@@ -275,10 +342,8 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
     override val topology: StateFlow<Topology?> = slice(null) { core, _ -> core.yourConnection()?.let(::topologyOf) }
     override val updates: StateFlow<UpdateState> = slice(UpdateState()) { core, _ -> updateState(core.updates()) }
 
-    // No export yet (gap(#566)): the camera setup's preview frames and voice invites.
-    private val previewFlow = MutableStateFlow<CameraPreview?>(null)
-    override val cameraPreview: StateFlow<CameraPreview?> = previewFlow.asStateFlow()
-    override val voiceInvite: StateFlow<VoiceInviteTarget?> = MutableStateFlow<VoiceInviteTarget?>(null).asStateFlow()
+    override val cameraPreview: StateFlow<CameraPreview?> = slice(null) { core, _ -> core.cameraPreview()?.let(::cameraPreviewOf) }
+    override val bookmarks: StateFlow<SavedMessages> = slice(SavedMessages()) { core, _ -> savedMessagesOf(core.bookmarks()) }
 
     // The Dioxus APK answers true on Android too; a phone without Play services fails at the token.
     override val googleDriveAvailable: Boolean = true
@@ -301,11 +366,6 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
                     throw error
                 } catch (error: Exception) {
                     Log.w(TAG, "Update check failed: ${described(error)}")
-                }
-            }
-            for (slice in slices) {
-                launch {
-                    slice.flow.subscriptionCount.map { it > 0 }.distinctUntilChanged().filter { it }.collect { pulls.trySend(Unit) }
                 }
             }
             pulls.trySend(Unit)
@@ -346,9 +406,6 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
         commandError = message
         pulls.trySend(Unit)
     }
-
-    /** A command with no export yet: the toast says so. */
-    private fun unavailable() = fail(NOT_YET)
 
     /** A synchronous export, for the few members the UI calls outside a coroutine. */
     private fun <T> now(work: (Ffi) -> T): Result<T> {
@@ -540,25 +597,24 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
     override fun setUserVolume(pubkey: String, percent: Int) = command { it.setUserVolume(pubkey, percent.coerceAtLeast(0).toUInt()) }
     override fun setVideoVisible(visible: Boolean) = command { it.setVideoVisible(visible) }
 
-    override fun setStreamVolume(pubkey: String, percent: Int) = unavailable() // gap(#566)
-    override fun setStreamMuted(pubkey: String, muted: Boolean) = unavailable() // gap(#566)
+    override fun setStreamVolume(pubkey: String, percent: Int) = command { it.setStreamVolume(pubkey, percent.coerceAtLeast(0).toUInt()) }
+    override fun setStreamMuted(pubkey: String, muted: Boolean) = command { it.setStreamMuted(pubkey, muted) }
 
-    // The dialog draws the preview's error where the picture would be.
-    override fun startCameraPreview(deviceId: String?, height: Int, fps: Int) { // gap(#566)
-        previewFlow.value = CameraPreview(image = null, width = null, height = null, error = NOT_YET)
-    }
+    override fun startCameraPreview(deviceId: String?, height: Int, fps: Int) =
+        command { it.startCameraPreview(deviceId, height.coerceAtLeast(0).toUInt(), fps.coerceAtLeast(0).toUInt()) }
 
-    override fun stopCameraPreview() {
-        previewFlow.value = null
-    }
+    override fun stopCameraPreview() = command { it.stopCameraPreview() }
 
     override fun playSound(soundId: String) = command { it.playSound(soundId) }
-    override fun setSoundFavorite(soundId: String, favorite: Boolean) = command { it.setSoundFavorite(soundId, favorite) }
+    override fun toggleSoundFavorite(soundId: String) = command { it.toggleSoundFavorite(soundId) }
 
-    override fun openVoiceInvite(channelId: String) = unavailable() // gap(#566)
-    override fun closeVoiceInvite() = Unit
-    override fun sendVoiceInvite(channelId: String, pubkey: String): Boolean = false // gap(#566)
-    override fun acceptVoiceInvite(conversationId: String, messageId: String) = unavailable() // gap(#566)
+    override fun openVoiceInvite(channelId: String) = command { it.openVoiceInvite(channelId) }
+
+    override fun voiceInviteDialog(channelId: String, query: String): StateFlow<VoiceInviteDialog> =
+        keyed("voice-invite:$channelId:$query", VoiceInviteDialog()) { voiceInviteDialogOf(it.voiceInviteDialog(channelId, query)) }
+
+    override suspend fun sendVoiceInvite(channelId: String, pubkey: String): Result<Unit> = call { it.sendVoiceInvite(channelId, pubkey) }
+    override suspend fun followVoiceInvite(messageId: String): Result<Unit> = call { it.followVoiceInvite(messageId) }
 
     override suspend fun membersOf(guildId: String): List<Member> = call { it.members(guildId).map(::member) }.getOrDefault(emptyList())
     override fun kick(guildId: String, pubkey: String) = command { it.kick(guildId, pubkey) }
@@ -732,6 +788,147 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
         }
         core.updateInstallFinished(installed.getOrDefault(false), installed.exceptionOrNull()?.let { it.message ?: STOPPED })
     }
+
+    // Jumps and chat tools.
+
+    override fun jumpToMessage(channelId: String, messageId: String, atMillis: Long) =
+        command { it.jumpToMessage(channelId, messageId, atMillis) }
+
+    override fun messageJump(channelId: String): StateFlow<MessageJump?> =
+        keyed("jump:$channelId", null) { core -> core.messageJump(channelId)?.let(::messageJumpOf) }
+
+    override fun jumpDone() = command { it.jumpDone() }
+    override fun openChatTools(channelId: String) = command { it.openChatTools(channelId) }
+
+    override suspend fun searchMessages(channelId: String, query: SearchQuery, offset: Int): Result<SearchResults> =
+        call { searchResultsOf(it.searchMessages(channelId, ffiSearchQuery(query), offset.coerceAtLeast(0).toUInt())) }
+
+    override suspend fun pinnedMessages(channelId: String, offset: Int): Result<SearchResults> =
+        call { searchResultsOf(it.pinnedMessages(channelId, offset.coerceAtLeast(0).toUInt())) }
+
+    override fun fileLimits(guildId: String): StateFlow<FileLimits?> =
+        keyed("file-limits:$guildId", null) { core -> fileLimitsOf(core.fileLimits(guildId)) }
+
+    override suspend fun setFileLimits(guildId: String, filesKb: Long, avatarsKb: Long, stickersKb: Long, days: Int): Result<Unit> = call {
+        it.setFileLimits(
+            guildId,
+            filesKb.coerceAtLeast(0).toULong(),
+            avatarsKb.coerceAtLeast(0).toULong(),
+            stickersKb.coerceAtLeast(0).toULong(),
+            days.coerceAtLeast(0).toUInt(),
+        )
+    }
+
+    // Before the core starts no chat is open, so nothing reads these.
+    override fun pollRules(): PollRules = now { pollRulesOf(it.pollRules()) }.getOrDefault(PollRules(0, 0, 0, 0, emptyList()))
+
+    override suspend fun createPoll(
+        channelId: String,
+        question: String,
+        answers: List<String>,
+        anonymous: Boolean,
+        multiple: Boolean,
+        changeable: Boolean,
+        duration: Int,
+    ): Result<Unit> = call { it.createPoll(channelId, question, answers, anonymous, multiple, changeable, duration.coerceAtLeast(0).toUInt()) }
+
+    override fun votePoll(messageId: String, option: Int) = command { it.votePoll(messageId, option.coerceAtLeast(0).toUInt()) }
+    override fun endPoll(messageId: String) = command { it.endPoll(messageId) }
+
+    override fun guildEvents(guildId: String): StateFlow<EventList> =
+        keyed("events:$guildId", EventList()) { core -> eventListOf(core.guildEvents(guildId)) }
+
+    override suspend fun eventForm(guildId: String, eventId: String?): Result<EventFormChoices> =
+        call { eventFormChoicesOf(it.eventForm(guildId, eventId)) }
+
+    override suspend fun saveEvent(guildId: String, eventId: String?, form: EventForm): Result<Unit> =
+        call { it.saveEvent(guildId, eventId, ffiEventForm(form)) }
+
+    override fun deleteEvent(guildId: String, eventId: String) = command { it.deleteEvent(guildId, eventId) }
+    override suspend fun eventCover(guildId: String, path: String): Result<String> = call { it.eventCover(guildId, path) }
+
+    override fun removeBookmark(key: String, messageId: String) = command { it.removeBookmark(key, messageId) }
+    override fun reloadBookmarks() = command { it.reloadBookmarks() }
+
+    override fun botCommands(guildId: String, botPubkey: String): StateFlow<BotCommands?> =
+        keyed("commands:$guildId:$botPubkey", null) { core -> core.botCommands(guildId, botPubkey)?.let(::botCommandsOf) }
+
+    override suspend fun commandDialog(guildId: String, botPubkey: String, commandId: String, inputs: List<CommandInput>): Result<CommandDialog?> =
+        call { it.commandDialog(guildId, botPubkey, commandId, inputs.map(::ffiCommandInput))?.let(::commandDialogOf) }
+
+    override suspend fun commandPeople(guildId: String, query: String, picked: List<String>): List<CommandPerson> =
+        call { it.commandPeople(guildId, query, picked).map(::commandPerson) }.getOrDefault(emptyList())
+
+    override suspend fun invokeCommand(guildId: String, channelId: String, botPubkey: String, commandId: String, inputs: List<CommandInput>): Result<Unit> =
+        call { it.invokeCommand(guildId, channelId, botPubkey, commandId, inputs.map(::ffiCommandInput)) }
+
+    override fun commandNotes(channelId: String): StateFlow<List<CommandNote>> =
+        keyed("notes:$channelId", emptyList()) { core -> core.commandNotes(channelId).map(::commandNote) }
+
+    override fun dismissCommandNote(invocationId: String) = command { it.dismissCommandNote(invocationId) }
+
+    // Invites, Add guild and guild settings.
+
+    override fun openGuildInvite(guildId: String) = command { it.openGuildInvite(guildId) }
+
+    override fun guildInvite(guildId: String): StateFlow<GuildInvite?> =
+        keyed("invite:$guildId", null) { core -> guildInviteOf(core.guildInvite(guildId)) }
+
+    override fun rotateInvite(guildId: String) = command { it.rotateInvite(guildId) }
+    override fun openGuildHub() = command { it.openGuildHub() }
+    override fun guildHub(filter: String): StateFlow<GuildHub> = keyed("hub:$filter", GuildHub()) { core -> guildHubOf(core.guildHub(filter)) }
+    override suspend fun createGuild(name: String): Result<Unit> = call { it.createGuild(name) }
+    override suspend fun joinGuild(guildId: String): Result<Unit> = call { it.joinGuild(guildId) }
+    override suspend fun joinByInvite(code: String): Result<Unit> = call { it.joinByInvite(code) }
+    override suspend fun browseGuilds(more: Boolean): Result<Unit> = call { it.browseGuilds(more) }
+
+    override fun openGuildSettings(guildId: String) = command { it.openGuildSettings(guildId) }
+
+    // A guild that is gone is the core's refusal, which the sheet reads as null.
+    override fun guildSettings(guildId: String): StateFlow<GuildSettings?> = keyed("settings:$guildId", null) { core ->
+        try {
+            guildSettingsOf(core.guildSettings(guildId))
+        } catch (error: CoreException) {
+            null
+        }
+    }
+
+    override suspend fun guildSettingsChanges(guildId: String, draft: GuildSettingsDraft): Result<DraftState> =
+        call { draftStateOf(it.guildSettingsChanges(guildId, ffiGuildSettingsDraft(draft))) }
+
+    override suspend fun saveGuildSettings(guildId: String, draft: GuildSettingsDraft): Result<Unit> =
+        call { it.saveGuildSettings(guildId, ffiGuildSettingsDraft(draft)) }
+
+    override fun setMemberSort(guildId: String, sort: MemberSort) = command { it.setMemberSort(guildId, ffiMemberSort(sort)) }
+    override fun unban(guildId: String, pubkey: String) = command { it.unban(guildId, pubkey) }
+
+    override suspend fun saveRole(guildId: String, roleId: String?, name: String, color: String?, permissions: List<Permission>): Result<Unit> =
+        call { it.saveRole(guildId, roleId, name, color, permissions.map(::ffiPermission)) }
+
+    override fun deleteRole(guildId: String, roleId: String) = command { it.deleteRole(guildId, roleId) }
+    override fun moveRole(guildId: String, roleId: String, targetId: String) = command { it.moveRole(guildId, roleId, targetId) }
+    override suspend fun addEmoji(guildId: String, shortcode: String, path: String): Result<Unit> = call { it.addEmoji(guildId, shortcode, path) }
+
+    override suspend fun renameEmoji(guildId: String, emojiId: String, shortcode: String): Result<Unit> =
+        call { it.renameEmoji(guildId, emojiId, shortcode) }
+
+    override fun deleteEmoji(guildId: String, emojiId: String) = command { it.deleteEmoji(guildId, emojiId) }
+    override suspend fun stageSound(guildId: String, path: String): Result<StagedSound> = call { stagedSoundOf(it.stageSound(guildId, path)) }
+
+    override fun stagedSounds(guildId: String): StateFlow<List<StagedSound>> =
+        keyed("staged:$guildId", emptyList()) { core -> core.stagedSounds(guildId).map(::stagedSoundOf) }
+
+    override fun previewStagedSound(key: Long) = command { it.previewStagedSound(key.toULong()) }
+    override fun discardSound(key: Long) = command { it.discardSound(key.toULong()) }
+    override fun previewSound(guildId: String, soundId: String) = command { it.previewSound(guildId, soundId) }
+    override suspend fun addSounds(guildId: String, sounds: List<SoundUpload>): Result<Unit> = call { it.addSounds(guildId, sounds.map(::ffiSoundUpload)) }
+    override suspend fun renameSound(guildId: String, soundId: String, name: String): Result<Unit> = call { it.renameSound(guildId, soundId, name) }
+    override fun setSoundEmoji(guildId: String, soundId: String, emoji: String?) = command { it.setSoundEmoji(guildId, soundId, emoji) }
+    override fun deleteSound(guildId: String, soundId: String) = command { it.deleteSound(guildId, soundId) }
+    override suspend fun setGuildAccent(guildId: String, hex: String?): Result<Unit> = call { it.setGuildAccent(guildId, hex) }
+
+    override suspend fun profilePicture(path: String, shape: CropShape, rect: CropRect): Result<String> =
+        call { it.profilePicture(path, ffiCropShape(shape), ffiCropRect(rect)) }
 
     override fun dismissToast() {
         commandError = null

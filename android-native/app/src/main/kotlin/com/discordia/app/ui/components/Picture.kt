@@ -27,6 +27,7 @@ import coil.decode.BitmapFactoryDecoder
 import coil.request.ImageRequest
 import coil.size.Size
 import com.discordia.app.media.DmImageRequest
+import com.discordia.app.media.EmbeddedRequest
 import com.discordia.app.media.HeldRequest
 import com.discordia.app.media.LocalPictures
 import com.discordia.app.media.MediaRequest
@@ -68,6 +69,7 @@ fun Picture(
             is PictureSource.Local -> File(source.path)
             is PictureSource.DmImage -> DmImageRequest(source.messageId, variant == MediaVariant.Original, attempt)
             is PictureSource.Held -> HeldRequest(source.bytes)
+            is PictureSource.Embedded -> EmbeddedRequest(source.url, source.key, still, attempt)
         }
         ImageRequest.Builder(context)
             .data(data)

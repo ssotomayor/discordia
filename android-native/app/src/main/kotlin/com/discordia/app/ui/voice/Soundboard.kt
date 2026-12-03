@@ -61,11 +61,11 @@ import com.discordia.app.ui.settings.SettingsSlider
 import kotlinx.coroutines.delay
 
 /**
- * `SoundboardPopover` above the panel's button, as someone who cannot manage the guild sees it.
+ * `SoundboardPopover` above the panel's button; a manager's Add sounds opens guild settings on Soundboard.
  * A press outside closes it, as the workspace's `onpointerdown` did.
  */
 @Composable
-fun SoundboardPopover(vm: VoiceViewModel, voice: MyVoice, anchor: Offset?, canManage: Boolean) {
+fun SoundboardPopover(vm: VoiceViewModel, voice: MyVoice, anchor: Offset?, canManage: Boolean, onAddSounds: () -> Unit) {
     val colors = Ember.colors
     val core = vm.core
     val sounds by core.soundboard.collectAsStateWithLifecycle()
@@ -93,6 +93,9 @@ fun SoundboardPopover(vm: VoiceViewModel, voice: MyVoice, anchor: Offset?, canMa
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                if (canManage && !adjusting) {
+                    IconAction(DxIcons.Plus, t("Add sounds"), onClick = onAddSounds, tint = colors.textDim, iconSize = 14.dp)
+                }
                 IconAction(
                     if (adjusting) DxIcons.Soundboard else DxIcons.Speaker,
                     if (adjusting) t("Back to the sounds") else t("Volume — or right-click anywhere here"),
@@ -163,7 +166,7 @@ private fun SoundGrid(vm: VoiceViewModel, sounds: List<SoundboardSound>, query: 
                 Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (sound in row) {
                         SoundTile(sound, enabled = sound.ready && blocked == null && !cooling, onPlay = { vm.play(sound.id, System.currentTimeMillis()) }) {
-                            vm.core.setSoundFavorite(sound.id, !sound.favorite)
+                            vm.core.toggleSoundFavorite(sound.id)
                         }
                     }
                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }

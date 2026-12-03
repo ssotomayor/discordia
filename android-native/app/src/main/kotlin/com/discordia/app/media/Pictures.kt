@@ -25,6 +25,14 @@ internal data class MediaRequest(val sentinel: String, val variant: MediaVariant
 
 internal data class DmImageRequest(val messageId: String, val original: Boolean, val attempt: Int)
 
+/** A `data:` picture, keyed by its digest. */
+internal class EmbeddedRequest(val url: String, val key: String, val still: Boolean, val attempt: Int) {
+    override fun equals(other: Any?): Boolean =
+        other is EmbeddedRequest && other.key == key && other.still == still && other.attempt == attempt
+
+    override fun hashCode(): Int = (key.hashCode() * 31 + still.hashCode()) * 31 + attempt
+}
+
 /** No keyer: without a key Coil keeps it out of the memory cache, so the holder's copy is the only one. */
 internal class HeldRequest(val bytes: ByteArray)
 
@@ -42,6 +50,8 @@ class Pictures(context: Context, core: Core) {
             add(DmImageKeyer())
             add(DmImageFetcher.Factory(core))
             add(HeldFetcher.Factory())
+            add(EmbeddedKeyer())
+            add(EmbeddedFetcher.Factory(core))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) add(ImageDecoderDecoder.Factory()) else add(GifDecoder.Factory())
         }
         .memoryCache { MemoryCache.Builder(context).maxSizePercent(MEMORY_SHARE).build() }
@@ -109,5 +119,25 @@ private class HeldFetcher(private val request: HeldRequest, private val options:
 
     class Factory : Fetcher.Factory<HeldRequest> {
         override fun create(data: HeldRequest, options: Options, imageLoader: ImageLoader): Fetcher = HeldFetcher(data, options)
+    }
+}
+
+private class EmbeddedKeyer : Keyer<EmbeddedRequest> {
+    override fun key(data: EmbeddedRequest, options: Options): String = "${data.key}#${data.still}"
+}
+
+private class EmbeddedFetcher(private val request: EmbeddedRequest, private val options: Options, private val core: Core) : Fetcher {
+    override suspend fun fetch(): FetchResult {
+        val bytes = core.media(request.url)
+        if (bytes == null || bytes.isEmpty()) throw MediaUnavailable(request.key)
+        return SourceResult(
+            source = ImageSource(Buffer().write(bytes), options.context),
+            mimeType = DataPicture.mimeType(request.url),
+            dataSource = DataSource.MEMORY,
+        )
+    }
+
+    class Factory(private val core: Core) : Fetcher.Factory<EmbeddedRequest> {
+        override fun create(data: EmbeddedRequest, options: Options, imageLoader: ImageLoader): Fetcher = EmbeddedFetcher(data, options, core)
     }
 }
