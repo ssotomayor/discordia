@@ -16,8 +16,8 @@ import com.discordia.app.model.Gif
 import com.discordia.app.model.ImageRef
 import com.discordia.app.model.MentionCandidate
 import com.discordia.app.model.MessageCard
-import com.discordia.app.model.MessageRow
 import com.discordia.app.model.MessageJump
+import com.discordia.app.model.MessageRow
 import com.discordia.app.model.Node
 import com.discordia.app.model.Poll
 import com.discordia.app.model.PollAnswer

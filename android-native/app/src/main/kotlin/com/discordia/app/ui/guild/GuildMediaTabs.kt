@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -212,12 +213,20 @@ private fun StagedRow(vm: GuildSettingsViewModel, settings: GuildSettings, sound
     }
 }
 
+/** A stored sound: previewed only once its audio is here. */
 @Composable
 private fun SoundRowItem(vm: GuildSettingsViewModel, settings: GuildSettings, sound: SoundRow) {
     val colors = Ember.colors
     val scope = rememberCoroutineScope()
     var renaming by rememberSaveable(sound.id) { mutableStateOf<String?>(null) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (sound.ready) {
+            IconAction(DxIcons.Play, t("Preview — only you hear it"), { vm.core.previewSound(settings.guildId, sound.id) }, tint = colors.accent, iconSize = 14.dp)
+        } else {
+            Box(Modifier.size(TouchTarget), contentAlignment = Alignment.Center) {
+                Icon(DxIcons.Play, contentDescription = t("Loading…"), tint = colors.accent.copy(alpha = 0.4f), modifier = Modifier.size(14.dp))
+            }
+        }
         EmojiButton(sound.emoji, settings.emojis, t("Choose an emoji for this sound")) { vm.openPicker(SheetPicker.SoundEmoji(sound.id)) }
         val draft = renaming
         if (draft != null) {
@@ -236,9 +245,6 @@ private fun SoundRowItem(vm: GuildSettingsViewModel, settings: GuildSettings, so
                 sound.provenance?.let { Text(it, color = colors.textDim, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             SmallAction(t("Rename"), colors.textDim, bordered = false) { renaming = sound.name }
-        }
-        if (sound.ready) {
-            IconAction(DxIcons.Play, t("Preview — only you hear it"), { vm.core.previewSound(settings.guildId, sound.id) }, tint = colors.accent, iconSize = 14.dp)
         }
         SmallAction(t("Remove"), colors.textDim, bordered = false) { vm.core.deleteSound(settings.guildId, sound.id) }
     }

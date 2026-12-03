@@ -4,6 +4,7 @@ import com.discordia.app.model.CommandFieldKind
 import com.discordia.app.model.CommandInput
 import com.discordia.app.model.EventRepeat
 import com.discordia.app.model.SearchQuery
+import com.discordia.app.model.StreamAudio
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -177,10 +178,11 @@ class ToolsMappingTest {
             cameraDevice = null, cameraHeight = 720u, cameraFps = 30u, sharing = true, shareAvailable = true, shareQuality = "medium",
             shareAudio = true, shareWidth = 1280u, shareHeight = 720u, shareFps = 30u, error = null,
         )
-        val state = videoState(video, listOf(FfiStreamAudio("ab", "Ana", 150u, muted = true, hasAudio = true, gain = 0f)))
+        val heard = FfiStreamAudio("ab", "Ana", 150u, muted = true, hasAudio = true, gain = 0f)
+        val state = videoState(video, listOf(heard))
         val screen = state.tiles[0]
-        assertTrue(screen.hasAudio && screen.audioMuted)
-        assertEquals(150, screen.audioVolume)
+        assertTrue(screen.hasAudio)
+        assertEquals(StreamAudio("ab", "Ana", 150, true, 0f), streamAudio(heard))
         assertEquals(listOf("Bo"), screen.viewers)
         assertFalse(state.tiles[1].hasAudio)
         val share = state.share!!

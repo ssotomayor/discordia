@@ -233,9 +233,9 @@ data class CommandDialog(
 @Immutable
 data class CommandPerson(val pubkey: String, val name: String, val npub: String)
 
-/** `CommandNoteRow`: a bot's private answer, held by this session only. */
+/** A bot's private answer, held by this session only. */
 @Immutable
-data class CommandNote(val invocationId: String, val botPubkey: String, val botName: String, val content: String)
+data class CommandNoteRow(val invocationId: String, val botPubkey: String, val botName: String, val content: String)
 
 /**
  * A jump underway in a channel: while [loading] older pages are fetched; then bring in the page

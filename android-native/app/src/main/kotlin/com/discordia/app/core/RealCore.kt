@@ -90,7 +90,39 @@ import com.discordia.app.core.mapping.updateState
 import com.discordia.app.core.mapping.videoState
 import com.discordia.app.core.mapping.voiceInviteDialog as voiceInviteDialogOf
 import com.discordia.app.core.mapping.voiceOccupant
+import com.discordia.app.core.mapping.agentEditor as agentEditorOf
+import com.discordia.app.core.mapping.agentsPanel as agentsPanelOf
+import com.discordia.app.core.mapping.appConsent as appConsentOf
+import com.discordia.app.core.mapping.discordImport as discordImportOf
+import com.discordia.app.core.mapping.ffiAgentForm
+import com.discordia.app.core.mapping.ffiAgentPlace
+import com.discordia.app.core.mapping.ffiAgentPreset
+import com.discordia.app.core.mapping.ffiAppsPolicy
+import com.discordia.app.core.mapping.ffiIntent
+import com.discordia.app.core.mapping.ffiServerSettingsForm
+import com.discordia.app.core.mapping.guildAgents as guildAgentsOf
+import com.discordia.app.core.mapping.integrations as integrationsOf
+import com.discordia.app.core.mapping.serverAgentEditor as serverAgentEditorOf
+import com.discordia.app.core.mapping.serverSettingsChanges as serverSettingsChangesOf
+import com.discordia.app.core.mapping.serverSettingsSnapshot as serverSettingsSnapshotOf
+import com.discordia.app.core.mapping.streamAudio as streamAudioOf
 import com.discordia.app.i18n.Language
+import com.discordia.app.model.AgentEditor
+import com.discordia.app.model.AgentForm
+import com.discordia.app.model.AgentPlace
+import com.discordia.app.model.AgentPreset
+import com.discordia.app.model.AgentsPanel
+import com.discordia.app.model.AppConsent
+import com.discordia.app.model.AppsPolicy
+import com.discordia.app.model.DiscordImport
+import com.discordia.app.model.GuildAgents
+import com.discordia.app.model.Integrations
+import com.discordia.app.model.Intent
+import com.discordia.app.model.ServerAgentEditor
+import com.discordia.app.model.ServerSettingsChanges
+import com.discordia.app.model.ServerSettingsForm
+import com.discordia.app.model.ServerSettingsSnapshot
+import com.discordia.app.model.StreamAudio
 import com.discordia.app.model.AppSettings
 import com.discordia.app.model.Appearance
 import com.discordia.app.model.AttachmentDraft
@@ -107,7 +139,7 @@ import com.discordia.app.model.ChannelPosition
 import com.discordia.app.model.ChatWindow
 import com.discordia.app.model.CommandDialog
 import com.discordia.app.model.CommandInput
-import com.discordia.app.model.CommandNote
+import com.discordia.app.model.CommandNoteRow
 import com.discordia.app.model.CommandPerson
 import com.discordia.app.model.ConnectionStatus
 import com.discordia.app.model.Contact
@@ -193,6 +225,7 @@ import com.discordia.app.ffi.Core as Ffi
 import com.discordia.app.ffi.CoreException
 import com.discordia.app.ffi.IdentityDraft as FfiIdentityDraft
 import com.discordia.app.ffi.Listener
+import com.discordia.app.ffi.agentDisclosed as ffiAgentDisclosed
 import com.discordia.app.ffi.Platform as FfiPlatform
 import kotlinx.coroutines.channels.Channel as Mailbox
 
@@ -344,6 +377,18 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
 
     override val cameraPreview: StateFlow<CameraPreview?> = slice(null) { core, _ -> core.cameraPreview()?.let(::cameraPreviewOf) }
     override val bookmarks: StateFlow<SavedMessages> = slice(SavedMessages()) { core, _ -> savedMessagesOf(core.bookmarks()) }
+    override val streamAudio: StateFlow<List<StreamAudio>> = slice(emptyList()) { core, _ -> core.streamAudio().map(::streamAudioOf) }
+    override val discordImport: StateFlow<DiscordImport> = slice(DiscordImport()) { core, _ -> discordImportOf(core.discordImport()) }
+    override val agents: StateFlow<AgentsPanel> = slice(AgentsPanel()) { core, _ -> agentsPanelOf(core.agents()) }
+
+    // Refused outside an operator's live session, which the sheet reads as null.
+    override val serverSettings: StateFlow<ServerSettingsSnapshot?> = slice(null) { core, _ ->
+        try {
+            serverSettingsSnapshotOf(core.serverSettings())
+        } catch (error: CoreException) {
+            null
+        }
+    }
 
     // The Dioxus APK answers true on Android too; a phone without Play services fails at the token.
     override val googleDriveAvailable: Boolean = true
@@ -862,7 +907,7 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
     override suspend fun invokeCommand(guildId: String, channelId: String, botPubkey: String, commandId: String, inputs: List<CommandInput>): Result<Unit> =
         call { it.invokeCommand(guildId, channelId, botPubkey, commandId, inputs.map(::ffiCommandInput)) }
 
-    override fun commandNotes(channelId: String): StateFlow<List<CommandNote>> =
+    override fun commandNotes(channelId: String): StateFlow<List<CommandNoteRow>> =
         keyed("notes:$channelId", emptyList()) { core -> core.commandNotes(channelId).map(::commandNote) }
 
     override fun dismissCommandNote(invocationId: String) = command { it.dismissCommandNote(invocationId) }
@@ -899,6 +944,17 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
     override suspend fun saveGuildSettings(guildId: String, draft: GuildSettingsDraft): Result<Unit> =
         call { it.saveGuildSettings(guildId, ffiGuildSettingsDraft(draft)) }
 
+    // Add guild → Discord. The token goes straight to the core, which never gives it back.
+
+    override fun openDiscordImport() = command { it.openDiscordImport() }
+    override fun setDiscordToken(token: String) = command { it.setDiscordToken(token) }
+    override fun findDiscordServers() = command { it.findDiscordServers() }
+    override suspend fun chooseDiscordServer(serverId: String): Result<Unit> = call { it.chooseDiscordServer(serverId) }
+    override fun discordImportBack() = command { it.discordImportBack() }
+    override fun startDiscordImport() = command { it.startDiscordImport() }
+    override suspend fun closeDiscordImport(): Boolean = call { it.closeDiscordImport() }.getOrDefault(false)
+    override fun openImportedGuild() = command { it.openImportedGuild() }
+
     override fun setMemberSort(guildId: String, sort: MemberSort) = command { it.setMemberSort(guildId, ffiMemberSort(sort)) }
     override fun unban(guildId: String, pubkey: String) = command { it.unban(guildId, pubkey) }
 
@@ -929,6 +985,81 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
 
     override suspend fun profilePicture(path: String, shape: CropShape, rect: CropRect): Result<String> =
         call { it.profilePicture(path, ffiCropShape(shape), ffiCropRect(rect)) }
+
+    // Integrations. A guild that is gone is the core's refusal, which the sheet reads as null.
+
+    override fun openIntegrations(guildId: String) = command { it.openIntegrations(guildId) }
+
+    override fun integrations(guildId: String): StateFlow<Integrations?> = keyed("integrations:$guildId", null) { core ->
+        try {
+            integrationsOf(core.integrations(guildId))
+        } catch (error: CoreException) {
+            null
+        }
+    }
+
+    override suspend fun lookUpApp(guildId: String, input: String): Result<Unit> = call { it.lookUpApp(guildId, input) }
+    override fun clearAppLookup() = command { it.clearAppLookup() }
+    override suspend fun installApp(guildId: String, botPubkey: String): Result<Unit> = call { it.installApp(guildId, botPubkey) }
+
+    override suspend fun installBotManually(guildId: String, pubkey: String, name: String, permissions: List<Permission>, intents: List<Intent>): Result<Unit> =
+        call { it.installBotManually(guildId, pubkey, name, permissions.map(::ffiPermission), intents.map(::ffiIntent)) }
+
+    override suspend fun approveAppUpdate(guildId: String, botPubkey: String): Result<Unit> = call { it.approveAppUpdate(guildId, botPubkey) }
+    override suspend fun uninstallApp(guildId: String, botPubkey: String): Result<Unit> = call { it.uninstallApp(guildId, botPubkey) }
+
+    // Agents. An API key goes straight to the core and is sealed there; a stored one is never read back.
+
+    override fun openAgents() = command { it.openAgents() }
+    override suspend fun agentEditor(pubkey: String?): Result<AgentEditor> = call { agentEditorOf(it.agentEditor(pubkey)) }
+
+    override suspend fun saveAgent(pubkey: String?, form: AgentForm, apiKey: String): Result<String> =
+        call { it.saveAgent(pubkey, ffiAgentForm(form), apiKey) }
+
+    override suspend fun deleteAgent(pubkey: String): Result<Unit> = call { it.deleteAgent(pubkey) }
+    override suspend fun setAgentEnabled(pubkey: String, enabled: Boolean): Result<Unit> = call { it.setAgentEnabled(pubkey, enabled) }
+    override suspend fun stopAgentOn(pubkey: String, place: AgentPlace): Result<Unit> = call { it.stopAgentOn(pubkey, ffiAgentPlace(place)) }
+
+    override suspend fun agentModels(pubkey: String?, form: AgentForm, apiKey: String, server: Boolean): Result<List<String>> =
+        call { it.agentModels(pubkey, ffiAgentForm(form), apiKey, server) }
+
+    override suspend fun tryAgent(pubkey: String?, form: AgentForm, apiKey: String, question: String, server: Boolean): Result<String> =
+        call { it.tryAgent(pubkey, ffiAgentForm(form), apiKey, question, server) }
+
+    override fun agentDisclosed(preset: AgentPreset, baseUrl: String): String = ffiAgentDisclosed(ffiAgentPreset(preset), baseUrl)
+    override suspend fun messageAgent(pubkey: String): Result<Unit> = call { it.messageAgent(pubkey) }
+    override suspend fun serverAgentEditor(pubkey: String?): Result<ServerAgentEditor> = call { serverAgentEditorOf(it.serverAgentEditor(pubkey)) }
+
+    override suspend fun saveServerAgent(
+        pubkey: String?,
+        form: AgentForm,
+        guilds: List<String>,
+        offered: Boolean,
+        guildDailyTokens: Long,
+        apiKey: String,
+    ): Result<Unit> = call { it.saveServerAgent(pubkey, ffiAgentForm(form), guilds, offered, guildDailyTokens.coerceAtLeast(0).toULong(), apiKey) }
+
+    override suspend fun deleteServerAgent(pubkey: String): Result<Unit> = call { it.deleteServerAgent(pubkey) }
+
+    override fun guildAgents(guildId: String): StateFlow<GuildAgents> =
+        keyed("guild-agents:$guildId", GuildAgents()) { core -> guildAgentsOf(core.guildAgents(guildId)) }
+
+    override suspend fun agentConsent(guildId: String, pubkey: String): Result<AppConsent> = call { appConsentOf(it.agentConsent(guildId, pubkey)) }
+    override suspend fun installAgent(guildId: String, pubkey: String): Result<Unit> = call { it.installAgent(guildId, pubkey) }
+
+    // The operator's server settings.
+
+    override fun openServerSettings() = command { it.openServerSettings() }
+
+    override suspend fun serverSettingsChanges(form: ServerSettingsForm): Result<ServerSettingsChanges> =
+        call { serverSettingsChangesOf(it.serverSettingsChanges(ffiServerSettingsForm(form))) }
+
+    override suspend fun saveServerSettings(form: ServerSettingsForm, confirmed: Boolean): Result<Unit> =
+        call { it.saveServerSettings(ffiServerSettingsForm(form), confirmed) }
+
+    override fun setAppsPolicy(policy: AppsPolicy) = command { it.setAppsPolicy(ffiAppsPolicy(policy)) }
+    override suspend fun setAppApproved(key: String, approved: Boolean): Result<Unit> = call { it.setAppApproved(key, approved) }
+    override suspend fun setAppBanned(key: String, banned: Boolean): Result<Unit> = call { it.setAppBanned(key, banned) }
 
     override fun dismissToast() {
         commandError = null

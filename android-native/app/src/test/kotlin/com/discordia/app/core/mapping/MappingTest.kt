@@ -281,6 +281,5 @@ class MappingTest {
         assertEquals(0, videoTile(tile.copy(width = null)).width)
         assertEquals(listOf("Ben"), mapped.viewers)
         assertFalse(mapped.hasAudio)
-        assertEquals(100, mapped.audioVolume)
     }
 }

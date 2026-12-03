@@ -40,12 +40,13 @@ import com.discordia.app.ui.components.PopupMenu
 import com.discordia.app.ui.components.PopupNote
 import com.discordia.app.ui.components.TouchTarget
 
-/** What the guild menu asks of the workspace; Integrations opens with the apps step (#566). */
+/** What the guild menu asks of the workspace. */
 class GuildMenuActions(
     val onMode: (Overlay.GuildMenu.Mode) -> Unit,
     val onInvite: () -> Unit,
     val onAccent: () -> Unit,
     val onSettings: () -> Unit,
+    val onIntegrations: () -> Unit,
     val onRoles: () -> Unit,
     val onMute: (Boolean) -> Unit,
     val onDefault: (Boolean) -> Unit,
@@ -95,7 +96,7 @@ private fun MenuItems(guild: Guild, actions: GuildMenuActions) {
             GuildMenuItem.Invite -> PopupItem(t("Invite people"), colors.accent, actions.onInvite)
             GuildMenuItem.Accent -> AccentItem(guild.accent?.let { Color(it) } ?: colors.accent, actions.onAccent)
             GuildMenuItem.Settings -> PopupItem(t("Guild settings"), onClick = actions.onSettings)
-            GuildMenuItem.Integrations -> PopupItem(t("Integrations"), onClick = actions.onClose)
+            GuildMenuItem.Integrations -> PopupItem(t("Integrations"), onClick = actions.onIntegrations)
             GuildMenuItem.Mute -> PopupItem(if (guild.muted) t("Unmute server") else t("Mute server")) {
                 actions.onMute(!guild.muted)
             }

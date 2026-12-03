@@ -54,6 +54,9 @@ sealed interface Overlay {
 
     /** `GuildDialog::Accent`. */
     data class Accent(val guildId: String) : Overlay
+
+    /** `GuildDialog::Integrations`, from the guild menu. */
+    data class Integrations(val guildId: String) : Overlay
 }
 
 /** The pages' reads and commands, and which overlay is up, kept across process death. */
@@ -97,6 +100,7 @@ class WorkspaceViewModel(
             Overlay.AddGuild -> arrayListOf("addGuild", "")
             is Overlay.Settings -> arrayListOf("settings", overlay.guildId, overlay.openOn.name)
             is Overlay.Accent -> arrayListOf("accent", overlay.guildId)
+            is Overlay.Integrations -> arrayListOf("integrations", overlay.guildId)
         }
 
         fun decode(parts: List<String>): Overlay? {
@@ -108,6 +112,7 @@ class WorkspaceViewModel(
                 "guildInvite" -> return Overlay.Invite(id)
                 "addGuild" -> return Overlay.AddGuild
                 "accent" -> return Overlay.Accent(id)
+                "integrations" -> return Overlay.Integrations(id)
                 "settings" -> return GuildTab.entries.firstOrNull { it.name == parts.getOrNull(2) }?.let { Overlay.Settings(id, it) }
             }
             val x = parts.getOrNull(2)?.toFloatOrNull() ?: return null

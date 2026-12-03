@@ -613,7 +613,7 @@ internal class FakeGuildAdmin(
     /** A catalog entry, or a guild only an invite reaches; [owner] indexes the fake's people. */
     private data class Listed(val id: String, val name: String, val icon: String?, val members: Int, val owner: Int, val rules: String? = null)
 
-    private companion object {
+    companion object {
         const val CODE_FETCH = 600L
         const val SOUNDS_FETCH = 1_200L
         const val REQUEST = 900L
@@ -702,7 +702,7 @@ internal class FakeGuildAdmin(
 
         val SOUNDS = listOf("airhorn" to "📯", "applause" to "👏", "drumroll" to "🥁", "sad trombone" to null, "tada" to ":party:")
 
-        val CATALOG = listOf(
+        private val CATALOG = listOf(
             Listed("g-chess", "Chess Club", "♞", 42, 3),
             Listed("g-garden", "Garden Swap", null, 17, 5, rules = "1. Only swap what you grew.\n2. No pesticides on shared seed."),
             Listed("g-synth", "Synth Builders", "🎛", 128, 6),
@@ -712,7 +712,7 @@ internal class FakeGuildAdmin(
             Listed("g-bake", "Sourdough Circle", "🍞", 31, 2),
         )
 
-        val UNLISTED = listOf(Listed("g-owls", "Night Owls Society", "🦉", 12, 4))
+        private val UNLISTED = listOf(Listed("g-owls", "Night Owls Society", "🦉", 12, 4))
 
         /** Codes a friend might paste: one public guild with rules, one that Explore never lists. */
         val INVITES = mapOf("garden-gate-21" to "g-garden", "owl-hoot-77" to "g-owls")

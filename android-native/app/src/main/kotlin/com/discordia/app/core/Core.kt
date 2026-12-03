@@ -4,17 +4,12 @@ import com.discordia.app.i18n.Language
 import com.discordia.app.model.AttachmentDraft
 import com.discordia.app.model.BackupSummary
 import com.discordia.app.model.BlobServers
-import com.discordia.app.model.BotCommands
 import com.discordia.app.model.CameraPreview
 import com.discordia.app.model.Channel
 import com.discordia.app.model.ChannelAccess
 import com.discordia.app.model.ChannelKind
 import com.discordia.app.model.ChannelPosition
 import com.discordia.app.model.ChatWindow
-import com.discordia.app.model.CommandDialog
-import com.discordia.app.model.CommandInput
-import com.discordia.app.model.CommandNote
-import com.discordia.app.model.CommandPerson
 import com.discordia.app.model.ConnectionStatus
 import com.discordia.app.model.Contact
 import com.discordia.app.model.CropRect
@@ -22,6 +17,7 @@ import com.discordia.app.model.CropShape
 import com.discordia.app.model.DirectoryAnswer
 import com.discordia.app.model.DividerStyle
 import com.discordia.app.model.DmCall
+import com.discordia.app.model.DiscordImport
 import com.discordia.app.model.DmRow
 import com.discordia.app.model.DraftState
 import com.discordia.app.model.EventForm
@@ -62,6 +58,7 @@ import com.discordia.app.model.SoundUpload
 import com.discordia.app.model.SoundboardSound
 import com.discordia.app.model.StagedSound
 import com.discordia.app.model.StickerShelf
+import com.discordia.app.model.StreamAudio
 import com.discordia.app.model.SwitchPrompt
 import com.discordia.app.model.UnicodeEmoji
 import com.discordia.app.model.VideoState
@@ -73,7 +70,7 @@ import kotlinx.coroutines.flow.StateFlow
  * Only what the shell's screens need: the UniFFI surface (#566) is adapted to this, not used directly.
  * A failure carries the core's English message, which the UI passes through `I18n.message`.
  */
-interface Core : SettingsCore {
+interface Core : SettingsCore, AppsCore {
     val language: StateFlow<Language>
     fun setLanguage(language: Language)
 
@@ -365,7 +362,10 @@ interface Core : SettingsCore {
     /** `setMediaPanelVisibility`: the strip is on screen; hidden, watched video stops being received. */
     fun setVideoVisible(visible: Boolean)
 
-    /** 0 to 100, mine only (`stream_volumes`). */
+    /** Each stream I could hear, on this device only. */
+    val streamAudio: StateFlow<List<StreamAudio>>
+
+    /** 0 to 200, mine only (`stream_volumes`). */
     fun setStreamVolume(pubkey: String, percent: Int)
     fun setStreamMuted(pubkey: String, muted: Boolean)
 
@@ -494,23 +494,6 @@ interface Core : SettingsCore {
     fun removeBookmark(key: String, messageId: String)
     fun reloadBookmarks()
 
-    // Bot commands (`apps.rs`): on a bot's profile card; who may run one is the server's to decide (traps 5, 37).
-    /** Null when the card shows none. */
-    fun botCommands(guildId: String, botPubkey: String): StateFlow<BotCommands?>
-
-    /** The dialog for [inputs] so far; null once the command is gone. */
-    suspend fun commandDialog(guildId: String, botPubkey: String, commandId: String, inputs: List<CommandInput>): Result<CommandDialog?>
-
-    /** A Members field's search, without those already [picked]. */
-    suspend fun commandPeople(guildId: String, query: String, picked: List<String>): List<CommandPerson>
-
-    /** Checked as the dialog checks it ("Times must be a whole number"); closes the profile card. */
-    suspend fun invokeCommand(guildId: String, channelId: String, botPubkey: String, commandId: String, inputs: List<CommandInput>): Result<Unit>
-
-    /** Bots' private answers in [channelId], oldest first; only this session has them. */
-    fun commandNotes(channelId: String): StateFlow<List<CommandNote>>
-    fun dismissCommandNote(invocationId: String)
-
     // A guild's invite (`invite.rs`): one standing code per guild, no expiry or use limit.
     /** As the dialog opens: asks for the standing code (`CreateInvite`, not rotating). */
     fun openGuildInvite(guildId: String)
@@ -535,6 +518,30 @@ interface Core : SettingsCore {
 
     /** Explore's first page and Refresh with [more] false, Load more with it true. */
     suspend fun browseGuilds(more: Boolean): Result<Unit>
+
+    // Add guild → Discord (`discord_import.rs`): the shape of a server comes over through a bot's token.
+    /** As the tab shows: a fresh token form, unless an import is running. */
+    fun openDiscordImport()
+    val discordImport: StateFlow<DiscordImport>
+
+    /** On every edit; the token stays in the core and goes when the panel closes. */
+    fun setDiscordToken(token: String)
+
+    /** A refusal is [DiscordImport.error], with the step still the token's. */
+    fun findDiscordServers()
+
+    /** An id not in [DiscordImport.servers] is the failure. */
+    suspend fun chooseDiscordServer(serverId: String): Result<Unit>
+    fun discordImportBack()
+
+    /** From the preview; nothing cancels it once running. */
+    fun startDiscordImport()
+
+    /** False while the import runs, and nothing closes. */
+    suspend fun closeDiscordImport(): Boolean
+
+    /** Selects the imported guild, no channel opened, and closes the panel. */
+    fun openImportedGuild()
 
     // Guild settings (`guild_settings.rs`): one Save for Overview, Access, Moderation and Leveling.
     /** As the sheet opens: the invite code, the audit log, the bans, and the sounds' audio. */

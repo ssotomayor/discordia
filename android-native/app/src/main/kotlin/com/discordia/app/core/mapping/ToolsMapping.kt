@@ -7,7 +7,7 @@ import com.discordia.app.model.CommandDialog
 import com.discordia.app.model.CommandField
 import com.discordia.app.model.CommandFieldKind
 import com.discordia.app.model.CommandInput
-import com.discordia.app.model.CommandNote
+import com.discordia.app.model.CommandNoteRow
 import com.discordia.app.model.CommandPerson
 import com.discordia.app.model.EventForm
 import com.discordia.app.model.EventFormChoices
@@ -222,6 +222,6 @@ fun commandDialog(d: FfiCommandDialog) = CommandDialog(
 
 fun commandPerson(p: FfiCommandPerson) = CommandPerson(p.pubkey, p.name, p.npub)
 
-fun commandNote(n: FfiCommandNoteRow) = CommandNote(n.invocationId, n.botPubkey, n.botName, n.content)
+fun commandNote(n: FfiCommandNoteRow) = CommandNoteRow(n.invocationId, n.botPubkey, n.botName, n.content)
 
 fun messageJump(j: FfiMessageJump) = MessageJump(j.channelId, j.messageId, j.pageFirstId, j.loading)

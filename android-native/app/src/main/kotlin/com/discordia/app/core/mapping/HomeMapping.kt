@@ -26,6 +26,7 @@ import com.discordia.app.model.RelayCount
 import com.discordia.app.model.Selection
 import com.discordia.app.model.Session
 import com.discordia.app.model.SoundboardSound
+import com.discordia.app.model.StreamAudio
 import com.discordia.app.model.VideoKind
 import com.discordia.app.model.VideoState
 import com.discordia.app.model.VideoTile
@@ -222,7 +223,7 @@ fun videoKind(k: FfiVideoKind) = when (k) {
     FfiVideoKind.SCREEN -> VideoKind.Screen
 }
 
-/** [audio] is a screen's stream level; the broadcaster's rates are not exported (gap(#566)): none drawn. */
+/** [audio] says whether a screen carries sound; the broadcaster's rates are not exported (gap(#566)): none drawn. */
 fun videoTile(t: FfiVideoTile, audio: FfiStreamAudio? = null) = VideoTile(
     pubkey = t.pubkey,
     name = t.name,
@@ -239,9 +240,10 @@ fun videoTile(t: FfiVideoTile, audio: FfiStreamAudio? = null) = VideoTile(
     quality = t.quality.orEmpty(),
     viewers = t.viewers,
     hasAudio = audio?.hasAudio ?: false,
-    audioVolume = audio?.volume?.toInt() ?: 100,
-    audioMuted = audio?.muted ?: false,
 )
+
+/** Its level and mute are drawn from here; whether it carries audio rides on its tile. */
+fun streamAudio(a: FfiStreamAudio) = StreamAudio(a.pubkey, a.name, a.volume.toInt(), a.muted, a.gain)
 
 /**
  * A screen's audio is the stream bar's ([streams]); my share's measured numbers come with

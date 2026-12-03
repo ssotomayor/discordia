@@ -7,7 +7,7 @@ import com.discordia.app.model.CommandDialog
 import com.discordia.app.model.CommandField
 import com.discordia.app.model.CommandFieldKind
 import com.discordia.app.model.CommandInput
-import com.discordia.app.model.CommandNote
+import com.discordia.app.model.CommandNoteRow
 import com.discordia.app.model.CommandPerson
 import com.discordia.app.model.EventForm
 import com.discordia.app.model.EventFormChoices
@@ -23,18 +23,14 @@ import java.io.File
 import java.time.LocalDate
 import java.util.Base64
 import java.util.UUID
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** [FakeCore]'s guild tools: file limits, events, and the dice bot's commands and private answers. */
+/** [FakeCore]'s guild tools: file limits and events. */
 internal class FakeTools(
-    private val scope: CoroutineScope,
     private val me: () -> String?,
     private val operator: () -> Boolean,
     private val members: () -> List<Member>,
@@ -46,8 +42,8 @@ internal class FakeTools(
     private val forms = HashMap<String, EventForm>()
     private val eventFlows = HashMap<String, MutableStateFlow<EventList>>()
     private val commandFlows = HashMap<String, MutableStateFlow<BotCommands?>>()
-    private val notes = MutableStateFlow<List<Pair<String, CommandNote>>>(emptyList())
-    private val noteFlows = HashMap<String, MutableStateFlow<List<CommandNote>>>()
+    private val notes = MutableStateFlow<List<Pair<String, CommandNoteRow>>>(emptyList())
+    private val noteFlows = HashMap<String, MutableStateFlow<List<CommandNoteRow>>>()
 
     fun clear() {
         events.clear()
@@ -226,13 +222,13 @@ internal class FakeTools(
                     input.value.ifEmpty { input.members.joinToString(" ") { key -> members().firstOrNull { it.pubkey == key }?.name ?: key.take(8) } }
                 } + "."
             }
-            notes.value = (notes.value + (channelId to CommandNote("note-${UUID.randomUUID()}", bot.pubkey, bot.name, text))).takeLast(MAX_NOTES)
+            notes.value = (notes.value + (channelId to CommandNoteRow("note-${UUID.randomUUID()}", bot.pubkey, bot.name, text))).takeLast(MAX_NOTES)
             publish()
         }
         return Result.success(Unit)
     }
 
-    fun commandNotes(channelId: String): StateFlow<List<CommandNote>> =
+    fun commandNotes(channelId: String): StateFlow<List<CommandNoteRow>> =
         noteFlows.getOrPut(channelId) { MutableStateFlow(notes.value.filter { it.first == channelId }.map { it.second }) }.asStateFlow()
 
     fun dismissNote(invocationId: String) {

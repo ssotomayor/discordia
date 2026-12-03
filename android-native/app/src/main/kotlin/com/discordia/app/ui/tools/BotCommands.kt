@@ -47,7 +47,7 @@ import com.discordia.app.model.CommandDialog
 import com.discordia.app.model.CommandField
 import com.discordia.app.model.CommandFieldKind
 import com.discordia.app.model.CommandInput
-import com.discordia.app.model.CommandNote
+import com.discordia.app.model.CommandNoteRow
 import com.discordia.app.model.CommandPerson
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
@@ -291,7 +291,7 @@ private fun MemberPicker(field: CommandField, max: Int, chosen: List<String>, ac
 
 /** `CommandNotes`: a bot's private answers in this channel, under the messages; only this session has them. */
 @Composable
-fun CommandNoteCard(note: CommandNote, onDismiss: () -> Unit) {
+fun CommandNoteCard(note: CommandNoteRow, onDismiss: () -> Unit) {
     val colors = Ember.colors
     val shape = RoundedCornerShape(8.dp)
     Column(

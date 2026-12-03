@@ -1,10 +1,30 @@
 package com.discordia.app.core
 
 import com.discordia.app.i18n.Language
+import com.discordia.app.model.AgentEditor
+import com.discordia.app.model.AgentForm
+import com.discordia.app.model.AgentPlace
+import com.discordia.app.model.AgentPreset
+import com.discordia.app.model.AgentsPanel
+import com.discordia.app.model.AppConsent
+import com.discordia.app.model.AppsPolicy
+import com.discordia.app.model.BotCommands
+import com.discordia.app.model.CommandDialog
+import com.discordia.app.model.CommandInput
+import com.discordia.app.model.CommandNoteRow
+import com.discordia.app.model.CommandPerson
+import com.discordia.app.model.GuildAgents
+import com.discordia.app.model.Integrations
+import com.discordia.app.model.Intent
+import com.discordia.app.model.MessageJump
+import com.discordia.app.model.ServerAgentEditor
+import com.discordia.app.model.ServerSettingsChanges
+import com.discordia.app.model.ServerSettingsForm
+import com.discordia.app.model.ServerSettingsSnapshot
+import com.discordia.app.model.StreamAudio
 import com.discordia.app.model.AttachmentDraft
 import com.discordia.app.model.BackupSummary
 import com.discordia.app.model.BlobServers
-import com.discordia.app.model.BotCommands
 import com.discordia.app.model.CallOutcome
 import com.discordia.app.model.CallRecord
 import com.discordia.app.model.CameraPreview
@@ -13,10 +33,6 @@ import com.discordia.app.model.ChannelAccess
 import com.discordia.app.model.ChannelKind
 import com.discordia.app.model.ChannelPosition
 import com.discordia.app.model.ChatWindow
-import com.discordia.app.model.CommandDialog
-import com.discordia.app.model.CommandInput
-import com.discordia.app.model.CommandNote
-import com.discordia.app.model.CommandPerson
 import com.discordia.app.model.ConnectionStatus
 import com.discordia.app.model.Contact
 import com.discordia.app.model.CropRect
@@ -25,6 +41,7 @@ import com.discordia.app.model.CroppedImage
 import com.discordia.app.model.CustomEmoji
 import com.discordia.app.model.DirectoryAnswer
 import com.discordia.app.model.DividerStyle
+import com.discordia.app.model.DiscordImport
 import com.discordia.app.model.DmCall
 import com.discordia.app.model.DmImageStatus
 import com.discordia.app.model.DmLast
@@ -50,7 +67,6 @@ import com.discordia.app.model.LastSession
 import com.discordia.app.model.Member
 import com.discordia.app.model.MemberSort
 import com.discordia.app.model.MentionCandidate
-import com.discordia.app.model.MessageJump
 import com.discordia.app.model.MessageRow
 import com.discordia.app.model.MyAccount
 import com.discordia.app.model.MyVoice
@@ -296,7 +312,6 @@ class FakeCore private constructor(
     override val bookmarks: StateFlow<SavedMessages> = fakeChat.bookmarks
 
     private val tools = FakeTools(
-        scope,
         me = { activeFlow.value?.pubkey },
         operator = { sessionFlow.value?.isOperator == true },
         members = { workspace.members.value },
@@ -312,6 +327,25 @@ class FakeCore private constructor(
     )
 
     private val jumps = HashMap<String, StateFlow<MessageJump?>>()
+    private val apps = FakeApps(scope, workspace, connectionFlow, loopback = { inviteAddresses().isEmpty() })
+    private val agentStore = FakeAgents(
+        scope,
+        workspace,
+        apps,
+        operator = { sessionFlow.value?.isOperator == true && connectionFlow.value == ConnectionStatus.Ready },
+        here = ::agentPlaceHere,
+        myName = { activeFlow.value?.displayName },
+        openDm = ::startDm,
+    )
+    private val discord = FakeDiscordImport(scope, workspace)
+    private val operatorSettings = FakeServerSettings(scope, workspace, apps, connectionFlow, operator = { sessionFlow.value?.isOperator == true })
+
+    /** `agents::current_server`: this session's address, which an agent dials. */
+    private fun agentPlaceHere(): AgentPlace? {
+        val server = sessionFlow.value?.server ?: return null
+        val url = inviteAddresses().firstOrNull() ?: return null
+        return AgentPlace.Dial(url, server.label)
+    }
     override val recentEmoji: StateFlow<List<String>> = fakeChat.recent
 
     init {
@@ -510,6 +544,10 @@ class FakeCore private constructor(
         media.left()
         fakeChat.close()
         tools.clear()
+        apps.clear()
+        agentStore.clearSession()
+        operatorSettings.clear()
+        discord.clear()
         admin.clear()
         rulesAccepted = null
         sessionFlow.value = null
@@ -923,6 +961,7 @@ class FakeCore private constructor(
     }
 
     override fun setVideoVisible(visible: Boolean) = Unit
+    override val streamAudio: StateFlow<List<StreamAudio>> get() = media.streamAudio
     override fun setStreamVolume(pubkey: String, percent: Int) = media.setStreamVolume(pubkey, percent)
     override fun setStreamMuted(pubkey: String, muted: Boolean) = media.setStreamMuted(pubkey, muted)
     override fun startCameraPreview(deviceId: String?, height: Int, fps: Int) = media.startPreview(deviceId, height)
@@ -1063,7 +1102,7 @@ class FakeCore private constructor(
     override suspend fun invokeCommand(guildId: String, channelId: String, botPubkey: String, commandId: String, inputs: List<CommandInput>): Result<Unit> =
         tools.invoke(guildId, channelId, botPubkey, commandId, inputs).onSuccess { closeProfile() }
 
-    override fun commandNotes(channelId: String): StateFlow<List<CommandNote>> = tools.commandNotes(channelId)
+    override fun commandNotes(channelId: String): StateFlow<List<CommandNoteRow>> = tools.commandNotes(channelId)
     override fun dismissCommandNote(invocationId: String) = tools.dismissNote(invocationId)
 
     // Invites, Add guild and guild settings (`FakeGuildAdmin`).
@@ -1073,10 +1112,27 @@ class FakeCore private constructor(
     override fun rotateInvite(guildId: String) = admin.rotate(guildId)
     override fun openGuildHub() = admin.openHub()
     override fun guildHub(filter: String): StateFlow<GuildHub> = admin.hub(filter)
-    override suspend fun createGuild(name: String): Result<Unit> = admin.create(name)
-    override suspend fun joinGuild(guildId: String): Result<Unit> = admin.join(guildId)
-    override suspend fun joinByInvite(code: String): Result<Unit> = admin.joinByInvite(code)
+    override suspend fun createGuild(name: String): Result<Unit> = if (discord.locked) Result.success(Unit) else admin.create(name)
+    override suspend fun joinGuild(guildId: String): Result<Unit> = if (discord.locked) Result.success(Unit) else admin.join(guildId)
+    override suspend fun joinByInvite(code: String): Result<Unit> = if (discord.locked) Result.success(Unit) else admin.joinByInvite(code)
     override suspend fun browseGuilds(more: Boolean): Result<Unit> = admin.browse(more)
+    override fun openDiscordImport() = discord.open()
+    override val discordImport: StateFlow<DiscordImport> get() = discord.snapshot
+    override fun setDiscordToken(token: String) = discord.setToken(token)
+    override fun findDiscordServers() = discord.find()
+    override suspend fun chooseDiscordServer(serverId: String): Result<Unit> = discord.choose(serverId)
+    override fun discordImportBack() = discord.back()
+    override fun startDiscordImport() = discord.start()
+    override suspend fun closeDiscordImport(): Boolean = discord.close()
+    // As the panel's Open guild: the guild selected, no channel opened.
+    override fun openImportedGuild() {
+        val made = discordImport.value.guildId
+        discord.openGuild()
+        made?.let {
+            workspace.select(it)
+            selectionFlow.value = Selection(dmMode = false, guildId = it, channelId = null)
+        }
+    }
     override fun openGuildSettings(guildId: String) = admin.openSettings(guildId)
     override fun guildSettings(guildId: String): StateFlow<GuildSettings?> = admin.settings(guildId)
     override suspend fun guildSettingsChanges(guildId: String, draft: GuildSettingsDraft): Result<DraftState> = admin.changes(guildId, draft)
@@ -1115,6 +1171,60 @@ class FakeCore private constructor(
         }
         return Result.success(blobs.store(bytes, "png"))
     }
+
+    // Integrations, bot commands, agents and server settings.
+
+    override fun openIntegrations(guildId: String) = apps.open(guildId)
+    override fun integrations(guildId: String): StateFlow<Integrations?> = apps.integrations(guildId)
+    override suspend fun lookUpApp(guildId: String, input: String): Result<Unit> = apps.lookUp(guildId, input)
+    override fun clearAppLookup() = apps.clearLookup()
+    override suspend fun installApp(guildId: String, botPubkey: String): Result<Unit> = apps.install(guildId, botPubkey)
+
+    override suspend fun installBotManually(guildId: String, pubkey: String, name: String, permissions: List<Permission>, intents: List<Intent>): Result<Unit> =
+        apps.installManually(guildId, pubkey, name, permissions, intents)
+
+    override suspend fun approveAppUpdate(guildId: String, botPubkey: String): Result<Unit> = apps.approveUpdate(guildId, botPubkey)
+    override suspend fun uninstallApp(guildId: String, botPubkey: String): Result<Unit> = apps.uninstall(guildId, botPubkey)
+
+    override fun openAgents() = agentStore.open()
+    override val agents: StateFlow<AgentsPanel> get() = agentStore.panel
+    override suspend fun agentEditor(pubkey: String?): Result<AgentEditor> = agentStore.editor(pubkey)
+    override suspend fun saveAgent(pubkey: String?, form: AgentForm, apiKey: String): Result<String> = agentStore.save(pubkey, form, apiKey)
+    override suspend fun deleteAgent(pubkey: String): Result<Unit> = agentStore.delete(pubkey)
+    override suspend fun setAgentEnabled(pubkey: String, enabled: Boolean): Result<Unit> = agentStore.setEnabled(pubkey, enabled)
+    override suspend fun stopAgentOn(pubkey: String, place: AgentPlace): Result<Unit> = agentStore.stopOn(pubkey, place)
+
+    override suspend fun agentModels(pubkey: String?, form: AgentForm, apiKey: String, server: Boolean): Result<List<String>> =
+        agentStore.models(pubkey, form, apiKey, server)
+
+    override suspend fun tryAgent(pubkey: String?, form: AgentForm, apiKey: String, question: String, server: Boolean): Result<String> =
+        agentStore.tryIt(pubkey, form, apiKey, question, server)
+
+    override fun agentDisclosed(preset: AgentPreset, baseUrl: String): String = FakeAgents.disclosed(preset, baseUrl)
+    override suspend fun messageAgent(pubkey: String): Result<Unit> = agentStore.message(pubkey)
+    override suspend fun serverAgentEditor(pubkey: String?): Result<ServerAgentEditor> = agentStore.serverEditor(pubkey)
+
+    override suspend fun saveServerAgent(
+        pubkey: String?,
+        form: AgentForm,
+        guilds: List<String>,
+        offered: Boolean,
+        guildDailyTokens: Long,
+        apiKey: String,
+    ): Result<Unit> = agentStore.saveOnServer(pubkey, form, guilds, offered, guildDailyTokens, apiKey)
+
+    override suspend fun deleteServerAgent(pubkey: String): Result<Unit> = agentStore.deleteOnServer(pubkey)
+    override fun guildAgents(guildId: String): StateFlow<GuildAgents> = agentStore.guildAgents(guildId)
+    override suspend fun agentConsent(guildId: String, pubkey: String): Result<AppConsent> = agentStore.consent(guildId, pubkey)
+    override suspend fun installAgent(guildId: String, pubkey: String): Result<Unit> = agentStore.install(guildId, pubkey)
+
+    override fun openServerSettings() = operatorSettings.open()
+    override val serverSettings: StateFlow<ServerSettingsSnapshot?> get() = operatorSettings.snapshot
+    override suspend fun serverSettingsChanges(form: ServerSettingsForm): Result<ServerSettingsChanges> = operatorSettings.changes(form)
+    override suspend fun saveServerSettings(form: ServerSettingsForm, confirmed: Boolean): Result<Unit> = operatorSettings.save(form, confirmed)
+    override fun setAppsPolicy(policy: AppsPolicy) = operatorSettings.setPolicy(policy)
+    override suspend fun setAppApproved(key: String, approved: Boolean): Result<Unit> = operatorSettings.setApproved(key, approved)
+    override suspend fun setAppBanned(key: String, banned: Boolean): Result<Unit> = operatorSettings.setBanned(key, banned)
 
     private class SampleServer(val known: KnownServer, val operator: Boolean)
 
