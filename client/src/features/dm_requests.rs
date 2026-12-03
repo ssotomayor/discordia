@@ -21,7 +21,7 @@ pub fn RequestList(#[props(default)] on_open: Option<EventHandler<()>>) -> Eleme
             let name = snapshot.display_name(&dm.other_pubkey);
             let preview = snapshot
                 .dm_last_message(dm.channel_id)
-                .map(|m| m.content.clone());
+                .map(|m| crate::dm_transfer::Invitation::display_text(&m.content).to_owned());
             (dm, name, preview)
         })
         .collect();

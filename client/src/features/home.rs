@@ -398,7 +398,9 @@ pub(super) fn SocialPanel(
                     let body = if m.content.trim().is_empty() && m.image.is_some() {
                         crate::i18n::text("📎 image", &[])
                     } else {
-                        super::markup::plain(&m.content)
+                        super::markup::plain(crate::dm_transfer::Invitation::display_text(
+                            &m.content,
+                        ))
                     };
                     if m.author.pubkey == self_pk {
                         crate::i18n::text("You: {0}", &[body])

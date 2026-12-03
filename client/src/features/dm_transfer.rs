@@ -234,16 +234,10 @@ async fn serve(
             }
         };
         let mut authorized = false;
-        let result = dm_transfer::send(
-            &connection,
-            connection.remote_id(),
-            offer,
-            source,
-            |bytes| {
-                authorized = true;
-                transfers.progress(offer.id, bytes);
-            },
-        )
+        let result = dm_transfer::send(&connection, offer, source, |bytes| {
+            authorized = true;
+            transfers.progress(offer.id, bytes);
+        })
         .await;
         if authorized {
             deadline = tokio::time::Instant::now() + Duration::from_secs(600);
