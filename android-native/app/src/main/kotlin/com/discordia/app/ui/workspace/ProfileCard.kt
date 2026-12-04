@@ -241,7 +241,7 @@ private fun VerifiedChip(modifier: Modifier = Modifier) {
 @Composable
 private fun LevelBar(percent: Int, fill: Color) {
     val colors = Ember.colors
-    Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(colors.bg).border(1.dp, colors.edge, CircleShape)) {
+    Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(colors.bgSolid).border(1.dp, colors.edge, CircleShape)) {
         Box(Modifier.fillMaxWidth(percent.coerceIn(0, 100) / 100f).fillMaxHeight().clip(CircleShape).background(fill))
     }
 }
@@ -308,7 +308,7 @@ private fun KeyBox(pubkey: String, signature: List<Color>, onCopy: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(colors.bg)
+            .background(colors.bgSolid)
             .border(1.dp, colors.edge, shape)
             .padding(start = 12.dp, top = 4.dp, end = 4.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -363,7 +363,7 @@ private fun RoleChips(roles: List<GuildRole>) {
                 Row(
                     Modifier
                         .clip(shape)
-                        .background(colors.bg)
+                        .background(colors.bgSolid)
                         .border(1.dp, colors.border, shape)
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -386,7 +386,7 @@ private fun ActivityCard(activity: ActivityInfo) {
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(colors.bg)
+            .background(colors.bgSolid)
             .border(1.dp, colors.edge, shape)
             .padding(12.dp),
     ) {

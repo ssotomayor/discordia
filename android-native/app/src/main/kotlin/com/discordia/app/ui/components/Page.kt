@@ -107,7 +107,7 @@ fun FullPage(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
     Column(
         modifier
             .fillMaxSize()
-            .background(colors.bg)
+            .background(colors.bgSolid)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .imePadding(),

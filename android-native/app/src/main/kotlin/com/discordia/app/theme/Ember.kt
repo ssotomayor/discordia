@@ -8,6 +8,8 @@ import androidx.compose.ui.graphics.luminance
 @Immutable
 data class EmberColors(
     val bg: Color,
+    /** [bg] before a pattern or picture took the ground: what covers a screen must stay opaque. */
+    val bgSolid: Color,
     val bg2: Color,
     val panelSolid: Color,
     val panel: Color,
@@ -56,6 +58,7 @@ data class EmberColors(
     companion object {
         val Default = EmberColors(
             bg = Color(0xFF121110),
+            bgSolid = Color(0xFF121110),
             bg2 = Color(0xFF1E1B17),
             panelSolid = Color(0xFF17150F),
             panel = Color(0xFF17150F),

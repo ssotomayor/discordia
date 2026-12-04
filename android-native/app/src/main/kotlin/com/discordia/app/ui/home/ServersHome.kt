@@ -383,7 +383,7 @@ private fun AddRendezvous(servers: List<String>, onAdd: (String) -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(FieldShape)
-            .background(colors.bg)
+            .background(colors.bgSolid)
             .border(1.dp, colors.border, FieldShape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),

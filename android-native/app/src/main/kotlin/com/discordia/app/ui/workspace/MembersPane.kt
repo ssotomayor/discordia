@@ -267,7 +267,7 @@ private fun PresenceAvatar(member: Member) {
                     .align(Alignment.BottomEnd)
                     .offset(x = 2.dp, y = 2.dp)
                     .clip(RoundedCornerShape(3.dp))
-                    .background(colors.bg)
+                    .background(colors.bgSolid)
                     .semantics { contentDescription = label },
             ) {
                 Icon(DxIcons.Smartphone, contentDescription = null, tint = tint, modifier = Modifier.size(width = 11.dp, height = 15.dp))
@@ -279,7 +279,7 @@ private fun PresenceAvatar(member: Member) {
                     .offset(x = 2.dp, y = 2.dp)
                     .size(11.dp)
                     .clip(CircleShape)
-                    .background(colors.bg)
+                    .background(colors.bgSolid)
                     .padding(2.dp)
                     .clip(CircleShape)
                     .background(tint),

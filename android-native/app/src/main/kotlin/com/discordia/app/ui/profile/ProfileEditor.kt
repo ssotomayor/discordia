@@ -175,7 +175,7 @@ private fun AvatarPreview(draft: ProfileDraft, onPick: () -> Unit) {
         Modifier
             .size(72.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(colors.bg)
+            .background(colors.bgSolid)
             .clickable(role = Role.Button, onClickLabel = change, onClick = onPick)
             .padding(4.dp),
     ) {
@@ -209,7 +209,7 @@ private fun OnPictureButton(icon: ImageVector, label: String, modifier: Modifier
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(colors.bg.copy(alpha = 0.75f)),
+            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(colors.bgSolid.copy(alpha = 0.75f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = null, tint = colors.text, modifier = Modifier.size(20.dp))

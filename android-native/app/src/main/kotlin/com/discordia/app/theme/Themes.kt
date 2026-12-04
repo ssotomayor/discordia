@@ -16,7 +16,7 @@ private fun palette(
     panelSolid: Long = panel,
     onAccent: Long = 0xFF121110,
 ) = EmberColors(
-    bg = Color(bg), bg2 = Color(bg2), panelSolid = Color(panelSolid), panel = Color(panel), panel2 = Color(panel2),
+    bg = Color(bg), bgSolid = Color(bg), bg2 = Color(bg2), panelSolid = Color(panelSolid), panel = Color(panel), panel2 = Color(panel2),
     edge = edge, edgeStrong = edgeStrong, border = edge, borderStrong = edgeStrong,
     text = Color(text), textMuted = Color(textMuted), textDim = Color(textDim),
     accent = Color(accent), accentSoft = accentSoft, accentStrong = Color(accentStrong), onAccent = Color(onAccent),

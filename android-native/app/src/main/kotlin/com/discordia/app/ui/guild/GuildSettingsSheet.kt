@@ -223,7 +223,7 @@ internal fun GuildPreview(draft: GuildSettingsDraft, modifier: Modifier = Modifi
                 .offset(x = 12.dp, y = 22.dp)
                 .size(52.dp)
                 .clip(iconShape)
-                .background(colors.bg)
+                .background(colors.bgSolid)
                 .padding(2.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(colors.panel2),
