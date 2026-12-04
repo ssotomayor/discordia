@@ -410,8 +410,9 @@ fn requests_the_pane_pictures_and_the_call_panel_go_through_the_exported_core() 
             .filter(|i| i.status == DmImageStatus::Failed)
     });
     assert!(failed_load.failed.is_some());
-    front.call(front.core.retry_dm_image(picture.clone()));
+    // Unwatched first: a retry while still watched loads again at once, and that load may fail before the status is read.
     front.call(front.core.watch_dm_image(picture.clone(), false));
+    front.call(front.core.retry_dm_image(picture.clone()));
     assert_eq!(
         image_of(&front, &picture).map(|i| i.status),
         Some(DmImageStatus::Waiting)
