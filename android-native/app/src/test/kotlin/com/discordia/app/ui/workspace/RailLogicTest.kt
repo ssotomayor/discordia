@@ -16,6 +16,7 @@ class RailLogicTest {
         assertTrue(hasGuildMenu(guild(), operator = false))
         assertFalse(hasGuildMenu(guild(owner = ""), operator = false))
         assertTrue(hasGuildMenu(guild(owner = ""), operator = true))
+        assertTrue(hasGuildMenu(guild(owner = "", can = GuildAbilities(manageChannels = true)), operator = false))
     }
 
     @Test

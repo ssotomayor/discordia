@@ -61,6 +61,7 @@ import com.discordia.app.theme.Ember
 import com.discordia.app.theme.GuildAccent
 import com.discordia.app.ui.AppViewModel
 import com.discordia.app.ui.chat.ChatNav
+import com.discordia.app.ui.components.LocalChrome
 import com.discordia.app.ui.chat.ChatPane
 import com.discordia.app.ui.chat.ChatViewModel
 import com.discordia.app.model.CropShape
@@ -102,7 +103,14 @@ import com.discordia.app.ui.voice.VoiceViewModel
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Unit, onDeep: (Boolean) -> Unit) {
+fun WorkspaceScreen(
+    vm: AppViewModel,
+    session: Session,
+    onOpenSettings: () -> Unit,
+    onDeep: (Boolean) -> Unit,
+    chatAsked: Boolean,
+    onChatOpened: () -> Unit,
+) {
     val colors = Ember.colors
     val chat: ChatViewModel = viewModel(factory = AppViewModel.Factory)
     val workspace: WorkspaceViewModel = viewModel(factory = AppViewModel.Factory)
@@ -138,12 +146,19 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
     SelectionFollower(selection.dmMode to selection.channelId, railPick = { railPick }, onClearPick = { railPick = null }) {
         tab = MobileTab.Chat.ordinal
     }
+    LaunchedEffect(chatAsked) {
+        if (chatAsked) {
+            tab = MobileTab.Chat.ordinal
+            onChatOpened()
+        }
+    }
     PagerFollower(pager, tab) { tab = it }
     val mediaVisible = mediaPanelVisible(tab == MobileTab.Chat.ordinal, myVoice.channelId, selection, channels)
     MediaFollower(
         visible = mediaVisible,
         keys = mediaKeys(myVoice.sharing, myVoice.cameraOn, video.tiles),
         onVisible = core::setVideoVisible,
+        sessionAlive = { vm.session.value?.server?.key == session.server.key },
     ) {
         mediaChatTarget(myVoice.channelId, selection, channels)?.let(core::selectChannel)
         tab = MobileTab.Chat.ordinal
@@ -173,6 +188,8 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
                     state = pager,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     beyondViewportPageCount = MobileTab.entries.size - 1,
+                    // A swipe under a sheet would carry it off with its page.
+                    userScrollEnabled = (LocalChrome.current?.covers ?: 0) == 0,
                     key = { it },
                 ) { page ->
                     val active = page == tab
@@ -625,14 +642,15 @@ private fun SelectionFollower(
 }
 
 /**
- * Tells the room whether the strip is drawn, and once more that it is when the workspace goes, as
+ * Tells the room whether the strip is drawn, and once more that it is when the session goes, as
  * `use_drop` did. Media starting turns to its chat ([onStarted], `open_media_chat`).
  */
 @Composable
-private fun MediaFollower(visible: Boolean, keys: MediaKeys, onVisible: (Boolean) -> Unit, onStarted: () -> Unit) {
+private fun MediaFollower(visible: Boolean, keys: MediaKeys, onVisible: (Boolean) -> Unit, sessionAlive: () -> Boolean, onStarted: () -> Unit) {
     val tell by rememberUpdatedState(onVisible)
     LaunchedEffect(visible) { tell(visible) }
-    DisposableEffect(Unit) { onDispose { tell(true) } }
+    // Another tab took the screen and nothing draws the strip; only the session's end restores the default.
+    DisposableEffect(Unit) { onDispose { tell(!sessionAlive()) } }
     var previous by remember { mutableStateOf(keys) }
     LaunchedEffect(keys) {
         val old = previous

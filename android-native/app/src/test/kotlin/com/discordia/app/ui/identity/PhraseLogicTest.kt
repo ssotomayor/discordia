@@ -63,10 +63,26 @@ class PhraseLogicTest {
     @Test
     fun aPhrasePastedAfterTypedLettersDropsThem() {
         val typed = typeInSlot(emptySlots(), 3, "orb").slots
-        assertEquals(words, typeInSlot(typed, 3, "orb$phrase").slots)
+        assertEquals(words, typeInSlot(typed, 3, "orb$phrase", inserted = phrase).slots)
         val same = typeInSlot(emptySlots(), 0, "ember").slots
-        assertEquals(words, typeInSlot(same, 0, "ember$phrase").slots)
-        assertEquals(words, typeInSlot(same, 0, phrase).slots)
+        assertEquals(words, typeInSlot(same, 0, "ember$phrase", inserted = phrase).slots)
+    }
+
+    @Test
+    fun aPhrasePastedOverASelectionKeepsItsFirstWord() {
+        val held = typeInSlot(emptySlots(), 0, "e").slots
+        assertEquals("e", held[0])
+        assertEquals(words, typeInSlot(held, 0, phrase, inserted = insertedText("e", 0, 1, phrase)).slots)
+    }
+
+    @Test
+    fun whatWentInIsTheFieldLessWhatStoodAroundTheSelection() {
+        assertEquals("violin", insertedText("ember", 5, 5, "emberviolin"))
+        assertEquals("violin", insertedText("ember", 0, 5, "violin"))
+        assertEquals("x", insertedText("ember", 2, 3, "emxer"))
+        assertEquals("", insertedText("ember", 4, 5, "embe"))
+        assertEquals("b", insertedText("ember", 3, 1, "eber"))
+        assertNull(insertedText("ember", 5, 5, "amber!"))
     }
 
     @Test

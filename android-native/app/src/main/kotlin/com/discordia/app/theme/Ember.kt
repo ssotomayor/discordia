@@ -41,8 +41,17 @@ data class EmberColors(
     val onDanger: Color get() = if (danger.luminance() > 0.2f) Color(0xFF121110) else Color.White
 
     /** `accent_vars` in `app.rs`: a chosen accent replaces all three accent variables. */
-    fun withAccent(accent: Color): EmberColors =
-        copy(accent = accent, accentStrong = accent, accentSoft = colorMix(accent, 0.14f, Color.Transparent, 0f))
+    fun withAccent(accent: Color): EmberColors = copy(
+        accent = accent,
+        accentStrong = accent,
+        accentSoft = colorMix(accent, 0.14f, Color.Transparent, 0f),
+        // A picked accent may be dark, where the theme's ink would vanish.
+        onAccent = when {
+            accent.luminance() <= 0.2f -> Color.White
+            onAccent.luminance() > 0.5f -> Default.onAccent
+            else -> onAccent
+        },
+    )
 
     companion object {
         val Default = EmberColors(

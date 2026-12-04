@@ -1,5 +1,7 @@
 package com.discordia.app.ui.identity
 
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -119,7 +121,7 @@ internal fun RestoreStep(vm: IdentitySetupViewModel, error: String?) {
                                     value = word,
                                     last = index == slots.lastIndex,
                                     requester = requesters[index],
-                                    onChange = { text -> vm.editSlot(index, text)?.let { moveTo = it } },
+                                    onChange = { text, inserted -> vm.editSlot(index, text, inserted)?.let { moveTo = it } },
                                     onNext = { moveTo = index + 1 },
                                     modifier = Modifier.weight(1f),
                                 )
@@ -146,18 +148,27 @@ private fun SlotField(
     value: String,
     last: Boolean,
     requester: FocusRequester,
-    onChange: (String) -> Unit,
+    onChange: (String, String?) -> Unit,
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = Ember.colors
+    // The selection before an edit is what tells a paste over the word from one after it.
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
     val shape = RoundedCornerShape(10.dp)
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val label = t("Word {0}", (index + 1).toString())
     BasicTextField(
-        value = value,
-        onValueChange = onChange,
+        value = field,
+        onValueChange = { next ->
+            val before = field
+            field = next
+            if (next.text != before.text) {
+                onChange(next.text, insertedText(before.text, before.selection.start, before.selection.end, next.text))
+            }
+        },
         modifier = modifier
             .heightIn(min = TouchTarget)
             .clip(shape)

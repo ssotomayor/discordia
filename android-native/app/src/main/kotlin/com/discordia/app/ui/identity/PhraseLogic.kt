@@ -24,15 +24,26 @@ fun fillSlots(text: String): List<String> = placeWords(emptyList(), 0, phraseWor
 data class SlotEdit(val slots: List<String>, val focus: Int?)
 
 /**
- * What typing or pasting [text] into slot [index] does. A whole phrase replaces every slot
- * wherever it lands; a shorter run fills forward from this slot; a space ends a word.
+ * What was put into a field: [new] less what stood either side of the selection in [old]. Null
+ * when [new] is not [old] with its selection replaced, as after an autocorrect.
  */
-fun typeInSlot(slots: List<String>, index: Int, text: String): SlotEdit {
+fun insertedText(old: String, selectionStart: Int, selectionEnd: Int, new: String): String? {
+    val from = minOf(selectionStart, selectionEnd).coerceIn(0, old.length)
+    val to = maxOf(selectionStart, selectionEnd).coerceIn(0, old.length)
+    val head = old.substring(0, from)
+    val tail = old.substring(to)
+    if (new.length < head.length + tail.length || !new.startsWith(head) || !new.endsWith(tail)) return null
+    return new.substring(head.length, new.length - tail.length)
+}
+
+/**
+ * What typing or pasting into slot [index] does, [text] being the field afterwards and [inserted]
+ * what went in. A whole phrase replaces every slot; a shorter run fills forward; a space ends a word.
+ */
+fun typeInSlot(slots: List<String>, index: Int, text: String, inserted: String? = null): SlotEdit {
     if (index !in slots.indices) return SlotEdit(slots, null)
-    val before = slots[index]
-    val appended = text.removePrefix(before)
-    // A paste lands after what the slot already held, which is not part of the phrase.
-    val pasted = if (before.isNotEmpty() && text.startsWith(before) && phraseWords(appended).size >= PHRASE_SLOTS) appended else text
+    // A pasted phrase stands alone: what the slot held around it is not part of it.
+    val pasted = inserted?.takeIf { phraseWords(it).size >= PHRASE_SLOTS } ?: text
     val words = phraseWords(pasted)
     return when {
         words.size >= PHRASE_SLOTS -> placeWords(emptyList(), 0, words).let { SlotEdit(it, firstEmpty(it)) }

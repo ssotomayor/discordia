@@ -150,8 +150,8 @@ class IdentitySetupViewModel(private val core: Core, private val saved: SavedSta
     }
 
     /** Returns the slot the cursor moves to, when the edit ended a word or filled several. */
-    fun editSlot(index: Int, text: String): Int? {
-        val edit = typeInSlot(slots, index, text)
+    fun editSlot(index: Int, text: String, inserted: String?): Int? {
+        val edit = typeInSlot(slots, index, text, inserted)
         store(edit.slots)
         return edit.focus
     }

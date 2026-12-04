@@ -101,7 +101,7 @@ fun MessagesScreen(home: HomeViewModel, relays: RelayCount, onConversation: (Boo
     val dms by core.dms.collectAsStateWithLifecycle()
     val peerCard by core.dmProfile.collectAsStateWithLifecycle()
     var relayDetail by rememberSaveable { mutableStateOf(false) }
-    var peerSheet by rememberSaveable { mutableStateOf(false) }
+    var peerSheet by rememberSaveable(selection.channelId) { mutableStateOf(false) }
     var menu by remember { mutableStateOf<DmMenuAt?>(null) }
     var origin by remember { mutableStateOf(Offset.Zero) }
     val inChat = home.chat && selection.dmMode && selection.channelId != null

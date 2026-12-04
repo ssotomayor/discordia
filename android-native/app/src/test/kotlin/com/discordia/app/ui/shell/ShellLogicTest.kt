@@ -26,17 +26,25 @@ class ShellLogicTest {
     }
 
     @Test
-    fun aGuildChannelOpenedFromADmTurnsToServers() {
+    fun aGuildChannelOpenedFromElsewhereTurnsToServers() {
         assertEquals(ShellTab.Servers, tabFor(dm, guild, ShellTab.Messages))
+        assertEquals(ShellTab.Servers, tabFor(dm, guild, ShellTab.You))
+        assertEquals(ShellTab.Servers, tabFor(guild, guild.copy(channelId = "clips"), ShellTab.You))
+        assertEquals(ShellTab.Servers, tabFor(guild, guild.copy(channelId = "clips"), ShellTab.Messages))
         assertNull(tabFor(dm, guild, ShellTab.Servers))
-        assertNull(tabFor(dm, guild, ShellTab.You))
+        assertNull(tabFor(guild, guild.copy(channelId = "clips"), ShellTab.Servers))
     }
 
     @Test
     fun nothingSelectedTurnsNothing() {
         assertNull(tabFor(guild, Selection(true, "g", null), ShellTab.Servers))
         assertNull(tabFor(dm, Selection(false, "g", null), ShellTab.Messages))
-        assertNull(tabFor(guild, guild.copy(channelId = "voice-chat"), ShellTab.Messages))
+    }
+
+    @Test
+    fun aSessionsFirstChannelTurnsNothing() {
+        assertNull(tabFor(Selection(false, null, null), guild, ShellTab.You))
+        assertNull(tabFor(Selection(false, "g", null), guild, ShellTab.Messages))
     }
 
     @Test

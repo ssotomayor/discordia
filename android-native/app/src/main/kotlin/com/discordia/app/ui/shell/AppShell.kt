@@ -160,6 +160,7 @@ fun AppShell(vm: AppViewModel, identity: Identity, session: Session?, onOpenSett
                 }
                 ShellTab.Servers -> {
                     home.showChat(false)
+                    shell.chatAsked = true
                     shell.show(ShellTab.Servers)
                 }
                 else -> Unit
@@ -183,7 +184,14 @@ fun AppShell(vm: AppViewModel, identity: Identity, session: Session?, onOpenSett
                                 ServersHome(home)
                             } else {
                                 key(session.server.key) {
-                                    WorkspaceScreen(vm, session, onOpenSettings = onOpenSettings, onDeep = { serverPageDeep = it })
+                                    WorkspaceScreen(
+                                        vm,
+                                        session,
+                                        onOpenSettings = onOpenSettings,
+                                        onDeep = { serverPageDeep = it },
+                                        chatAsked = shell.chatAsked,
+                                        onChatOpened = { shell.chatAsked = false },
+                                    )
                                 }
                             }
                             ShellTab.Messages -> MessagesScreen(home, relays, onConversation = { dmChatShown = it })
@@ -206,7 +214,7 @@ fun AppShell(vm: AppViewModel, identity: Identity, session: Session?, onOpenSett
             val reach = if (hidden) navInset else barHeight
             if (appearance.open) AppearanceSheet(appearance, navReach = reach)
             ProfileEditor(profile)
-            if (call != null && !inWorkspace && tab != ShellTab.Messages) FloatingCall(calls, reach)
+            if (call != null && !inWorkspace && tab != ShellTab.Messages && chrome.covers == 0) FloatingCall(calls, reach)
             if (!inWorkspace) {
                 card?.let { shown ->
                     ProfileCardDialog(

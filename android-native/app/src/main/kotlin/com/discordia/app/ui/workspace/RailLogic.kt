@@ -4,8 +4,8 @@ import com.discordia.app.model.Guild
 
 enum class GuildMenuItem { Invite, Accent, Settings, Integrations, Mute, Default, Transfer, Delete, Leave }
 
-/** `GuildIcon`'s `has_menu`: a system guild (no owner) has one only for an operator. */
-fun hasGuildMenu(guild: Guild, operator: Boolean): Boolean = guild.ownerPubkey.isNotEmpty() || operator
+/** A system guild (no owner) has a sheet only for an operator, or for whoever may add its channels: New channel lives there. */
+fun hasGuildMenu(guild: Guild, operator: Boolean): Boolean = guild.ownerPubkey.isNotEmpty() || operator || guild.can.manageChannels
 
 /** What the guild sheet offers, each under its condition. */
 fun guildMenuItems(guild: Guild): List<GuildMenuItem> = buildList {

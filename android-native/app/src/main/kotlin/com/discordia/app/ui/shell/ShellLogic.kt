@@ -5,12 +5,16 @@ import com.discordia.app.model.Selection
 /** The app's three places, in bar order. */
 enum class ShellTab { Servers, Messages, You }
 
-/** Where a change of selection made elsewhere (a notification, a profile's Message, an invite's Join) sends the shell. */
+/**
+ * Where a change of selection made elsewhere (a notification, a profile's Message, a saved message,
+ * an invite's Join) sends the shell. The first channel of a session turns nothing: nobody asked for it.
+ */
 fun tabFor(previous: Selection, current: Selection, tab: ShellTab): ShellTab? = when {
     current.channelId == null -> null
-    current.dmMode && (!previous.dmMode || previous.channelId != current.channelId) ->
-        ShellTab.Messages.takeIf { tab != it }
-    !current.dmMode && previous.dmMode -> ShellTab.Servers.takeIf { tab == ShellTab.Messages }
+    current.dmMode ->
+        ShellTab.Messages.takeIf { tab != it && (!previous.dmMode || previous.channelId != current.channelId) }
+    previous.dmMode || (previous.channelId != null && previous.channelId != current.channelId) ->
+        ShellTab.Servers.takeIf { tab != it }
     else -> null
 }
 

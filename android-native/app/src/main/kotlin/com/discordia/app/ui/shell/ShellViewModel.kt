@@ -12,6 +12,9 @@ class ShellViewModel(private val saved: SavedStateHandle) : ViewModel() {
     var tab by mutableStateOf(ShellTab.entries.firstOrNull { it.name == saved.get<String>(TAB) } ?: ShellTab.Servers)
         private set
 
+    /** A channel was chosen from outside the workspace: it should open on that chat, once. */
+    var chatAsked by mutableStateOf(false)
+
     fun show(next: ShellTab) {
         tab = next
         saved[TAB] = next.name
