@@ -73,6 +73,14 @@ android {
         buildConfig = true
     }
 
+    packaging {
+        jniLibs {
+            // The updater downloads the whole APK each time: stored, the core alone is 114 MB of it;
+            // deflated it is about a third, at the cost of the copy Android unpacks on install.
+            useLegacyPackaging = true
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
