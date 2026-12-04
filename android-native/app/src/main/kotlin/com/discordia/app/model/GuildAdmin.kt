@@ -46,8 +46,8 @@ data class GuildHub(
     val nameMaxChars: Int = 64,
 )
 
-/** `GuildTab`, in the dialog's order. */
-enum class GuildTab { Overview, Access, Moderation, Leveling, Roles, Emoji, Soundboard }
+/** `GuildTab`, in the order the settings list them. [Files] is this app's own page: the core never names it. */
+enum class GuildTab { Overview, Access, Files, Moderation, Leveling, Roles, Emoji, Soundboard }
 
 /** [title] and [blurb] arrive in the client's language. */
 @Immutable

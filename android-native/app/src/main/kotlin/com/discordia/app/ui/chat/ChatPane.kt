@@ -1,7 +1,23 @@
 package com.discordia.app.ui.chat
 
+import androidx.compose.foundation.layout.Arrangement
+import com.discordia.app.ui.tools.ToolPanel
+import com.discordia.app.ui.components.TouchTarget
+import com.discordia.app.ui.components.SectionLabel
+import com.discordia.app.ui.components.RowChevron
+import com.discordia.app.ui.components.IconAction
+import com.discordia.app.ui.components.GroupedRow
+import com.discordia.app.ui.components.BottomSheet
+import com.discordia.app.ui.components.Avatar
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -23,7 +39,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,18 +78,30 @@ import com.discordia.app.ui.AppViewModel
 import com.discordia.app.ui.call.CallButton
 import com.discordia.app.ui.call.CallViewModel
 import com.discordia.app.ui.components.DxIcons
-import com.discordia.app.ui.tools.ChatToolButtons
 import com.discordia.app.ui.tools.ChatToolsPanel
 import com.discordia.app.ui.tools.GuildEventsButton
-import com.discordia.app.ui.tools.HeaderTool
 import com.discordia.app.ui.tools.ResultActions
 import com.discordia.app.ui.tools.ToolsViewModel
 import com.discordia.app.ui.voice.VoiceViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 
+/** Where a conversation's header leads: back to the list it came from, and what belongs to its place. */
+class ChatNav(
+    val onBack: () -> Unit,
+    /** The guild's name, under a channel's. */
+    val place: String? = null,
+    /** A channel's member list. */
+    val onMembers: (() -> Unit)? = null,
+    /** A DM's other person: their picture, and their profile on a tap. */
+    val peerAvatar: String? = null,
+    val onPeer: (() -> Unit)? = null,
+    /** The guild's Files & retention page, for whoever may set its limits. */
+    val onFiles: (() -> Unit)? = null,
+)
+
 /** `ChatView` on a phone: header, history, who is typing, composer; the long-press menu over all of it. */
 @Composable
-fun ChatPane(vm: ChatViewModel, modifier: Modifier = Modifier, media: @Composable () -> Unit = {}) {
+fun ChatPane(vm: ChatViewModel, nav: ChatNav, modifier: Modifier = Modifier, media: @Composable () -> Unit = {}) {
     val colors = Ember.colors
     val window by vm.window.collectAsStateWithLifecycle()
     Box(modifier.fillMaxSize().background(colors.bg)) {
@@ -86,14 +113,14 @@ fun ChatPane(vm: ChatViewModel, modifier: Modifier = Modifier, media: @Composabl
                     Text(t("Pick a conversation"), color = colors.textDim, fontSize = 13.sp)
                 }
             } else {
-                key(open.channelId) { Conversation(open, vm, Modifier.weight(1f)) }
+                key(open.channelId) { Conversation(open, vm, nav, Modifier.weight(1f)) }
             }
         }
     }
 }
 
 @Composable
-private fun Conversation(window: ChatWindow, vm: ChatViewModel, modifier: Modifier) {
+private fun Conversation(window: ChatWindow, vm: ChatViewModel, nav: ChatNav, modifier: Modifier) {
     val colors = Ember.colors
     val i18n = LocalI18n.current
     val viewer: ImageViewerModel = viewModel(factory = AppViewModel.Factory)
@@ -103,6 +130,7 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, modifier: Modifi
     var overlay by remember { mutableStateOf<RowOverlay?>(null) }
     var origin by remember { mutableStateOf(Offset.Zero) }
     var reactAnchor by remember { mutableStateOf<Rect?>(null) }
+    var sheet by rememberSaveable { mutableStateOf(false) }
     BackEntry(BackPriority.OVERLAY, enabled = overlay != null) { overlay = null }
     BackEntry(BackPriority.OVERLAY, enabled = vm.panel != null) { vm.showPanel(null) }
     BackEntry(BackPriority.OVERLAY, enabled = vm.reacting != null) { vm.closeReactions() }
@@ -173,10 +201,18 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, modifier: Modifi
     CompositionLocalProvider(LocalEmojiPictures provides pictures) {
         Box(modifier.fillMaxWidth().onGloballyPositioned { origin = it.positionInRoot() }) {
             Column(Modifier.fillMaxSize()) {
-                Header(window, calls) {
-                    if (guildId != null) GuildEventsButton(core, guildId) { tools.openEvents(guildId) }
-                    if (toolsShown) ChatToolButtons(toolPanel, limits?.canEdit == true) { tools.toggle(window.channelId, it) }
-                    HeaderTool(DxIcons.Bookmark, t("Saved messages"), active = false, onClick = tools::openBookmarks)
+                Header(window, nav) {
+                    if (window.isDm) {
+                        window.dmPeer?.let { CallButton(calls, it) }
+                        IconAction(DxIcons.Bookmark, t("Saved messages"), tools::openBookmarks, iconSize = 22.dp)
+                    } else {
+                        if (guildId != null) GuildEventsButton(core, guildId) { tools.openEvents(guildId) }
+                        if (toolsShown) {
+                            IconAction(DxIcons.Search, t("Search messages"), { tools.toggle(window.channelId, ToolPanel.Search) }, iconSize = 22.dp)
+                        }
+                        nav.onMembers?.let { IconAction(DxIcons.Users, t("Members"), it, iconSize = 22.dp) }
+                        IconAction(DxIcons.MoreVertical, t("More"), { sheet = true }, iconSize = 22.dp)
+                    }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when {
@@ -209,7 +245,7 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, modifier: Modifi
                         fontStyle = FontStyle.Italic,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp).height(16.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp).heightIn(min = 16.dp),
                     )
                 }
                 Composer(
@@ -247,7 +283,31 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, modifier: Modifi
                 )
             }
             if (toolPanel != null) {
-                ChatToolsPanel(tools, window.channelId, guildId, members, customEmoji, limits, results)
+                ChatToolsPanel(tools, window.channelId, window.name, members, customEmoji, results)
+            }
+            if (sheet) {
+                ChatSheet(
+                    window,
+                    onPins = if (toolsShown) {
+                        {
+                            sheet = false
+                            tools.toggle(window.channelId, ToolPanel.Pins)
+                        }
+                    } else {
+                        null
+                    },
+                    onSaved = {
+                        sheet = false
+                        tools.openBookmarks()
+                    },
+                    onFiles = nav.onFiles?.takeIf { limits?.canEdit == true }?.let { open ->
+                        {
+                            sheet = false
+                            open()
+                        }
+                    },
+                    onClose = { sheet = false },
+                )
             }
             when (val shown = overlay) {
                 null -> Unit
@@ -425,69 +485,140 @@ private fun MarkReadWhileShown(window: ChatWindow, vm: ChatViewModel) {
     }
 }
 
+/** A channel: back, its name over the guild's, then its tools. A DM: back, the person, then Call and Saved. */
 @Composable
-private fun Header(window: ChatWindow, calls: CallViewModel, tools: @Composable RowScope.() -> Unit) {
+private fun Header(window: ChatWindow, nav: ChatNav, tools: @Composable RowScope.() -> Unit) {
     val colors = Ember.colors
     Row(
         Modifier
             .fillMaxWidth()
-            .height(48.dp)
-            .drawBehind { drawRect(colors.border, topLeft = Offset(0f, size.height - 1.dp.toPx())) }
-            .padding(start = 14.dp, end = 6.dp),
+            .heightIn(min = 58.dp)
+            .drawBehind { drawRect(colors.edge, topLeft = Offset(0f, size.height - 1.dp.toPx())) }
+            .padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HeaderTitle(window, calls)
+        IconAction(DxIcons.ArrowLeft, t("Back"), nav.onBack, tint = colors.text, iconSize = 24.dp)
+        if (window.isDm) DmTitle(window, nav) else ChannelTitle(window, nav.place)
         tools()
     }
 }
 
-/** The name, a DM's call button and badge, and the topic, yielding width to the tools after them. */
 @Composable
-private fun RowScope.HeaderTitle(window: ChatWindow, calls: CallViewModel) {
+private fun RowScope.ChannelTitle(window: ChatWindow, place: String?) {
     val colors = Ember.colors
-    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (window.isDm) "@" else "#", color = colors.textDim, fontFamily = MonoFamily, fontSize = 16.sp)
-        Text(
-            window.name,
-            color = colors.text,
-            fontFamily = DisplayFamily,
-            letterSpacing = DisplayTracking,
-            fontWeight = FontWeight.Bold,
-            fontSize = 16.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 12.dp).weight(1f, fill = false).semantics { heading() },
-        )
-        if (window.isDm) {
-            Box(Modifier.weight(1f))
-            window.dmPeer?.let { CallButton(calls, it) }
-            val tip = t("End-to-end encrypted and sent over Nostr relays, not through this server. The relays cannot read it and cannot see who sent it. Your conversation follows your key to any server.")
-            val badge = RoundedCornerShape(4.dp)
+    Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("#", color = colors.textDim, fontSize = 17.sp, fontWeight = FontWeight.Medium)
             Text(
-                t("🔒 private · relays"),
-                color = colors.textDim,
-                fontSize = 10.sp,
-                maxLines = 1,
-                modifier = Modifier
-                    .padding(start = 12.dp)
-                    .border(1.dp, colors.border, badge)
-                    .semantics { contentDescription = tip }
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-            )
-        }
-        window.topic?.let {
-            Text(
-                it,
-                color = colors.textDim,
-                fontSize = 12.5.sp,
+                window.name,
+                color = colors.text,
+                fontFamily = DisplayFamily,
+                letterSpacing = DisplayTracking,
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .padding(start = 12.dp)
-                    .drawBehind { drawRect(colors.borderStrong, size = size.copy(width = 1.dp.toPx())) }
-                    .padding(start = 12.dp),
+                modifier = Modifier.semantics { heading() },
             )
+        }
+        if (place != null) {
+            Text(
+                place.uppercase(),
+                color = colors.textDim,
+                fontFamily = MonoFamily,
+                fontSize = 10.sp,
+                lineHeight = 13.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.04.em,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** The person, whose name opens their profile, over what carries the conversation. */
+@Composable
+private fun RowScope.DmTitle(window: ChatWindow, nav: ChatNav) {
+    val colors = Ember.colors
+    val tip = t("End-to-end encrypted and sent over Nostr relays, not through this server. The relays cannot read it and cannot see who sent it. Your conversation follows your key to any server.")
+    val open = nav.onPeer
+    Row(
+        Modifier
+            .weight(1f)
+            .heightIn(min = TouchTarget)
+            .clip(RoundedCornerShape(12.dp))
+            .then(if (open != null) Modifier.clickable(role = Role.Button, onClickLabel = t("Click to view profile"), onClick = open) else Modifier)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Avatar(nav.peerAvatar, window.name, size = 36.dp, fontSize = 14f, corner = 10.dp)
+        Column(Modifier.weight(1f)) {
+            Text(
+                window.name,
+                color = colors.text,
+                fontFamily = DisplayFamily,
+                letterSpacing = DisplayTracking,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
+            )
+            Row(
+                Modifier.semantics(mergeDescendants = true) { contentDescription = tip },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(DxIcons.Lock, contentDescription = null, tint = colors.up, modifier = Modifier.size(11.dp))
+                Text(
+                    t("End-to-end encrypted · via relays"),
+                    color = colors.textDim,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** The channel's ⋮: what the header no longer has room for. */
+@Composable
+private fun ChatSheet(window: ChatWindow, onPins: (() -> Unit)?, onSaved: () -> Unit, onFiles: (() -> Unit)?, onClose: () -> Unit) {
+    val colors = Ember.colors
+    BottomSheet(onDismiss = onClose) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("#", color = colors.textDim, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    window.name,
+                    color = colors.text,
+                    fontFamily = DisplayFamily,
+                    letterSpacing = DisplayTracking,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
+            window.topic?.let { Text(it, color = colors.textMuted, fontSize = 13.sp, lineHeight = 19.sp) }
+        }
+        Column(Modifier.padding(start = 6.dp, end = 6.dp, bottom = 6.dp)) {
+            if (onPins != null) GroupedRow(t("Pinned messages"), icon = DxIcons.Pin, minHeight = 60.dp, onClick = onPins)
+            GroupedRow(t("Saved messages"), icon = DxIcons.Bookmark, subtitle = t("Yours, from any channel"), minHeight = 60.dp, onClick = onSaved)
+            if (onFiles != null) {
+                Box(Modifier.padding(horizontal = 14.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(colors.edge))
+                SectionLabel(t("Guild settings"), Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 2.dp))
+                GroupedRow(
+                    t("Files & retention"),
+                    icon = DxIcons.Folder,
+                    subtitle = t("Upload sizes, how long things are kept"),
+                    minHeight = 60.dp,
+                    onClick = onFiles,
+                ) { RowChevron() }
+            }
         }
     }
 }

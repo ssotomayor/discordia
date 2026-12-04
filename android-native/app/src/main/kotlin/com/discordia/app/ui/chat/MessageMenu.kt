@@ -28,7 +28,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -153,7 +152,7 @@ fun MessageMenu(
                                 .weight(1f)
                                 .heightIn(min = 52.dp)
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(Color.White.copy(alpha = 0.04f))
+                                .background(colors.text.copy(alpha = 0.04f))
                                 .clickable(role = Role.Button, onClickLabel = "$react $emoji") { onReact(emoji) },
                             contentAlignment = Alignment.Center,
                         ) {

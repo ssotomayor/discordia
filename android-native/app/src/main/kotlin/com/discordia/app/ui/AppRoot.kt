@@ -38,7 +38,6 @@ import com.discordia.app.ui.chat.ImageViewerModel
 import com.discordia.app.ui.chat.ViewerTarget
 import com.discordia.app.ui.components.AppBackground
 import com.discordia.app.ui.components.PATTERNS
-import com.discordia.app.ui.home.HomeScreen
 import com.discordia.app.ui.identity.IdentitySetupScreen
 import com.discordia.app.ui.identity.IdentitySetupViewModel
 import com.discordia.app.ui.settings.SettingsScreen
@@ -48,12 +47,12 @@ import com.discordia.app.ui.settings.UpdateBanner
 import com.discordia.app.ui.settings.UpdateCommands
 import com.discordia.app.ui.settings.UpdateDialog
 import com.discordia.app.ui.settings.bannerTitle
+import com.discordia.app.ui.shell.AppShell
 import com.discordia.app.ui.tools.ToolDialogs
 import com.discordia.app.ui.tools.ToolsViewModel
-import com.discordia.app.ui.workspace.WorkspaceScreen
 
 /**
- * Which screen the core's state calls for: no key, setup; no session, home; else the workspace.
+ * Which screen the core's state calls for: no key, setup; else the shell, with or without a session.
  * The person's theme, accent and background wrap all of them; the update banner sits above.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -109,11 +108,8 @@ fun AppRoot(vm: AppViewModel, setup: IdentitySetupViewModel, catalog: Catalog?) 
                             Box(Modifier.fillMaxWidth().weight(1f).then(below)) {
                                 when {
                                     account == null -> IdentitySetupScreen(setup, language, vm::setLanguage)
-                                    server == null -> key(account.pubkey) {
-                                        HomeScreen(vm, account, onOpenSettings = { settingsOpen = true })
-                                    }
-                                    else -> key(server.server.key) {
-                                        WorkspaceScreen(vm, server, onOpenSettings = { settingsOpen = true })
+                                    else -> key(account.pubkey) {
+                                        AppShell(vm, account, server, onOpenSettings = { settingsOpen = true })
                                     }
                                 }
                             }

@@ -31,7 +31,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
@@ -44,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.i18n.t
 import com.discordia.app.model.MyAccount
@@ -51,11 +51,10 @@ import com.discordia.app.model.MyVoice
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
 import com.discordia.app.theme.colorMix
+import com.discordia.app.ui.AppViewModel
 import com.discordia.app.ui.components.Avatar
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.components.TouchTarget
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.discordia.app.ui.AppViewModel
 import com.discordia.app.ui.profile.ProfileViewModel
 import com.discordia.app.ui.voice.VoiceViewModel
 import com.discordia.app.ui.voice.bannerPhase
@@ -63,8 +62,8 @@ import com.discordia.app.ui.voice.showsBanner
 import com.discordia.app.ui.voice.voiceToneColor
 
 /**
- * `UserPanel`: the call strip while a call is up, the audio buttons, and the account row. Camera,
- * share and soundboard join the buttons only once there is a call to point them at.
+ * `UserPanel`: the call strip and its camera, share and soundboard buttons while a call is up,
+ * then my own strip — face, name, rank and progress — with mute and deafen at its end.
  */
 @Composable
 fun UserPanel(vm: WorkspaceViewModel, voice: MyVoice) {
@@ -77,28 +76,13 @@ fun UserPanel(vm: WorkspaceViewModel, voice: MyVoice) {
     var soundboardBounds by remember { mutableStateOf<Rect?>(null) }
     val soundboardAnchor = { soundboardBounds?.let { Offset(it.center.x, it.top) } }
     Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.edge))
         if (inCall) {
             CallStrip(voice, onLeave = core::leaveVoice)
-            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            AudioButton(
-                if (voice.muted) DxIcons.MicOff else DxIcons.Mic,
-                if (voice.muted) t("Unmute mic") else t("Mute mic"),
-                if (voice.muted) Tone.Danger else Tone.Plain,
-                onClick = core::toggleMute,
-            )
-            AudioButton(
-                if (voice.deafened) DxIcons.HeadphonesOff else DxIcons.Headphones,
-                if (voice.deafened) t("undeafen") else t("deafen"),
-                if (voice.deafened) Tone.Danger else Tone.Plain,
-                onClick = core::toggleDeafen,
-            )
-            if (inCall) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 AudioButton(
                     if (voice.cameraOn) DxIcons.Camera else DxIcons.CameraOff,
                     when {
@@ -137,17 +121,52 @@ fun UserPanel(vm: WorkspaceViewModel, voice: MyVoice) {
                     onClick = { calls.pressSoundboard(voice.soundboardOpen, volumePress = false, soundboardAnchor()) },
                 )
             }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.edge))
         }
         voice.error?.let {
             Text(
                 LocalI18n.current.message(it),
                 color = colors.danger,
-                fontSize = 10.sp,
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
             )
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.mobileLine))
-        account?.let { AccountRow(it, profile::open) }
+        Row(
+            Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) { account?.let { AccountRow(it, profile::open) } }
+            ToggleIcon(
+                if (voice.muted) DxIcons.MicOff else DxIcons.Mic,
+                if (voice.muted) t("Unmute mic") else t("Mute mic"),
+                off = voice.muted,
+                onClick = core::toggleMute,
+            )
+            ToggleIcon(
+                if (voice.deafened) DxIcons.HeadphonesOff else DxIcons.Headphones,
+                if (voice.deafened) t("undeafen") else t("deafen"),
+                off = voice.deafened,
+                onClick = core::toggleDeafen,
+            )
+        }
+    }
+}
+
+/** Mute and deafen: plain while on, the danger tint once off. */
+@Composable
+private fun ToggleIcon(icon: ImageVector, label: String, off: Boolean, onClick: () -> Unit) {
+    val colors = Ember.colors
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        Modifier
+            .size(TouchTarget)
+            .clip(shape)
+            .then(if (off) Modifier.background(colorMix(colors.danger, 0.12f, Color.Transparent, 0f)) else Modifier)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = label, tint = if (off) colors.danger else colors.text, modifier = Modifier.size(21.dp))
     }
 }
 
@@ -256,54 +275,58 @@ private fun RowScope.AudioButton(
     }
 }
 
-/** `dxf-channel-account`: my face, server name, level and key, over the guild's XP bar; it opens the profile editor. */
+/** My face, server name and rank over the guild's XP bar; it opens the profile editor. */
 @Composable
 private fun AccountRow(account: MyAccount, onEdit: () -> Unit) {
     val colors = Ember.colors
     val i18n = LocalI18n.current
-    val shape = RoundedCornerShape(12.dp)
-    Box(Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 8.dp, vertical = 5.dp)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .fillMaxHeight()
-                .clip(shape)
-                .clickable(role = Role.Button, onClickLabel = t("Edit your profile"), onClick = onEdit)
-                .padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Avatar(account.avatar, account.name, size = 32.dp)
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        account.name,
-                        color = colors.text,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Text(levelLabel(account.progress, i18n), color = colors.textDim, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Text(shortNpub(account.npub), color = colors.textDim, fontFamily = MonoFamily, fontSize = 10.sp, maxLines = 1)
-                XpBar(account.progress.percent, Modifier.padding(top = 4.dp).height(2.dp))
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = TouchTarget)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClickLabel = t("Edit your profile"), onClick = onEdit)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Avatar(account.avatar, account.name, size = 36.dp, fontSize = 15f, corner = 10.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    account.name,
+                    color = colors.text,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Text(
+                    levelLabel(account.progress, i18n),
+                    color = colors.up,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+            XpBar(account.progress.percent, Modifier.height(3.dp).semantics { contentDescription = xpCount(account.progress, i18n) })
         }
     }
 }
 
+/** Progress toward the next rank. */
 @Composable
 fun XpBar(percent: Int, modifier: Modifier) {
     val colors = Ember.colors
-    Box(modifier.fillMaxWidth().clip(CircleShape).background(colors.bg2)) {
+    Box(modifier.fillMaxWidth().clip(CircleShape).background(colors.edge)) {
         Box(
             Modifier
                 .fillMaxWidth(percent.coerceIn(0, 100) / 100f)
                 .fillMaxHeight()
                 .clip(CircleShape)
-                .background(Brush.horizontalGradient(listOf(Color(0xFF8FB0FF), colors.accent))),
+                .background(colors.accent),
         )
     }
 }

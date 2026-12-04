@@ -172,6 +172,7 @@ fun PopupSeparator() {
 @Composable
 fun ModalCard(onDismiss: () -> Unit, maxWidth: Dp, content: @Composable ColumnScope.() -> Unit) {
     val colors = Ember.colors
+    CoversChrome()
     val shape = RoundedCornerShape(8.dp)
     Box(Modifier.fillMaxSize()) {
         Backdrop(dim = true, onDismiss = onDismiss)

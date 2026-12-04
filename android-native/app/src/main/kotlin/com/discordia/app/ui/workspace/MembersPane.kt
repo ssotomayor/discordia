@@ -39,10 +39,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.discordia.app.i18n.LocalI18n
@@ -53,71 +54,19 @@ import com.discordia.app.model.Leveling
 import com.discordia.app.model.Member
 import com.discordia.app.model.Presence
 import com.discordia.app.model.memberLevelBadge
-import com.discordia.app.theme.DisplayFamily
-import com.discordia.app.theme.DisplayTracking
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
 import com.discordia.app.ui.components.Avatar
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.components.EmojiMark
+import com.discordia.app.ui.components.PageHeader
 import com.discordia.app.ui.components.PressPoint
-import com.discordia.app.ui.components.TouchTarget
+import com.discordia.app.ui.components.SectionLabel
 import com.discordia.app.ui.components.trackPress
 
-/** The Members page: `MembersPanel` under the phone's way back to the chat. */
+/** The Members page: who is here, by role or rank, with the offline folded under them. */
 @Composable
-fun MembersPane(vm: WorkspaceViewModel, guild: Guild?, dmMode: Boolean, onBackToChat: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
-    Column(modifier.fillMaxSize().background(colors.panelSolid)) {
-        Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .heightIn(min = TouchTarget)
-                    .clickable(role = Role.Button, onClick = onBackToChat)
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("← " + t("Back to chat"), color = colors.accent, fontSize = 12.sp)
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (dmMode) DmProfilePanel(vm) else GuildMembers(vm, guild)
-        }
-    }
-}
-
-/** `DmProfilePanel`: the DM's peer, embedded, with no guild in it. */
-@Composable
-private fun DmProfilePanel(vm: WorkspaceViewModel) {
-    val colors = Ember.colors
-    val profile by vm.core.dmProfile.collectAsStateWithLifecycle()
-    val card = profile
-    if (card == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(t("Pick a conversation"), color = colors.textMuted, fontSize = 14.sp)
-        }
-        return
-    }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(t("Profile"), color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
-        ProfileCardBody(
-            card,
-            embedded = true,
-            onCopy = { vm.copy(card.pubkey) },
-            onContact = { vm.core.setContact(card.pubkey, !card.isContact) },
-            onMessage = {},
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-/** `GuildMembersPanel`: the heading with the online count, then the sections. */
-@Composable
-private fun GuildMembers(vm: WorkspaceViewModel, guild: Guild?) {
+fun MembersPane(vm: WorkspaceViewModel, guild: Guild?, onBackToChat: () -> Unit, modifier: Modifier = Modifier) {
     val colors = Ember.colors
     val i18n = LocalI18n.current
     val members by vm.core.members.collectAsStateWithLifecycle()
@@ -128,21 +77,21 @@ private fun GuildMembers(vm: WorkspaceViewModel, guild: Guild?) {
     val onMenu: (Member, Offset) -> Unit = { member, at ->
         vm.show(Overlay.MemberMenu(member.pubkey, at, Overlay.MemberMenu.Mode.Menu))
     }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                t("Members"),
-                color = colors.text,
-                fontFamily = DisplayFamily,
-                letterSpacing = DisplayTracking,
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
-            Text(sections.onlineCount.toString(), color = colors.textDim, fontFamily = MonoFamily, fontSize = 11.sp)
+    Column(modifier.fillMaxSize().background(colors.bg)) {
+        PageHeader(t("Members"), onBackToChat, backLabel = t("Back to chat")) {
+            val online = i18n.t("{0} online", sections.onlineCount.toString())
+            Row(
+                Modifier.padding(end = 12.dp).semantics(mergeDescendants = true) { contentDescription = "$online · ${members.size}" },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(colors.up))
+                Text(online, color = colors.up, fontFamily = MonoFamily, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text("· ${members.size}", color = colors.textMuted, fontFamily = MonoFamily, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 12.dp)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.edge))
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)) {
             for (group in sections.online) {
                 item(key = "head-" + group.key) {
                     val label = when {
@@ -168,7 +117,7 @@ private fun GuildMembers(vm: WorkspaceViewModel, guild: Guild?) {
             }
             if (members.isEmpty()) {
                 item(key = "empty") {
-                    Text(t("No members"), color = colors.textDim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
+                    Text(t("No members"), color = colors.textDim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 16.dp))
                 }
             }
         }
@@ -177,14 +126,13 @@ private fun GuildMembers(vm: WorkspaceViewModel, guild: Guild?) {
 
 @Composable
 private fun SectionHeading(label: String, tier: LevelTier?) {
-    val colors = Ember.colors
     Row(
-        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp).semantics(mergeDescendants = true) { heading() },
+        Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 14.dp, bottom = 6.dp).semantics(mergeDescendants = true) { heading() },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        tier?.let { EmojiMark(it.emoji, it.emojiMedia, 11.dp) }
-        Text(label.uppercase(), color = colors.textDim, fontFamily = MonoFamily, fontSize = 9.sp, letterSpacing = 0.18.em, maxLines = 1)
+        tier?.let { EmojiMark(it.emoji, it.emojiMedia, 16.dp) }
+        SectionLabel(label, color = Ember.colors.textMuted)
     }
 }
 
@@ -192,17 +140,34 @@ private fun SectionHeading(label: String, tier: LevelTier?) {
 @Composable
 private fun OfflineToggle(label: String, open: Boolean, onToggle: () -> Unit) {
     val colors = Ember.colors
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = TouchTarget)
-            .clickable(role = Role.Button, onClick = onToggle)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(if (open) "▾" else "▸", color = colors.textDim, fontSize = 8.sp)
-        Text(label.uppercase(), color = colors.textDim, fontFamily = MonoFamily, fontSize = 9.sp, letterSpacing = 0.18.em)
+    Column {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.edge))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(role = Role.Button, onClick = onToggle)
+                .semantics {
+                    if (open) {
+                        collapse {
+                            onToggle()
+                            true
+                        }
+                    } else {
+                        expand {
+                            onToggle()
+                            true
+                        }
+                    }
+                }
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(if (open) DxIcons.ChevronDown else DxIcons.ChevronRight, contentDescription = null, tint = colors.textDim, modifier = Modifier.size(20.dp))
+            SectionLabel(label)
+        }
     }
 }
 
@@ -236,9 +201,8 @@ private fun MemberRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp)
-            .heightIn(min = TouchTarget)
-            .clip(RoundedCornerShape(8.dp))
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(12.dp))
             .trackPress(press)
             .combinedClickable(
                 role = Role.Button,
@@ -247,9 +211,9 @@ private fun MemberRow(
                 onLongClick = if (holdable) hold else null,
                 onClick = { onProfile(member.pubkey) },
             )
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         PresenceAvatar(member)
         Column(Modifier.weight(1f)) {
@@ -257,14 +221,13 @@ private fun MemberRow(
                 Text(
                     member.name,
                     color = if (member.online) colors.text else colors.textDim,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                if (member.owner) NameIcon(DxIcons.Crown, t("Guild owner"))
-                if (member.operator) NameIcon(DxIcons.Screen, t("Runs this server"))
-                if (member.bot) Tag(t("Bot"), colors.accent, colors.accentSoft, t("Installed bot"))
+                if (member.bot) Tag(t("Bot"), colors.textMuted, colors.edge, t("Installed bot"))
                 member.agent?.let {
                     Tag(t("AI"), colors.warn, colors.warn.copy(alpha = 0.15f), i18n.t("AI agent: what it reads is sent to {0} ({1})", it.provider, it.model))
                 }
@@ -273,18 +236,20 @@ private fun MemberRow(
                 Text(
                     it,
                     color = if (member.subtitleIsActivity) colors.accent else colors.textDim,
-                    fontSize = 10.sp,
+                    fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
+        if (member.owner) NameIcon(DxIcons.Crown, t("Guild owner"), colors.warn)
+        if (member.operator) NameIcon(DxIcons.Screen, t("Runs this server"))
         when {
             member.voiceDeafened -> NameIcon(DxIcons.HeadphonesOff, t("Deafened"), colors.textDim)
             member.voiceMuted -> NameIcon(DxIcons.MicOff, t("Muted"), colors.textDim)
         }
         // Lv1 is where everyone starts; a named rank is drawn from the first, because the guild chose it.
-        level?.let { Text("Lv$it", color = colors.textDim, fontSize = 10.sp, fontWeight = FontWeight.SemiBold) }
+        level?.let { Text("Lv$it", color = colors.textDim, fontFamily = MonoFamily, fontSize = 11.sp, fontWeight = FontWeight.Medium) }
     }
 }
 
@@ -294,27 +259,27 @@ private fun PresenceAvatar(member: Member) {
     val tint = presenceColor(member.presence)
     val onMobile = member.online && member.mobile && member.presence == Presence.Online
     Box {
-        Avatar(member.avatar, member.name, size = 28.dp, modifier = Modifier.alpha(if (member.online) 1f else 0.6f))
+        Avatar(member.avatar, member.name, size = 38.dp, fontSize = 15f, corner = 11.dp, modifier = Modifier.alpha(if (member.online) 1f else 0.6f))
         if (onMobile) {
             val label = t("Online on mobile")
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)
                     .offset(x = 2.dp, y = 2.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(colors.panelSolid)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(colors.bgSolid)
                     .semantics { contentDescription = label },
             ) {
-                Icon(DxIcons.Smartphone, contentDescription = null, tint = tint, modifier = Modifier.size(width = 10.dp, height = 14.dp))
+                Icon(DxIcons.Smartphone, contentDescription = null, tint = tint, modifier = Modifier.size(width = 11.dp, height = 15.dp))
             }
         } else {
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)
                     .offset(x = 2.dp, y = 2.dp)
-                    .size(10.dp)
+                    .size(11.dp)
                     .clip(CircleShape)
-                    .background(colors.panelSolid)
+                    .background(colors.bgSolid)
                     .padding(2.dp)
                     .clip(CircleShape)
                     .background(tint),
@@ -325,7 +290,7 @@ private fun PresenceAvatar(member: Member) {
 
 @Composable
 private fun NameIcon(icon: ImageVector, description: String, tint: Color = Ember.colors.textMuted) {
-    Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(12.dp))
+    Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(17.dp))
 }
 
 @Composable
@@ -333,13 +298,14 @@ fun Tag(label: String, color: Color, background: Color, description: String) {
     Text(
         label.uppercase(),
         color = color,
-        fontSize = 8.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.08.em,
+        fontFamily = MonoFamily,
+        fontSize = 9.5.sp,
+        lineHeight = 13.sp,
+        fontWeight = FontWeight.SemiBold,
         modifier = Modifier
-            .clip(RoundedCornerShape(3.dp))
+            .clip(RoundedCornerShape(4.dp))
             .background(background)
-            .padding(horizontal = 4.dp, vertical = 1.dp)
+            .padding(horizontal = 5.dp, vertical = 1.dp)
             .semantics { contentDescription = description },
     )
 }

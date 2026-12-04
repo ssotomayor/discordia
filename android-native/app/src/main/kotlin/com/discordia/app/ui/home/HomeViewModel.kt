@@ -13,19 +13,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * `HomeView` and `ConnectForm`: whether Social is open and on a conversation, the Join form and
- * the public list. The form survives process death; the directory is fetched again.
+ * The Servers tab's join form and public list, and whether Messages is on a conversation. The form survives process death; the directory is fetched again.
  */
 class HomeViewModel(val core: Core, private val platform: Platform, private val saved: SavedStateHandle) : ViewModel() {
 
-    var social by mutableStateOf(saved.get<Boolean>(SOCIAL) ?: false)
-        private set
-
-    /** `MobileSocial`'s `chat`: the conversation rather than the list. */
+    /** The Messages tab on a conversation rather than the list. */
     var chat by mutableStateOf(saved.get<Boolean>(CHAT) ?: false)
-        private set
-
-    var accountOpen by mutableStateOf(saved.get<Boolean>(ACCOUNT) ?: false)
         private set
 
     var code by mutableStateOf(saved.get<String>(CODE) ?: "")
@@ -42,6 +35,10 @@ class HomeViewModel(val core: Core, private val platform: Platform, private val 
     var formError by mutableStateOf(saved.get<String>(FORM_ERROR))
         private set
 
+    /** The failure showing is the typed code's, so its field is the one to mark. */
+    var codeRefused by mutableStateOf(false)
+        private set
+
     /** Null while the list loads. */
     var directory by mutableStateOf<List<DirectoryAnswer>?>(null)
         private set
@@ -51,24 +48,13 @@ class HomeViewModel(val core: Core, private val platform: Platform, private val 
         refreshDirectory()
     }
 
-    /** Closing Social leaves its conversation too: `MobileSocial` opens on the list each time it mounts. */
-    fun showSocial(open: Boolean) {
-        social = open
-        saved[SOCIAL] = open
-        if (open) showAccount(false) else showChat(false)
-    }
-
     fun showChat(open: Boolean) {
         chat = open
         saved[CHAT] = open
     }
 
-    fun showAccount(open: Boolean) {
-        accountOpen = open
-        saved[ACCOUNT] = open
-    }
-
     fun editCode(value: String) {
+        codeRefused = false
         code = value
         saved[CODE] = value
     }
@@ -86,17 +72,19 @@ class HomeViewModel(val core: Core, private val platform: Platform, private val 
 
     fun enter(host: Listed) = launchConnect { core.joinByCode(host.host.shortcode, host.rendezvous) }
 
-    fun submit() {
+    /** The code field's arrow: asked of the rendezvous it was picked from, else of every one. */
+    fun submitCode() {
         val rendezvous = core.rendezvousServers.value
-        when (joinBy(address, code, rendezvous)) {
-            JoinBy.Url -> launchConnect { core.connectAddress(address.trim()) }
-            JoinBy.Code -> {
-                val typed = code.trim()
-                val through = codeRendezvous(typed, picked, rendezvous)
-                launchConnect(lookup = through == null) { core.joinByCode(typed, through) }
-            }
-            JoinBy.Nothing -> Unit
-        }
+        if (joinBy("", code, rendezvous) != JoinBy.Code) return
+        val typed = code.trim()
+        val through = codeRendezvous(typed, picked, rendezvous)
+        launchConnect(lookup = through == null, typedCode = true) { core.joinByCode(typed, through) }
+    }
+
+    /** Advanced's address, straight to a gateway. */
+    fun submitAddress() {
+        if (joinBy(address, "", emptyList()) != JoinBy.Url) return
+        launchConnect { core.connectAddress(address.trim()) }
     }
 
     fun reconnect() {
@@ -112,12 +100,16 @@ class HomeViewModel(val core: Core, private val platform: Platform, private val 
 
     fun copy(text: String): Boolean = platform.copyText(text)
 
-    private fun launchConnect(lookup: Boolean = false, action: suspend () -> Result<Unit>) {
+    private fun launchConnect(lookup: Boolean = false, typedCode: Boolean = false, action: suspend () -> Result<Unit>) {
         if (lookingUp) return
         storeFormError(null)
+        codeRefused = false
         lookingUp = lookup
         viewModelScope.launch {
-            action().onFailure { storeFormError(it.message ?: it.toString()) }
+            action().onFailure {
+                codeRefused = typedCode
+                storeFormError(it.message ?: it.toString())
+            }
             lookingUp = false
         }
     }
@@ -136,9 +128,7 @@ class HomeViewModel(val core: Core, private val platform: Platform, private val 
         saved.get<ArrayList<String>>(PICKED)?.takeIf { it.size == 2 }?.let { Picked(it[0], it[1]) }
 
     private companion object {
-        const val SOCIAL = "social"
         const val CHAT = "socialChat"
-        const val ACCOUNT = "accountMenu"
         const val CODE = "code"
         const val ADDRESS = "address"
         const val PICKED = "picked"

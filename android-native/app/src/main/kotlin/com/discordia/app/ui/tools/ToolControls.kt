@@ -9,13 +9,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,10 +25,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -85,34 +80,6 @@ fun ToolField(
             }
         },
     )
-}
-
-/** `ToolButton`: a 32 dp framed icon, accent while its panel is open. */
-@Composable
-fun HeaderTool(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
-    val colors = Ember.colors
-    val shape = RoundedCornerShape(8.dp)
-    Box(
-        Modifier
-            .sizeIn(minWidth = 40.dp, minHeight = TouchTarget)
-            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
-            .semantics {
-                contentDescription = label
-                selected = active
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier
-                .size(32.dp)
-                .clip(shape)
-                .background(colors.panel2)
-                .border(1.dp, if (active) colors.accent else colors.border, shape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = null, tint = if (active) colors.accent else colors.textMuted, modifier = Modifier.size(16.dp))
-        }
-    }
 }
 
 /** `SECONDARY`: a small bordered action. */

@@ -89,11 +89,11 @@ private fun EmberTheme(colors: EmberColors, light: Boolean, content: @Composable
     val scheme = remember(colors, light) {
         (if (light) lightColorScheme() else darkColorScheme()).copy(
             primary = colors.accent,
-            onPrimary = Color(0xFF1A1206),
+            onPrimary = colors.onAccent,
             primaryContainer = colors.accentSoft,
             onPrimaryContainer = colors.accentStrong,
             secondary = colors.accentStrong,
-            onSecondary = Color(0xFF1A1206),
+            onSecondary = colors.onAccent,
             background = colors.bg,
             onBackground = colors.text,
             surface = colors.panelSolid,
@@ -104,7 +104,7 @@ private fun EmberTheme(colors: EmberColors, light: Boolean, content: @Composable
             outline = colors.borderStrong,
             outlineVariant = colors.border,
             error = colors.danger,
-            onError = Color(0xFF1A1206),
+            onError = colors.onAccent,
             scrim = Color.Black,
         )
     }

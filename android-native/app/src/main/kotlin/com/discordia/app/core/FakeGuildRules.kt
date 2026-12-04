@@ -42,7 +42,7 @@ internal class DraftChanges(
         GuildTab.Access -> visibility || gate || panic
         GuildTab.Moderation -> retention
         GuildTab.Leveling -> leveling
-        GuildTab.Roles, GuildTab.Emoji, GuildTab.Soundboard -> false
+        GuildTab.Files, GuildTab.Roles, GuildTab.Emoji, GuildTab.Soundboard -> false
     }
 }
 

@@ -331,6 +331,21 @@ fun CallButton(vm: CallViewModel, peer: String, redial: Boolean = false) {
     val label = if (redial) t("Call back") else t("Call")
     val why = if (blocked) t("End your current voice session to start a call") else t("Start a private voice call")
     val shape = RoundedCornerShape(8.dp)
+    // A header has room for the glyph only; a call record keeps the worded button.
+    if (!redial) {
+        Box(
+            Modifier
+                .size(TouchTarget)
+                .clip(RoundedCornerShape(12.dp))
+                .alpha(if (blocked) 0.45f else 1f)
+                .clickable(enabled = !blocked, role = Role.Button) { vm.start(peer) }
+                .semantics(mergeDescendants = true) { contentDescription = "$label. $why" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(DxIcons.Phone, contentDescription = null, tint = colors.text, modifier = Modifier.size(22.dp))
+        }
+        return
+    }
     Box(
         Modifier
             .heightIn(min = TouchTarget)

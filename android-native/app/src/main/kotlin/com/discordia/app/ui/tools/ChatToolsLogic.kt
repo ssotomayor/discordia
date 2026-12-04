@@ -4,7 +4,7 @@ import com.discordia.app.model.FileLimits
 import com.discordia.app.model.SearchQuery
 
 /** `ChatTools`' header buttons and the panel each opens. */
-enum class ToolPanel { Search, Pins, Files }
+enum class ToolPanel { Search, Pins }
 
 /** The server's page: Newer and Older step by it. */
 const val SEARCH_PAGE = 100

@@ -13,6 +13,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -20,11 +23,10 @@ import com.discordia.app.core.Core
 import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.i18n.t
 import com.discordia.app.theme.Ember
-import com.discordia.app.ui.components.DxTextField
-import com.discordia.app.ui.components.ModalButton
-import com.discordia.app.ui.components.ModalCard
-import com.discordia.app.ui.components.ModalFooter
-import com.discordia.app.ui.components.ModalHeading
+import com.discordia.app.ui.components.BottomSheet
+import com.discordia.app.ui.components.CodeField
+import com.discordia.app.ui.components.DxIcons
+import com.discordia.app.ui.components.FieldAction
 import kotlinx.coroutines.launch
 
 /** `AddServerDialog`: an address or a code joins the rail beside the guilds; the core looks a code up. */
@@ -51,32 +53,35 @@ fun AddServerDialog(core: Core, onClose: () -> Unit) {
             }
         }
     }
-    ModalCard(onDismiss = onClose, maxWidth = 352.dp) {
-        ModalHeading(t("Add a server"), color = colors.text)
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            DxTextField(
+    BottomSheet(onDismiss = onClose, title = t("Add a server")) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            CodeField(
                 draft,
                 { if (!busy) draft = it },
                 placeholder = t("purple-fox-42, a server name, or quic://…"),
-                fontSize = 12.5f,
+                label = t("Add a server"),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { submit() }),
-            )
+            ) {
+                FieldAction(DxIcons.ArrowRight, t("Add"), submit, enabled = canAdd || busy, filled = true, busy = busy)
+            }
             val shown = note
             if (shown != null) {
-                Text(i18n.message(shown), color = colors.warn, fontSize = 11.sp, lineHeight = 17.sp)
+                Text(
+                    i18n.message(shown),
+                    color = colors.warn,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
             } else {
                 Text(
-                    t("It joins the list beside your guilds; click it there to go. A code is looked up on every rendezvous you have."),
+                    if (busy) t("Looking up…") else t("It joins the list beside your guilds; click it there to go. A code is looked up on every rendezvous you have."),
                     color = colors.textDim,
-                    fontSize = 11.sp,
-                    lineHeight = 17.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
                 )
             }
-        }
-        ModalFooter {
-            ModalButton(t("Cancel"), colors.textMuted, outlined = false, onClick = onClose)
-            ModalButton(if (busy) t("Looking up…") else t("Add"), if (canAdd) colors.accent else colors.textDim, outlined = true) { submit() }
         }
     }
 }

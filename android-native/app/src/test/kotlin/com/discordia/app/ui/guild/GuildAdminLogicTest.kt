@@ -15,10 +15,11 @@ import org.junit.Test
 
 class GuildAdminLogicTest {
     @Test
-    fun theTabAskedForShowsOnlyWhileIMayUseIt() {
-        assertEquals(GuildTab.Roles, shownTab(listOf(GuildTab.Roles, GuildTab.Emoji), GuildTab.Roles))
-        assertEquals(GuildTab.Roles, shownTab(listOf(GuildTab.Roles), GuildTab.Overview))
-        assertNull(shownTab(emptyList(), GuildTab.Overview))
+    fun thePageAskedForShowsOnlyWhileIMayUseItElseTheIndex() {
+        assertEquals(GuildTab.Roles, shownPage(listOf(GuildTab.Roles, GuildTab.Emoji), GuildTab.Roles))
+        assertNull(shownPage(listOf(GuildTab.Roles), GuildTab.Overview))
+        assertNull(shownPage(listOf(GuildTab.Roles), null))
+        assertNull(shownPage(emptyList(), GuildTab.Overview))
     }
 
     @Test
@@ -105,5 +106,42 @@ class GuildAdminLogicTest {
         val bare = draft.copy(leveling = draft.leveling.copy(channels = emptyList(), tiers = emptyList()))
         assertEquals(bare, DraftCodec.decode(DraftCodec.encode(bare)))
         assertNull(DraftCodec.decode(DraftCodec.encode(draft).dropLast(1)))
+    }
+
+    @Test
+    fun changesAreCountedFieldByFieldAndTheMemberOrderIsNotOne() {
+        val stored = GuildSettingsDraft(
+            name = "Book Club",
+            description = "",
+            icon = null,
+            banner = null,
+            `private` = false,
+            retention = "",
+            gate = JoinGate.Open,
+            rules = "",
+            leveling = LevelingDraft(true, 1, 0, 0, 60, listOf("c1", "c2"), emptyList(), MemberSort.Name),
+            panicMode = false,
+        )
+        assertEquals(0, countChanges(stored, stored))
+        assertEquals(0, countChanges(stored, stored.copy(leveling = stored.leveling.copy(memberSort = MemberSort.Rank, channels = listOf("c2", "c1")))))
+        assertEquals(1, countChanges(stored, stored.copy(`private` = true)))
+        val moved = stored.copy(
+            name = "Readers",
+            retention = "30",
+            panicMode = true,
+            leveling = stored.leveling.copy(perMessage = 2, tiers = listOf(TierDraft(0, "New", null, DEFAULT_TIER_EMOJI))),
+        )
+        assertEquals(5, countChanges(stored, moved))
+    }
+
+    @Test
+    fun aDraggedRoleLandsOnTheSlotItsOffsetReaches() {
+        assertEquals(-1, dropSlot(-1, 40f, 60, 5))
+        assertEquals(-1, dropSlot(2, 40f, 0, 5))
+        assertEquals(2, dropSlot(2, 20f, 60, 5))
+        assertEquals(3, dropSlot(2, 40f, 60, 5))
+        assertEquals(1, dropSlot(2, -45f, 60, 5))
+        assertEquals(0, dropSlot(2, -900f, 60, 5))
+        assertEquals(4, dropSlot(2, 900f, 60, 5))
     }
 }

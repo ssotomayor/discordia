@@ -33,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -89,7 +88,7 @@ private fun StatusIcon(icon: UpdateIcon, size: Dp) {
         Modifier.size(size).clip(CircleShape).background(if (icon == UpdateIcon.Error) colors.danger else colors.accent),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(vector, contentDescription = null, tint = Color(0xFF17130C), modifier = Modifier.size(size * 0.54f).rotate(turn))
+        Icon(vector, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(size * 0.54f).rotate(turn))
     }
 }
 

@@ -1,5 +1,6 @@
 package com.discordia.app.ui.media
 
+import com.discordia.app.theme.OverVideo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -231,7 +232,7 @@ private fun CameraTile(tile: VideoTile, modifier: Modifier) {
         }
         Text(
             tile.name,
-            color = Color.White,
+            color = OverVideo.text,
             fontSize = 9.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

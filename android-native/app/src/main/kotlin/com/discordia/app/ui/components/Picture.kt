@@ -106,9 +106,10 @@ fun Avatar(
     modifier: Modifier = Modifier,
     fontSize: Float = 12f,
     description: String? = null,
+    corner: Dp = 6.dp,
 ) {
     val colors = Ember.colors
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(corner)
     val source = remember(picture) { PictureSource.of(picture) }
     var shown by remember(source) { mutableStateOf(false) }
     Box(

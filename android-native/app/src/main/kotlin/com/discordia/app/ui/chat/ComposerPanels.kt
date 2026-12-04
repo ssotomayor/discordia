@@ -63,7 +63,7 @@ import com.discordia.app.model.Gif
 import com.discordia.app.model.Sticker
 import com.discordia.app.model.StickerShelf
 import com.discordia.app.theme.Ember
-import com.discordia.app.ui.components.CtaButton
+import com.discordia.app.ui.components.PrimaryButton
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.components.DxTextField
 import com.discordia.app.ui.components.Picture
@@ -322,7 +322,7 @@ private fun NewSticker(draft: StickerDraft, actions: StickerActions) {
         ) {
             Text(t("Image…"), color = colors.textMuted, fontSize = 12.sp)
         }
-        CtaButton(
+        PrimaryButton(
             t("Add"),
             enabled = draft.path != null && draft.name.isNotBlank(),
             onClick = actions.onCreate,

@@ -52,9 +52,6 @@ import com.discordia.app.theme.Ember
 import com.discordia.app.theme.colorMix
 import com.discordia.app.ui.components.DxIcons
 
-private val Good = Color(0xFF72C986)
-private val Caution = Color(0xFFE7B85B)
-private val Loud = Color(0xFFE27B74)
 
 /**
  * `MicrophoneTestPanel`: the local test, the 15 s adjustment and its comparison. The audio and the
@@ -67,7 +64,7 @@ fun MicTestPanel(core: Core, test: MicTest, onRemedy: (MicRemedy) -> Unit) {
     val adjusting = mode.adjusting()
     val tone = test.status.tone()
     val toneColor = when (tone) {
-        MicTone.Good -> Good
+        MicTone.Good -> colors.up
         MicTone.Warning -> colors.accent
         MicTone.Neutral -> colors.textDim
     }
@@ -198,6 +195,9 @@ private fun Meter(level: Int, active: Boolean) {
     val label = t("Microphone level")
     val shown by animateFloatAsState(level / 100f, tween(100), label = "meter")
     val cover = colorMix(colors.text, 0.13f, colors.panel2, 0.87f)
+    val good = colors.up
+    val caution = colors.warn
+    val loud = colors.danger
     Canvas(
         Modifier
             .padding(top = 10.dp, bottom = 16.dp)
@@ -211,7 +211,7 @@ private fun Meter(level: Int, active: Boolean) {
     ) {
         val width = size.width
         drawRect(
-            Brush.horizontalGradient(0f to Good, 0.7f to Good, 0.88f to Caution, 1f to Loud),
+            Brush.horizontalGradient(0f to good, 0.7f to good, 0.88f to caution, 1f to loud),
             size = size,
         )
         val covered = width * (1f - shown)

@@ -16,6 +16,7 @@ class RailLogicTest {
         assertTrue(hasGuildMenu(guild(), operator = false))
         assertFalse(hasGuildMenu(guild(owner = ""), operator = false))
         assertTrue(hasGuildMenu(guild(owner = ""), operator = true))
+        assertTrue(hasGuildMenu(guild(owner = "", can = GuildAbilities(manageChannels = true)), operator = false))
     }
 
     @Test
@@ -35,6 +36,12 @@ class RailLogicTest {
             GuildMenuItem.entries.filter { it != GuildMenuItem.Leave && it != GuildMenuItem.Delete },
             guildMenuItems(guild(can = can.copy(canDelete = false, isDefault = true))),
         )
+    }
+
+    @Test
+    fun managingOnlyRolesStillOpensTheSettings() {
+        val items = guildMenuItems(guild(can = GuildAbilities(manageRoles = true)))
+        assertEquals(listOf(GuildMenuItem.Settings, GuildMenuItem.Mute, GuildMenuItem.Leave), items)
     }
 
     @Test

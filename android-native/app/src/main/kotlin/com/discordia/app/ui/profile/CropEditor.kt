@@ -1,5 +1,6 @@
 package com.discordia.app.ui.profile
 
+import com.discordia.app.ui.components.CoversChrome
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -104,6 +105,7 @@ fun <T> CropEditorFor(
     originalBytes: Long = 0,
     originalLimit: Long = 0,
 ) {
+    CoversChrome()
     val colors = Ember.colors
     var load by remember(path, shape) { mutableStateOf<CropLoad>(CropLoad.Loading) }
     LaunchedEffect(path, shape) {

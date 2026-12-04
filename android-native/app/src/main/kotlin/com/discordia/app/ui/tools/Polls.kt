@@ -1,5 +1,6 @@
 package com.discordia.app.ui.tools
 
+import com.discordia.app.ui.components.SwitchRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,7 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -161,7 +161,7 @@ private fun PollOption(answer: PollAnswer, multiple: Boolean, locked: Boolean, o
                     .then(if (chosen) Modifier else Modifier.border(1.dp, colors.edgeStrong, CircleShape)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (chosen) Icon(DxIcons.Check, contentDescription = null, tint = Color(0xFF1A1206), modifier = Modifier.size(12.dp))
+                if (chosen) Icon(DxIcons.Check, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(12.dp))
             }
             Text(answer.text, color = colors.text, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
             Text("${answer.percent}% · ${answer.count}", color = colors.textMuted, fontSize = 11.sp)
@@ -278,26 +278,8 @@ fun PollDialog(
     }
 }
 
-/** `Check`: a box with its label and, under it, what it means. */
+/** `Check`: an on/off choice with, under its label, what it means. */
 @Composable
 fun HintCheck(checked: Boolean, onChange: (Boolean) -> Unit, label: String, hint: String) {
-    val colors = Ember.colors
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = TouchTarget)
-            .clickable(role = Role.Checkbox) { onChange(!checked) }
-            .semantics(mergeDescendants = true) { toggleableState = ToggleableState(checked) },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = null,
-            colors = CheckboxDefaults.colors(checkedColor = colors.accent, uncheckedColor = colors.border),
-        )
-        Column(Modifier.padding(start = 4.dp)) {
-            Text(label, color = colors.text, fontSize = 12.sp)
-            Text(hint, color = colors.textDim, fontSize = 10.5.sp)
-        }
-    }
+    SwitchRow(label, checked, onChange, subtitle = hint)
 }

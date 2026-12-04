@@ -1,5 +1,6 @@
 package com.discordia.app.ui.connection
 
+import com.discordia.app.ui.components.CoversChrome
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -85,6 +86,7 @@ private fun Seal.dash(): FloatArray? = when (this) {
 /** `TopologyDialog`, reached from More as "Your connection": a sheet over everything (`SETTINGS`). */
 @Composable
 fun ConnectionDialog(core: Core, onClose: () -> Unit) {
+    CoversChrome()
     val topology by core.topology.collectAsStateWithLifecycle()
     val colors = Ember.colors
     BackEntry(BackPriority.SETTINGS, onBack = onClose)

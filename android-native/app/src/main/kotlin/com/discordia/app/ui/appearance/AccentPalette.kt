@@ -1,5 +1,6 @@
 package com.discordia.app.ui.appearance
 
+import com.discordia.app.ui.components.CoversChrome
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -69,6 +70,7 @@ import com.discordia.app.ui.components.TouchTarget
  */
 @Composable
 fun AccentPalette(initial: String?, onCancel: () -> Unit, onApply: (String?) -> Unit, title: String? = null) {
+    CoversChrome()
     val colors = Ember.colors
     var hue by rememberSaveable { mutableStateOf(AccentDraft.start(initial).color.hue) }
     var saturation by rememberSaveable { mutableStateOf(AccentDraft.start(initial).color.saturation) }

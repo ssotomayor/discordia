@@ -4,22 +4,18 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -29,9 +25,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,21 +43,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.discordia.app.i18n.t
 import com.discordia.app.model.ConnectionStatus
 import com.discordia.app.model.Guild
 import com.discordia.app.model.Selection
@@ -75,17 +60,13 @@ import com.discordia.app.nav.BackPriority
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.GuildAccent
 import com.discordia.app.ui.AppViewModel
+import com.discordia.app.ui.chat.ChatNav
+import com.discordia.app.ui.components.LocalChrome
 import com.discordia.app.ui.chat.ChatPane
 import com.discordia.app.ui.chat.ChatViewModel
-import com.discordia.app.ui.components.DxIcons
-import com.discordia.app.ui.social.DmMenu
 import com.discordia.app.model.CropShape
-import com.discordia.app.ui.appearance.AppearanceSheet
-import com.discordia.app.ui.appearance.AppearanceViewModel
 import com.discordia.app.ui.connection.ConnectionDialog
 import com.discordia.app.ui.profile.CropEditor
-import com.discordia.app.ui.profile.ProfileEditor
-import com.discordia.app.ui.profile.ProfileViewModel
 import com.discordia.app.ui.media.CameraSetupDialog
 import com.discordia.app.ui.media.FullscreenStream
 import com.discordia.app.ui.media.InlineView
@@ -116,15 +97,20 @@ import com.discordia.app.ui.voice.VoiceMenu
 import com.discordia.app.ui.voice.VoiceMenuActions
 import com.discordia.app.ui.voice.VoiceViewModel
 
-private val NAV_HEIGHT = 56.dp
-
 /**
- * `mobile_workspace.rs` `MobileWorkspace`: Channels, Chat and Members side by side in a pager
- * over a bottom bar. Every page stays composed, so a list's scroll survives turning away from it.
+ * `mobile_workspace.rs` `MobileWorkspace`: Channels, Chat and Members side by side in a pager.
+ * Every page stays composed, so a list's scroll survives turning away from it.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Unit) {
+fun WorkspaceScreen(
+    vm: AppViewModel,
+    session: Session,
+    onOpenSettings: () -> Unit,
+    onDeep: (Boolean) -> Unit,
+    chatAsked: Boolean,
+    onChatOpened: () -> Unit,
+) {
     val colors = Ember.colors
     val chat: ChatViewModel = viewModel(factory = AppViewModel.Factory)
     val workspace: WorkspaceViewModel = viewModel(factory = AppViewModel.Factory)
@@ -136,10 +122,9 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
     val rail by core.rail.collectAsStateWithLifecycle()
     val appearance by core.appearance.collectAsStateWithLifecycle()
 
-    val appearanceVm: AppearanceViewModel = viewModel(factory = AppViewModel.Factory)
     val agents: AgentsViewModel = viewModel(factory = AppViewModel.Factory)
     val serverSettings: ServerSettingsViewModel = viewModel(factory = AppViewModel.Factory)
-    val profile: ProfileViewModel = viewModel(factory = AppViewModel.Factory)
+    val guildSettings: GuildSettingsViewModel = viewModel(factory = AppViewModel.Factory)
     val calls: VoiceViewModel = viewModel(factory = AppViewModel.Factory)
     val channels by core.channels.collectAsStateWithLifecycle()
     val myVoice by core.myVoice.collectAsStateWithLifecycle()
@@ -147,7 +132,6 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
     val account by core.myAccount.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableIntStateOf(MobileTab.Channels.ordinal) }
-    var menuOpen by rememberSaveable { mutableStateOf(false) }
     var connectionOpen by rememberSaveable { mutableStateOf(false) }
     val openConnection = { connectionOpen = true }
     val pager = rememberPagerState(initialPage = tab) { MobileTab.entries.size }
@@ -155,11 +139,18 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
     val guild = guilds.firstOrNull { it.id == selection.guildId }
 
     BackEntry(BackPriority.SCREEN) { vm.disconnect() }
+    LaunchedEffect(tab) { onDeep(tab != MobileTab.Channels.ordinal) }
+    DisposableEffect(Unit) { onDispose { onDeep(false) } }
     BackEntry(BackPriority.CONTENT, enabled = tab != MobileTab.Channels.ordinal) { tab = MobileTab.Channels.ordinal }
-    BackEntry(BackPriority.OVERLAY, enabled = menuOpen) { menuOpen = false }
 
     SelectionFollower(selection.dmMode to selection.channelId, railPick = { railPick }, onClearPick = { railPick = null }) {
         tab = MobileTab.Chat.ordinal
+    }
+    LaunchedEffect(chatAsked) {
+        if (chatAsked) {
+            tab = MobileTab.Chat.ordinal
+            onChatOpened()
+        }
     }
     PagerFollower(pager, tab) { tab = it }
     val mediaVisible = mediaPanelVisible(tab == MobileTab.Chat.ordinal, myVoice.channelId, selection, channels)
@@ -167,6 +158,7 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
         visible = mediaVisible,
         keys = mediaKeys(myVoice.sharing, myVoice.cameraOn, video.tiles),
         onVisible = core::setVideoVisible,
+        sessionAlive = { vm.session.value?.server?.key == session.server.key },
     ) {
         mediaChatTarget(myVoice.channelId, selection, channels)?.let(core::selectChannel)
         tab = MobileTab.Chat.ordinal
@@ -190,12 +182,14 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
                 .background(colors.bg)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
         ) {
-            // The resized WebView kept the bar above the keyboard, with the composer on top of it.
-            Column(Modifier.fillMaxSize().imePadding()) {
+            // The larger of the keyboard and the navigation bar; the shell has already taken its tab bar's share.
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
                 HorizontalPager(
                     state = pager,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     beyondViewportPageCount = MobileTab.entries.size - 1,
+                    // A swipe under a sheet would carry it off with its page.
+                    userScrollEnabled = (LocalChrome.current?.covers ?: 0) == 0,
                     key = { it },
                 ) { page ->
                     val active = page == tab
@@ -208,81 +202,75 @@ fun WorkspaceScreen(vm: AppViewModel, session: Session, onOpenSettings: () -> Un
                                 status = status,
                                 guilds = guilds,
                                 selectedGuild = selection.guildId,
-                                dmMode = selection.dmMode,
                                 rail = rail,
                                 operator = session.isOperator,
-                                onDms = {
-                                    core.selectDms()
-                                    tab = MobileTab.Channels.ordinal
-                                },
+                                onServerMenu = { workspace.show(Overlay.ServerMenu) },
                                 onPickGuild = { id ->
                                     val before = selection.channelId
                                     vm.selectGuild(id) { picked ->
                                         if (picked != null && picked != before) railPick = picked
                                     }
                                 },
-                                onGuildMenu = { id, at -> workspace.show(Overlay.GuildMenu(id, at, Overlay.GuildMenu.Mode.Menu)) },
+                                onGuildMenu = { id -> workspace.show(Overlay.GuildMenu(id, Overlay.GuildMenu.Mode.Menu)) },
                                 onSwitch = { server, guildId -> core.requestSwitch(server.key, guildId) },
                                 onAddGuild = { workspace.show(Overlay.AddGuild) },
                                 onAddServer = { workspace.show(Overlay.AddServer) },
-                                modifier = Modifier.width(64.dp),
+                                modifier = Modifier.width(72.dp),
                             )
-                            Box(Modifier.width(1.dp).fillMaxHeight().background(colors.mobileLine))
                             ChannelsColumn(
                                 vm = workspace,
                                 guild = guild,
                                 selection = selection,
                                 status = status,
+                                operator = session.isOperator,
                                 onOpenChat = { tab = MobileTab.Chat.ordinal },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(topStart = 18.dp))
+                                    .border(1.dp, colors.border, RoundedCornerShape(topStart = 18.dp)),
                             )
                         }
-                        MobileTab.Chat -> ChatPane(chat, modifier = pageModifier) {
+                        MobileTab.Chat -> ChatPane(
+                            chat,
+                            nav = ChatNav(
+                                onBack = { tab = MobileTab.Channels.ordinal },
+                                place = guild?.name,
+                                onMembers = { tab = MobileTab.Members.ordinal },
+                                onFiles = guild?.let { owner ->
+                                    {
+                                        guildSettings.open(owner.id, GuildTab.Files)
+                                        workspace.show(Overlay.Settings(owner.id, GuildTab.Files))
+                                    }
+                                },
+                            ),
+                            modifier = pageModifier,
+                        ) {
                             MediaStrip(calls, account?.pubkey, mediaVisible)
                         }
                         MobileTab.Members -> if (showMembers) {
-                            MembersPane(workspace, guild, selection.dmMode, onBackToChat = { tab = MobileTab.Chat.ordinal }, modifier = pageModifier)
+                            MembersPane(workspace, guild, onBackToChat = { tab = MobileTab.Chat.ordinal }, modifier = pageModifier)
                         } else {
-                            Box(pageModifier.background(colors.panelSolid))
+                            Box(pageModifier.background(colors.bg))
                         }
                     }
                 }
-                BottomNav(
-                    tab = tab,
-                    menuOpen = menuOpen,
-                    reconnecting = status == ConnectionStatus.Reconnecting,
-                    dmMode = selection.dmMode,
-                    onTab = { next ->
-                        if (menuOpen) menuOpen = false
-                        if (tab != next) tab = next
-                    },
-                    onMore = { menuOpen = !menuOpen },
-                )
             }
-            if (menuOpen) {
-                MoreMenu(
-                    operator = session.isOperator && status == ConnectionStatus.Ready,
-                    navReach = NAV_HEIGHT + navInset,
-                    onDismiss = { menuOpen = false },
-                    onAction = { action ->
-                        menuOpen = false
-                        when (action) {
-                            MoreAction.Disconnect -> vm.disconnect()
-                            MoreAction.Settings -> onOpenSettings()
-                            MoreAction.Appearance -> appearanceVm.show(true)
-                            MoreAction.Connection -> openConnection()
-                            MoreAction.Agents -> agents.show()
-                            MoreAction.ServerSettings -> serverSettings.show()
-                        }
-                    },
-                )
-            }
-            WorkspaceOverlays(workspace, calls, guilds, selection, navReach = NAV_HEIGHT + navInset, onManageAgents = agents::show)
+            WorkspaceOverlays(
+                workspace,
+                calls,
+                guilds,
+                selection,
+                session = session,
+                ready = status == ConnectionStatus.Ready,
+                navReach = navInset,
+                onManageAgents = agents::show,
+                onDisconnect = vm::disconnect,
+                onConnection = openConnection,
+                onServerSettings = serverSettings::show,
+            )
             if (serverSettings.open) {
                 if (session.isOperator) ServerSettingsSheet(serverSettings) else LaunchedEffect(Unit) { serverSettings.close() }
             }
-            if (appearanceVm.open) AppearanceSheet(appearanceVm, navReach = NAV_HEIGHT + navInset)
-            ProfileEditor(profile)
             chat.stickerCrop?.let { crop ->
                 CropEditor(
                     core,
@@ -310,8 +298,13 @@ private fun WorkspaceOverlays(
     calls: VoiceViewModel,
     guilds: List<Guild>,
     selection: Selection,
+    session: Session,
+    ready: Boolean,
     navReach: Dp,
     onManageAgents: () -> Unit,
+    onDisconnect: () -> Unit,
+    onConnection: () -> Unit,
+    onServerSettings: () -> Unit,
 ) {
     val core = vm.core
     val channels by core.channels.collectAsStateWithLifecycle()
@@ -329,7 +322,7 @@ private fun WorkspaceOverlays(
     val integrations: IntegrationsViewModel = viewModel(factory = AppViewModel.Factory)
     var origin by remember { mutableStateOf(Offset.Zero) }
     val close = { vm.show(null) }
-    val openSettings = { guildId: String, tab: GuildTab ->
+    val openSettings = { guildId: String, tab: GuildTab? ->
         guildSettings.open(guildId, tab)
         vm.show(Overlay.Settings(guildId, tab))
     }
@@ -447,29 +440,22 @@ private fun WorkspaceOverlays(
                 if (guild == null) {
                     LaunchedEffect(overlay) { vm.show(null) }
                 } else {
-                    GuildMenu(
+                    GuildSheet(
                         guild = guild,
-                        at = overlay.at - origin,
                         mode = overlay.mode,
                         candidates = { core.membersOf(guild.id) },
-                        actions = GuildMenuActions(
+                        actions = GuildSheetActions(
                             onMode = { vm.show(overlay.copy(mode = it)) },
                             onInvite = { vm.show(Overlay.Invite(guild.id)) },
+                            onNewChannel = { vm.show(Overlay.NewChannel(guild.id)) },
                             onAccent = { vm.show(Overlay.Accent(guild.id)) },
-                            onSettings = { openSettings(guild.id, GuildTab.Overview) },
+                            onSettings = { openSettings(guild.id, null) },
                             onIntegrations = {
                                 integrations.open(guild.id)
                                 vm.show(Overlay.Integrations(guild.id))
                             },
-                            onRoles = { openSettings(guild.id, GuildTab.Roles) },
-                            onMute = {
-                                core.setGuildMuted(guild.id, it)
-                                close()
-                            },
-                            onDefault = {
-                                core.setDefaultGuild(if (it) guild.id else null)
-                                close()
-                            },
+                            onMute = { core.setGuildMuted(guild.id, it) },
+                            onDefault = { core.setDefaultGuild(if (it) guild.id else null) },
                             onTransfer = {
                                 core.transferOwnership(guild.id, it)
                                 close()
@@ -487,7 +473,32 @@ private fun WorkspaceOverlays(
                     )
                 }
             }
-            is Overlay.DmMenu -> DmMenu(core, overlay.channelId, overlay.at - origin, onClose = close)
+            Overlay.ServerMenu -> ServerMenuSheet(
+                label = session.server.label,
+                operator = session.isOperator && ready,
+                onConnection = {
+                    close()
+                    onConnection()
+                },
+                onServerSettings = {
+                    close()
+                    onServerSettings()
+                },
+                onDisconnect = {
+                    close()
+                    onDisconnect()
+                },
+                onClose = close,
+            )
+            is Overlay.NewChannel -> key(overlay.guildId) {
+                NewChannelSheet(
+                    onCreate = { name, kind, style ->
+                        core.createChannel(overlay.guildId, name, kind, style)
+                        close()
+                    },
+                    onClose = close,
+                )
+            }
             is Overlay.VoiceMenu -> {
                 // Whoever it was opened on may leave the call, or we may; the menu goes with them.
                 val occupant = occupants.firstOrNull { it.pubkey == overlay.pubkey }
@@ -631,14 +642,15 @@ private fun SelectionFollower(
 }
 
 /**
- * Tells the room whether the strip is drawn, and once more that it is when the workspace goes, as
+ * Tells the room whether the strip is drawn, and once more that it is when the session goes, as
  * `use_drop` did. Media starting turns to its chat ([onStarted], `open_media_chat`).
  */
 @Composable
-private fun MediaFollower(visible: Boolean, keys: MediaKeys, onVisible: (Boolean) -> Unit, onStarted: () -> Unit) {
+private fun MediaFollower(visible: Boolean, keys: MediaKeys, onVisible: (Boolean) -> Unit, sessionAlive: () -> Boolean, onStarted: () -> Unit) {
     val tell by rememberUpdatedState(onVisible)
     LaunchedEffect(visible) { tell(visible) }
-    DisposableEffect(Unit) { onDispose { tell(true) } }
+    // Another tab took the screen and nothing draws the strip; only the session's end restores the default.
+    DisposableEffect(Unit) { onDispose { tell(!sessionAlive()) } }
     var previous by remember { mutableStateOf(keys) }
     LaunchedEffect(keys) {
         val old = previous
@@ -664,85 +676,5 @@ private fun PagerFollower(pager: PagerState, tab: Int, onSettled: (Int) -> Unit)
     }
     LaunchedEffect(pager) {
         snapshotFlow { pager.settledPage }.collect { page -> settled(page) }
-    }
-}
-
-@Composable
-private fun BottomNav(
-    tab: Int,
-    menuOpen: Boolean,
-    reconnecting: Boolean,
-    dmMode: Boolean,
-    onTab: (Int) -> Unit,
-    onMore: () -> Unit,
-) {
-    val colors = Ember.colors
-    Column(Modifier.fillMaxWidth().background(colors.panelSolid)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.mobileLine))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                .height(NAV_HEIGHT - 1.dp),
-        ) {
-            NavButton(DxIcons.ChannelList, t("Channels"), tab == MobileTab.Channels.ordinal && !menuOpen) { onTab(MobileTab.Channels.ordinal) }
-            NavButton(DxIcons.Chat, t("Chat"), tab == MobileTab.Chat.ordinal && !menuOpen) { onTab(MobileTab.Chat.ordinal) }
-            NavButton(DxIcons.Users, if (dmMode) t("Profile") else t("Members"), tab == MobileTab.Members.ordinal && !menuOpen) {
-                onTab(MobileTab.Members.ordinal)
-            }
-            NavButton(
-                if (menuOpen) DxIcons.Close else DxIcons.More,
-                t("More"),
-                menuOpen,
-                badge = reconnecting,
-                onClick = onMore,
-            )
-        }
-    }
-}
-
-@Composable
-private fun RowScope.NavButton(
-    icon: ImageVector,
-    label: String,
-    active: Boolean,
-    badge: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val colors = Ember.colors
-    val tint = if (active) colors.accent else colors.textMuted
-    Column(
-        Modifier
-            .weight(1f)
-            .fillMaxHeight()
-            .clickable(role = Role.Tab, onClick = onClick)
-            .semantics(mergeDescendants = true) {
-                selected = active
-                contentDescription = label
-            },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-    ) {
-        Box {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))
-            if (badge) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 4.dp, y = (-2).dp)
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(colors.warn),
-                )
-            }
-        }
-        Text(
-            label,
-            color = tint,
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-        )
     }
 }

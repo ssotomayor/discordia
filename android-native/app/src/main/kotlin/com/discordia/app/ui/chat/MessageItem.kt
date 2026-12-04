@@ -306,8 +306,8 @@ private fun MessageBody(
                         drawRect(colors.accent, size = Size(2.dp.toPx(), size.height))
                     }
                 }
-                .padding(horizontal = 16.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 14.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (grouped) {
                 Box(Modifier.width(36.dp))
@@ -318,9 +318,10 @@ private fun MessageBody(
                     size = 36.dp,
                     fontSize = 14f,
                     description = row.authorName,
+                    corner = 10.dp,
                     modifier = Modifier
                         .padding(top = 2.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .clickable(role = Role.Button, onClickLabel = t("Click to view profile")) { actions.onAuthor(row.authorPubkey) },
                 )
             }
@@ -361,17 +362,13 @@ private fun ReplyGlyph(swipe: SwipeState, modifier: Modifier) {
     }
 }
 
+/** Who and when, once per run of a sender's messages; the key's discriminator is on their profile. */
 @Composable
 private fun Header(row: MessageRow, zone: ZoneId) {
     val colors = Ember.colors
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            buildAnnotatedString {
-                append(row.authorName)
-                withStyle(SpanStyle(color = colors.textDim, fontFamily = MonoFamily, fontSize = 10.sp, fontWeight = FontWeight.Normal)) {
-                    append(" #" + discriminator(row.authorPubkey))
-                }
-            },
+            row.authorName,
             color = Color(row.nameColor),
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
@@ -382,20 +379,21 @@ private fun Header(row: MessageRow, zone: ZoneId) {
         if (row.bot) {
             Text(
                 t("Bot").uppercase(),
-                color = colors.accent,
-                fontSize = 8.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.05.em,
+                color = colors.textMuted,
+                fontFamily = MonoFamily,
+                fontSize = 9.5.sp,
+                lineHeight = 13.sp,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(colors.accentSoft)
-                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(colors.edge)
+                    .padding(horizontal = 5.dp, vertical = 1.dp),
             )
         }
         row.rank?.let { rank ->
-            EmojiMark(rank.emoji, rank.emojiMedia, 12.dp, Modifier.semantics { contentDescription = rank.name })
+            EmojiMark(rank.emoji, rank.emojiMedia, 14.dp, Modifier.semantics { contentDescription = rank.name })
         }
-        Text(clockTime(row.createdAtMillis, zone), color = colors.textDim, fontSize = 10.sp)
+        Text(clockTime(row.createdAtMillis, zone), color = colors.textDim, fontFamily = MonoFamily, fontSize = 11.sp)
     }
 }
 

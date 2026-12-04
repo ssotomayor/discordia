@@ -9,8 +9,32 @@ import com.discordia.app.model.MemberSort
 import com.discordia.app.model.TierDraft
 import com.discordia.app.model.unsafeToDisplay
 
-/** The tab drawn: the one asked for while I may use it, else the first I may. */
-fun shownTab(tabs: List<GuildTab>, wanted: GuildTab): GuildTab? = if (wanted in tabs) wanted else tabs.firstOrNull()
+/** The page drawn: the section asked for while I may use it, else the index (null). */
+fun shownPage(tabs: List<GuildTab>, wanted: GuildTab?): GuildTab? = wanted?.takeIf { it in tabs }
+
+/** How many of Save's settings differ, field by field; the member order is not Save's. */
+fun countChanges(stored: GuildSettingsDraft, draft: GuildSettingsDraft): Int {
+    val a = stored.leveling
+    val b = draft.leveling
+    return listOf(
+        stored.name != draft.name,
+        stored.description != draft.description,
+        stored.icon != draft.icon,
+        stored.banner != draft.banner,
+        stored.`private` != draft.`private`,
+        stored.retention != draft.retention,
+        stored.gate != draft.gate,
+        stored.rules != draft.rules,
+        stored.panicMode != draft.panicMode,
+        a.enabled != b.enabled,
+        a.perMessage != b.perMessage,
+        a.perReaction != b.perReaction,
+        a.perVoiceMinute != b.perVoiceMinute,
+        a.cooldownSecs != b.cooldownSecs,
+        a.channels.toSet() != b.channels.toSet(),
+        a.tiers != b.tiers,
+    ).count { it }
+}
 
 /** `next_tier`: "+ Rank" is 50 above the highest so far, unnamed, with the default emoji. */
 fun nextTier(tiers: List<TierDraft>): TierDraft =
@@ -35,11 +59,17 @@ fun movedOrder(ids: List<String>, moved: String, target: String): List<String>? 
     return ids.toMutableList().apply { add(to, removeAt(from)) }
 }
 
-/** Move up and Move down on a touch screen, where the drag is pointer-only: the neighbour whose slot it takes. */
+/** Move up and Move down, for TalkBack and the role's page: the neighbour whose slot it takes. */
 fun moveTarget(ids: List<String>, id: String, up: Boolean): String? {
     val at = ids.indexOf(id)
     if (at < 0) return null
     return ids.getOrNull(if (up) at - 1 else at + 1)
+}
+
+/** The slot a role dragged [offset] px from [from] lands on, counting in rows of its own [height]; -1 while nothing is dragged. */
+fun dropSlot(from: Int, offset: Float, height: Int, count: Int): Int {
+    if (from < 0 || height <= 0 || count <= 0) return -1
+    return (from + Math.round(offset / height)).coerceIn(0, count - 1)
 }
 
 /** `sanitize_name`, as `sound_name` calls it: the cleaned name, or null when it would be refused. */

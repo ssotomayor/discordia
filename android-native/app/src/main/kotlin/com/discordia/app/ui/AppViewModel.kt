@@ -23,6 +23,7 @@ import com.discordia.app.ui.identity.IdentitySetupViewModel
 import com.discordia.app.ui.profile.ProfileViewModel
 import com.discordia.app.ui.server.ServerSettingsViewModel
 import com.discordia.app.ui.settings.SettingsViewModel
+import com.discordia.app.ui.shell.ShellViewModel
 import com.discordia.app.ui.tools.ToolsViewModel
 import com.discordia.app.ui.voice.VoiceViewModel
 import com.discordia.app.ui.workspace.WorkspaceViewModel
@@ -69,6 +70,7 @@ class AppViewModel(val core: Core, val platform: Platform) : ViewModel() {
                 WorkspaceViewModel(app.core, app.platform, createSavedStateHandle())
             }
             initializer { ImageViewerModel(createSavedStateHandle()) }
+            initializer { ShellViewModel(createSavedStateHandle()) }
             initializer {
                 val app = this[APPLICATION_KEY] as DiscordiaApp
                 HomeViewModel(app.core, app.platform, createSavedStateHandle())

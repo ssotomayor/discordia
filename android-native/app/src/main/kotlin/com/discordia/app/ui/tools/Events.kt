@@ -1,5 +1,7 @@
 package com.discordia.app.ui.tools
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -75,7 +77,7 @@ fun GuildEventsButton(core: Core, guildId: String, onOpen: () -> Unit) {
     EventsButton(events, onOpen)
 }
 
-/** `EventsButton`: a pulsing dot while one is live, and how many have a run to come. */
+/** `EventsButton`: a chip with a dot while one is live, and how many have a run to come. */
 @Composable
 fun EventsButton(events: EventList, onOpen: () -> Unit) {
     if (!events.enabled) return
@@ -83,38 +85,27 @@ fun EventsButton(events: EventList, onOpen: () -> Unit) {
     val upcoming = events.upcoming
     val live = events.live
     val label = t("This community's events")
-    val shape = RoundedCornerShape(8.dp)
+    val busy = live || upcoming > 0
     Box(
         Modifier
-            .heightIn(min = TouchTarget)
+            .sizeIn(minWidth = TouchTarget, minHeight = TouchTarget)
+            .clip(CircleShape)
             .clickable(role = Role.Button, onClickLabel = label, onClick = onOpen)
-            .padding(horizontal = 2.dp),
+            .semantics(mergeDescendants = true) { contentDescription = if (upcoming > 0) "$label: $upcoming" else label },
         contentAlignment = Alignment.Center,
     ) {
         Row(
             Modifier
-                .height(32.dp)
-                .clip(shape)
-                .background(colors.panel2)
-                .border(1.dp, colors.border, shape)
-                .padding(horizontal = 8.dp),
+                .heightIn(min = 36.dp)
+                .clip(CircleShape)
+                .then(if (busy) Modifier.background(colors.accentSoft) else Modifier)
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            if (live) Box(Modifier.size(8.dp).clip(CircleShape).background(colors.accent))
-            Icon(DxIcons.Calendar, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(14.dp))
-            Text(t("Events"), color = colors.textMuted, fontSize = 11.sp)
-            if (upcoming > 0) {
-                Text(
-                    upcoming.toString(),
-                    color = colors.accent,
-                    fontSize = 10.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(colors.accentSoft)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
+            if (live) Box(Modifier.size(7.dp).clip(CircleShape).background(colors.accent))
+            Icon(DxIcons.Calendar, contentDescription = null, tint = if (busy) colors.accentStrong else colors.textMuted, modifier = Modifier.size(18.dp))
+            if (upcoming > 0) Text(upcoming.toString(), color = colors.accentStrong, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

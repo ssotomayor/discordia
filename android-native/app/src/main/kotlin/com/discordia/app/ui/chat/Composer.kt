@@ -396,7 +396,7 @@ private fun SendButton(onSend: () -> Unit) {
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(DxIcons.Send, contentDescription = null, tint = Color(0xFF1A1206), modifier = Modifier.size(16.dp))
+        Icon(DxIcons.Send, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(16.dp))
     }
 }
 
@@ -459,7 +459,7 @@ fun SuggestionList(
                     .fillMaxWidth()
                     .heightIn(min = TouchTarget)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(if (chosen) Color.White.copy(alpha = 0.08f) else Color.Transparent)
+                    .background(if (chosen) colors.text.copy(alpha = 0.08f) else Color.Transparent)
                     .clickable(role = Role.Button) { onPick(index) }
                     .semantics { this.selected = chosen }
                     .padding(horizontal = 8.dp, vertical = 7.dp),

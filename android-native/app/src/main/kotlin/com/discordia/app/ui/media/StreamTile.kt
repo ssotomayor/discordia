@@ -1,5 +1,6 @@
 package com.discordia.app.ui.media
 
+import com.discordia.app.ui.components.CoversChrome
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -42,6 +43,7 @@ import com.discordia.app.model.BroadcasterRates
 import com.discordia.app.model.VideoKind
 import com.discordia.app.model.VideoTile
 import com.discordia.app.theme.Ember
+import com.discordia.app.theme.OverVideo
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.components.IconAction
 import com.discordia.app.ui.settings.SettingsSlider
@@ -51,10 +53,9 @@ import kotlinx.coroutines.delay
 /** `stream-controls.js`: controls hide after this long without a touch. */
 private const val CONTROLS_IDLE_MS = 2_500L
 
-// The overlays' own palette from `stream-viewer.css`: light text over the video, whatever the theme.
-private val OverlayText = Color(0xFFF5F6F8)
-private val OverlayDim = Color(0xFFC2C8D2)
-private val OverlayShade = Color(0xE005080D)
+private val OverlayText = OverVideo.text
+private val OverlayDim = OverVideo.dim
+private val OverlayShade = OverVideo.shade
 
 /**
  * `ScreenWatchTile` on a phone: the video with its toolbar and footer laid over it. A tap on the
@@ -275,6 +276,7 @@ fun StreamViewers(names: List<String>, tint: Color) {
 fun FullscreenStream(vm: VoiceViewModel, tiles: List<VideoTile>) {
     val view = vm.streamView as? InlineView.Fullscreen ?: return
     val tile = tiles.firstOrNull { it.kind == VideoKind.Screen && it.pubkey == view.sharer && it.watching } ?: return
+    CoversChrome()
     StreamTile(vm, tile, multiple = false, fullscreen = true, modifier = Modifier.fillMaxSize())
 }
 

@@ -1,5 +1,6 @@
 package com.discordia.app.ui.guild
 
+import com.discordia.app.ui.components.CoversChrome
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -75,6 +76,7 @@ private enum class HubTab { Create, Explore, Discord }
  */
 @Composable
 fun AddGuildSheet(core: Core, onClose: () -> Unit) {
+    CoversChrome()
     var opened by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (!opened) core.openGuildHub()

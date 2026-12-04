@@ -1,29 +1,26 @@
 package com.discordia.app.ui.guild
 
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,119 +35,96 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.i18n.t
+import com.discordia.app.media.PictureSource
 import com.discordia.app.model.GuildSettings
 import com.discordia.app.model.GuildSettingsDraft
 import com.discordia.app.model.GuildTab
+import com.discordia.app.model.MemberSort
 import com.discordia.app.model.TabInfo
 import com.discordia.app.model.TierDraft
 import com.discordia.app.nav.BackEntry
 import com.discordia.app.nav.BackPriority
-import com.discordia.app.theme.DisplayFamily
-import com.discordia.app.theme.DisplayTracking
 import com.discordia.app.theme.Ember
+import com.discordia.app.theme.MonoFamily
 import com.discordia.app.ui.appearance.AccentPalette
-import com.discordia.app.ui.components.Backdrop
-import com.discordia.app.ui.components.CtaButton
 import com.discordia.app.ui.components.DxIcons
-import com.discordia.app.ui.components.IconAction
+import com.discordia.app.ui.components.FullPage
+import com.discordia.app.ui.components.GroupShape
+import com.discordia.app.ui.components.GroupedList
+import com.discordia.app.ui.components.GroupedRow
+import com.discordia.app.ui.components.PageHeader
+import com.discordia.app.ui.components.Picture
+import com.discordia.app.ui.components.RowChevron
+import com.discordia.app.ui.components.SaveBar
 import com.discordia.app.ui.components.TouchTarget
+import com.discordia.app.ui.components.initialOf
 import com.discordia.app.ui.profile.CropEditorFor
-import com.discordia.app.ui.settings.OutlineButton
 
 /**
- * `GuildSettingsDialog` as `.dxf-sheet` draws it on a phone: the whole screen, the tabs a strip
- * across the top, one Save for every tab's drafts. Closing with edits discards them, as Discard says.
+ * Guild settings over the whole screen: an index of the sections I may use, each its own page.
+ * One Save covers every drafted page; closing with edits discards them, as it always did.
  */
 @Composable
 fun GuildSettingsSheet(vm: GuildSettingsViewModel, guildId: String, onClose: () -> Unit) {
     LaunchedEffect(guildId) { vm.attach(guildId) }
     BackEntry(BackPriority.SETTINGS, onBack = onClose)
-    // Registered after the sheet's own, so among equals it wins while a picker is up.
-    BackEntry(BackPriority.SETTINGS, enabled = vm.picker != null, onBack = vm::closePicker)
     val settings = vm.settings
     val draft = vm.draft
     var loaded by remember(guildId) { mutableStateOf(false) }
     LaunchedEffect(settings == null) {
         if (settings != null) loaded = true else if (loaded) onClose()
     }
-    val colors = Ember.colors
     Box(Modifier.fillMaxSize()) {
-        Backdrop(dim = true, onDismiss = onClose)
-        val shape = RoundedCornerShape(8.dp)
-        Column(
-            Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(8.dp)
-                .clip(shape)
-                .background(colors.panelSolid)
-                .border(1.dp, colors.border, shape)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
-        ) {
-            Heading(settings?.name.orEmpty(), onClose)
-            if (settings != null && draft != null) {
-                val current = shownTab(settings.tabs.map { it.tab }, vm.tab)
-                if (settings.tabs.isNotEmpty()) TabStrip(settings.tabs, current, vm.changes.unsaved, vm::showTab)
-                Column(
-                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    settings.tabs.firstOrNull { it.tab == current }?.let { TabHeading(it) }
-                    when (current) {
-                        GuildTab.Overview -> OverviewTab(vm, settings, draft)
-                        GuildTab.Access -> AccessTab(vm, settings, draft)
-                        GuildTab.Moderation -> ModerationTab(vm, settings, draft)
-                        GuildTab.Leveling -> LevelingTab(vm, settings, draft)
-                        GuildTab.Roles -> RolesTab(vm, settings)
-                        GuildTab.Emoji -> EmojiTab(vm, settings)
-                        GuildTab.Soundboard -> SoundsTab(vm, settings)
-                        null -> Unit
-                    }
-                }
-                Footer(vm, onClose)
+        if (settings == null || draft == null) {
+            FullPage { PageHeader(t("Guild settings"), onClose, backIcon = DxIcons.Close, backLabel = t("Close")) }
+        } else {
+            val pages = pagesOf(settings)
+            val info = pages.firstOrNull { it.tab == shownPage(pages.map(TabInfo::tab), vm.tab) }
+            if (info == null) {
+                IndexPage(vm, settings, draft, pages, onClose)
             } else {
-                Box(Modifier.weight(1f))
+                val toIndex = { vm.showTab(null) }
+                // Composed after the sheet's own, so among equals Back leaves the page before the sheet.
+                BackEntry(BackPriority.SETTINGS, onBack = toIndex)
+                when (info.tab) {
+                    GuildTab.Overview -> OverviewPage(vm, settings, draft, info, toIndex)
+                    GuildTab.Access -> AccessPage(vm, settings, draft, info, toIndex)
+                    GuildTab.Files -> FilesPage(vm, settings, draft, info, toIndex)
+                    GuildTab.Moderation -> ModerationPage(vm, settings, info, toIndex)
+                    GuildTab.Leveling -> LevelingPage(vm, settings, draft, info, toIndex)
+                    GuildTab.Roles -> RolesPage(vm, settings, info, toIndex)
+                    GuildTab.Emoji -> EmojiPage(vm, settings, info, toIndex)
+                    GuildTab.Soundboard -> SoundsPage(vm, settings, info, toIndex)
+                }
             }
+            SheetPickers(vm, settings, draft)
         }
-        if (settings != null && draft != null) SheetPickers(vm, settings, draft)
+        // Composed last and only while one is up, so it is the newest entry over any page or sheet under it.
+        if (vm.picker != null) BackEntry(BackPriority.SETTINGS, onBack = vm::closePicker)
     }
 }
 
+/** The pages I may open: the core's, and Files & retention, which the core does not list. */
 @Composable
-private fun Heading(name: String, onClose: () -> Unit) {
-    val colors = Ember.colors
-    Column {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                t("Guild settings — {0}", name),
-                color = colors.accent,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
-            IconAction(DxIcons.Close, t("Close"), onClose, tint = colors.textDim)
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
-    }
-}
+private fun pagesOf(settings: GuildSettings): List<TabInfo> =
+    withFilesPage(settings.tabs, TabInfo(GuildTab.Files, t("Files & retention"), t("Upload sizes, and how long things are kept.")), settings.can.manage)
 
-private fun iconOf(tab: GuildTab): ImageVector = when (tab) {
+internal fun iconOf(tab: GuildTab): ImageVector = when (tab) {
     GuildTab.Overview -> DxIcons.Gear
     GuildTab.Access -> DxIcons.Shield
+    GuildTab.Files -> DxIcons.Folder
     GuildTab.Moderation -> DxIcons.UserX
     GuildTab.Leveling -> DxIcons.Award
     GuildTab.Roles -> DxIcons.Users
@@ -158,83 +132,164 @@ private fun iconOf(tab: GuildTab): ImageVector = when (tab) {
     GuildTab.Soundboard -> DxIcons.Soundboard
 }
 
-/** `.dxf-sheet-nav` on a phone: a scrolling strip, the warn dot on a tab holding an unsaved edit. */
+/** The way in: the guild as it will look, then a row per section saying where it stands. */
 @Composable
-private fun TabStrip(tabs: List<TabInfo>, current: GuildTab?, unsaved: List<GuildTab>, onSelect: (GuildTab) -> Unit) {
+private fun IndexPage(vm: GuildSettingsViewModel, settings: GuildSettings, draft: GuildSettingsDraft, pages: List<TabInfo>, onClose: () -> Unit) {
     val colors = Ember.colors
+    val unsaved = vm.unsaved
     val dotLabel = t("Unsaved changes here")
-    Column(Modifier.fillMaxWidth().background(colors.panel2)) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+    FullPage {
+        PageHeader(t("Guild settings"), onClose, subtitle = settings.name, backIcon = DxIcons.Close, backLabel = t("Close"))
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            for (info in tabs) {
-                val active = info.tab == current
-                val dirty = info.tab in unsaved
-                Row(
-                    Modifier
-                        .heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (active) colors.panelSolid else Color.Transparent)
-                        .clickable(role = Role.Tab) { onSelect(info.tab) }
-                        .semantics(mergeDescendants = true) {
-                            selected = active
-                            if (dirty) contentDescription = "${info.title}, $dotLabel"
+            GuildPreview(draft)
+            GroupedList(dividerInset = 49.dp) {
+                for (info in pages) {
+                    key(info.tab) {
+                        GroupedRow(
+                            title = info.title,
+                            icon = iconOf(info.tab),
+                            subtitle = summaryOf(info.tab, settings, draft, vm.limitsForm),
+                            minHeight = 60.dp,
+                            onClick = { vm.showTab(info.tab) },
+                        ) {
+                            if (info.tab in unsaved) {
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(colors.warn).semantics { contentDescription = dotLabel })
+                            }
+                            RowChevron()
                         }
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (active) Box(Modifier.size(3.dp, 18.dp).clip(RoundedCornerShape(3.dp)).background(colors.accent))
-                    val tint = if (active) colors.text else colors.textDim
-                    Icon(iconOf(info.tab), contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
-                    Text(info.title, color = tint, fontSize = 13.sp, fontWeight = if (active) FontWeight.Medium else FontWeight.Normal, maxLines = 1)
-                    if (dirty) Box(Modifier.size(6.dp).clip(CircleShape).background(colors.warn))
+                    }
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
+        DraftSaveBar(vm)
+    }
+}
+
+/** A section's row on the index: what the draft holds now, in a line. */
+@Composable
+private fun summaryOf(tab: GuildTab, settings: GuildSettings, draft: GuildSettingsDraft, limits: FilesForm?): String {
+    val i18n = LocalI18n.current
+    return when (tab) {
+        GuildTab.Overview -> t("Name, description, icon, banner")
+        GuildTab.Access -> listOfNotNull(
+            if (draft.`private`) t("Private") else t("Public"),
+            settings.gates.firstOrNull { it.gate == draft.gate }?.label,
+            if (draft.panicMode) t("Lockdown") else null,
+        ).joinToString(" · ")
+        GuildTab.Files -> listOfNotNull(
+            limits?.let { t("Chat {0} MB", it.filesMb) },
+            (draft.retention.ifBlank { null } ?: settings.limits.retentionCap?.toString())?.let { t("messages kept {0} days", it) } ?: t("messages kept forever"),
+        ).joinToString(" · ")
+        GuildTab.Moderation -> listOfNotNull(
+            when {
+                !settings.can.ban -> null
+                settings.bans.isEmpty() -> t("No bans")
+                else -> i18n.plural("{0} ban", "{0} bans", settings.bans.size)
+            },
+            t("Audit log"),
+        ).joinToString(" · ")
+        GuildTab.Leveling -> if (draft.leveling.enabled) t("On") + " · " + i18n.plural("{0} rank", "{0} ranks", draft.leveling.tiers.size) else t("Off")
+        GuildTab.Roles -> i18n.plural("{0} role", "{0} roles", settings.roles.size) + " · " + sortName(settings.memberSort)
+        GuildTab.Emoji -> t("{0} of {1}", settings.emojis.size.toString(), settings.limits.maxEmojis.toString())
+        GuildTab.Soundboard -> t("{0} of {1} sounds", settings.sounds.size.toString(), settings.limits.maxSounds.toString())
     }
 }
 
 @Composable
-private fun TabHeading(info: TabInfo) {
-    val colors = Ember.colors
-    Column {
-        Text(
-            info.title,
-            color = colors.text,
-            fontFamily = DisplayFamily,
-            letterSpacing = DisplayTracking,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.semantics { heading() },
-        )
-        Text(info.blurb, color = colors.textDim, fontSize = 12.5.sp, modifier = Modifier.padding(top = 2.dp))
-    }
+internal fun sortName(sort: MemberSort): String = when (sort) {
+    MemberSort.Name -> t("By name")
+    MemberSort.Level -> t("By level")
+    MemberSort.Role -> t("By role")
+    MemberSort.Rank -> t("By rank")
 }
 
-/** The one Save: offered while anything moved and the guild still has a name. */
+/** The banner with the icon over its lower edge, as the channel list will show them. */
 @Composable
-private fun Footer(vm: GuildSettingsViewModel, onClose: () -> Unit) {
+internal fun GuildPreview(draft: GuildSettingsDraft, modifier: Modifier = Modifier) {
     val colors = Ember.colors
-    val changes = vm.changes
-    Column {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            val failure = vm.failure
-            val status = when {
-                failure != null -> LocalI18n.current.message(failure)
-                changes.dirty -> t("Unsaved changes.")
-                vm.savedNote -> t("Saved.")
-                else -> null
-            }
-            status?.let { Text(it, color = if (failure != null) colors.danger else colors.textDim, fontSize = 11.sp) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlineButton(if (changes.dirty) t("Discard") else t("Close"), onClose, color = colors.textMuted)
-                CtaButton(t("Save changes"), enabled = changes.dirty && !changes.nameEmpty, onClick = vm::save, modifier = Modifier.weight(1f))
+    val iconShape = RoundedCornerShape(14.dp)
+    val banner = remember(draft.banner) { PictureSource.of(draft.banner) }
+    val icon = remember(draft.icon) { PictureSource.of(draft.icon) }
+    Box(modifier.fillMaxWidth().padding(bottom = 22.dp)) {
+        Box(Modifier.fillMaxWidth().height(76.dp).clip(GroupShape).background(colors.bg2).border(1.dp, colors.border, GroupShape)) {
+            Picture(banner, t("guild banner"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop, still = true)
+        }
+        Box(
+            Modifier
+                .align(Alignment.BottomStart)
+                .offset(x = 12.dp, y = 22.dp)
+                .size(52.dp)
+                .clip(iconShape)
+                .background(colors.bgSolid)
+                .padding(2.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.panel2),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (icon == null) {
+                Text(initialOf(draft.name), color = colors.text, fontFamily = MonoFamily, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            } else {
+                Picture(icon, t("guild icon"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop, still = true)
             }
         }
+    }
+}
+
+/** One section's page: [below] and [bottom] are pinned either side of the scrolling body, [overlays] cover the page. */
+@Composable
+internal fun SectionPage(
+    title: String,
+    onBack: () -> Unit,
+    subtitle: String? = null,
+    trailing: @Composable RowScope.() -> Unit = {},
+    below: @Composable ColumnScope.() -> Unit = {},
+    bottom: @Composable ColumnScope.() -> Unit = {},
+    floating: @Composable BoxScope.() -> Unit = {},
+    overlays: @Composable BoxScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Box(Modifier.fillMaxSize()) {
+        FullPage {
+            PageHeader(title, onBack, subtitle = subtitle, trailing = trailing)
+            below()
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    content = content,
+                )
+                floating()
+            }
+            bottom()
+        }
+        overlays()
+    }
+}
+
+/** Discard and Save for every drafted page at once, with what the last Save answered over it. */
+@Composable
+internal fun DraftSaveBar(vm: GuildSettingsViewModel) {
+    val colors = Ember.colors
+    val failure = vm.failure
+    val note = when {
+        failure != null -> LocalI18n.current.message(failure)
+        vm.savedNote && !vm.dirty -> t("Saved.")
+        else -> null
+    }
+    Column(Modifier.fillMaxWidth()) {
+        if (note != null) {
+            Text(
+                note,
+                color = if (failure != null) colors.danger else colors.textDim,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        SaveBar(vm.dirty, onDiscard = vm::discard, onSave = vm::save, changes = vm.changeCount.takeIf { it > 0 }, saving = vm.saving)
     }
 }
 
@@ -288,7 +343,28 @@ private fun SheetPickers(vm: GuildSettingsViewModel, settings: GuildSettings, dr
 private fun GuildSettingsDraft.withTier(index: Int, change: (TierDraft) -> TierDraft): GuildSettingsDraft =
     copy(leveling = leveling.copy(tiers = leveling.tiers.mapIndexed { i, tier -> if (i == index) change(tier) else tier }))
 
-// Pieces every tab draws, at `.dxf-sheet`'s sizes.
+/** A line of help under a group, at the size the pages use. */
+@Composable
+internal fun PageNote(text: String, modifier: Modifier = Modifier, color: Color = Ember.colors.textDim) {
+    Text(text, color = color, fontSize = 12.sp, lineHeight = 17.sp, modifier = modifier)
+}
+
+/** A quiet accent action beside a section's label. */
+@Composable
+internal fun LabelAction(text: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .sizeIn(minWidth = TouchTarget, minHeight = TouchTarget)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = Ember.colors.accent, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+// The older sheets' pieces, which the server, agents and apps sheets still draw.
 
 /** The 10 px uppercase heading over each block. */
 @Composable

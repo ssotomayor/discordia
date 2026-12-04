@@ -11,6 +11,7 @@ import com.discordia.app.core.Core
 import com.discordia.app.core.Platform
 import com.discordia.app.model.CropShape
 import com.discordia.app.model.DraftState
+import com.discordia.app.model.FileLimits
 import com.discordia.app.model.GuildSettings
 import com.discordia.app.model.GuildSettingsDraft
 import com.discordia.app.model.GuildTab
@@ -22,6 +23,7 @@ import com.discordia.app.model.StagedSound
 import com.discordia.app.ui.chat.IMAGE_EXTENSIONS
 import com.discordia.app.ui.chat.STORED_IMAGE_EXTENSIONS
 import com.discordia.app.ui.components.discardPicked
+import com.discordia.app.ui.tools.FileLimitValues
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -54,7 +56,8 @@ class GuildSettingsViewModel(
 
     var guildId by mutableStateOf(saved.get<String>(GUILD))
         private set
-    var tab by mutableStateOf(saved.get<String>(TAB)?.let { name -> GuildTab.entries.firstOrNull { it.name == name } } ?: GuildTab.Overview)
+    /** The section's page on screen; null is the index. */
+    var tab by mutableStateOf(saved.get<String>(TAB)?.let { name -> GuildTab.entries.firstOrNull { it.name == name } })
         private set
     var draft by mutableStateOf(saved.get<ArrayList<String>>(DRAFT)?.let(DraftCodec::decode))
         private set
@@ -68,6 +71,49 @@ class GuildSettingsViewModel(
         private set
     var failure by mutableStateOf<String?>(null)
         private set
+    var saving by mutableStateOf(false)
+        private set
+
+    // Files & retention: the upload limits are not the draft's; the one Save sends them by their own call.
+    var fileLimits by mutableStateOf<FileLimits?>(null)
+        private set
+    private val restoredLimits = unpackLimits(saved.get<ArrayList<String>>(LIMITS))
+    private var limitsStored by mutableStateOf(restoredLimits?.first)
+    var limitsForm by mutableStateOf(restoredLimits?.second)
+    private var limitsRestored = restoredLimits?.let { FilesForm.of(it.first) != it.second } == true
+        private set
+
+    /** The limits typed are no numbers, or past this server's ceilings: nothing was sent. */
+    var limitsInvalid by mutableStateOf(false)
+        private set
+
+    /** The core's refusal of the limits, in its English. */
+    var limitsFailure by mutableStateOf<String?>(null)
+        private set
+    private var limitsAsked by mutableStateOf(false)
+
+    /** Manage Guild, as the old dialog was gated, and only once the guild's own limits were asked for. */
+    val canEditLimits: Boolean get() = limitsAsked && fileLimits?.canEdit == true
+
+    val limitsDirty: Boolean
+        get() {
+            val form = limitsForm ?: return false
+            return canEditLimits && filesFormValues(form) != limitsStored
+        }
+
+    /** Whether Save has anything to send. */
+    val dirty: Boolean get() = changes.dirty || limitsDirty
+
+    /** The pages holding an edit not saved yet. */
+    val unsaved: List<GuildTab> get() = unsavedPages(changes.unsaved, limitsDirty)
+
+    /** How many settings moved, as far as the drafts themselves show; zero when only the core can tell. */
+    val changeCount: Int
+        get() {
+            val drafted = settings?.draft?.let { stored -> draft?.let { countChanges(stored, it) } } ?: 0
+            val limits = limitsStored?.takeIf { limitsDirty }?.let { stored -> limitsForm?.let { countLimitChanges(stored, it) } } ?: 0
+            return drafted + limits
+        }
 
     /** A picture pick that went wrong before the crop editor (`upload_note`). */
     var pictureNote by mutableStateOf<String?>(null)
@@ -75,7 +121,11 @@ class GuildSettingsViewModel(
     var picker by mutableStateOf(restorePicker())
         private set
 
-    // The Roles tab's form: the role being edited, or a new one.
+    /** The role's own page is up, over the list. */
+    var roleOpen by mutableStateOf(saved.get<Boolean>(ROLE_OPEN) == true)
+        private set
+
+    // The role page's form: the role being edited, or a new one.
     var editingRole by mutableStateOf(saved.get<String>(ROLE_ID))
         private set
     var roleName by mutableStateOf(saved.get<String>(ROLE_NAME).orEmpty())
@@ -108,18 +158,22 @@ class GuildSettingsViewModel(
     private var changesJob: Job? = null
     private var echoFrom: Triple<String, String?, String?>? = null
 
-    /** The dialog opening on [openOn]: nothing from a sheet shown before carries over. */
-    fun open(guildId: String, openOn: GuildTab) {
+    /** Opening on [openOn], or on the index: nothing from a sheet shown before carries over. */
+    fun open(guildId: String, openOn: GuildTab?) {
         detach()
         dropPicked()
         this.guildId = guildId
         saved[GUILD] = guildId
         showTab(openOn)
         storeDraft(null)
+        storeLimits(null, null)
+        fileLimits = null
         storeSaved(false)
         failure = null
+        saving = false
         pictureNote = null
         newRole()
+        showRole(false)
         storeEmojiPick(null)
         emojiError = null
         storeEdits(emptyMap())
@@ -131,11 +185,12 @@ class GuildSettingsViewModel(
     /** The sheet is on screen for [guildId]: the core is asked once, then watched. */
     fun attach(guildId: String) {
         if (attached == guildId) return
-        if (this.guildId != guildId) open(guildId, GuildTab.Overview)
+        if (this.guildId != guildId) open(guildId, null)
         attached = guildId
         core.openGuildSettings(guildId)
         watchers = listOf(
             viewModelScope.launch { core.guildSettings(guildId).collect { onSettings(it) } },
+            viewModelScope.launch { core.fileLimits(guildId).collect { onLimits(it) } },
             viewModelScope.launch {
                 core.stagedSounds(guildId).collect { list ->
                     staged = list
@@ -147,13 +202,15 @@ class GuildSettingsViewModel(
         )
     }
 
-    /** Close and Discard alike: unsaved drafts go, as the dialog's did. */
+    /** Unsaved drafts go, as the dialog's did. */
     fun close() {
+        limitsRestored = false
         detach()
         dropPicked()
         guildId = null
         saved[GUILD] = null
         storeDraft(null)
+        storeLimits(null, null)
         storeEmojiPick(null)
     }
 
@@ -164,11 +221,14 @@ class GuildSettingsViewModel(
         attached = null
         settings = null
         changes = DraftState()
+        fileLimits = null
+        limitsAsked = false
     }
 
     private fun onSettings(next: GuildSettings?) {
         settings = next
         if (next == null) return
+        askLimits(next)
         val current = draft
         val echo = echoFrom
         when {
@@ -182,9 +242,39 @@ class GuildSettingsViewModel(
         }
     }
 
-    fun showTab(next: GuildTab) {
+    /** The core's only ask for a guild's file policy goes by one of its channels. */
+    private fun askLimits(settings: GuildSettings) {
+        if (limitsAsked || !settings.can.manage) return
+        val channel = core.channels.value.firstOrNull { it.guildId == settings.guildId }?.id
+            ?: settings.earningChannels.firstOrNull()?.channelId
+            ?: return
+        core.openChatTools(channel)
+        limitsAsked = true
+    }
+
+    /** The form is refilled whenever what is stored changes, as the old dialog's was. */
+    private fun onLimits(next: FileLimits?) {
+        fileLimits = next
+        if (next == null) return
+        val stored = storedValues(next)
+        // Edits restored after process death wait for the policy they were made against: the default comes first.
+        if (limitsRestored) {
+            if (limitsStored == stored) limitsRestored = false
+            return
+        }
+        if (limitsForm == null || limitsStored != stored) storeLimits(stored, FilesForm.of(stored))
+    }
+
+    fun editLimits(next: FilesForm) {
+        val stored = limitsStored ?: return
+        storeSaved(false)
+        failure = null
+        storeLimits(stored, next)
+    }
+
+    fun showTab(next: GuildTab?) {
         tab = next
-        saved[TAB] = next.name
+        saved[TAB] = next?.name
     }
 
     fun edit(change: (GuildSettingsDraft) -> GuildSettingsDraft) {
@@ -194,20 +284,60 @@ class GuildSettingsViewModel(
         storeDraft(change(current))
     }
 
+    /** The one Save: the limits by their own call, then the draft; a limit this app can tell is out of range sends neither. */
     fun save() {
         val id = guildId ?: return
         val current = draft ?: return
+        val drafted = changes.dirty || current != settings?.draft
+        if (drafted && changes.nameEmpty) {
+            failure = NAME_NEEDED
+            return
+        }
+        val limits = limitsForm?.takeIf { limitsDirty }?.let { form ->
+            val values = filesFormValues(form)?.takeIf { typed -> fileLimits?.let { withinCeilings(typed, it) } == true }
+            if (values == null) {
+                limitsInvalid = true
+                // The refusal is drawn beside the fields; from any other page the Save would look dead.
+                showTab(GuildTab.Files)
+                return
+            }
+            values
+        }
+        failure = null
+        limitsFailure = null
         val before = settings?.draft
         // Armed before the call: the echo can arrive before the call returns.
-        echoFrom = before?.takeIf { changes.unsaved.contains(GuildTab.Overview) }?.let { Triple(it.name, it.icon, it.banner) }
+        echoFrom = before?.takeIf { drafted && changes.unsaved.contains(GuildTab.Overview) }?.let { Triple(it.name, it.icon, it.banner) }
+        saving = true
         viewModelScope.launch {
-            core.saveGuildSettings(id, current)
-                .onSuccess { storeSaved(true) }
-                .onFailure {
+            var done = true
+            if (limits != null) {
+                core.setFileLimits(id, limits.filesKb, limits.avatarsKb, limits.stickersKb, limits.days).onFailure {
+                    done = false
+                    limitsFailure = it.message ?: it.toString()
+                    showTab(GuildTab.Files)
+                }
+            }
+            if (drafted) {
+                core.saveGuildSettings(id, current).onFailure {
+                    done = false
                     echoFrom = null
                     failure = it.message
                 }
+            }
+            if (done) storeSaved(true)
+            saving = false
         }
+    }
+
+    /** Discard: every draft goes back to what is saved, and the sheet stays open. */
+    fun discard() {
+        val stored = settings?.draft ?: return
+        limitsRestored = false
+        failure = null
+        storeSaved(false)
+        limitsStored?.let { storeLimits(it, FilesForm.of(it)) }
+        storeDraft(stored)
     }
 
     /** The member order applies at once; the draft follows, or Save would send the old order back. */
@@ -258,9 +388,23 @@ class GuildSettingsViewModel(
 
     fun editRole(role: RoleRow) {
         storeRole(role.id, role.name, role.color, role.permissions)
+        showRole(true)
     }
 
-    fun newRole() = storeRole(null, "", null, emptyList())
+    fun openNewRole() {
+        newRole()
+        showRole(true)
+    }
+
+    /** Back from the role's page: what was typed and not saved goes, as picking another role always dropped it. */
+    fun closeRole() = showRole(false)
+
+    private fun newRole() = storeRole(null, "", null, emptyList())
+
+    private fun showRole(open: Boolean) {
+        roleOpen = open
+        saved[ROLE_OPEN] = open
+    }
 
     fun typeRoleName(name: String) = storeRole(editingRole, name, roleColor, rolePermissions)
 
@@ -281,7 +425,12 @@ class GuildSettingsViewModel(
         val name = roleName
         val color = roleColor
         val grants = rolePermissions
-        viewModelScope.launch { core.saveRole(id, role, name, color, grants).onSuccess { newRole() } }
+        viewModelScope.launch {
+            core.saveRole(id, role, name, color, grants).onSuccess {
+                newRole()
+                closeRole()
+            }
+        }
     }
 
     // Emoji.
@@ -383,6 +532,14 @@ class GuildSettingsViewModel(
         refreshChanges()
     }
 
+    private fun storeLimits(stored: FileLimitValues?, form: FilesForm?) {
+        limitsStored = stored
+        limitsForm = form
+        limitsInvalid = false
+        limitsFailure = null
+        saved[LIMITS] = if (stored != null && form != null) packLimits(stored, form) else null
+    }
+
     private fun storeSaved(on: Boolean) {
         savedNote = on
         saved[SAVED] = on
@@ -449,12 +606,17 @@ class GuildSettingsViewModel(
         const val DRAFT = "guildSettings.draft"
         const val SAVED = "guildSettings.saved"
         const val PICKER = "guildSettings.picker"
+        const val ROLE_OPEN = "guildSettings.roleOpen"
         const val ROLE_ID = "guildSettings.roleId"
         const val ROLE_NAME = "guildSettings.roleName"
         const val ROLE_COLOR = "guildSettings.roleColor"
         const val ROLE_PERMISSIONS = "guildSettings.rolePermissions"
         const val EMOJI_PICK = "guildSettings.emojiPick"
         const val EDITS = "guildSettings.stagedEdits"
+        const val LIMITS = "guildSettings.fileLimits"
+
+        /** What the core answers a Save without a name; said here before anything is sent. */
+        const val NAME_NEEDED = "A guild needs a name."
 
         /** The uploader's `accept`: MP3, OGG (and Opus in it) and WAV. */
         val AUDIO_EXTENSIONS = listOf("mp3", "ogg", "oga", "opus", "wav")

@@ -52,3 +52,7 @@ private val CLOCK = DateTimeFormatter.ofPattern("HH:mm")
 
 /** `%H:%M` on the local clock. */
 fun clockTime(atMillis: Long, zone: ZoneId): String = CLOCK.format(Instant.ofEpochMilli(atMillis).atZone(zone))
+
+/** A typed name is not a failed key; only something shaped like one earns the key's error. */
+fun looksLikeKey(typed: String): Boolean =
+    typed.startsWith("npub1") || (typed.length == 64 && typed.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' })
