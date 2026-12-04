@@ -56,7 +56,7 @@ fun guild(g: FfiGuild) = Guild(
     liveEvent = g.liveEvent,
     leveling = Leveling(
         enabled = g.leveling.enabled,
-        tiers = g.leveling.tiers.map { LevelTier(it.xp.toLong(), it.name, it.color, it.emoji) },
+        tiers = g.leveling.tiers.map { LevelTier(it.xp.toLong(), it.name, it.color, it.emoji, it.emojiMedia) },
         memberSort = when (g.leveling.memberSort) {
             FfiMemberSort.NAME -> MemberSort.Name
             FfiMemberSort.LEVEL -> MemberSort.Level

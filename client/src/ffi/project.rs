@@ -106,6 +106,8 @@ pub struct LevelTier {
     pub color: Option<i64>,
     /// A character, or a guild emoji's `:code:`.
     pub emoji: String,
+    /// The picture, when `emoji` is a code the guild has.
+    pub emoji_media: Option<String>,
 }
 
 /// Tiers ascend by xp (`sanitize_leveling`).
@@ -315,6 +317,8 @@ pub struct FlatNode {
 pub struct Rank {
     pub name: String,
     pub emoji: String,
+    /// The picture, when `emoji` is a code the guild has.
+    pub emoji_media: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -800,6 +804,13 @@ pub(super) fn picture(s: &AppState, pubkey: &str, banner: bool, account: bool) -
 }
 
 /// A guild emoji or sticker names its blob bare; a sentinel says what it is (trap 3).
+pub(crate) fn emoji_media(s: &AppState, guild_id: Id, emoji: &str) -> Option<String> {
+    match crate::emoji::split_shortcodes(emoji).as_slice() {
+        [crate::emoji::Piece::Shortcode(code)] => s.emoji_address(guild_id, code).map(sentinel),
+        _ => None,
+    }
+}
+
 pub(crate) fn sentinel(image: &str) -> String {
     if image.starts_with("media:") || image.starts_with("data:") {
         image.to_string()
@@ -882,7 +893,7 @@ pub(crate) fn session(
     }
 }
 
-fn leveling(rules: &crate::protocol::Leveling) -> Leveling {
+fn leveling(s: &AppState, guild_id: Id, rules: &crate::protocol::Leveling) -> Leveling {
     Leveling {
         enabled: rules.enabled,
         tiers: rules
@@ -892,6 +903,7 @@ fn leveling(rules: &crate::protocol::Leveling) -> Leveling {
                 xp: t.xp,
                 name: t.name.clone(),
                 color: t.color.as_deref().and_then(argb),
+                emoji_media: emoji_media(s, guild_id, &t.emoji),
                 emoji: t.emoji.clone(),
             })
             .collect(),
@@ -925,7 +937,7 @@ pub(crate) fn guilds(s: &AppState, order: &[Id], now: chrono::DateTime<chrono::U
                     .get(&g.id)
                     .and_then(|events| events.iter().find(|e| e.is_live(now)))
                     .map(|e| crate::rail::shortened(&e.name, crate::rail::LIVE_NAME_CHARS)),
-                leveling: leveling(&s.leveling_of(g.id)),
+                leveling: leveling(s, g.id, &s.leveling_of(g.id)),
                 can: GuildAbilities {
                     manage_channels: powers.manage_channels,
                     invite: powers.invite,
@@ -1050,6 +1062,7 @@ fn member(s: &AppState, m: &crate::protocol::Member) -> Member {
         level_badge: crate::member_list::level_badge(&rules, m.xp),
         rank: crate::chat_view::rank_of(s, m.guild_id, &m.user.pubkey).map(|t| Rank {
             name: t.name,
+            emoji_media: emoji_media(s, m.guild_id, &t.emoji),
             emoji: t.emoji,
         }),
         owner,
@@ -1476,6 +1489,7 @@ pub(crate) fn message_row(
         ),
         rank: rank.map(|r| Rank {
             name: r.name,
+            emoji_media: guild_id.and_then(|g| emoji_media(s, g, &r.emoji)),
             emoji: r.emoji,
         }),
         bot: m.author_bot,
@@ -2615,6 +2629,16 @@ mod tests {
             "a guild left behind"
         );
         assert_eq!(sentinel("media:x.png"), "media:x.png");
+        s.guild_emojis.insert(gid, vec![e]);
+        let media = |emoji| emoji_media(&s, gid, emoji);
+        assert_eq!(media(":lp:").as_deref(), Some("media:ab.png"));
+        assert_eq!(media("🎖"), None, "a character is drawn as it is");
+        assert_eq!(media(":gone:"), None, "a code the guild no longer has");
+        assert_eq!(
+            emoji_media(&s, Id::new_v4(), ":lp:"),
+            None,
+            "another guild's"
+        );
         assert_eq!(
             sentinel("data:image/png;base64,AA"),
             "data:image/png;base64,AA"

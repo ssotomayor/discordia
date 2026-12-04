@@ -7,7 +7,13 @@ enum class MemberSort { Name, Level, Role, Rank }
 
 /** `protocol::LevelTier`; [color] is ARGB, [emoji] a character or a guild emoji's `:code:`. */
 @Immutable
-data class LevelTier(val xp: Long, val name: String, val color: Long? = null, val emoji: String = DEFAULT_TIER_EMOJI)
+data class LevelTier(
+    val xp: Long,
+    val name: String,
+    val color: Long? = null,
+    val emoji: String = DEFAULT_TIER_EMOJI,
+    val emojiMedia: String? = null,
+)
 
 const val DEFAULT_TIER_EMOJI = "🏅"
 

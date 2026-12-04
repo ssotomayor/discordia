@@ -19,6 +19,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -123,3 +124,16 @@ fun Avatar(
 }
 
 fun initialOf(name: String): String = name.firstOrNull()?.let { if (it in 'a'..'z') it - 32 else it }?.toString() ?: "?"
+
+/** `EmojiText { compact }` for one emoji: the guild picture the core found for a `:code:`, else the glyph. */
+@Composable
+fun EmojiMark(emoji: String, media: String?, size: Dp, modifier: Modifier = Modifier, lineHeight: TextUnit = TextUnit.Unspecified) {
+    val source = remember(media) { PictureSource.of(media) }
+    if (source != null) {
+        Picture(source, null, modifier.size(size * COMPACT_EMOJI_EM))
+    } else {
+        Text(emoji, modifier, fontSize = size.value.sp, lineHeight = lineHeight)
+    }
+}
+
+private const val COMPACT_EMOJI_EM = 1.25f

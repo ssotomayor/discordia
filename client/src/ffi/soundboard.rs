@@ -9,6 +9,8 @@ pub struct SoundboardSound {
     pub name: String,
     /// A glyph, or `:code:` of the guild's own emoji.
     pub emoji: Option<String>,
+    /// The picture, when `emoji` is a code the guild has.
+    pub emoji_media: Option<String>,
     pub ready: bool,
     /// `ClientSettings::soundboard_favorites`.
     pub favorite: bool,
@@ -38,6 +40,10 @@ pub(crate) fn soundboard(
             id: sound.id.to_string(),
             name: sound.name.clone(),
             emoji: sound.emoji.clone(),
+            emoji_media: sound
+                .emoji
+                .as_deref()
+                .and_then(|e| super::project::emoji_media(s, guild, e)),
             ready: crate::voice_controls::blob_of(s, sound).is_some(),
             favorite: favorites.contains(&sound.id),
         })

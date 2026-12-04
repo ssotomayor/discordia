@@ -88,6 +88,7 @@ import com.discordia.app.model.ReplyPreview
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
 import com.discordia.app.ui.components.Avatar
+import com.discordia.app.ui.components.EmojiMark
 import com.discordia.app.ui.tools.EventNoticeCard
 import com.discordia.app.ui.tools.PollCard
 import java.time.ZoneId
@@ -392,7 +393,7 @@ private fun Header(row: MessageRow, zone: ZoneId) {
             )
         }
         row.rank?.let { rank ->
-            Text(rank.emoji, fontSize = 12.sp, modifier = Modifier.semantics { contentDescription = rank.name })
+            EmojiMark(rank.emoji, rank.emojiMedia, 12.dp, Modifier.semantics { contentDescription = rank.name })
         }
         Text(clockTime(row.createdAtMillis, zone), color = colors.textDim, fontSize = 10.sp)
     }

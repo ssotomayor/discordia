@@ -1310,7 +1310,7 @@ impl AppState {
         })
     }
 
-    fn emoji_address(&self, guild_id: Id, shortcode: &str) -> Option<&str> {
+    pub(crate) fn emoji_address(&self, guild_id: Id, shortcode: &str) -> Option<&str> {
         self.guild_emojis
             .get(&guild_id)?
             .iter()

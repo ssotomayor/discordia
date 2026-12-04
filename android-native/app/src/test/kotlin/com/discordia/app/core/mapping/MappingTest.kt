@@ -225,7 +225,7 @@ class MappingTest {
         val record = FfiGuild(
             id = "g1", name = "Makers", icon = "M", iconImage = null, ownerPubkey = "ab", accent = 0xFF00FF00L,
             unread = true, mentions = 2u, muted = false, liveEvent = null,
-            leveling = FfiLeveling(true, listOf(FfiLevelTier(100uL, "Regular", null, "⭐")), FfiMemberSort.RANK),
+            leveling = FfiLeveling(true, listOf(FfiLevelTier(100uL, "Regular", null, "⭐", null)), FfiMemberSort.RANK),
             can = FfiGuildAbilities(true, true, false, false, true, false, false, true, false),
         )
         val mapped = guild(record)

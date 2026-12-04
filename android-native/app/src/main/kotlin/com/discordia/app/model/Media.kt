@@ -68,6 +68,8 @@ data class SoundboardSound(
     val ready: Boolean,
     /** `ClientSettings::soundboard_favorites`. */
     val favorite: Boolean,
+    /** The picture behind a guild `:code:`. */
+    val emojiMedia: String? = null,
 )
 
 /** One frame of the setup dialog's preview (`PreviewFrame`): a JPEG, about five a second. */
