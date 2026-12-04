@@ -434,14 +434,15 @@ Each asset keeps its minisign signature. Existing Linux installations remain usa
 
 The build step also reads the five `FIREBASE_*` secrets (Client variables above); a fork without them builds without push.
 
-Keep the JKS and passwords backed up **outside the repository**; no private key belongs in an artifact, cache or release. Reuse that key for every update. `scripts/sign-android.py` aligns before signing and verifies the APK and committed certificate before publishing the output. Release builds validate package, debuggable flag and version metadata; versionCode follows the CI run number. DEX validation requires class definitions, including WebRTC's `livekit.org.jni_zero` bridge; a referenced class name alone does not prove R8 preserved it. `discordia.pro` retains that bridge and WebRTC methods used only through JNI.
+Keep the JKS and passwords backed up **outside the repository**; no private key belongs in an artifact, cache or release. Reuse that key for every update. The published APK is the native app (`android-native/`); `scripts/sign-android.py` aligns before signing and verifies the APK and committed certificate before publishing the output. `android-native/tools/verify_release.py` checks the package, the debuggable flag, the version and the core library; versionCode follows the CI run number. `android-native/tools/webrtc_jar.py --apk` requires WebRTC's class definitions in the DEX.
 
 ```sh
-python scripts/build-android.py --release --version-code 862 --version-name v0.1.0-pre.862 --output target/android-release/unsigned.apk
-python scripts/sign-android.py --input target/android-release/unsigned.apk --output target/android-release/Discordia-android-arm64.apk --keystore /private/release.jks --build-tools "$ANDROID_HOME/build-tools/34.0.0"
+ANDROID_NDK_HOME=… android-native/tools/build-core.sh --release
+gradle -p android-native :app:assembleRelease -PversionCode=862 -PversionName=v0.1.0-pre.862
+python scripts/sign-android.py --input android-native/app/build/outputs/apk/release/app-release-unsigned.apk --output target/android-release/Discordia-android-arm64.apk --keystore /private/release.jks --build-tools "$ANDROID_HOME/build-tools/34.0.0"
 ```
 
-Signing reads passwords from the two environment variables named above. SDK 34/build-tools 34.0.0, NDK 27.2.12479018, Java 21, Rust target `aarch64-linux-android` and dx pinned in CI are required; Windows setup is `scripts/android-env.ps1`.
+Signing reads passwords from the two environment variables named above. Platform 35, build-tools 34.0.0, NDK 27.2.12479018, Java 21 and Rust target `aarch64-linux-android` are required; `DISCORDIA_VERSION` must be set for the core build, or the app calls itself a local build and never updates.
 
 | Variant | Launcher name | Application ID |
 |---|---|---|

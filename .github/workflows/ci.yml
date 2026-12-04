@@ -317,117 +317,16 @@ jobs:
           cargo test -p discordia --test live_sfu gateway_signaling_delivers_native_audio_without_rendezvous -- --ignored --test-threads=1
           cargo test -p discordia --test live_sfu bundled_sfu_preserves_screen_audio_source -- --ignored --test-threads=1
 
-  android-build:
+  # The Android app (#566): the release asset, signed on a push.
+  # This job is the only one that compiles the headless core's Android-gated Rust (`android_native.rs`).
+  android-native:
     name: Android APK (arm64)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
       CARGO_PROFILE_RELEASE_STRIP: debuginfo
+      # The core's update check compares against this; unset, a build calls itself local and never updates.
       DISCORDIA_VERSION: ${{ github.event_name == 'push' && format('v0.1.0-pre.{0}', github.run_number) || '' }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-      - name: Android SDK and NDK
-        shell: bash
-        run: |
-          sdkmanager 'platforms;android-34' 'build-tools;34.0.0' 'ndk;27.2.12479018'
-          ndk="$ANDROID_HOME/ndk/27.2.12479018"
-          bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
-          echo "CC_aarch64_linux_android=$bin/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
-          echo "CXX_aarch64_linux_android=$bin/aarch64-linux-android26-clang++" >> "$GITHUB_ENV"
-          echo "AR_aarch64_linux_android=$bin/llvm-ar" >> "$GITHUB_ENV"
-          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$bin/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: android-release
-          save-if: ${{ github.ref == 'refs/heads/master' }}
-      - name: Cached Dioxus CLI
-        uses: actions/cache@v4
-        with:
-          path: ~/.cargo/bin/dx
-          key: dx-${{ runner.os }}-${{ runner.arch }}-${{ env.DIOXUS_CLI_VERSION }}
-      - uses: cargo-bins/cargo-binstall@main
-      - name: Install Dioxus CLI
-        shell: bash
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if dx --version 2>/dev/null | grep -qF " $DIOXUS_CLI_VERSION"; then
-            exit 0
-          fi
-          cargo binstall dioxus-cli@${{ env.DIOXUS_CLI_VERSION }} --no-confirm --force --locked
-      - name: Build and validate release APK
-        # Firebase client identifiers, not signing material; unset on forks builds without push.
-        env:
-          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
-          FIREBASE_APP_ID_DEBUG: ${{ secrets.FIREBASE_APP_ID_DEBUG }}
-          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
-          FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
-          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
-        run: |
-          python scripts/build-android.py --release --version-code '${{ github.run_number }}' \
-            --version-name 'v0.1.0-pre.${{ github.run_number }}' \
-            --output target/android-release/Discordia-android-arm64-unsigned.apk
-          git diff --exit-code -- Cargo.lock
-      - name: Android capture and network regressions
-        run: |
-          python scripts/test-android-capture.py
-          python scripts/test-android-network.py
-          python scripts/test-android-notification-dispatch.py
-          python scripts/test-android-notifier.py
-      - name: Sign and verify APK
-        if: github.event_name == 'push'
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          umask 077
-          python -c "import base64, os, pathlib; pathlib.Path(os.environ['RUNNER_TEMP'], 'discordia-release.jks').write_bytes(base64.b64decode(os.environ['ANDROID_KEYSTORE_BASE64'], validate=True))"
-          python scripts/sign-android.py \
-            --input target/android-release/Discordia-android-arm64-unsigned.apk \
-            --output target/android-release/Discordia-android-arm64.apk \
-            --keystore "$RUNNER_TEMP/discordia-release.jks" \
-            --build-tools "$ANDROID_HOME/build-tools/34.0.0"
-      - name: Remove signing key
-        if: always()
-        run: rm -f "$RUNNER_TEMP/discordia-release.jks"
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push'
-        with:
-          name: prerelease-android
-          path: target/android-release/Discordia-android-arm64.apk
-          if-no-files-found: error
-          retention-days: 7
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'pull_request'
-        with:
-          name: android-unsigned
-          path: target/android-release/Discordia-android-arm64-unsigned.apk
-          if-no-files-found: error
-          retention-days: 3
-
-  # The native client (#566): its own artifact, never a release asset until cutover.
-  # This job is the only one that compiles the headless core's Android-gated Rust (`android_native.rs`).
-  android-native:
-    name: Android native (Kotlin)
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    env:
-      CARGO_PROFILE_RELEASE_STRIP: debuginfo
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -457,7 +356,6 @@ jobs:
           echo "CXX_aarch64_linux_android=$bin/aarch64-linux-android26-clang++" >> "$GITHUB_ENV"
           echo "AR_aarch64_linux_android=$bin/llvm-ar" >> "$GITHUB_ENV"
           echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$bin/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
-      # The release profile's own cache: `android-build` caches dx's `android-release`, a different target dir.
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: android-native
@@ -491,7 +389,16 @@ jobs:
           gradle-version: "8.11.1"
           cache-read-only: ${{ github.ref != 'refs/heads/master' }}
       - name: Build, test and lint
-        run: gradle -p android-native :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+        # Firebase client identifiers, not signing material; unset on forks builds without push.
+        env:
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          FIREBASE_APP_ID_DEBUG: ${{ secrets.FIREBASE_APP_ID_DEBUG }}
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: |
+          gradle -p android-native :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease \
+            -PversionCode='${{ github.run_number }}' -PversionName='v0.1.0-pre.${{ github.run_number }}'
       - name: The APK carries the core
         shell: bash
         run: |
@@ -510,6 +417,47 @@ jobs:
               exit 1
             fi
           done
+      - name: The release APK is the app, at this version
+        shell: bash
+        run: |
+          mkdir -p target/android-release
+          cp android-native/app/build/outputs/apk/release/app-release-unsigned.apk target/android-release/Discordia-android-arm64-unsigned.apk
+          python3 android-native/tools/verify_release.py \
+            --apk target/android-release/Discordia-android-arm64-unsigned.apk \
+            --aapt2 "$ANDROID_HOME/build-tools/34.0.0/aapt2" \
+            --version-code '${{ github.run_number }}' --version-name 'v0.1.0-pre.${{ github.run_number }}'
+          python3 android-native/tools/webrtc_jar.py --apk target/android-release/Discordia-android-arm64-unsigned.apk
+      - name: Sign and verify APK
+        if: github.event_name == 'push'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          umask 077
+          python -c "import base64, os, pathlib; pathlib.Path(os.environ['RUNNER_TEMP'], 'discordia-release.jks').write_bytes(base64.b64decode(os.environ['ANDROID_KEYSTORE_BASE64'], validate=True))"
+          python scripts/sign-android.py \
+            --input target/android-release/Discordia-android-arm64-unsigned.apk \
+            --output target/android-release/Discordia-android-arm64.apk \
+            --keystore "$RUNNER_TEMP/discordia-release.jks" \
+            --build-tools "$ANDROID_HOME/build-tools/34.0.0"
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/discordia-release.jks"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: prerelease-android
+          path: target/android-release/Discordia-android-arm64.apk
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: android-unsigned
+          path: target/android-release/Discordia-android-arm64-unsigned.apk
+          if-no-files-found: error
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -736,7 +684,7 @@ jobs:
   publish-prerelease:
     name: Publish pre-release
     if: github.event_name == 'push' && needs.prepare-prerelease.outputs.ready == 'true'
-    needs: [prepare-prerelease, test, desktop-build, android-build, prerelease-linux, prerelease-windows, prerelease-macos]
+    needs: [prepare-prerelease, test, desktop-build, android-native, prerelease-linux, prerelease-windows, prerelease-macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -895,7 +843,7 @@ jobs:
     # saves another copy per job, and the old one sits in the budget until
     # GitHub evicts something, often the newest cache of another OS.
     if: always() && github.event_name == 'push' && github.ref == 'refs/heads/master'
-    needs: [desktop-build, windows-build, macos-build, android-build, android-native, prerelease-linux, prerelease-windows, prerelease-macos, deploy-images]
+    needs: [desktop-build, windows-build, macos-build, android-native, prerelease-linux, prerelease-windows, prerelease-macos, deploy-images]
     runs-on: ubuntu-latest
     permissions:
       actions: write
