@@ -1,5 +1,7 @@
 package com.discordia.app.ui.guild
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.key
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.SpanStyle
@@ -181,8 +182,9 @@ internal fun ModerationPage(vm: GuildSettingsViewModel, settings: GuildSettings,
     val colors = Ember.colors
     val channels by vm.core.channels.collectAsStateWithLifecycle()
     // Names are resolved when drawn (trap 8): the roster as it is now, then the ban list for those who left.
-    val names by produceState(emptyMap<String, String>(), settings.guildId, settings.audit, settings.bans) {
-        value = settings.bans.associate { it.pubkey to it.username } + vm.core.membersOf(settings.guildId).associate { it.pubkey to it.name }
+    var names by remember { mutableStateOf(emptyMap<String, String>()) }
+    LaunchedEffect(settings.guildId, settings.audit, settings.bans) {
+        names = settings.bans.associate { it.pubkey to it.username } + vm.core.membersOf(settings.guildId).associate { it.pubkey to it.name }
     }
     SectionPage(info.title, onBack, subtitle = info.blurb) {
         if (settings.can.ban) {
