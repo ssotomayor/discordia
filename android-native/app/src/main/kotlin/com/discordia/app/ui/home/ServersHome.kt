@@ -1,5 +1,6 @@
 package com.discordia.app.ui.home
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -94,8 +95,11 @@ fun ServersHome(vm: HomeViewModel, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
             ScreenTitle(t("Servers"))
+            val scroll = rememberScrollState()
+            // The failure is drawn near the top; an Enter far down the list must not fail out of sight.
+            LaunchedEffect(error) { if (error != null) scroll.animateScrollTo(0) }
             Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Column(
@@ -112,7 +116,7 @@ fun ServersHome(vm: HomeViewModel, modifier: Modifier = Modifier) {
                         )
                     }
                     last?.let { LastSessionCard(it, onReconnect = vm::reconnect) }
-                    JoinWithCode(vm, rendezvous, last, failed = error != null)
+                    JoinWithCode(vm, rendezvous, last, failed = vm.codeRefused && vm.formError != null)
                     error?.let { key(it) { ConnectionErrorPanel(it, vm::copy) } }
                     BrowseServers(vm, rendezvous)
                     GroupedRow(
@@ -246,7 +250,7 @@ fun ConnectionErrorPanel(message: String, onCopy: (String) -> Boolean) {
             ToneButton(
                 if (copied == true) t("Copied") else t("Copy"),
                 onClick = { copied = onCopy(message) },
-                modifier = Modifier.semantics { contentDescription = i18n.t("Copy diagnostics") },
+                modifier = Modifier.semantics { contentDescription = if (copied == true) i18n.t("Copied") else i18n.t("Copy diagnostics") },
             )
         }
         if (open && details.isNotEmpty()) {

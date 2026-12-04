@@ -103,7 +103,22 @@ class AccountViewModel(val core: Core) : ViewModel() {
         }
     }
 
-    /** The card closed: as its Dioxus components unmount, the phrase hides and a backup underway stops. */
+    private var owner: String? = null
+
+    /** Another account's phrase state and backup must not show under this one. */
+    fun attach(pubkey: String) {
+        if (owner != null && owner != pubkey) reset()
+        owner = pubkey
+    }
+
+    /** The You tab left the screen: the phrase hides and an unsent form empties, but a backup underway finishes. */
+    fun leave() {
+        hidePhrase()
+        phraseMissing = false
+        if (backup != Backup.Working) cancelBackup()
+    }
+
+    /** The account went: the phrase hides and a backup underway stops. */
     fun reset() {
         hidePhrase()
         phraseMissing = false

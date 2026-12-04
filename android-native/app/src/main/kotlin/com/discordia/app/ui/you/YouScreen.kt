@@ -1,5 +1,10 @@
 package com.discordia.app.ui.you
 
+import kotlinx.coroutines.delay
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -80,8 +85,7 @@ import com.discordia.app.ui.social.relayColor
 import com.discordia.app.ui.social.relaySummary
 
 /**
- * The You tab: who this account is, its key and where its files go, then the app's own
- * settings. [connected] decides what the core offers: the profile editor needs a session, and
+ * The You tab. [connected] decides what the core offers: the profile editor needs a session, and
  * the recovery phrase is never shown inside one (trap 23).
  */
 @Composable
@@ -99,7 +103,16 @@ fun YouScreen(vm: AppViewModel, identity: Identity, connected: Boolean, onOpenSe
     var keyFile by remember(identity.pubkey) { mutableStateOf<String?>(null) }
     var keyFileShown by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(identity.pubkey) { keyFile = core.identityFilePath() }
-    DisposableEffect(account) { onDispose { account.reset() } }
+    LaunchedEffect(identity.pubkey) { account.attach(identity.pubkey) }
+    DisposableEffect(account) { onDispose { account.leave() } }
+    var signOutAsked by remember { mutableStateOf(false) }
+    val again = t("Tap again to sign out")
+    LaunchedEffect(signOutAsked) {
+        if (signOutAsked) {
+            delay(4_000)
+            signOutAsked = false
+        }
+    }
     BackEntry(BackPriority.CONTENT, enabled = fileServers) { fileServers = false }
 
     Box(modifier.fillMaxSize()) {
@@ -167,29 +180,42 @@ fun YouScreen(vm: AppViewModel, identity: Identity, connected: Boolean, onOpenSe
                             t("Nostr relays"),
                             icon = DxIcons.Relay,
                             onClick = { relayDetail = true },
-                            onClickLabel = relaySummary(relays),
                         ) {
-                            Box(Modifier.size(8.dp).clip(CircleShape).background(relayColor(relays)))
-                            Text("${relays.up}/${relays.total}", color = colors.textMuted, fontFamily = MonoFamily, fontSize = 12.sp)
+                            val summary = relaySummary(relays)
+                            Row(
+                                Modifier.clearAndSetSemantics { contentDescription = summary },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(relayColor(relays)))
+                                Text("${relays.up}/${relays.total}", color = colors.textMuted, fontFamily = MonoFamily, fontSize = 12.sp)
+                            }
                         }
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // Inside a session a slip would drop the call too, so there it asks twice.
+                    val meaning = t("Sign out. The key stays on this machine — the setup screen lists it again.")
                     Row(
                         Modifier
                             .heightIn(min = TouchTarget)
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable(
-                                role = Role.Button,
-                                onClickLabel = t("Sign out. The key stays on this machine — the setup screen lists it again."),
-                                onClick = core::signOut,
-                            )
+                            .clickable(role = Role.Button) {
+                                if (connected && !signOutAsked) signOutAsked = true else core.signOut()
+                            }
+                            .semantics(mergeDescendants = true) { contentDescription = if (signOutAsked) again else meaning }
                             .padding(end = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(DxIcons.LogOut, contentDescription = null, tint = colors.danger, modifier = Modifier.size(20.dp))
-                        Text(t("Sign out"), color = colors.danger, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            if (signOutAsked) again else t("Sign out"),
+                            color = colors.danger,
+                            fontSize = 14.sp,
+                            fontWeight = if (signOutAsked) FontWeight.SemiBold else FontWeight.Medium,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
                     }
                     Box(Modifier.weight(1f))
                     Text(BuildConfig.VERSION_NAME, color = colors.textDim, fontFamily = MonoFamily, fontSize = 11.sp)
@@ -201,10 +227,7 @@ fun YouScreen(vm: AppViewModel, identity: Identity, connected: Boolean, onOpenSe
     }
 }
 
-/**
- * Who this is. The edit button opens the profile editor inside a session; without one only the
- * name can change, in place.
- */
+/** Who this is; the edit button opens the profile editor inside a session, and renames in place without one. */
 @Composable
 private fun AccountHeader(identity: Identity, connected: Boolean, onRename: (String) -> Unit, onEditProfile: () -> Unit) {
     val colors = Ember.colors

@@ -181,7 +181,7 @@ internal fun ModerationPage(vm: GuildSettingsViewModel, settings: GuildSettings,
     val colors = Ember.colors
     val channels by vm.core.channels.collectAsStateWithLifecycle()
     // Names are resolved when drawn (trap 8): the roster as it is now, then the ban list for those who left.
-    val names by produceState(emptyMap<String, String>(), settings.guildId, settings.audit.size, settings.bans) {
+    val names by produceState(emptyMap<String, String>(), settings.guildId, settings.audit, settings.bans) {
         value = settings.bans.associate { it.pubkey to it.username } + vm.core.membersOf(settings.guildId).associate { it.pubkey to it.name }
     }
     SectionPage(info.title, onBack, subtitle = info.blurb) {

@@ -1,5 +1,6 @@
 package com.discordia.app.ui.guild
 
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -237,10 +238,7 @@ internal fun GuildPreview(draft: GuildSettingsDraft, modifier: Modifier = Modifi
     }
 }
 
-/**
- * One section's page: its bar, [below] pinned under it, a scrolling body with [floating] over
- * it, [bottom] pinned under that, and [overlays] (sheets) over the whole page.
- */
+/** One section's page: [below] and [bottom] are pinned either side of the scrolling body, [overlays] cover the page. */
 @Composable
 internal fun SectionPage(
     title: String,
@@ -356,7 +354,7 @@ internal fun PageNote(text: String, modifier: Modifier = Modifier, color: Color 
 internal fun LabelAction(text: String, onClick: () -> Unit) {
     Box(
         Modifier
-            .heightIn(min = TouchTarget)
+            .sizeIn(minWidth = TouchTarget, minHeight = TouchTarget)
             .clip(RoundedCornerShape(12.dp))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 8.dp),

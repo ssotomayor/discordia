@@ -1,5 +1,7 @@
 package com.discordia.app.ui.guild
 
+import com.discordia.app.nav.BackPriority
+import com.discordia.app.ui.components.BottomSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -82,7 +84,7 @@ internal fun EmojiPage(vm: GuildSettingsViewModel, settings: GuildSettings, info
         onBack,
         trailing = { CountText(settings.emojis.size, limits.maxEmojis) },
         below = { Meter(settings.emojis.size, limits.maxEmojis) },
-        bottom = {
+        overlays = {
             if (picked != null) {
                 key(picked.id) {
                     ItemActions(
@@ -222,7 +224,7 @@ private fun Meter(count: Int, max: Int) {
     }
 }
 
-/** What was tapped, pinned over the bottom edge: Rename (in place) and Remove. */
+/** What was tapped, in a sheet: Rename (in place) and Remove. */
 @Composable
 private fun ItemActions(
     title: String,
@@ -237,35 +239,31 @@ private fun ItemActions(
 ) {
     val colors = Ember.colors
     val scope = rememberCoroutineScope()
-    val shape = RoundedCornerShape(18.dp)
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
-    Column(
-        Modifier
-            .padding(start = 10.dp, end = 10.dp, bottom = 6.dp)
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.bg2)
-            .border(1.dp, colors.borderStrong, shape)
-            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            leading()
-            Column(Modifier.weight(1f)) {
-                Text(title, color = colors.text, fontFamily = titleFont, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                subtitle?.let { Text(it, color = colors.textDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    // A sheet, not a pinned bar: with the keyboard up in landscape a bar left the field no room.
+    BottomSheet(onDismiss = onClose, backPriority = BackPriority.SETTINGS) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                leading()
+                Column(Modifier.weight(1f)) {
+                    Text(title, color = colors.text, fontFamily = titleFont, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    subtitle?.let { Text(it, color = colors.textDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+                IconAction(DxIcons.Close, t("Close"), onClose, tint = colors.textDim)
             }
-            IconAction(DxIcons.Close, t("Close"), onClose, tint = colors.textDim)
-        }
-        val draft = renaming
-        Row(Modifier.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (draft != null) {
-                DxTextField(value = draft, onValueChange = { if (it.length <= maxChars) renaming = it }, modifier = Modifier.weight(1f))
-                ToneButton(t("Save"), { scope.launch { onRename(draft).onSuccess { renaming = null } } }, tone = ButtonTone.Soft, minHeight = 52.dp)
-                ToneButton(t("Cancel"), { renaming = null }, minHeight = 52.dp)
-            } else {
-                ToneButton(t("Rename"), { renaming = name }, Modifier.weight(1f))
-                ToneButton(t("Remove"), onRemove, Modifier.weight(1f), tone = ButtonTone.Danger)
+            val draft = renaming
+            Row(Modifier.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (draft != null) {
+                    DxTextField(value = draft, onValueChange = { if (it.length <= maxChars) renaming = it }, modifier = Modifier.weight(1f))
+                    ToneButton(t("Save"), { scope.launch { onRename(draft).onSuccess { renaming = null } } }, tone = ButtonTone.Soft, minHeight = 52.dp)
+                    ToneButton(t("Cancel"), { renaming = null }, minHeight = 52.dp)
+                } else {
+                    ToneButton(t("Rename"), { renaming = name }, Modifier.weight(1f))
+                    ToneButton(t("Remove"), onRemove, Modifier.weight(1f), tone = ButtonTone.Danger)
+                }
             }
         }
     }
@@ -289,7 +287,7 @@ internal fun SoundsPage(vm: GuildSettingsViewModel, settings: GuildSettings, inf
         onBack,
         trailing = { CountText(settings.sounds.size, limits.maxSounds) },
         below = { Meter(settings.sounds.size, limits.maxSounds) },
-        bottom = {
+        overlays = {
             if (picked != null) {
                 key(picked.id) {
                     ItemActions(

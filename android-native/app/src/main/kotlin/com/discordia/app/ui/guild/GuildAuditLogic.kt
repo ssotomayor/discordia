@@ -23,9 +23,8 @@ enum class AuditKind(val action: String, val target: AuditTarget, val sentence: 
 }
 
 /**
- * The kind an entry is, or null for one this app does not know, which is then shown by its raw
- * name. The core hands the action over already through its catalog, so [label] (the same lookup)
- * is tried as well as the stored name.
+ * The kind an entry is, or null for one this app does not know. The core hands the action over
+ * already through its catalog, so [label] (the same lookup) is tried as well as the stored name.
  */
 fun auditKind(action: String, detail: String, label: (String) -> String): AuditKind? {
     val stored = AuditKind.entries.firstOrNull { it.action == action || label(it.action) == action }?.action ?: return null

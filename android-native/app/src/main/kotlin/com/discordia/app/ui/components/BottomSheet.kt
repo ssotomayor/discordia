@@ -53,9 +53,8 @@ import com.discordia.app.theme.Ember
 import kotlinx.coroutines.launch
 
 /**
- * A sheet from the bottom edge over a scrim: the handle drags it away, as do Back and a tap
- * outside. It never grows past most of the screen, so in landscape its body scrolls. Mount it
- * at a screen's root, like every overlay (trap 22). [scroll] off is for a body with its own list.
+ * A sheet over a scrim, mounted at a screen's root like every overlay (trap 22); its height is
+ * capped, so in landscape the body scrolls. [scroll] off is for a body with its own list.
  */
 @Composable
 fun BottomSheet(

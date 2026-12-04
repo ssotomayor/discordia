@@ -80,6 +80,7 @@ class GuildSettingsViewModel(
     private val restoredLimits = unpackLimits(saved.get<ArrayList<String>>(LIMITS))
     private var limitsStored by mutableStateOf(restoredLimits?.first)
     var limitsForm by mutableStateOf(restoredLimits?.second)
+    private var limitsRestored = restoredLimits?.let { FilesForm.of(it.first) != it.second } == true
         private set
 
     /** The limits typed are no numbers, or past this server's ceilings: nothing was sent. */
@@ -201,8 +202,9 @@ class GuildSettingsViewModel(
         )
     }
 
-    /** Close and Discard alike: unsaved drafts go, as the dialog's did. */
+    /** Unsaved drafts go, as the dialog's did. */
     fun close() {
+        limitsRestored = false
         detach()
         dropPicked()
         guildId = null
@@ -250,11 +252,16 @@ class GuildSettingsViewModel(
         limitsAsked = true
     }
 
-    /** The form is refilled whenever what is stored changes, as the old dialog's was; a restored one is kept. */
+    /** The form is refilled whenever what is stored changes, as the old dialog's was. */
     private fun onLimits(next: FileLimits?) {
         fileLimits = next
         if (next == null) return
         val stored = storedValues(next)
+        // Edits restored after process death wait for the policy they were made against: the default comes first.
+        if (limitsRestored) {
+            if (limitsStored == stored) limitsRestored = false
+            return
+        }
         if (limitsForm == null || limitsStored != stored) storeLimits(stored, FilesForm.of(stored))
     }
 
@@ -277,7 +284,7 @@ class GuildSettingsViewModel(
         storeDraft(change(current))
     }
 
-    /** The one Save: the limits by their own call, then the draft; a refused limit sends neither. */
+    /** The one Save: the limits by their own call, then the draft; a limit this app can tell is out of range sends neither. */
     fun save() {
         val id = guildId ?: return
         val current = draft ?: return
@@ -290,6 +297,8 @@ class GuildSettingsViewModel(
             val values = filesFormValues(form)?.takeIf { typed -> fileLimits?.let { withinCeilings(typed, it) } == true }
             if (values == null) {
                 limitsInvalid = true
+                // The refusal is drawn beside the fields; from any other page the Save would look dead.
+                showTab(GuildTab.Files)
                 return
             }
             values
@@ -306,6 +315,7 @@ class GuildSettingsViewModel(
                 core.setFileLimits(id, limits.filesKb, limits.avatarsKb, limits.stickersKb, limits.days).onFailure {
                     done = false
                     limitsFailure = it.message ?: it.toString()
+                    showTab(GuildTab.Files)
                 }
             }
             if (drafted) {
@@ -323,6 +333,7 @@ class GuildSettingsViewModel(
     /** Discard: every draft goes back to what is saved, and the sheet stays open. */
     fun discard() {
         val stored = settings?.draft ?: return
+        limitsRestored = false
         failure = null
         storeSaved(false)
         limitsStored?.let { storeLimits(it, FilesForm.of(it)) }

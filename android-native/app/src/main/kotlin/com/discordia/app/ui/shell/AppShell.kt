@@ -86,6 +86,8 @@ import com.discordia.app.ui.home.ServersHome
 import com.discordia.app.ui.profile.ProfileEditor
 import com.discordia.app.ui.profile.ProfileViewModel
 import com.discordia.app.ui.social.MessagesScreen
+import com.discordia.app.ui.tools.BotCommandsSection
+import com.discordia.app.ui.tools.ToolsViewModel
 import com.discordia.app.ui.social.unreadTotal
 import com.discordia.app.ui.workspace.ErrorToast
 import com.discordia.app.ui.workspace.ProfileCardDialog
@@ -93,9 +95,8 @@ import com.discordia.app.ui.workspace.WorkspaceScreen
 import com.discordia.app.ui.you.YouScreen
 
 /**
- * The one shell: Servers (the way into one, or the one you are in), Messages and You, over a
- * bar that goes while a conversation is open. Only the tab showing is composed, so its Back
- * handlers are the only ones registered; each keeps its saveable state while away.
+ * The one shell: Servers, Messages and You over a bar that goes while a conversation is open.
+ * Only the tab showing is composed, so only its Back handlers are registered.
  */
 @Composable
 fun AppShell(vm: AppViewModel, identity: Identity, session: Session?, onOpenSettings: () -> Unit) {
@@ -105,6 +106,7 @@ fun AppShell(vm: AppViewModel, identity: Identity, session: Session?, onOpenSett
     val calls: CallViewModel = viewModel(factory = AppViewModel.Factory)
     val appearance: AppearanceViewModel = viewModel(factory = AppViewModel.Factory)
     val profile: ProfileViewModel = viewModel(factory = AppViewModel.Factory)
+    val tools: ToolsViewModel = viewModel(factory = AppViewModel.Factory)
     val core = vm.core
     val dms by core.dms.collectAsStateWithLifecycle()
     val relays by vm.relays.collectAsStateWithLifecycle()
@@ -232,7 +234,14 @@ fun AppShell(vm: AppViewModel, identity: Identity, session: Session?, onOpenSett
                             }
                         },
                         onClose = core::closeProfile,
-                    )
+                    ) {
+                        // A guild's bot met in a DM keeps its commands while that guild's server is connected.
+                        val guildId = core.selection.collectAsStateWithLifecycle().value.guildId
+                        if (connected && guildId != null) {
+                            val commands by remember(guildId, shown.pubkey) { core.botCommands(guildId, shown.pubkey) }.collectAsStateWithLifecycle()
+                            commands?.let { set -> BotCommandsSection(set) { command -> tools.press(guildId, set, command) } }
+                        }
+                    }
                 }
                 toast?.let { message ->
                     ErrorToast(

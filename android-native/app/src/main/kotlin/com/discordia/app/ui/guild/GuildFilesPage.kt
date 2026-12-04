@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -48,9 +47,8 @@ import com.discordia.app.ui.components.SectionLabel
 import com.discordia.app.ui.components.TouchTarget
 
 /**
- * Files & retention: the largest uploads in megabytes (stored in kilobytes), how long files are
- * kept, and how long messages are. The limits go by their own call and retention with the draft;
- * the one save bar sends both.
+ * Files & retention: upload sizes in megabytes over the stored kilobytes, and both keep-for times.
+ * The limits go by their own call and retention with the draft; the one save bar sends both.
  */
 @Composable
 internal fun FilesPage(vm: GuildSettingsViewModel, settings: GuildSettings, draft: GuildSettingsDraft, info: TabInfo, onBack: () -> Unit) {
@@ -145,7 +143,7 @@ private fun ValueRow(
                 interactionSource = interaction,
                 decorationBox = { field ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
-                        Box(Modifier.width(64.dp), contentAlignment = Alignment.CenterEnd) {
+                        Box(Modifier.widthIn(min = 64.dp), contentAlignment = Alignment.CenterEnd) {
                             if (value.isEmpty() && placeholder != null) Text(placeholder, style = style, color = colors.textDim, maxLines = 1)
                             field()
                         }

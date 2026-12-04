@@ -1,5 +1,6 @@
 package com.discordia.app.ui.identity
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -66,22 +67,28 @@ internal fun StepPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Ember.colors
-    Column(Modifier.fillMaxSize()) {
-        PageHeader(title, onBack)
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // With little height (landscape, the keyboard up) a pinned bar would leave the fields no room.
+        val pinned = bottom != null && maxHeight >= 420.dp
+        Column(Modifier.fillMaxSize()) {
+            PageHeader(title, onBack)
             Column(
-                Modifier.widthIn(max = SetupWidth).fillMaxWidth().padding(start = 18.dp, top = 4.dp, end = 18.dp, bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-                content = content,
-            )
-        }
-        if (bottom != null) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.edge))
-            Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.widthIn(max = SetupWidth)) { bottom() }
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Column(
+                    Modifier.widthIn(max = SetupWidth).fillMaxWidth().padding(start = 18.dp, top = 4.dp, end = 18.dp, bottom = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    content()
+                    if (bottom != null && !pinned) bottom()
+                }
+            }
+            if (bottom != null && pinned) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(colors.edge))
+                Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.widthIn(max = SetupWidth)) { bottom() }
+                }
             }
         }
     }

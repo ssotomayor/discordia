@@ -240,6 +240,7 @@ fun CodeField(
             onValueChange = onValueChange,
             modifier = Modifier
                 .weight(1f)
+                .heightIn(min = TouchTarget)
                 .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier),
             readOnly = readOnly,
             textStyle = style,
@@ -249,7 +250,7 @@ fun CodeField(
             keyboardActions = keyboardActions,
             interactionSource = interaction,
             decorationBox = { field ->
-                Box(contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.heightIn(min = TouchTarget), contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty() && placeholder != null) {
                         Text(placeholder, color = colors.textDim, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -327,7 +328,7 @@ fun <T> SegmentedControl(
             Box(
                 Modifier
                     .then(if (fill) Modifier.weight(1f) else Modifier)
-                    .heightIn(min = 42.dp)
+                    .sizeIn(minWidth = TouchTarget, minHeight = TouchTarget)
                     .clip(RoundedCornerShape(9.dp))
                     .then(if (on) Modifier.background(colors.accentSoft) else Modifier)
                     .selectable(selected = on, role = Role.Tab) { onSelect(value) }

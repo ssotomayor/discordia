@@ -59,7 +59,7 @@ fun movedOrder(ids: List<String>, moved: String, target: String): List<String>? 
     return ids.toMutableList().apply { add(to, removeAt(from)) }
 }
 
-/** Move up and Move down on a touch screen, where the drag is pointer-only: the neighbour whose slot it takes. */
+/** Move up and Move down, for TalkBack and the role's page: the neighbour whose slot it takes. */
 fun moveTarget(ids: List<String>, id: String, up: Boolean): String? {
     val at = ids.indexOf(id)
     if (at < 0) return null

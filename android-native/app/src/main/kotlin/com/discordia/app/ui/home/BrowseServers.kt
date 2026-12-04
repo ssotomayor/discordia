@@ -50,6 +50,7 @@ import com.discordia.app.ui.components.ButtonTone
 import com.discordia.app.ui.components.DxIcons
 import com.discordia.app.ui.components.FieldShape
 import com.discordia.app.ui.components.GroupedList
+import com.discordia.app.ui.components.GroupedRow
 import com.discordia.app.ui.components.IconAction
 import com.discordia.app.ui.components.SectionLabel
 import com.discordia.app.ui.components.SegmentedControl
@@ -57,6 +58,8 @@ import com.discordia.app.ui.components.ToneButton
 import com.discordia.app.ui.components.dashedBorder
 
 private enum class BrowseView { List, Globe }
+
+private const val HOSTS_SHOWN = 6
 
 /** `BrowseTab`: every rendezvous's hosts as a list or on the globe, and the directories that did not answer. */
 @Composable
@@ -70,6 +73,7 @@ fun BrowseServers(vm: HomeViewModel, rendezvous: List<String>) {
     val pins = remember(list) { pinsOf(list) }
     val state = directoryState(answers, rendezvous.size)
     var view by rememberSaveable { mutableStateOf(BrowseView.List) }
+    var all by rememberSaveable { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -122,10 +126,17 @@ fun BrowseServers(vm: HomeViewModel, rendezvous: List<String>) {
             }
             DirectoryState.Listed -> when (view) {
                 BrowseView.List -> GroupedList(dividerInset = 62.dp) {
-                    for (host in list) {
+                    // A long directory must not bury what comes after it; the picked row stays in sight.
+                    val shown = if (all) list else list.take(HOSTS_SHOWN).let { top ->
+                        top + list.drop(HOSTS_SHOWN).filter { it.key == selected }
+                    }
+                    for (host in shown) {
                         key(host.key) {
                             HostRow(host, selected = host.key == selected, onPick = { vm.pick(host) }, onEnter = { vm.enter(host) })
                         }
+                    }
+                    if (list.size > shown.size) {
+                        GroupedRow(t("Show all {0}", list.size.toString()), icon = DxIcons.ChevronDown, minHeight = 52.dp, onClick = { all = true })
                     }
                 }
                 BrowseView.Globe -> {

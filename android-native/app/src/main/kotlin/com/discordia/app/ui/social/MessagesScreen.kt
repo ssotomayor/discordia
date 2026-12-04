@@ -88,8 +88,7 @@ import java.time.ZoneId
 private enum class ListView { Chats, Friends }
 
 /**
- * The Messages tab: the list or one conversation, with the call panel under either. DMs travel
- * over relays, not a server, so this is the same with or without a session. Back leaves the
+ * The Messages tab, the same with or without a session: DMs travel over relays. Back leaves the
  * conversation first (`SOCIAL_CHAT`), then the tab (`SCREEN`, in the shell).
  */
 @Composable
@@ -184,7 +183,6 @@ private fun MessagesList(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // A typed name only filters; a key that parses starts the conversation.
             val start = {
                 val typed = filter.trim()
                 if (typed.isNotEmpty()) {
@@ -278,7 +276,7 @@ private fun Friends(core: Core, filter: String, onOpen: () -> Unit) {
     val contacts by core.contacts.collectAsStateWithLifecycle()
     val me by core.activeIdentity.collectAsStateWithLifecycle()
     val shown = contacts.filter { it.pubkey != me?.pubkey && (filter.isBlank() || it.name.contains(filter.trim(), ignoreCase = true)) }
-    if (shown.isEmpty()) EmptyNote(t("No contacts yet."))
+    if (shown.isEmpty()) EmptyNote(if (filter.isBlank()) t("No contacts yet.") else t("Nobody by that name."))
     for (contact in shown) {
         key(contact.pubkey) {
             ContactRow(contact) {
@@ -311,7 +309,9 @@ private fun Chats(core: Core, filter: String, selected: String?, onOpen: () -> U
     val dms by core.dms.collectAsStateWithLifecycle()
     val shown = remember(dms, filter) { byRecency(dms).filter { matchesFilter(it, filter) } }
     val zone = remember { ZoneId.systemDefault() }
-    if (shown.isEmpty()) EmptyNote(t("No conversations yet. Paste someone's npub above — no server needed."))
+    if (shown.isEmpty()) {
+        EmptyNote(if (filter.isBlank() || dms.isEmpty()) t("No conversations yet. Paste someone's npub above — no server needed.") else t("Nobody by that name."))
+    }
     for (row in shown) {
         key(row.channelId) {
             ConversationRow(

@@ -35,6 +35,10 @@ class HomeViewModel(val core: Core, private val platform: Platform, private val 
     var formError by mutableStateOf(saved.get<String>(FORM_ERROR))
         private set
 
+    /** The failure showing is the typed code's, so its field is the one to mark. */
+    var codeRefused by mutableStateOf(false)
+        private set
+
     /** Null while the list loads. */
     var directory by mutableStateOf<List<DirectoryAnswer>?>(null)
         private set
@@ -50,6 +54,7 @@ class HomeViewModel(val core: Core, private val platform: Platform, private val 
     }
 
     fun editCode(value: String) {
+        codeRefused = false
         code = value
         saved[CODE] = value
     }
@@ -73,7 +78,7 @@ class HomeViewModel(val core: Core, private val platform: Platform, private val 
         if (joinBy("", code, rendezvous) != JoinBy.Code) return
         val typed = code.trim()
         val through = codeRendezvous(typed, picked, rendezvous)
-        launchConnect(lookup = through == null) { core.joinByCode(typed, through) }
+        launchConnect(lookup = through == null, typedCode = true) { core.joinByCode(typed, through) }
     }
 
     /** Advanced's address, straight to a gateway. */
@@ -95,12 +100,16 @@ class HomeViewModel(val core: Core, private val platform: Platform, private val 
 
     fun copy(text: String): Boolean = platform.copyText(text)
 
-    private fun launchConnect(lookup: Boolean = false, action: suspend () -> Result<Unit>) {
+    private fun launchConnect(lookup: Boolean = false, typedCode: Boolean = false, action: suspend () -> Result<Unit>) {
         if (lookingUp) return
         storeFormError(null)
+        codeRefused = false
         lookingUp = lookup
         viewModelScope.launch {
-            action().onFailure { storeFormError(it.message ?: it.toString()) }
+            action().onFailure {
+                codeRefused = typedCode
+                storeFormError(it.message ?: it.toString())
+            }
             lookingUp = false
         }
     }

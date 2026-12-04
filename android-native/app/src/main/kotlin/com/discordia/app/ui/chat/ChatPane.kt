@@ -610,7 +610,7 @@ private fun ChatSheet(window: ChatWindow, onPins: (() -> Unit)?, onSaved: () -> 
             GroupedRow(t("Saved messages"), icon = DxIcons.Bookmark, subtitle = t("Yours, from any channel"), minHeight = 60.dp, onClick = onSaved)
             if (onFiles != null) {
                 Box(Modifier.padding(horizontal = 14.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(colors.edge))
-                SectionLabel(t("Guild owner"), Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 2.dp))
+                SectionLabel(t("Guild settings"), Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 2.dp))
                 GroupedRow(
                     t("Files & retention"),
                     icon = DxIcons.Folder,
