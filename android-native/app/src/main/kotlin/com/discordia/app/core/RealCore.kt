@@ -413,6 +413,15 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
                     Log.w(TAG, "Update check failed: ${described(error)}")
                 }
             }
+            // The core only remembers who was last here: signing that key in is what starts the account and resumes its session.
+            try {
+                core.activeIdentity()?.let { core.signIn(it.pubkey) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not sign the last account in: ${described(error)}")
+                commandError = described(error)
+            }
             pulls.trySend(Unit)
             while (true) {
                 pulls.receive()
