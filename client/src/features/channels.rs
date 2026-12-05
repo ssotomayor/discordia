@@ -252,7 +252,6 @@ pub fn ChannelsColumn() -> Element {
                             } else {
                                 "text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-white/[0.03]"
                             };
-                            let g2 = gateway.clone();
                             let uname = dm_names.get(&dm.other_pubkey).cloned().unwrap_or_default();
                             let disc = discriminator(&dm.other_pubkey);
                             let peer = dm.other_pubkey.clone();
@@ -276,7 +275,7 @@ pub fn ChannelsColumn() -> Element {
                                         class: "dxf-dm-open flex-1 min-w-0 flex items-center gap-2 text-left",
                                         onclick: move |_| {
                                             dm_confirming.set(None);
-                                            select_dm(&mut state, &g2, cid);
+                                            select_dm(&mut state, cid);
                                         },
                                         crate::features::profiles::Avatar {
                                             pubkey: dm.other_pubkey.clone(),
@@ -2079,11 +2078,11 @@ pub(crate) fn select_text_channel(
 /// `select_text_channel` without turning a phone to the chat page.
 pub(crate) use crate::channel_selection::open_text_channel;
 
-fn select_dm(state: &mut Signal<AppState>, gateway: &GatewayTx, channel_id: Id) {
+fn select_dm(state: &mut Signal<AppState>, channel_id: Id) {
     if let Some(mut tab) = try_consume_context::<Signal<super::workspace::MobileTab>>() {
         tab.set(super::workspace::MobileTab::Chat);
     }
-    crate::channel_selection::open_dm(state, gateway, channel_id);
+    crate::channel_selection::open_dm(state, channel_id);
 }
 
 #[cfg(test)]

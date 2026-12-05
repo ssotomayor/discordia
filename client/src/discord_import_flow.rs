@@ -686,11 +686,11 @@ pub async fn run_import(
         gateway.send(ClientMessage::UpdateChannel {
             divider: None,
             channel_id: c.id,
-            name: c.name.clone(),
-            topic: c.topic.clone(),
-            read_only: p.read_only,
-            position: c.position,
-            slowmode_secs: p.slowmode_secs,
+            name: None,
+            topic: None,
+            read_only: Some(p.read_only),
+            position: None,
+            slowmode_secs: Some(p.slowmode_secs),
             markdown: None,
         });
         done += 1;

@@ -3480,7 +3480,8 @@ fn Composer(
     let gateway_typing = gateway.clone();
     let notify_typing = move || {
         let now = std::time::Instant::now();
-        let send = crate::chat_view::typing_due(*last_typing.peek(), now);
+        let send =
+            crate::chat_view::typing_due(&state.peek(), channel_id, *last_typing.peek(), now);
         if send {
             last_typing.set(Some(now));
             gateway_typing.send(ClientMessage::Typing { channel_id });

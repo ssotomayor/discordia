@@ -128,8 +128,16 @@ pub(crate) fn text_message(channel_id: Id, content: String, reply_to: Option<Id>
     }
 }
 
-/// A typing mark is sent at most every two seconds.
-pub(crate) fn typing_due(last: Option<std::time::Instant>, now: std::time::Instant) -> bool {
+/// A typing mark is sent at most every two seconds, and never for a DM (trap 7).
+pub(crate) fn typing_due(
+    s: &AppState,
+    channel_id: Id,
+    last: Option<std::time::Instant>,
+    now: std::time::Instant,
+) -> bool {
+    if s.dm_of(channel_id).is_some() {
+        return false;
+    }
     match last {
         Some(t) => now.duration_since(t).as_secs() >= 2,
         None => true,
@@ -339,6 +347,24 @@ pub(crate) fn jump_fetch(channel_id: Id, before_ms: i64) -> ClientMessage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dm_never_tells_the_gateway_it_is_typed_in() {
+        let mut s = AppState::empty();
+        let guild_channel = Id::new_v4();
+        let dm = crate::nostr::service::conversation_id(&"ab".repeat(32));
+        s.dms.push(crate::state::DmInfo {
+            channel_id: dm,
+            other_pubkey: "ab".repeat(32),
+        });
+        let now = std::time::Instant::now();
+        assert!(typing_due(&s, guild_channel, None, now));
+        assert!(!typing_due(&s, dm, None, now));
+        let recent = now - std::time::Duration::from_secs(1);
+        assert!(!typing_due(&s, guild_channel, Some(recent), now));
+        let earlier = now - std::time::Duration::from_secs(2);
+        assert!(typing_due(&s, guild_channel, Some(earlier), now));
+    }
 
     #[test]
     fn a_phone_dims_what_a_wider_screen_marks_and_a_failure_always_shows() {

@@ -3387,21 +3387,23 @@ pub enum ClientMessage {
         #[serde(default)]
         divider: DividerStyle,
     },
+    /// Changes only what it names: every `None` keeps the channel's current value,
+    /// so two edits in flight cannot undo each other.
     UpdateChannel {
         channel_id: Id,
-        /// `None` keeps the current style.
         #[serde(default)]
         divider: Option<DividerStyle>,
-        name: String,
+        #[serde(default)]
+        name: Option<String>,
+        /// `Some("")` clears the topic.
         #[serde(default)]
         topic: Option<String>,
         #[serde(default)]
-        read_only: bool,
+        read_only: Option<bool>,
         #[serde(default)]
-        position: u32,
+        position: Option<u32>,
         #[serde(default)]
-        slowmode_secs: u32,
-        /// `None` keeps the current setting.
+        slowmode_secs: Option<u32>,
         #[serde(default)]
         markdown: Option<bool>,
     },

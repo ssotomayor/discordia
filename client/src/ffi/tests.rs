@@ -1138,7 +1138,7 @@ fn an_operator_runs_channels_and_members_through_the_exported_core() {
     channel_until(&front, &gid, "the renamed channel", |list| {
         named(list, "lounge").is_some_and(|c| c.topic.as_deref() == Some("chat here"))
     });
-    // Each update carries the whole channel as this client last saw it.
+    // Each update carries only what it changes, so neither undoes the other.
     front.call(front.core.set_channel_read_only(lobby.clone(), true));
     channel_until(&front, &gid, "the read-only channel", |list| {
         named(list, "lounge").is_some_and(|c| c.read_only)

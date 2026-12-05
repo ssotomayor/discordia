@@ -32,7 +32,7 @@ impl Core {
         let channel = id(&channel_id)?;
         self.run(move |inner| async move {
             let mut state = inner.state()?;
-            crate::channel_selection::open_dm(&mut state, &inner.gateway_or_home(), channel);
+            crate::channel_selection::open_dm(&mut state, channel);
             Ok(())
         })
         .await

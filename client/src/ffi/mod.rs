@@ -568,7 +568,7 @@ impl Core {
         self.run(move |inner| async move {
             let (mut state, gateway) = (inner.state()?, inner.gateway_or_home());
             if state.peek().dm_of(channel).is_some() {
-                crate::channel_selection::open_dm(&mut state, &gateway, channel);
+                crate::channel_selection::open_dm(&mut state, channel);
             } else {
                 crate::channel_selection::open_text_channel(&mut state, &gateway, channel);
             }
@@ -749,7 +749,7 @@ impl Core {
             };
             let now = std::time::Instant::now();
             let last = inner.typing.borrow().get(&channel).copied();
-            if crate::chat_view::typing_due(last, now) {
+            if crate::chat_view::typing_due(&inner.state()?.peek(), channel, last, now) {
                 inner.typing.borrow_mut().insert(channel, now);
                 gateway.send(ClientMessage::Typing {
                     channel_id: channel,
