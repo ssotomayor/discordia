@@ -188,7 +188,7 @@ mod tests {
             options.encryption = Some(livekit::e2ee::E2eeOptions {
                 encryption_type: livekit::e2ee::EncryptionType::Gcm,
                 key_provider: livekit::e2ee::key_provider::KeyProvider::with_shared_key(
-                    livekit::e2ee::key_provider::KeyProviderOptions::default(),
+                    crate::e2ee::key_options(),
                     vec![9; crate::mediakey::KEY_LEN],
                 ),
             });

@@ -180,6 +180,7 @@ jobs:
         run: |
           cargo test -p discordia-server --lib livekit_bundle::tests -- --ignored --test-threads=1
           cargo test -p discordia --test live_sfu audio_red_survives_end_to_end_encryption -- --ignored --test-threads=1
+          cargo test -p discordia --test live_sfu a_rekeyed_talker_is_heard_again_once_the_listener_has_the_key -- --ignored --test-threads=1
           cargo test -p discordia --test live_sfu gateway_signaling_delivers_native_audio_without_rendezvous -- --ignored --test-threads=1
           cargo test -p discordia --test live_sfu bundled_sfu_preserves_screen_audio_source -- --ignored --test-threads=1
 
@@ -256,6 +257,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test -p discordia --test live_sfu audio_red_survives_end_to_end_encryption -- --ignored --test-threads=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test -p discordia --test live_sfu a_rekeyed_talker_is_heard_again_once_the_listener_has_the_key -- --ignored --test-threads=1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test -p discordia --test live_sfu gateway_signaling_delivers_native_audio_without_rendezvous -- --ignored --test-threads=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test -p discordia --test live_sfu bundled_sfu_preserves_screen_audio_source -- --ignored --test-threads=1
@@ -307,6 +310,7 @@ jobs:
         run: |
           cargo test -p discordia-server --lib livekit_bundle::tests -- --ignored --test-threads=1
           cargo test -p discordia --test live_sfu audio_red_survives_end_to_end_encryption -- --ignored --test-threads=1
+          cargo test -p discordia --test live_sfu a_rekeyed_talker_is_heard_again_once_the_listener_has_the_key -- --ignored --test-threads=1
           cargo test -p discordia --test live_sfu gateway_signaling_delivers_native_audio_without_rendezvous -- --ignored --test-threads=1
           cargo test -p discordia --test live_sfu bundled_sfu_preserves_screen_audio_source -- --ignored --test-threads=1
 
