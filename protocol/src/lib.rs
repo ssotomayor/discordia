@@ -2,6 +2,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+pub mod media;
 pub mod push;
 pub mod rendezvous;
 
@@ -14,6 +15,24 @@ pub const DEFAULT_GUILD_STICKER_BYTES: u64 = MAX_IMAGE_BYTES as u64;
 pub const MAX_STICKER_SIDE: u32 = 160;
 pub const MAX_GUILD_UPLOAD_BYTES: usize = 10_000_000;
 pub const MAX_GUILD_UPLOAD_DATA_LEN: usize = MAX_GUILD_UPLOAD_BYTES.div_ceil(3) * 4 + 128;
+/// `discordia_image_policy::MAX_OUTPUT_BYTES`, which the server asserts it equals.
+pub const MAX_CHAT_PREVIEW_BYTES: usize = 2 * 1024 * 1024;
+// A 10 MB original and its bounded base64 preview must fit in one SendMessage.
+pub const MAX_CHAT_IMAGE_PREVIEW_DATA_LEN: usize = MAX_CHAT_PREVIEW_BYTES.div_ceil(3) * 4 + 128;
+/// The largest gateway frame either side accepts.
+pub const MAX_FRAME_BYTES: usize =
+    MAX_GUILD_UPLOAD_DATA_LEN + MAX_CHAT_IMAGE_PREVIEW_DATA_LEN + 16_384;
+
+/// The gateway's refusals a client reads back by their exact words.
+pub mod gateway {
+    pub const RATE_LIMITED: &str = "rate limited: slow down";
+    /// What a client is told when the host stops the server under it, so it can
+    /// name the reason instead of "connection closed".
+    pub const HOST_STOPPED: &str = "the host stopped this server";
+    /// Every refusal of a login that retrying cannot change. A client stops
+    /// reconnecting on it instead of retrying forever.
+    pub const IDENTIFY_REJECTED: &str = "identify rejected";
+}
 
 // Self-hosted SFUs cannot revoke a cached join grant when a member is removed.
 pub const MEDIA_TOKEN_TTL: std::time::Duration = std::time::Duration::from_secs(10 * 60);

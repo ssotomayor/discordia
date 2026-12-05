@@ -15,11 +15,10 @@ const RESUME_PROBE: Duration = crate::protocol::GATEWAY_HEARTBEAT_INTERVAL;
 const SLEPT: &str = "the connection did not outlive the time in the background";
 const UNANSWERED: &str = "the host did not answer after the app returned";
 const QUEUED_FRAMES: usize = 128;
-const MAX_FRAME_BYTES: usize = discordia_server::gateway::MAX_FRAME_BYTES;
+const MAX_FRAME_BYTES: usize = crate::protocol::MAX_FRAME_BYTES;
 // A full image+preview send frame may be larger; keep room for one normal media
 // response alongside it without doubling the largest new frame's memory bound.
-const QUEUED_BYTES: usize =
-    MAX_FRAME_BYTES + discordia_server::protocol::MAX_GUILD_UPLOAD_DATA_LEN + 16_384;
+const QUEUED_BYTES: usize = MAX_FRAME_BYTES + crate::protocol::MAX_GUILD_UPLOAD_DATA_LEN + 16_384;
 
 const GOODBYE: Duration = Duration::from_millis(300);
 static OPEN: AtomicUsize = AtomicUsize::new(0);
@@ -536,7 +535,7 @@ mod tests {
         let raw =
             serde_json::to_string(&crate::protocol::ServerMessage::EmojiBlobs { blobs }).unwrap();
         assert!(raw.len() > 8 * 1024 * 1024);
-        assert!(raw.len() <= discordia_server::gateway::MAX_FRAME_BYTES);
+        assert!(raw.len() <= crate::protocol::MAX_FRAME_BYTES);
         let frame = Message::Text(raw);
         let next = Message::Text("following chat update".into());
         let sink = futures_util::sink::drain::<Message>();
@@ -559,7 +558,7 @@ mod tests {
     #[tokio::test]
     async fn queued_legal_frames_still_have_a_bounded_byte_budget() {
         let sink = futures_util::sink::drain::<Message>();
-        let normal_frame_bytes = discordia_server::protocol::MAX_GUILD_UPLOAD_DATA_LEN + 16_384;
+        let normal_frame_bytes = crate::protocol::MAX_GUILD_UPLOAD_DATA_LEN + 16_384;
         let reader = futures_util::stream::iter([
             Ok(Message::Binary(vec![0; MAX_FRAME_BYTES])),
             Ok(Message::Binary(vec![0; normal_frame_bytes])),

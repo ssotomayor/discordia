@@ -54,7 +54,7 @@ impl SentLately {
 /// The refusal with what was being sent when it came. Only the server's generic
 /// refusal: the others say what they were about, and one is translated by its exact text.
 pub(super) fn explain(message: String, sent: &str) -> String {
-    if message == discordia_server::gateway::RATE_LIMITED && !sent.is_empty() {
+    if message == crate::protocol::gateway::RATE_LIMITED && !sent.is_empty() {
         format!("{message} ({sent})")
     } else {
         message
@@ -103,7 +103,7 @@ mod tests {
 
     #[test]
     fn only_the_generic_refusal_is_explained() {
-        let generic = discordia_server::gateway::RATE_LIMITED.to_string();
+        let generic = crate::protocol::gateway::RATE_LIMITED.to_string();
         assert_eq!(
             explain(generic.clone(), "FetchEmoji ×61"),
             format!("{generic} (FetchEmoji ×61)")

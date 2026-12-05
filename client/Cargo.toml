@@ -56,7 +56,9 @@ discordia-protocol = { workspace = true }
 discordia-bot = { path = "../bot-sdk" }
 discordia-agent = { path = "../agent" }
 bs58 = { workspace = true }
-discordia-server = { workspace = true }
+# Only a self-host runs a server in-process; the native core never does (#450).
+discordia-server = { workspace = true, optional = true }
+discordia-gateway-common = { workspace = true }
 dioxus-grid-layout = { path = "../grid-layout", optional = true }
 
 serde = { workspace = true }
@@ -83,7 +85,8 @@ async-trait = { version = "=0.1.89", optional = true }
 [features]
 default = ["desktop"]
 ui = ["dep:dioxus", "dep:dioxus-grid-layout", "dep:rfd", "dep:arboard", "dep:webview2-com-sys", "dep:webkit2gtk", "dep:objc2-web-kit"]
-desktop = ["ui", "dioxus/desktop", "dep:dioxus-desktop"]
+desktop = ["ui", "dioxus/desktop", "dep:dioxus-desktop", "selfhost"]
+selfhost = ["dep:discordia-server"]
 devtools = ["ui", "dioxus/devtools", "dioxus-desktop?/devtools"]
 mobile = ["ui", "dioxus/mobile"]
 web = ["ui", "dioxus/web"]
@@ -164,6 +167,8 @@ coreaudio-sys = "0.2"
 ignored = ["libwebrtc", "webrtc-sys", "webrtc-sys-build", "livekit-common", "livekit-data-stream", "livekit-protocol", "livekit-datatrack"]
 
 [dev-dependencies]
+# Tests drive the core against an in-process server.
+discordia-server = { workspace = true }
 tempfile = "3"
 log = "0.4"
 rubato-legacy = { package = "rubato", version = "=0.16.2" }

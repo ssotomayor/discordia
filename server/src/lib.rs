@@ -18,7 +18,7 @@ pub mod server_settings;
 pub mod sfu_proxy;
 pub mod state;
 pub mod store;
-pub mod watchdog;
+pub use discordia_gateway_common::watchdog;
 
 pub use discordia_protocol as protocol;
 

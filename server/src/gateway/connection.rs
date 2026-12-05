@@ -3171,15 +3171,7 @@ where
     .await;
 }
 
-pub const RATE_LIMITED: &str = "rate limited: slow down";
-
-/// What a client is told when the host stops the server under it. Read back on
-/// the client side to name the reason instead of "connection closed".
-pub const HOST_STOPPED: &str = "the host stopped this server";
-
-/// Every refusal of a login that retrying cannot change. A client stops
-/// reconnecting on it instead of retrying forever.
-pub const IDENTIFY_REJECTED: &str = "identify rejected";
+pub use crate::protocol::gateway::{HOST_STOPPED, IDENTIFY_REJECTED, RATE_LIMITED};
 
 /// Resolves when the host has stopped the server — including when it already
 /// had before this socket subscribed, which `changed()` alone would sleep
@@ -3226,11 +3218,9 @@ const IDENTIFY_TIMEOUT: Duration = Duration::from_secs(10);
 /// Each attempt is a Schnorr verification, so an unbounded retry is CPU we hand
 /// to anyone who can open a socket.
 const MAX_IDENTIFY_ATTEMPTS: u32 = 5;
-// A 10 MB original and its bounded base64 preview must fit in one SendMessage.
-const MAX_CHAT_IMAGE_PREVIEW_DATA_LEN: usize =
-    discordia_image_policy::MAX_OUTPUT_BYTES.div_ceil(3) * 4 + 128;
-pub const MAX_FRAME_BYTES: usize =
-    crate::protocol::MAX_GUILD_UPLOAD_DATA_LEN + MAX_CHAT_IMAGE_PREVIEW_DATA_LEN + 16_384;
+pub use crate::protocol::MAX_FRAME_BYTES;
+const _: () =
+    assert!(crate::protocol::MAX_CHAT_PREVIEW_BYTES == discordia_image_policy::MAX_OUTPUT_BYTES);
 
 /// The socket enforces the cap and the handler enforces the image size, so a
 /// cap under it would kill the connection before anything could explain why.

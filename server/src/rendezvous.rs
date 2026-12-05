@@ -500,18 +500,7 @@ pub struct ControlStream {
     >,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum HostUpdate {
-    Lost {
-        error: String,
-    },
-    Restored {
-        shortcode: String,
-    },
-    /// Final: the key registered the name again elsewhere, so this host stops
-    /// re-registering rather than take it back and start a tug of war.
-    Superseded,
-}
+pub use discordia_gateway_common::host::HostUpdate;
 
 /// Everything a second registration needs; the frame is signed afresh each time.
 pub struct Registration {

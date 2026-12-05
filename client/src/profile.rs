@@ -65,7 +65,7 @@ fn reuse_server_picture(local: Option<String>, server: Option<&str>) -> Option<S
 
     // Reuploading an unchanged banner on every connection can exceed a mobile send deadline.
     if let (Some(data), Some(address)) = (local.as_deref(), server)
-        && discordia_server::media::is_image_address(address)
+        && crate::protocol::media::is_image_address(address)
         && let Some((hash, _)) = address
             .strip_prefix("media:")
             .and_then(|name| name.split_once('.'))

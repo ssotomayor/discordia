@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 
-pub use discordia_server::quic::Coordination;
-use discordia_server::quic::GATEWAY_ALPN;
+use crate::protocol::GATEWAY_ALPN;
+pub use discordia_gateway_common::Coordination;
 use iroh::endpoint::presets;
 use iroh::{Endpoint, EndpointAddr, EndpointId, SecretKey, TransportAddr};
 

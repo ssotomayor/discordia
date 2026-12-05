@@ -135,6 +135,7 @@ mod rawmic;
 #[cfg(feature = "ui")]
 #[cfg(test)]
 mod render_check;
+#[cfg(feature = "selfhost")]
 mod rendezvous;
 mod role_admin;
 mod route_reporting;

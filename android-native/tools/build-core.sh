@@ -40,7 +40,6 @@ export CC_aarch64_linux_android="${CC_aarch64_linux_android:-$bin/aarch64-linux-
 export CXX_aarch64_linux_android="${CXX_aarch64_linux_android:-$bin/aarch64-linux-android26-clang++}"
 export AR_aarch64_linux_android="${AR_aarch64_linux_android:-$bin/llvm-ar}"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="${CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER:-$bin/aarch64-linux-android26-clang}"
-export LIVEKIT_BUNDLE_SKIP=1
 
 cd "$root"
 flags=(-p discordia --no-default-features --features ffi --target "$target" --lib)

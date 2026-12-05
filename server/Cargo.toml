@@ -63,6 +63,7 @@ discordia-image-policy = { path = "../image-policy" }
 anyhow = "1"
 
 discordia-protocol = { workspace = true }
+discordia-gateway-common = { workspace = true }
 # NIP-44 seals a mention push under the key its phone registered.
 discordia-nostr = { path = "../nostr" }
 serde = { workspace = true }

@@ -1,25 +1,6 @@
 use std::net::IpAddr;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum GatewayRoute {
-    Ipv4,
-    Ipv6,
-    Relay,
-    Local,
-    Unknown,
-}
-
-impl GatewayRoute {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Ipv4 => "Direct · IPv4",
-            Self::Ipv6 => "Direct · IPv6",
-            Self::Relay => "Relay",
-            Self::Local => "Local / proxy",
-            Self::Unknown => "Unknown",
-        }
-    }
-}
+pub use discordia_gateway_common::host::{GatewayRoute, HostConnection};
 
 #[derive(Clone)]
 pub(crate) enum RouteSource {
@@ -46,12 +27,4 @@ impl RouteSource {
             ),
         }
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HostConnection {
-    pub id: u64,
-    pub pubkey: String,
-    pub name: String,
-    pub route: GatewayRoute,
 }
