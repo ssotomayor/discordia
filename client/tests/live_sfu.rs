@@ -1330,3 +1330,169 @@ async fn the_server_evicts_every_seat_a_person_holds_in_a_call() {
         .await;
     }
 }
+
+/// #466: after a member is removed, the call's lowest key mints a new key, sends it,
+/// and switches to it at once (`mediakey::rekey_after_removal`); everyone else gets it
+/// a round trip later and decrypts its frames as failures until then. Both ends here run
+/// what `e2ee::apply_key` runs: the new key on shared index 0, then `set_enabled(true)`.
+#[tokio::test]
+#[ignore = "starts the bundled SFU; verifies a mid-call rekey is heard again once the listener has the key"]
+async fn a_rekeyed_talker_is_heard_again_once_the_listener_has_the_key() {
+    let creds = discordia_server::livekit_bundle::Credentials {
+        key: env_or("LIVEKIT_API_KEY", "devkey"),
+        secret: env_or(
+            "LIVEKIT_API_SECRET",
+            "secret-must-be-at-least-32-chars-long",
+        ),
+    };
+    let data_dir = std::env::temp_dir().join(format!("discordia-rekey-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&data_dir).unwrap();
+    let _sfu = discordia_server::livekit_bundle::spawn_livekit(
+        discordia_server::livekit_bundle::Advertise::Mapped(std::net::IpAddr::V4(
+            std::net::Ipv4Addr::LOCALHOST,
+        )),
+        &creds,
+        &data_dir,
+    )
+    .await
+    .expect("start the bundled SFU");
+
+    // One round trip, and long enough to outlast any ratchet window.
+    for delay in [Duration::from_millis(150), Duration::from_secs(3)] {
+        let heard = rekey_round_trip(delay).await;
+        println!(
+            "rekey, listener {:>5} ms late: before {:.3}, during {:.3}, after {:.3} (band energy)",
+            delay.as_millis(),
+            heard.before,
+            heard.during,
+            heard.after
+        );
+        assert!(
+            heard.before > 0.80,
+            "the call never decoded: {:.3}",
+            heard.before
+        );
+        assert!(
+            heard.after > 0.80,
+            "the talker stayed unheard after the listener took the new key ({} ms late): {:.3}",
+            delay.as_millis(),
+            heard.after
+        );
+    }
+}
+
+struct Heard {
+    before: f32,
+    during: f32,
+    after: f32,
+}
+
+async fn rekey_round_trip(delay: Duration) -> Heard {
+    use futures_util::StreamExt as _;
+    use livekit::e2ee::key_provider::{KeyProvider, KeyProviderOptions};
+    use livekit::webrtc::audio_stream::native::NativeAudioStream;
+
+    const OLD: &[u8] = b"the-call-key-before-the-removal";
+    const NEW: &[u8] = b"the-key-the-rekey-minted-after";
+    let url = env_or("LIVEKIT_URL", "ws://127.0.0.1:7880");
+    let room_name = format!("voice-{}", uuid::Uuid::new_v4());
+    let options = |provider: &KeyProvider| {
+        let mut opts = RoomOptions::default();
+        opts.encryption = Some(livekit::e2ee::E2eeOptions {
+            encryption_type: livekit::e2ee::EncryptionType::Gcm,
+            key_provider: provider.clone(),
+        });
+        opts
+    };
+    // `e2ee::key_options`. With the default 16-step window the listener stayed silent for
+    // good even when the key came 150 ms late; it recovered only from a simultaneous switch.
+    let key_options = || KeyProviderOptions {
+        ratchet_window_size: 0,
+        failure_tolerance: -1,
+        ..KeyProviderOptions::default()
+    };
+    let talker_keys = KeyProvider::with_shared_key(key_options(), OLD.to_vec());
+    let listener_keys = KeyProvider::with_shared_key(key_options(), OLD.to_vec());
+
+    let (talker, _t_events) = Room::connect(
+        &url,
+        &token("talker", &room_name, true),
+        options(&talker_keys),
+    )
+    .await
+    .expect("talker connects");
+    let (listener, mut listener_events) = Room::connect(
+        &url,
+        &token("listener", &room_name, true),
+        options(&listener_keys),
+    )
+    .await
+    .expect("listener connects");
+
+    let source = NativeAudioSource::new(AudioSourceOptions::default(), SAMPLE_RATE, CHANNELS, 1000);
+    let track = LocalAudioTrack::create_audio_track("tone", RtcAudioSource::Native(source.clone()));
+    talker
+        .local_participant()
+        .publish_track(
+            LocalTrack::Audio(track),
+            TrackPublishOptions {
+                source: TrackSource::Microphone,
+                red: true,
+                dtx: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("publish the tone");
+    let feeder = spawn_tone(source, 0.0, AMPLITUDE, None);
+
+    let ev = wait_for(&mut listener_events, "listener", |ev| {
+        matches!(ev, RoomEvent::TrackSubscribed { .. })
+    })
+    .await;
+    let RoomEvent::TrackSubscribed { track, .. } = ev else {
+        unreachable!()
+    };
+    let RemoteTrack::Audio(audio) = track else {
+        panic!("expected an audio track")
+    };
+    let mut stream = NativeAudioStream::new(audio.rtc_track(), SAMPLE_RATE as i32, CHANNELS as i32);
+
+    let mut listen = async |span: Duration| {
+        let started = Instant::now();
+        let mut got: Vec<f32> = Vec::new();
+        while started.elapsed() < span {
+            match tokio::time::timeout(Duration::from_millis(500), stream.next()).await {
+                Ok(Some(f)) => got.extend(f.data.iter().map(|s| *s as f32 / i16::MAX as f32)),
+                Ok(None) => break,
+                Err(_) => {}
+            }
+        }
+        if got.len() < SAMPLE_RATE as usize / 4 {
+            0.0
+        } else {
+            band_energy(&got, TONE_HZ, 40.0)
+        }
+    };
+
+    listen(Duration::from_secs(1)).await;
+    let before = listen(Duration::from_secs(2)).await;
+
+    talker_keys.set_shared_key(NEW.to_vec(), 0);
+    talker.e2ee_manager().set_enabled(true);
+    let during = listen(delay).await;
+
+    listener_keys.set_shared_key(NEW.to_vec(), 0);
+    listener.e2ee_manager().set_enabled(true);
+    listen(Duration::from_secs(1)).await;
+    let after = listen(Duration::from_secs(3)).await;
+
+    feeder.stop().await;
+    listener.close().await.ok();
+    talker.close().await.ok();
+    Heard {
+        before,
+        during,
+        after,
+    }
+}

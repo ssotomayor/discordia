@@ -81,6 +81,16 @@ fn usable_key(raw: Option<String>) -> Option<String> {
 
 static ACTIVE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
+/// No ratchet window, as the webview's `ExternalE2EEKeyProvider` has none: a receiver that
+/// ratchets on frames it cannot decrypt yet stays deaf to that sender once the key arrives (#466).
+pub(crate) fn key_options() -> livekit::e2ee::key_provider::KeyProviderOptions {
+    livekit::e2ee::key_provider::KeyProviderOptions {
+        ratchet_window_size: 0,
+        failure_tolerance: -1,
+        ..Default::default()
+    }
+}
+
 fn provider() -> &'static livekit::e2ee::key_provider::KeyProvider {
     static PROVIDER: std::sync::OnceLock<livekit::e2ee::key_provider::KeyProvider> =
         std::sync::OnceLock::new();
@@ -88,7 +98,7 @@ fn provider() -> &'static livekit::e2ee::key_provider::KeyProvider {
         // `with_shared_key`, never `new`: `new` derives per-participant keys,
         // which the webview cannot match.
         livekit::e2ee::key_provider::KeyProvider::with_shared_key(
-            livekit::e2ee::key_provider::KeyProviderOptions::default(),
+            key_options(),
             vec![0u8; crate::mediakey::KEY_LEN],
         )
     })
@@ -352,6 +362,13 @@ mod tests {
                 "slot {slot} out of ring"
             );
         }
+    }
+
+    #[test]
+    fn the_provider_never_ratchets_a_key_it_cannot_use() {
+        let options = super::key_options();
+        assert_eq!(options.ratchet_window_size, 0);
+        assert_eq!(options.failure_tolerance, -1);
     }
 
     #[test]

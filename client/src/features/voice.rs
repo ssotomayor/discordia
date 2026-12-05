@@ -5333,7 +5333,7 @@ mod tests {
                 return RoomOptions::default();
             }
             let provider = livekit::e2ee::key_provider::KeyProvider::with_shared_key(
-                livekit::e2ee::key_provider::KeyProviderOptions::default(),
+                crate::e2ee::key_options(),
                 vec![7; crate::mediakey::KEY_LEN],
             );
             let mut options = RoomOptions::default();
