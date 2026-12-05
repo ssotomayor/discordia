@@ -3,7 +3,11 @@
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-use crate::version::Update;
+use crate::version::{CheckResult, Update};
+
+/// A phone's process outlives its start-up check by days: past this, coming back looks again.
+#[cfg(any(feature = "ffi", test))]
+pub(crate) const RECHECK_AFTER: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub enum Check {
@@ -68,11 +72,29 @@ impl State {
     }
 
     pub(crate) fn can_check(&self) -> bool {
-        self.check != Check::Searching
-            && matches!(
-                self.phase,
-                Phase::Offered | Phase::Failed(_) | Phase::Opened
-            )
+        self.check != Check::Searching && self.replaceable()
+    }
+
+    /// No download or install is under way: a newer release may take the offer's place.
+    fn replaceable(&self) -> bool {
+        matches!(
+            self.phase,
+            Phase::Offered | Phase::Failed(_) | Phase::Opened | Phase::Ready(_)
+        )
+    }
+
+    /// A check that failed is looked at again at once: the phone was likely offline at start.
+    #[cfg(any(feature = "ffi", test))]
+    pub(crate) fn check_is_stale(&self) -> bool {
+        matches!(self.check, Check::Failed(_))
+            || self
+                .checked
+                .is_none_or(|at| at.elapsed().map_or(true, |age| age >= RECHECK_AFTER))
+    }
+
+    /// The download found a later release than the one on offer and is fetching that.
+    pub(crate) fn superseded(&mut self, offer: Update) {
+        self.offer = Some(offer);
     }
 
     pub(crate) fn download_finished(&mut self, result: Option<Result<PathBuf, String>>) {
@@ -86,20 +108,24 @@ impl State {
         };
     }
 
-    pub(crate) fn checked(&mut self, result: Result<crate::version::CheckResult, String>) {
+    pub(crate) fn checked(&mut self, result: Result<CheckResult, String>) {
         self.checked = Some(SystemTime::now());
         match result {
-            Ok(crate::version::CheckResult::Available(offer)) => {
+            Ok(CheckResult::Available(offer)) => {
+                self.check = Check::Idle;
+                // An install that began during the check is held to the tag it was downloaded as.
+                if !self.replaceable() {
+                    return;
+                }
                 if self.offer.as_ref() != Some(&offer) {
                     self.dismissed = false;
                     self.phase = Phase::Offered;
                     self.install_error = None;
                 }
                 self.offer = Some(offer);
-                self.check = Check::Idle;
             }
-            Ok(crate::version::CheckResult::Current) => self.check = Check::Current,
-            Ok(crate::version::CheckResult::Local) => self.check = Check::Local,
+            Ok(CheckResult::Current) => self.check = Check::Current,
+            Ok(CheckResult::Local) => self.check = Check::Local,
             Err(message) => self.check = Check::Failed(message),
         }
     }
@@ -231,18 +257,34 @@ pub(crate) fn call_note(android: bool) -> &'static str {
     }
 }
 
-/// The verified download of `offer`, painting progress as the bar does; `None` when cancelled.
+/// What a download fetches: the release found just now, else the one on offer.
+pub(crate) fn newest_of(held: Update, found: Result<CheckResult, String>) -> Update {
+    match found {
+        Ok(CheckResult::Available(newer)) if newer.download.is_some() => newer,
+        _ => held,
+    }
+}
+
+/// The verified download of the newest release, painting progress as the bar does; `None`
+/// when cancelled. `offer` may be days old, so `superseded` hears a later one being fetched.
 pub(crate) async fn fetch(
-    offer: &Update,
-    download: &crate::version::Download,
+    offer: Update,
     cancelled: tokio::sync::oneshot::Receiver<()>,
+    mut superseded: impl FnMut(Update),
     mut paint: impl FnMut(u64, Option<u64>),
 ) -> Option<Result<PathBuf, String>> {
     let mut painted = 0;
-    download_or_cancel(
-        cancelled,
+    download_or_cancel(cancelled, async move {
+        let newest = newest_of(offer.clone(), crate::version::check_for_update().await);
+        if newest != offer {
+            superseded(newest.clone());
+        }
+        let download = newest
+            .download
+            .as_ref()
+            .ok_or("Update repository is unavailable.")?;
         super::fetch_verified(
-            &offer.tag,
+            &newest.tag,
             &download.asset,
             &download.asset_url,
             &download.signature_url,
@@ -252,8 +294,9 @@ pub(crate) async fn fetch(
                     paint(got, total);
                 }
             },
-        ),
-    )
+        )
+        .await
+    })
     .await
 }
 
@@ -340,18 +383,93 @@ mod tests {
     #[test]
     fn a_failed_check_keeps_the_offer_and_a_new_release_restores_the_banner() {
         let mut state = State::default();
-        state.checked(Ok(crate::version::CheckResult::Available(offer("v1"))));
+        state.checked(Ok(CheckResult::Available(offer("v1"))));
         state.dismissed = true;
         state.checked(Err("offline".into()));
         assert_eq!(state.offer, Some(offer("v1")));
         assert!(state.dismissed);
         assert!(state.checked.is_some());
         assert!(state.can_check());
-        state.checked(Ok(crate::version::CheckResult::Available(offer("v1"))));
+        state.checked(Ok(CheckResult::Available(offer("v1"))));
         assert!(state.dismissed);
-        state.checked(Ok(crate::version::CheckResult::Available(offer("v2"))));
+        state.checked(Ok(CheckResult::Available(offer("v2"))));
         assert!(!state.dismissed);
         assert_eq!(state.offer, Some(offer("v2")));
+    }
+
+    #[test]
+    fn a_download_fetches_the_release_published_since_the_offer_was_made() {
+        let available = |tag| Ok(CheckResult::Available(offer(tag)));
+        assert_eq!(newest_of(offer("v1"), available("v3")), offer("v3"));
+        assert_eq!(newest_of(offer("v1"), available("v1")), offer("v1"));
+        assert_eq!(newest_of(offer("v1"), Err("offline".into())), offer("v1"));
+        assert_eq!(
+            newest_of(offer("v1"), Ok(CheckResult::Current)),
+            offer("v1")
+        );
+        let unbuilt = Update {
+            download: None,
+            ..offer("v3")
+        };
+        assert_eq!(
+            newest_of(offer("v1"), Ok(CheckResult::Available(unbuilt))),
+            offer("v1"),
+            "a release still without this platform's file replaced one that has it"
+        );
+        let mut state = State {
+            offer: Some(offer("v1")),
+            phase: Phase::Downloading,
+            ..Default::default()
+        };
+        state.superseded(offer("v3"));
+        assert_eq!(state.offer, Some(offer("v3")));
+        assert_eq!(state.phase, Phase::Downloading);
+    }
+
+    #[test]
+    fn a_newer_release_replaces_a_waiting_download_but_never_a_running_install() {
+        let mut state = State {
+            offer: Some(offer("v1")),
+            phase: Phase::Ready("verified.apk".into()),
+            dismissed: true,
+            ..Default::default()
+        };
+        assert!(state.begin_check());
+        state.checked(Ok(CheckResult::Available(offer("v1"))));
+        assert_eq!(state.phase, Phase::Ready("verified.apk".into()));
+        assert!(state.begin_check());
+        state.checked(Ok(CheckResult::Available(offer("v2"))));
+        assert_eq!(state.phase, Phase::Offered);
+        assert_eq!(state.offer, Some(offer("v2")));
+        assert!(!state.dismissed);
+
+        state.phase = Phase::Ready("verified.apk".into());
+        assert!(state.begin_check());
+        for phase in [
+            Phase::Leaving("verified.apk".into()),
+            Phase::Installing,
+            Phase::Finished,
+        ] {
+            state.phase = phase.clone();
+            state.checked(Ok(CheckResult::Available(offer("v3"))));
+            assert_eq!(state.phase, phase);
+            assert_eq!(state.offer, Some(offer("v2")));
+            assert_eq!(state.check, Check::Idle);
+        }
+    }
+
+    #[test]
+    fn coming_back_checks_again_after_an_hour_or_a_failure() {
+        let mut state = State::default();
+        assert!(state.check_is_stale());
+        state.checked(Ok(CheckResult::Current));
+        assert!(!state.check_is_stale());
+        state.checked = SystemTime::now().checked_sub(RECHECK_AFTER);
+        assert!(state.check_is_stale());
+        state.checked(Err("offline".into()));
+        assert!(state.check_is_stale());
+        state.checked(Ok(CheckResult::Available(offer("v1"))));
+        assert!(!state.check_is_stale());
     }
 
     #[test]
@@ -374,15 +492,14 @@ mod tests {
     #[test]
     fn checks_distinguish_local_current_and_failure_and_wait_for_downloads() {
         let mut state = State::default();
-        state.checked(Ok(crate::version::CheckResult::Local));
+        state.checked(Ok(CheckResult::Local));
         assert_eq!(state.check, Check::Local);
-        state.checked(Ok(crate::version::CheckResult::Current));
+        state.checked(Ok(CheckResult::Current));
         assert_eq!(state.check, Check::Current);
         state.checked(Err("offline".into()));
         assert_eq!(state.check, Check::Failed("offline".into()));
         for phase in [
             Phase::Downloading,
-            Phase::Ready("verified".into()),
             Phase::Leaving("verified".into()),
             Phase::Installing,
             Phase::Finished,

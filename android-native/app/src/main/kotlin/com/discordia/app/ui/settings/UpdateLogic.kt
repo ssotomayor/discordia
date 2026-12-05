@@ -72,7 +72,8 @@ data class UpdateActions(
 
 /** `State::can_check`. */
 fun canCheck(state: UpdateState): Boolean =
-    state.check != UpdateCheck.Searching && (state.phase == UpdatePhase.Offered || state.phase == UpdatePhase.Failed)
+    state.check != UpdateCheck.Searching &&
+        (state.phase == UpdatePhase.Offered || state.phase == UpdatePhase.Failed || state.phase == UpdatePhase.Ready)
 
 fun updateActions(state: UpdateState): UpdateActions {
     val primary = when {

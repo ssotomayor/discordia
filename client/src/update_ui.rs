@@ -93,12 +93,13 @@ pub fn use_updates() -> Updates {
                     state.write().checked(result);
                 }
                 Command::Download(offer, cancelled) => {
-                    let Some(download) = offer.download.as_ref() else {
-                        continue;
-                    };
-                    let result = super::state::fetch(&offer, download, cancelled, |got, total| {
-                        state.write().progress = (got, total);
-                    })
+                    let mut held = state;
+                    let result = super::state::fetch(
+                        offer,
+                        cancelled,
+                        move |newer| held.write().superseded(newer),
+                        |got, total| state.write().progress = (got, total),
+                    )
                     .await;
                     cancellation.write().take();
                     state.write().download_finished(result);
