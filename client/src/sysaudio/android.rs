@@ -62,7 +62,6 @@ impl Drop for AndroidCapture {
     }
 }
 
-
 /// `onPlaybackAudio`'s body: false tells the reader to stop.
 pub(crate) fn playback_samples(env: JNIEnv<'_>, slot: jint, buffer: JShortArray<'_>) -> jboolean {
     let audio = SINK
@@ -117,7 +116,6 @@ fn report_error(slot: u32, message: String) {
         tracing::debug!("Android playback capture owner already stopped");
     }
 }
-
 
 pub(crate) fn playback_error(mut env: JNIEnv<'_>, slot: jint, message: JString<'_>) {
     let message = env
