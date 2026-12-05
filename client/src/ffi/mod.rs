@@ -11,6 +11,7 @@ mod camera_preview;
 mod capture;
 mod chat_tools;
 mod diagnostics;
+mod direct_transfer;
 mod discord_import;
 mod dms;
 mod events;
@@ -923,10 +924,28 @@ impl Core {
         F: FnOnce(Rc<Inner>) -> Fut + Send + 'static,
         Fut: Future<Output = Answer<R>> + 'static,
     {
+        self.run_request(false, work).await
+    }
+
+    async fn run_request<R, F, Fut>(&self, cancel_on_drop: bool, work: F) -> Answer<R>
+    where
+        R: Send + 'static,
+        F: FnOnce(Rc<Inner>) -> Fut + Send + 'static,
+        Fut: Future<Output = Answer<R>> + 'static,
+    {
         let (answer, answered) = oneshot::channel();
         let job: Job = Box::new(move |inner| {
             tokio::task::spawn_local(async move {
-                let _ = answer.send(work(inner).await);
+                let mut answer = answer;
+                if cancel_on_drop {
+                    tokio::select! {
+                        biased;
+                        () = answer.closed() => {}
+                        result = work(inner) => { let _ = answer.send(result); }
+                    }
+                } else {
+                    let _ = answer.send(work(inner).await);
+                }
             });
         });
         let posted = locked(&self.jobs)

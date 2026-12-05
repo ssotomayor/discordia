@@ -232,6 +232,10 @@ interface Core : SettingsCore, AppsCore {
      * Sends [text] with [attachment]. A picture's preview is made first, then the server shows its
      * row as `upload_pending`; a file returns once the server took it. A failure keeps the draft.
      */
+    suspend fun sendDirectFile(channelId: String): Result<Boolean> =
+        Result.failure(UnsupportedOperationException("Direct file transfer"))
+    suspend fun receiveDirectFile(messageId: String, name: String): Result<Boolean> =
+        Result.failure(UnsupportedOperationException("Direct file transfer"))
     suspend fun sendAttachment(
         channelId: String,
         text: String,

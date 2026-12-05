@@ -1,6 +1,14 @@
 use std::io::{self, SeekFrom};
 use std::time::Duration;
 
+#[cfg(any(
+    test,
+    any(
+        feature = "ffi",
+        all(feature = "ui", not(any(target_os = "android", target_os = "ios")))
+    )
+))]
+use iroh::{Endpoint, RelayMode, endpoint::presets};
 use iroh::{EndpointAddr, EndpointId, TransportAddr, endpoint::Connection};
 use serde::{Deserialize, Serialize};
 use tokio::{
@@ -9,6 +17,11 @@ use tokio::{
 };
 
 use crate::protocol::Id;
+#[cfg(any(
+    feature = "ffi",
+    all(feature = "ui", not(any(target_os = "android", target_os = "ios")))
+))]
+use crate::quic::ClosingEndpoint;
 
 const LEGACY_ALPN: &[u8] = b"discordia/dm-file/1";
 const ALPN: &[u8] = b"discordia/dm-file/2";
@@ -124,6 +137,96 @@ impl Offer {
         );
         Ok(self)
     }
+}
+
+#[cfg(any(
+    feature = "ffi",
+    all(feature = "ui", not(any(target_os = "android", target_os = "ios")))
+))]
+pub(crate) async fn endpoint(alpn: &[u8]) -> io::Result<ClosingEndpoint> {
+    Endpoint::builder(presets::Minimal)
+        .relay_mode(RelayMode::Default)
+        .alpns(vec![alpn.to_vec()])
+        .bind()
+        .await
+        .map(ClosingEndpoint::new)
+        .map_err(io::Error::other)
+}
+
+#[cfg(any(
+    feature = "ffi",
+    all(feature = "ui", not(any(target_os = "android", target_os = "ios")))
+))]
+pub(crate) async fn serve(
+    endpoint: &Endpoint,
+    offer: Offer,
+    source: &mut File,
+    mut progress: impl FnMut(u64),
+    mut waiting: impl FnMut(),
+) -> io::Result<()> {
+    let mut deadline = tokio::time::Instant::now() + Duration::from_secs(600);
+    loop {
+        let incoming = tokio::time::timeout_at(deadline, endpoint.accept())
+            .await?
+            .ok_or_else(|| io::Error::other("file transfer endpoint closed"))?;
+        let connection = match tokio::time::timeout_at(deadline, incoming).await? {
+            Ok(connection) => connection,
+            Err(error) => {
+                tracing::debug!(%error, "file transfer connection failed");
+                continue;
+            }
+        };
+        let mut authorized = false;
+        let result = send(&connection, offer, source, |bytes| {
+            authorized = true;
+            progress(bytes);
+        })
+        .await;
+        if authorized {
+            deadline = tokio::time::Instant::now() + Duration::from_secs(600);
+        }
+        match result {
+            Ok(()) => return Ok(()),
+            Err(error) if tokio::time::Instant::now() < deadline => {
+                waiting();
+                tracing::debug!(%error, "file transfer may be resumed");
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+#[cfg(any(
+    feature = "ffi",
+    all(feature = "ui", not(any(target_os = "android", target_os = "ios")))
+))]
+pub(crate) async fn receive_file(
+    invite: &Invitation,
+    file: &mut File,
+    progress: impl FnMut(u64),
+) -> io::Result<()> {
+    let length = file.metadata().await?.len();
+    let block = BLOCK_BYTES as u64;
+    if length < invite.offer.bytes && !length.is_multiple_of(block) {
+        file.set_len(length - length % block).await?;
+    }
+    let endpoint = endpoint(invite.offer.alpn()).await?;
+    let connection = tokio::time::timeout(
+        Duration::from_secs(20),
+        endpoint.connect(invite.endpoint.clone(), invite.offer.alpn()),
+    )
+    .await?
+    .map_err(io::Error::other)?;
+    let result = receive(
+        &connection,
+        invite.endpoint.id,
+        invite.offer,
+        file,
+        progress,
+    )
+    .await;
+    endpoint.close().await;
+    result
 }
 
 pub async fn send(
@@ -345,7 +448,6 @@ fn invalid(message: &'static str) -> io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use iroh::{Endpoint, RelayMode, endpoint::presets};
     use tokio::fs::{self, OpenOptions};
 
     #[test]

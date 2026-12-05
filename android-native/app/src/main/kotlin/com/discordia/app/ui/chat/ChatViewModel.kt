@@ -305,6 +305,44 @@ class ChatViewModel(
 
     fun pickFile(channelId: String) = pickAttachment(channelId, image = false)
 
+    var liveTransfer by mutableStateOf(false)
+        private set
+    private var directTransferJob: Job? = null
+    private val completedDirectFiles = mutableStateOf(setOf<String>())
+
+    fun directFileComplete(messageId: String): Boolean = messageId in completedDirectFiles.value
+
+    fun cancelDirectFile() {
+        directTransferJob?.cancel()
+    }
+
+    fun sendDirectFile(channelId: String) {
+        showPanel(null)
+        directTransfer { core.sendDirectFile(channelId) }
+    }
+
+    fun acceptDirectFile(row: MessageRow) {
+        val name = row.directFileName ?: return
+        if (directFileComplete(row.id)) return
+        directTransfer {
+            core.receiveDirectFile(row.id, name).onSuccess { saved ->
+                if (saved) completedDirectFiles.value += row.id
+            }
+        }
+    }
+
+    private fun directTransfer(work: suspend () -> Result<Boolean>) {
+        if (liveTransfer) return
+        liveTransfer = true
+        directTransferJob = viewModelScope.launch {
+            try {
+                work().onFailure { storeAttach(attach.copy(error = it.message)) }
+            } finally {
+                liveTransfer = false
+            }
+        }
+    }
+
     private fun pickAttachment(channelId: String, image: Boolean) {
         showPanel(null)
         if (!attach.canRead) return

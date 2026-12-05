@@ -90,6 +90,8 @@ class MappingTest {
         image = FfiImageRef("media:${"a".repeat(64)}.png", 640u, 480u, "p.png", false, false),
         attachment = null,
         dmImage = dmImage,
+        directFileName = null,
+        directFileCanAccept = false,
         call = call,
         card = FfiMessageCard.POLL,
         poll = null,

@@ -298,6 +298,10 @@ class AndroidPlatform(
     }
 
     override suspend fun pickDocument(extensions: List<String>): String? = documents.pick(extensions)
+    override suspend fun withDirectDocument(send: suspend (UInt, String) -> Unit): Boolean =
+        documents.withDirectDocument(send)
+    override suspend fun saveDirectDocument(name: String, path: String): Boolean =
+        documents.saveDirectDocument(name, path)
 
     override suspend fun saveDocument(name: String, bytes: ByteArray): Boolean = documents.save(name, bytes)
 
