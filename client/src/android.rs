@@ -265,6 +265,13 @@ pub struct BackgroundCall {
     slot: u32,
 }
 
+static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Whether a call holds the microphone, which is when the app holds Android's call audio.
+pub fn in_call() -> bool {
+    CALLS.load(std::sync::atomic::Ordering::Relaxed) > 0
+}
+
 impl BackgroundCall {
     pub async fn start() -> Result<Self, String> {
         let host = host().ok_or(NO_APP)?;
@@ -276,6 +283,7 @@ impl BackgroundCall {
         if !started {
             return Err("Android could not keep this call active in the background. Open the app and try again.".into());
         }
+        CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         crate::call_notifications::wake();
         Ok(guard)
     }
@@ -283,6 +291,7 @@ impl BackgroundCall {
 
 impl Drop for BackgroundCall {
     fn drop(&mut self) {
+        CALLS.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
         crate::call_notifications::wake();
         let stopped = host()
             .ok_or_else(|| NO_APP.to_string())

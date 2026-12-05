@@ -11,6 +11,9 @@ interface PlatformEvents {
     fun onNetworkChanged()
     fun onProcessEnding(restarting: Boolean)
     fun onCallAction(token: String, action: CallAction)
+
+    /** Android took a call's audio for a while (a phone call, an alarm), or gave it back. */
+    fun onAudioInterrupted(interrupted: Boolean)
     fun onPushPlatform(platform: PushPlatform)
 
     /** A notification's Reply or Mark as read while this account runs. */
@@ -75,6 +78,7 @@ object NoopPlatformEvents : PlatformEvents {
     override fun onNetworkChanged() = Unit
     override fun onProcessEnding(restarting: Boolean) = Unit
     override fun onCallAction(token: String, action: CallAction) = Unit
+    override fun onAudioInterrupted(interrupted: Boolean) = Unit
     override fun onPushPlatform(platform: PushPlatform) = Unit
     override fun onDmAction(action: DmAction) = Unit
     override fun handlePush(context: ColdContext, data: Map<String, String>, vault: ColdVault): PushAlert? = null

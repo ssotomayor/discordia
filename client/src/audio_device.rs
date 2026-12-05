@@ -1,3 +1,27 @@
+/// Android took the call's audio for a while (a phone call, an alarm): the mic sends
+/// silence and playback is muted until it gives it back. The person's own mute is untouched.
+static INTERRUPTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(feature = "ffi")]
+pub(crate) fn set_interrupted(on: bool) {
+    INTERRUPTED.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn interrupted() -> bool {
+    INTERRUPTED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// A call's streams, built inside, open as voice communication on Android while a call
+/// holds the microphone, so its route (Bluetooth, wired) and processing apply (#445).
+/// Outside a call, a mic test keeps the media route instead of the earpiece.
+pub(crate) fn voice_streams<T>(build: impl FnOnce() -> T) -> T {
+    #[cfg(all(target_os = "android", feature = "ffi"))]
+    if crate::android::in_call() {
+        return ndk::audio::with_voice_communication(build);
+    }
+    build()
+}
+
 use cpal::traits::DeviceTrait;
 use cpal::{ErrorKind, SampleFormat, SupportedStreamConfig, SupportedStreamConfigRange};
 

@@ -31,6 +31,7 @@ class CallService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var wakeLock: PowerManager.WakeLock? = null
     private var activeTypes = 0
+    private var callAudio: CallAudio? = null
     private val renewWakeLock = object : Runnable {
         override fun run() {
             wakeLock?.acquire(10 * 60 * 1000L)
@@ -152,6 +153,7 @@ class CallService : Service() {
                 startForeground(NOTIFICATION_ID, notification)
             }
             activeTypes = types
+            holdCallAudio(types and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE != 0)
             if (wakeLock == null) {
                 wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
                     .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "discordia:call-media")
@@ -176,8 +178,19 @@ class CallService : Service() {
         return types
     }
 
+    /** Android's call audio is held exactly while a call holds the microphone. */
+    private fun holdCallAudio(microphone: Boolean) {
+        if (microphone && callAudio == null) {
+            callAudio = CallAudio(this) { (application as DiscordiaApp).events }.also { it.start() }
+        } else if (!microphone) {
+            callAudio?.stop()
+            callAudio = null
+        }
+    }
+
     override fun onDestroy() {
         if (current?.get() === this) current = null
+        holdCallAudio(false)
         activeTypes = 0
         handler.removeCallbacks(renewWakeLock)
         wakeLock?.let { if (it.isHeld) it.release() }
