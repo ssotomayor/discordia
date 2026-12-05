@@ -129,10 +129,10 @@ impl Transfers {
     }
 }
 
-async fn endpoint() -> io::Result<ClosingEndpoint> {
+async fn endpoint(alpn: &[u8]) -> io::Result<ClosingEndpoint> {
     Endpoint::builder(presets::Minimal)
         .relay_mode(RelayMode::Default)
-        .alpns(vec![dm_transfer::ALPN.to_vec()])
+        .alpns(vec![alpn.to_vec()])
         .bind()
         .await
         .map(ClosingEndpoint::new)
@@ -160,7 +160,13 @@ fn safe_name(name: &std::ffi::OsStr) -> String {
     }
 }
 
-pub(super) fn pick(transfers: Transfers, channel: Id, nostr: NostrTx, mut state: Signal<AppState>) {
+pub(super) fn pick(
+    transfers: Transfers,
+    channel: Id,
+    nostr: NostrTx,
+    mut state: Signal<AppState>,
+    legacy: bool,
+) {
     let peer = state
         .peek()
         .dm_of(channel)
@@ -194,10 +200,16 @@ pub(super) fn pick(transfers: Transfers, channel: Id, nostr: NostrTx, mut state:
             "Preparing transfer…",
             async move {
                 let mut source = File::open(&*path).await.map_err(|e| e.to_string())?;
-                let offer = Offer::from_file(id, &mut source)
+                let mut offer = Offer::from_file(id, &source)
                     .await
                     .map_err(|e| e.to_string())?;
-                let endpoint = endpoint().await.map_err(|e| e.to_string())?;
+                if legacy {
+                    offer = offer
+                        .for_legacy_client(&mut source)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                }
+                let endpoint = endpoint(offer.alpn()).await.map_err(|e| e.to_string())?;
                 if tokio::time::timeout(Duration::from_secs(3), endpoint.online())
                     .await
                     .is_err()
@@ -381,10 +393,10 @@ async fn download(
         .write(true)
         .open(&part)
         .await?;
-    let endpoint = endpoint().await?;
+    let endpoint = endpoint(invite.offer.alpn()).await?;
     let connection = tokio::time::timeout(
         Duration::from_secs(20),
-        endpoint.connect(invite.endpoint.clone(), dm_transfer::ALPN),
+        endpoint.connect(invite.endpoint.clone(), invite.offer.alpn()),
     )
     .await?
     .map_err(io::Error::other)?;

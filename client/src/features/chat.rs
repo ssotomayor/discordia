@@ -3233,14 +3233,21 @@ fn Composer(
     let is_dm = state.read().dm_of(channel_id).is_some();
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let direct_menu = direct_transfers.filter(|_| is_dm).map(|transfers| rsx! {
-        button {
-            r#type: "button",
-            class: "w-full px-2 min-h-8 rounded text-left text-[var(--text-muted)] hover:bg-white/[0.04]",
-            onclick: move |_| {
-                show_attach.set(false);
-                super::dm_transfer::pick(transfers, channel_id, direct_nostr.clone(), state);
-            },
-            {crate::i18n::text("Transfer file live", &[])}
+        for (legacy, label) in [(false, "Transfer file live"), (true, "Transfer to an older version")] {
+            {
+                let nostr = direct_nostr.clone();
+                rsx! {
+                    button {
+                        r#type: "button",
+                        class: "w-full px-2 min-h-8 rounded text-left text-[var(--text-muted)] hover:bg-white/[0.04]",
+                        onclick: move |_| {
+                            show_attach.set(false);
+                            super::dm_transfer::pick(transfers, channel_id, nostr.clone(), state, legacy);
+                        },
+                        {crate::i18n::text(label, &[])}
+                    }
+                }
+            }
         }
     });
     #[cfg(any(target_os = "android", target_os = "ios"))]
