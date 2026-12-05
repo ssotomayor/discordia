@@ -93,7 +93,8 @@ class Updater(
         }
         val file = File(path).canonicalFile
         require(UpdateRules.validFile(file, File(context.noBackupFilesDir, "discordia/updates"))) { "Invalid Android update file." }
-        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else signaturesFlag()
+        // Android 9 and 10 read an archive's certificates only for GET_SIGNATURES: alone, the newer flag answers none.
+        val flags = signaturesFlag() or if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else 0
         val installed = packageInfo(context.packageName, flags)
         val update = archiveInfo(file.path, flags) ?: error("Invalid Android update package.")
         require(update.packageName == context.packageName) { "The update belongs to another app." }
@@ -185,7 +186,7 @@ class Updater(
 
     @Suppress("DEPRECATION")
     private fun certificates(info: PackageInfo): Set<String> =
-        (if (Build.VERSION.SDK_INT >= 28) info.signingInfo?.apkContentsSigners else info.signatures)
+        ((if (Build.VERSION.SDK_INT >= 28) info.signingInfo?.apkContentsSigners else null) ?: info.signatures)
             ?.map { it.toCharsString() }?.toSet() ?: emptySet()
 
     companion object {

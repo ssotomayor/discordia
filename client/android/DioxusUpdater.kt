@@ -46,7 +46,8 @@ class DioxusUpdater(private val activity: Activity, private val canInstall: () -
                 }
                 val pm = activity.packageManager
                 @Suppress("DEPRECATION")
-                val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+                // Android 9 and 10 read an archive's certificates only for GET_SIGNATURES: alone, the newer flag answers none.
+                val flags = PackageManager.GET_SIGNATURES or if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else 0
                 val installed = pm.getPackageInfo(activity.packageName, flags)
                 val update = pm.getPackageArchiveInfo(file.path, flags) ?: error("Invalid Android update package.")
                 require(update.packageName == activity.packageName) { "The update belongs to another app." }
@@ -170,6 +171,6 @@ class DioxusUpdater(private val activity: Activity, private val canInstall: () -
 
     @Suppress("DEPRECATION")
     private fun certificates(info: PackageInfo): Set<String> =
-        (if (Build.VERSION.SDK_INT >= 28) info.signingInfo?.apkContentsSigners else info.signatures)
+        ((if (Build.VERSION.SDK_INT >= 28) info.signingInfo?.apkContentsSigners else null) ?: info.signatures)
             ?.map { it.toCharsString() }?.toSet() ?: emptySet()
 }

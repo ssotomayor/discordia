@@ -30,9 +30,10 @@ class UpdateLogicTest {
     /** `checks_distinguish_local_current_and_failure_and_wait_for_downloads`. */
     @Test
     fun checksWaitForDownloadsAndInstalls() {
-        for (phase in listOf(UpdatePhase.Downloading, UpdatePhase.Ready, UpdatePhase.Leaving, UpdatePhase.Installing, UpdatePhase.Finished)) {
+        for (phase in listOf(UpdatePhase.Downloading, UpdatePhase.Leaving, UpdatePhase.Installing, UpdatePhase.Finished)) {
             assertFalse(phase.name, canCheck(offered.copy(phase = phase)))
         }
+        assertTrue(canCheck(offered.copy(phase = UpdatePhase.Ready)))
         assertFalse(canCheck(offered.copy(check = UpdateCheck.Searching)))
         assertTrue(canCheck(offered.copy(phase = UpdatePhase.Failed)))
         assertTrue(canCheck(UpdateState()))

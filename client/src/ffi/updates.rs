@@ -10,12 +10,25 @@ pub(super) struct Updater {
     _owner: StoreOwner,
     cancel: Option<oneshot::Sender<()>>,
     heard: tokio::task::JoinHandle<()>,
+    resumed: tokio::task::JoinHandle<()>,
 }
 
 impl Drop for Updater {
     fn drop(&mut self) {
         self.heard.abort();
+        self.resumed.abort();
     }
+}
+
+fn check(mut state: Store<State>) {
+    if !state.peek().can_check() {
+        return;
+    }
+    state.write().begin_check();
+    tokio::task::spawn_local(async move {
+        let result = crate::version::check_for_update().await;
+        state.write().checked(result);
+    });
 }
 
 pub(super) type UpdaterSlot = RefCell<Option<Updater>>;
@@ -91,15 +104,7 @@ impl Core {
     /// As the app does once at start and the panel's button: a check already under way is left alone.
     pub async fn check_for_update(&self) -> Answer<()> {
         self.run(|inner| async move {
-            let mut state = inner.updater();
-            if !state.peek().can_check() {
-                return Ok(());
-            }
-            state.write().begin_check();
-            tokio::task::spawn_local(async move {
-                let result = crate::version::check_for_update().await;
-                state.write().checked(result);
-            });
+            check(inner.updater());
             Ok(())
         })
         .await
@@ -118,14 +123,14 @@ impl Core {
             state.write().start_download();
             let weak = Rc::downgrade(&inner);
             tokio::task::spawn_local(async move {
-                let Some(download) = offer.download.as_ref() else {
-                    return;
-                };
-                let result =
-                    crate::update::state::fetch(&offer, download, cancelled, |got, total| {
-                        state.write().progress = (got, total);
-                    })
-                    .await;
+                let mut held = state;
+                let result = crate::update::state::fetch(
+                    offer,
+                    cancelled,
+                    move |newer| held.write().superseded(newer),
+                    |got, total| state.write().progress = (got, total),
+                )
+                .await;
                 if let Some(inner) = weak.upgrade()
                     && let Some(updater) = inner.updates.borrow_mut().as_mut()
                 {
@@ -224,11 +229,20 @@ impl Inner {
                 listener.changed();
             }
         });
+        let mut resumes = crate::wakeups::resumes();
+        let resumed = tokio::task::spawn_local(async move {
+            while resumes.changed().await.is_ok() {
+                if state.peek().check_is_stale() {
+                    check(state);
+                }
+            }
+        });
         *self.updates.borrow_mut() = Some(Updater {
             state,
             _owner: owner,
             cancel: None,
             heard,
+            resumed,
         });
         state
     }
