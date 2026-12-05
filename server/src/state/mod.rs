@@ -2814,11 +2814,11 @@ impl AppState {
     pub async fn update_channel(
         &self,
         channel_id: Id,
-        name: &str,
+        name: Option<&str>,
         topic: Option<String>,
-        read_only: bool,
-        position: u32,
-        slowmode_secs: u32,
+        read_only: Option<bool>,
+        position: Option<u32>,
+        slowmode_secs: Option<u32>,
         divider: Option<crate::protocol::DividerStyle>,
         markdown: Option<bool>,
         by_pubkey: &str,
@@ -2828,21 +2828,30 @@ impl AppState {
             .channel_guild(channel_id)
             .ok_or_else(|| "unknown channel".to_string())?;
         self.require_permission(guild_id, by_pubkey, Permission::ManageChannels)?;
-        let name = sanitize_channel_name(name)?;
+        let name = name.map(sanitize_channel_name).transpose()?;
         let updated = {
             let mut channel = self
                 .channels
                 .get(&channel_id)
                 .map(|v| v.clone())
                 .ok_or_else(|| "unknown channel".to_string())?;
-            channel.name = name;
-            channel.topic = topic
-                .map(|t| crate::protocol::sanitize_line(&t, 120))
-                .filter(|t| !t.is_empty());
-            channel.read_only =
-                read_only && matches!(channel.kind, crate::protocol::ChannelKind::Text);
-            channel.slowmode_secs = slowmode_secs.min(21_600);
-            channel.position = position;
+            if let Some(name) = name {
+                channel.name = name;
+            }
+            if let Some(topic) = topic {
+                channel.topic =
+                    Some(crate::protocol::sanitize_line(&topic, 120)).filter(|t| !t.is_empty());
+            }
+            if let Some(on) = read_only {
+                channel.read_only =
+                    on && matches!(channel.kind, crate::protocol::ChannelKind::Text);
+            }
+            if let Some(secs) = slowmode_secs {
+                channel.slowmode_secs = secs.min(21_600);
+            }
+            if let Some(position) = position {
+                channel.position = position;
+            }
             if let Some(on) = markdown {
                 channel.markdown = on && channel.kind == crate::protocol::ChannelKind::Text;
             }

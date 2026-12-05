@@ -131,22 +131,13 @@ pub(crate) fn open_text_channel(state: &mut Store<AppState>, gateway: &GatewayTx
     }
 }
 
-pub(crate) fn open_dm(state: &mut Store<AppState>, gateway: &GatewayTx, channel_id: Id) {
-    let needs_fetch = {
-        let mut s = state.write();
-        s.dm_mode = true;
-        s.selected_channel = Some(channel_id);
-        s.request_composer_focus(channel_id);
-        s.mark_dm_read(channel_id);
-        !s.messages.contains_key(&channel_id)
-    };
-    if needs_fetch {
-        gateway.send(ClientMessage::FetchMessages {
-            channel_id,
-            limit: 50,
-            before_ms: None,
-        });
-    }
+/// DM history comes from the Nostr service, never the gateway (trap 7).
+pub(crate) fn open_dm(state: &mut Store<AppState>, channel_id: Id) {
+    let mut s = state.write();
+    s.dm_mode = true;
+    s.selected_channel = Some(channel_id);
+    s.request_composer_focus(channel_id);
+    s.mark_dm_read(channel_id);
 }
 
 #[cfg(feature = "ui")]

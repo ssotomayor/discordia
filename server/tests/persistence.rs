@@ -601,11 +601,11 @@ async fn a_markdown_channel_keeps_the_setting_and_only_text_takes_it() {
                     .send(&ClientMessage::UpdateChannel {
                         channel_id: c.id,
                         divider: None,
-                        name: name.into(),
+                        name: Some(name.into()),
                         topic: None,
-                        read_only: false,
-                        position: c.position,
-                        slowmode_secs: 0,
+                        read_only: Some(false),
+                        position: None,
+                        slowmode_secs: Some(0),
                         markdown,
                     })
                     .await

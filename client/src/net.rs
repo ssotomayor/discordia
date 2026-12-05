@@ -1454,6 +1454,17 @@ fn media_address(raw: &str) -> Option<String> {
     raw.strip_prefix("media:").map(str::to_string)
 }
 
+/// A guild emoji's picture as the bare blob name every cache and `FetchEmoji` key on.
+/// Older servers stored some as the `media:` sentinel, which cached the blob twice.
+fn bare_emoji(mut emojis: Vec<crate::protocol::GuildEmoji>) -> Vec<crate::protocol::GuildEmoji> {
+    for e in &mut emojis {
+        if let Some(name) = e.image.strip_prefix("media:") {
+            e.image = name.to_string();
+        }
+    }
+    emojis
+}
+
 /// Asked-for and not yet answered counts as in flight for this long; after
 /// it the address is asked for again. Covers a throttled request, an answer
 /// the server cut for size, and a frame lost to a reconnect.
@@ -1626,7 +1637,7 @@ fn apply_ready(
     s.guild_emojis = {
         let mut map: std::collections::HashMap<Id, Vec<crate::protocol::GuildEmoji>> =
             std::collections::HashMap::new();
-        for e in emojis {
+        for e in bare_emoji(emojis) {
             map.entry(e.guild_id).or_default().push(e);
         }
         map
@@ -1839,7 +1850,7 @@ pub(crate) fn apply(
                 s.guilds.push(guild);
             }
             s.roles.insert(gid, by_position(roles));
-            s.guild_emojis.insert(gid, emojis);
+            s.guild_emojis.insert(gid, bare_emoji(emojis));
             s.guild_sounds.insert(gid, sounds);
             resolve_media(&mut s, tx);
             s.voice_states.retain(|v| v.guild_id != gid);
@@ -2129,7 +2140,7 @@ pub(crate) fn apply(
             s.roles.insert(guild_id, by_position(roles));
         }
         ServerMessage::GuildEmojis { guild_id, emojis } => {
-            s.guild_emojis.insert(guild_id, emojis);
+            s.guild_emojis.insert(guild_id, bare_emoji(emojis));
             resolve_media(&mut s, tx);
         }
         ServerMessage::GuildSounds { guild_id, sounds } => {
@@ -2676,6 +2687,24 @@ fn should_play_peer_join(
 #[cfg(all(test, feature = "ui"))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_guild_emoji_is_keyed_by_its_bare_blob_name() {
+        let name = format!("{}.png", "a".repeat(64));
+        let emoji = |image: String| crate::protocol::GuildEmoji {
+            id: Id::new_v4(),
+            guild_id: Id::new_v4(),
+            shortcode: "wave".into(),
+            image,
+            added_by: String::new(),
+            created_ms: 0,
+        };
+        let bare = bare_emoji(vec![emoji(format!("media:{name}")), emoji(name.clone())]);
+        assert!(
+            bare.iter().all(|e| e.image == name),
+            "one key per blob: {bare:?}"
+        );
+    }
     use crate::render_check::Checked;
     use dioxus::prelude::*;
 

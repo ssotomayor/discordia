@@ -1165,11 +1165,11 @@ async fn channel_crud_gated_and_broadcast() {
         .send(&ClientMessage::UpdateChannel {
             divider: None,
             channel_id: created.id,
-            name: "news".into(),
-            topic: created.topic.clone(),
-            read_only: true,
-            position: created.position,
-            slowmode_secs: 0,
+            name: Some("news".into()),
+            topic: None,
+            read_only: Some(true),
+            position: None,
+            slowmode_secs: Some(0),
             markdown: None,
         })
         .await
@@ -1250,11 +1250,11 @@ async fn dividers_keep_their_style_and_take_no_messages() {
             .send(&ClientMessage::UpdateChannel {
                 divider: style,
                 channel_id: divider.id,
-                name: "games".into(),
+                name: Some("games".into()),
                 topic: None,
-                read_only: false,
-                position: divider.position,
-                slowmode_secs: 0,
+                read_only: Some(false),
+                position: None,
+                slowmode_secs: Some(0),
                 markdown: None,
             })
             .await
@@ -1305,11 +1305,11 @@ async fn read_only_channel_gates_posting() {
         .send(&ClientMessage::UpdateChannel {
             divider: None,
             channel_id: text_channel,
-            name: "general".into(),
+            name: Some("general".into()),
             topic: None,
-            read_only: true,
-            position: 0,
-            slowmode_secs: 0,
+            read_only: Some(true),
+            position: None,
+            slowmode_secs: Some(0),
             markdown: None,
         })
         .await
@@ -2146,11 +2146,11 @@ async fn slowmode_throttles_posting() {
         .send(&ClientMessage::UpdateChannel {
             divider: None,
             channel_id: text,
-            name: "general".into(),
+            name: Some("general".into()),
             topic: None,
-            read_only: false,
-            position: 0,
-            slowmode_secs: 30,
+            read_only: Some(false),
+            position: None,
+            slowmode_secs: Some(30),
             markdown: None,
         })
         .await
@@ -2380,11 +2380,11 @@ async fn a_rate_limited_channel_update_is_refused_out_loud() {
             .send(&ClientMessage::UpdateChannel {
                 divider: None,
                 channel_id: text,
-                name: format!("general-{i}"),
+                name: Some(format!("general-{i}")),
                 topic: None,
-                read_only: false,
-                position: 0,
-                slowmode_secs: 0,
+                read_only: Some(false),
+                position: None,
+                slowmode_secs: Some(0),
                 markdown: None,
             })
             .await
@@ -2537,6 +2537,94 @@ async fn fetching_an_invite_replaces_a_dead_one() {
 }
 
 #[tokio::test]
+async fn two_edits_in_flight_keep_each_other() {
+    let (url, handle) = spawn_gateway().await;
+    let owner_id = BotIdentity::generate();
+    let (mut owner, _) = connect_user(&url, &owner_id, "Owner").await;
+    let (_guild_id, channel) = create_guild(&mut owner, "Patched").await;
+
+    // Sent back to back, as from a client that has not seen the first echo yet.
+    for update in [
+        ClientMessage::UpdateChannel {
+            divider: None,
+            channel_id: channel,
+            name: Some("lounge".into()),
+            topic: None,
+            read_only: None,
+            position: None,
+            slowmode_secs: None,
+            markdown: None,
+        },
+        ClientMessage::UpdateChannel {
+            divider: None,
+            channel_id: channel,
+            name: None,
+            topic: Some("chat here".into()),
+            read_only: None,
+            position: None,
+            slowmode_secs: None,
+            markdown: None,
+        },
+        ClientMessage::UpdateChannel {
+            divider: None,
+            channel_id: channel,
+            name: None,
+            topic: None,
+            read_only: Some(true),
+            position: None,
+            slowmode_secs: None,
+            markdown: None,
+        },
+    ] {
+        owner.send(&update).await.unwrap();
+    }
+
+    let mut seen = 0;
+    let last = loop {
+        if let ServerMessage::ChannelUpdate(c) = next_timeout(&mut owner).await
+            && c.id == channel
+        {
+            seen += 1;
+            if seen == 3 {
+                break c;
+            }
+        }
+    };
+    assert_eq!(last.name, "lounge", "the topic edit kept the rename");
+    assert_eq!(
+        last.topic.as_deref(),
+        Some("chat here"),
+        "the toggle kept the topic"
+    );
+    assert!(last.read_only);
+
+    owner
+        .send(&ClientMessage::UpdateChannel {
+            divider: None,
+            channel_id: channel,
+            name: None,
+            topic: Some(String::new()),
+            read_only: None,
+            position: None,
+            slowmode_secs: None,
+            markdown: None,
+        })
+        .await
+        .unwrap();
+    let cleared = loop {
+        if let ServerMessage::ChannelUpdate(c) = next_timeout(&mut owner).await
+            && c.id == channel
+        {
+            break c;
+        }
+    };
+    assert_eq!(cleared.topic, None, "an empty topic clears it");
+    assert_eq!(cleared.name, "lounge");
+
+    handle.abort();
+}
+
+#[tokio::test]
 async fn a_reorder_does_not_overwrite_a_concurrent_edit() {
     let (url, handle) = spawn_gateway().await;
 
@@ -2564,11 +2652,11 @@ async fn a_reorder_does_not_overwrite_a_concurrent_edit() {
         .send(&ClientMessage::UpdateChannel {
             divider: None,
             channel_id: first,
-            name: "general".into(),
+            name: Some("general".into()),
             topic: Some("the topic somebody just wrote".into()),
-            read_only: false,
-            position: 0,
-            slowmode_secs: 0,
+            read_only: Some(false),
+            position: None,
+            slowmode_secs: Some(0),
             markdown: None,
         })
         .await

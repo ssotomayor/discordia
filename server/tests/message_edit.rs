@@ -171,11 +171,11 @@ async fn nobody_else_edits_it_and_a_refusal_puts_the_text_back() {
         .send(&ClientMessage::UpdateChannel {
             channel_id: channel,
             divider: None,
-            name: "general".into(),
+            name: Some("general".into()),
             topic: None,
-            read_only: true,
-            position: 0,
-            slowmode_secs: 0,
+            read_only: Some(true),
+            position: None,
+            slowmode_secs: Some(0),
             markdown: None,
         })
         .await
