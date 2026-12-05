@@ -10,17 +10,20 @@ use tokio::{
 
 use crate::protocol::Id;
 
-pub const ALPN: &[u8] = b"discordia/dm-file/1";
+const LEGACY_ALPN: &[u8] = b"discordia/dm-file/1";
+const ALPN: &[u8] = b"discordia/dm-file/2";
 pub const INVITATION_LABEL: &str = "Direct file transfer";
 const BLOCK_BYTES: usize = 1024 * 1024;
-const INVITE_PREFIX: &str = "discordia-file-transfer/v1:";
+const LEGACY_INVITE_PREFIX: &str = "discordia-file-transfer/v1:";
+const INVITE_PREFIX: &str = "discordia-file-transfer/v2:";
 const MAX_INVITE_BYTES: usize = 4096;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Offer {
     pub id: Id,
     pub bytes: u64,
-    pub hash: [u8; 32],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<[u8; 32]>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,7 +45,12 @@ impl Invitation {
 
     pub fn to_message(&self) -> io::Result<String> {
         let json = serde_json::to_string(self).map_err(io::Error::other)?;
-        let message = format!("{INVITE_PREFIX}{json}");
+        let prefix = if self.offer.hash.is_some() {
+            LEGACY_INVITE_PREFIX
+        } else {
+            INVITE_PREFIX
+        };
+        let message = format!("{prefix}{json}");
         if Self::from_message(&message).is_none() {
             return Err(invalid("invalid file transfer invitation"));
         }
@@ -53,9 +61,13 @@ impl Invitation {
         if message.len() > MAX_INVITE_BYTES {
             return None;
         }
-        let mut invitation: Self =
-            serde_json::from_str(message.strip_prefix(INVITE_PREFIX)?).ok()?;
-        if invitation.offer.id.is_nil()
+        let (json, legacy) = match message.strip_prefix(INVITE_PREFIX) {
+            Some(json) => (json, false),
+            None => (message.strip_prefix(LEGACY_INVITE_PREFIX)?, true),
+        };
+        let mut invitation: Self = serde_json::from_str(json).ok()?;
+        if legacy != invitation.offer.hash.is_some()
+            || invitation.offer.id.is_nil()
             || invitation.name.is_empty()
             || invitation.name.len() > 255
             || matches!(invitation.name.as_str(), "." | "..")
@@ -82,19 +94,35 @@ impl Invitation {
 }
 
 impl Offer {
-    pub async fn from_file(id: Id, file: &mut File) -> io::Result<Self> {
+    pub fn alpn(self) -> &'static [u8] {
+        if self.hash.is_some() {
+            LEGACY_ALPN
+        } else {
+            ALPN
+        }
+    }
+
+    pub async fn from_file(id: Id, file: &File) -> io::Result<Self> {
         let metadata = file.metadata().await?;
         if !metadata.is_file() {
             return Err(invalid("the selected item is not a regular file"));
         }
-        let bytes = metadata.len();
-        let mut block = vec![0; BLOCK_BYTES];
-        let hash = hash_prefix(file, bytes, &mut block).await?;
         Ok(Self {
             id,
-            bytes,
-            hash: *hash.finalize().as_bytes(),
+            bytes: metadata.len(),
+            hash: None,
         })
+    }
+
+    pub async fn for_legacy_client(mut self, file: &mut File) -> io::Result<Self> {
+        let mut block = vec![0; BLOCK_BYTES];
+        self.hash = Some(
+            *hash_prefix(file, self.bytes, &mut block)
+                .await?
+                .finalize()
+                .as_bytes(),
+        );
+        Ok(self)
     }
 }
 
@@ -104,7 +132,7 @@ pub async fn send(
     source: &mut File,
     progress: impl FnMut(u64),
 ) -> io::Result<()> {
-    check_protocol(connection)?;
+    check_protocol(connection, offer)?;
     let (send, recv) = tokio::time::timeout(Duration::from_secs(15), connection.accept_bi())
         .await?
         .map_err(io::Error::other)?;
@@ -118,7 +146,7 @@ pub async fn receive(
     partial: &mut File,
     progress: impl FnMut(u64),
 ) -> io::Result<()> {
-    check_protocol(connection)?;
+    check_protocol(connection, offer)?;
     if connection.remote_id() != sender {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
@@ -129,8 +157,8 @@ pub async fn receive(
     receive_stream(&mut tokio::io::join(recv, send), offer, partial, progress).await
 }
 
-fn check_protocol(connection: &Connection) -> io::Result<()> {
-    if connection.alpn() != ALPN {
+fn check_protocol(connection: &Connection, offer: Offer) -> io::Result<()> {
+    if connection.alpn() != offer.alpn() {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             "connection does not use the file transfer protocol",
@@ -155,10 +183,8 @@ async fn send_stream(
     })
     .await??;
     // The recipient's endpoint is ephemeral; only someone with the encrypted offer has this ID.
-    if id != *offer.id.as_bytes()
-        || offset > offer.bytes
-        || source.metadata().await?.len() != offer.bytes
-    {
+    let metadata = source.metadata().await?;
+    if id != *offer.id.as_bytes() || offset > offer.bytes || metadata.len() != offer.bytes {
         return Err(invalid(
             "the file or the resume request does not match the offer",
         ));
@@ -185,8 +211,17 @@ async fn send_stream(
         progress(offer.bytes - remaining);
         std::mem::swap(&mut block, &mut next);
     }
-    if hash.finalize().as_bytes() != &offer.hash {
-        return Err(invalid("the source file changed after the offer"));
+    let digest = *hash.finalize().as_bytes();
+    if let Some(expected) = offer.hash {
+        if digest != expected {
+            return Err(invalid("the source file changed after the offer"));
+        }
+    } else {
+        let after = source.metadata().await?;
+        if after.len() != metadata.len() || after.modified()? != metadata.modified()? {
+            return Err(invalid("the source file changed during the transfer"));
+        }
+        stream.write_all(&digest).await?;
     }
     if stream.read_u8().await? != 1 {
         return Err(invalid("the receiver did not verify the file"));
@@ -236,7 +271,18 @@ async fn receive_stream(
         }
         std::mem::swap(&mut block, &mut next);
     }
-    if hash.finalize().as_bytes() != &offer.hash {
+    let expected = match offer.hash {
+        Some(hash) => hash,
+        None => {
+            let mut digest = [0; 32];
+            if let Err(error) = stream.read_exact(&mut digest).await {
+                partial.flush().await?;
+                return Err(error);
+            }
+            digest
+        }
+    };
+    if hash.finalize().as_bytes() != &expected {
         partial.set_len(offset).await?;
         return Err(invalid("the downloaded file does not match the offer"));
     }
@@ -311,27 +357,45 @@ mod tests {
             offer: Offer {
                 id: Id::new_v4(),
                 bytes: 123,
-                hash: [5; 32],
+                hash: Some([5; 32]),
             },
             name: "report.pdf".into(),
             endpoint,
         };
-        let message = invite.to_message().unwrap();
-        let received = Invitation::from_message(&message).unwrap();
-        assert_eq!(Invitation::display_text(&message), INVITATION_LABEL);
+        for hash in [Some([5; 32]), None] {
+            invite.offer.hash = hash;
+            let message = invite.to_message().unwrap();
+            let received = Invitation::from_message(&message).unwrap();
+            assert_eq!(Invitation::display_text(&message), INVITATION_LABEL);
+            assert_eq!(received.offer, invite.offer);
+            assert_eq!(received.endpoint.addrs.len(), 1);
+            let wrong_version = if hash.is_some() {
+                message.replacen(LEGACY_INVITE_PREFIX, INVITE_PREFIX, 1)
+            } else {
+                message.replacen(INVITE_PREFIX, LEGACY_INVITE_PREFIX, 1)
+            };
+            assert!(Invitation::from_message(&wrong_version).is_none());
+        }
         assert_eq!(Invitation::display_text("ordinary DM"), "ordinary DM");
-        assert_eq!(received.offer, invite.offer);
-        assert_eq!(received.endpoint.addrs.len(), 1);
         invite.name = "../report.pdf".into();
         assert!(invite.to_message().is_err());
     }
 
     #[tokio::test]
     async fn resumes_a_partial_file_over_iroh() {
+        resume_over_iroh(false).await;
+    }
+
+    #[tokio::test]
+    async fn resumes_a_legacy_partial_file_over_iroh() {
+        resume_over_iroh(true).await;
+    }
+
+    async fn resume_over_iroh(legacy: bool) {
         tokio::time::timeout(std::time::Duration::from_secs(15), async {
             let dir = tempfile::tempdir().unwrap();
             let mut payload = vec![0x5a; BLOCK_BYTES];
-            if std::env::var_os("DISCORDIA_DM_TRANSFER_BENCH").is_some() {
+            if !legacy && std::env::var_os("DISCORDIA_DM_TRANSFER_BENCH").is_some() {
                 payload.resize(128 * BLOCK_BYTES, 0x7c);
             }
             payload.extend(0..73);
@@ -348,10 +412,14 @@ mod tests {
                 .open(&partial_path)
                 .await
                 .unwrap();
-            let offer = Offer::from_file(Id::new_v4(), &mut source).await.unwrap();
+            let mut offer = Offer::from_file(Id::new_v4(), &source).await.unwrap();
+            if legacy {
+                offer.hash = Some(*blake3::hash(&payload).as_bytes());
+            }
+            let alpn = offer.alpn();
             let sender = Endpoint::builder(presets::Minimal)
                 .relay_mode(RelayMode::Disabled)
-                .alpns(vec![ALPN.to_vec()])
+                .alpns(vec![alpn.to_vec()])
                 .bind()
                 .await
                 .unwrap();
@@ -362,7 +430,7 @@ mod tests {
                 .unwrap();
             let (incoming, outgoing) = tokio::join!(
                 async { sender.accept().await.unwrap().await.unwrap() },
-                receiver.connect(sender.addr(), ALPN)
+                receiver.connect(sender.addr(), alpn)
             );
             let outgoing = outgoing.unwrap();
             assert_eq!(
@@ -412,7 +480,7 @@ mod tests {
         let offer = Offer {
             id: Id::new_v4(),
             bytes: BLOCK_BYTES as u64 + 3,
-            hash: [0; 32],
+            hash: None,
         };
         let (mut sender, mut receiver) = tokio::io::duplex(4096);
         let (_, result) = tokio::join!(
