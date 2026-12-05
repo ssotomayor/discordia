@@ -13,7 +13,7 @@ pub trait Platform: Send + Sync {
     fn config_dir(&self) -> String;
     fn cache_dir(&self) -> String;
     fn system_language(&self) -> String;
-    /// Android's vault passphrase as ASCII lowercase hex, `android.rs`'s exactly.
+    /// Android's vault passphrase as ASCII lowercase hex.
     /// The front end owns `vault.backend` and makes the Keystore key only while
     /// nothing is stored (trap 23); elsewhere the core never asks.
     fn vault_passphrase(&self) -> Result<Vec<u8>, CoreError>;
@@ -159,7 +159,7 @@ pub struct DmAlert {
     pub id: String,
 }
 
-/// `vault_passphrase`'s answer, held to the shape `android.rs` produced.
+/// `vault_passphrase`'s answer, held to the shape existing installs stored.
 pub(super) fn passphrase_from(
     platform: &dyn Platform,
 ) -> Result<zeroize::Zeroizing<String>, String> {
@@ -183,8 +183,8 @@ pub(super) fn hex_passphrase(
     ))
 }
 
-/// A command `crate::android::notification_command` names, as the Dioxus APK's
-/// Kotlin reads it: the same method names and payloads.
+/// A command `crate::android::notification_command` names, with the method names
+/// and payloads the Kotlin notifier reads.
 #[cfg(any(target_os = "android", test))]
 pub(super) fn notification_command(
     platform: &dyn Platform,
@@ -450,7 +450,7 @@ impl crate::android::Host for Host {
     }
 }
 
-/// What the Dioxus build's `run` registers, for the native app: DM notifications
+/// The native app's ports: DM notifications
 /// show through the platform, and there is no webview (trap 43).
 #[cfg(target_os = "android")]
 pub(super) fn register_ports() {

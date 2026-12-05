@@ -1,3 +1,7 @@
+.dxf-stream-video { position: relative; min-height: 120px; }
+.dxf-stream-video::before { content: attr(data-connecting); position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; }
+.dxf-stream-video[data-frame-ready="true"]::before { display: none; }
+.dxf-stream-video:not([data-frame-ready="true"]) video { opacity: 0; }
 .dxf-streams-expanded .dxf-stream-panel,
 .dxf-streams-expanded .dxf-stream-tile { border: 0; border-radius: 0 !important; background-color: #000; }
 .dxf-streams-expanded .dxf-stream-grid { padding: 0; gap: 0; }

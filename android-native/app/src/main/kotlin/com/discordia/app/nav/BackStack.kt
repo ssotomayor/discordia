@@ -2,7 +2,7 @@ package com.discordia.app.nav
 
 import java.util.TreeMap
 
-/** `mobile_back.rs`: the highest priority wins, and among equals the one registered last. */
+/** The highest priority wins, and among equals the one registered last. */
 object BackPriority {
     const val SCREEN = 100
     const val CONTENT = 200

@@ -1,12 +1,12 @@
 use dioxus::prelude::*;
-#[cfg(not(any(target_os = "android", target_os = "windows")))]
+#[cfg(not(target_os = "windows"))]
 use serde_json::Value;
 
-#[cfg(not(any(target_os = "android", target_os = "windows")))]
+#[cfg(not(target_os = "windows"))]
 use crate::camera_control::{camera_event, list_cameras_js, stop_camera_js};
 pub use crate::camera_control::{refresh_cameras, toggle_camera};
 use crate::features::screenshare::{Drag, attach_js, detach_js};
-#[cfg(not(any(target_os = "android", target_os = "windows")))]
+#[cfg(not(target_os = "windows"))]
 use crate::state::{CameraDevice, CameraEvent};
 use crate::state::{use_app_state, use_gateway};
 
@@ -21,13 +21,13 @@ fn attach_local_camera_js(container: &str) -> String {
 
 #[component]
 pub fn CameraBridge() -> Element {
-    #[cfg(any(target_os = "android", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     return rsx! { NativeCameraBridge {} };
-    #[cfg(not(any(target_os = "android", target_os = "windows")))]
+    #[cfg(not(target_os = "windows"))]
     rsx! { BrowserCameraBridge {} }
 }
 
-#[cfg(any(target_os = "android", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 #[component]
 fn NativeCameraBridge() -> Element {
     let mut state = use_app_state();
@@ -54,7 +54,7 @@ fn NativeCameraBridge() -> Element {
     rsx! { Fragment {} }
 }
 
-#[cfg(not(any(target_os = "android", target_os = "windows")))]
+#[cfg(not(target_os = "windows"))]
 #[component]
 fn BrowserCameraBridge() -> Element {
     let mut state = use_app_state();
@@ -199,14 +199,6 @@ fn BrowserCameraBridge() -> Element {
 const SELF_CHROME: f64 = 32.0;
 
 fn mirror_camera_preview(_cameras: &[crate::state::CameraDevice], _device: Option<&str>) -> bool {
-    #[cfg(target_os = "android")]
-    {
-        _device
-            .and_then(|id| _cameras.iter().find(|camera| camera.id == id))
-            .or_else(|| _cameras.first())
-            .is_some_and(|camera| camera.label == "Front camera")
-    }
-    #[cfg(not(target_os = "android"))]
     true
 }
 

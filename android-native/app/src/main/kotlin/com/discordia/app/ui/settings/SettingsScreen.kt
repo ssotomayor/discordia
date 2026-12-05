@@ -60,7 +60,7 @@ enum class SettingsTab { General, Audio, Video, Updates, Diagnostics }
 
 enum class AudioSection { Microphone, Sound }
 
-/** `settings_mobile::group`: Updates and Diagnostics share the App tab. */
+/** Updates and Diagnostics share the App tab. */
 fun SettingsTab.group(): SettingsTab = if (this == SettingsTab.Diagnostics) SettingsTab.Updates else this
 
 /** Where a test's remedy scrolls to: the scrolled column and the controls marked in it. */
@@ -153,7 +153,7 @@ fun SettingsScreen(vm: SettingsViewModel, language: Language, onLanguage: (Langu
     }
 }
 
-/** `settings_mobile::Navigation`: four tabs at the foot of the dialog. */
+/** Four tabs at the foot of the dialog. */
 @Composable
 private fun SettingsNav(current: SettingsTab, onSelect: (SettingsTab) -> Unit) {
     val colors = Ember.colors

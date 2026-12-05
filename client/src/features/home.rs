@@ -27,18 +27,7 @@ pub fn HomeView(
     provide_context(voice.clone());
     use_hook(move || voice.send(crate::features::voice::VoiceCmd::ListDevices));
 
-    let (mut social, open_social) = super::social_window::use_social_window(state);
-    #[cfg(target_os = "android")]
-    use_effect(move || {
-        if state.read().dm_notification_open.is_some() {
-            social.set(true);
-        }
-    });
-    crate::mobile_back::use_handler(crate::mobile_back::SCREEN, social(), move |_| {
-        social.set(false)
-    });
-    // On Android the social screen's own chat view holds the conversation.
-    #[cfg(not(target_os = "android"))]
+    let (social, open_social) = super::social_window::use_social_window(state);
     crate::state::use_dm_pane(state, move || *social.read());
 
     let mac_top_pad = if cfg!(target_os = "macos") {
@@ -49,16 +38,13 @@ pub fn HomeView(
     rsx! {
         div { class: "h-full w-full flex flex-col bg-[var(--bg)] {mac_top_pad}",
             super::bookmarks::BookmarksDialog {}
-            if !social() || cfg!(target_os = "android") { crate::features::chat::ImageViewer {} }
+            if !social() { crate::features::chat::ImageViewer {} }
             if !social() { crate::features::dm_call::CallPanel {} }
             crate::features::workspace::ErrorToast {}
             crate::features::settings_dialog::SettingsDialog {}
             crate::features::agents::AgentsDialog {}
-            if !social() || cfg!(target_os = "android") { crate::features::profiles::ProfileCard {} }
+            if !social() { crate::features::profiles::ProfileCard {} }
             TopBar { identity: identity.clone(), social, open_social, on_rename, on_sign_out }
-            if cfg!(target_os = "android") && social() {
-                MobileSocial { on_close: move |_| social.set(false) }
-            } else {
             div { class: "flex-1 flex min-h-0",
                 div { class: "flex-1 min-w-0 flex flex-col",
                     div { class: "w-full mx-auto flex-1 min-h-0 flex flex-col", style: "max-width: 705.6px;",
@@ -83,54 +69,6 @@ pub fn HomeView(
             }
             div { class: "shrink-0 px-5 py-2 text-right text-xs text-[var(--text-dim)]",
                 {crate::version::VERSION}
-            }
-            }
-        }
-    }
-}
-
-#[component]
-fn MobileSocial(on_close: EventHandler<()>) -> Element {
-    #[allow(unused_mut)]
-    let mut state = use_app_state();
-    let mut chat = use_signal(move || state.peek().dm_notification_open.is_some());
-    #[cfg(target_os = "android")]
-    use_effect(move || {
-        if state.read().dm_notification_open.is_some() {
-            chat.set(true);
-            state.write().dm_notification_open = None;
-        }
-    });
-    crate::mobile_back::use_handler(crate::mobile_back::SOCIAL_CHAT, chat(), move |_| {
-        chat.set(false)
-    });
-    let selected = use_memo(move || state.read().selected_channel);
-    let mut previous = use_signal(move || *selected.peek());
-    use_effect(move || {
-        let current = selected();
-        if current != *previous.peek() {
-            previous.set(current);
-            chat.set(current.is_some());
-        }
-    });
-    crate::state::use_dm_pane(state, move || *chat.read());
-    rsx! {
-        div { class: "flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden", "data-mobile-social": "true",
-            if chat() {
-                div { class: "shrink-0 flex items-center gap-2 border-b border-[var(--border)] px-3 py-2",
-                    button { class: "dxf-touch-target text-sm text-[var(--accent)]", onclick: move |_| chat.set(false),
-                        "← ", {crate::i18n::text("Social", &[])}
-                    }
-                    button { class: "dxf-touch-target ml-auto text-sm", onclick: move |_| on_close.call(()),
-                        {crate::i18n::text("Close", &[])}
-                    }
-                }
-                TalkPane {}
-            } else {
-                SocialPanel { on_close, on_open: move |_| chat.set(true) }
-            }
-            div { style: "flex-shrink: 0; max-height: 40%; overflow-y: auto;",
-                super::dm_call::CallPanel { embedded: true }
             }
         }
     }
@@ -260,7 +198,7 @@ fn TopBar(
                 onclick: move |_| open.set(false),
                 if !cfg!(target_os = "windows") {
                     div { class: "dxf-home-brand flex items-center shrink-0",
-                        crate::app::DiscordiaLogo { class: "dxf-home-logo w-6 h-6 shrink-0", compact: cfg!(target_os = "android") }
+                        crate::app::DiscordiaLogo { class: "dxf-home-logo w-6 h-6 shrink-0", compact: false }
                     }
                 }
                 span {
@@ -313,13 +251,8 @@ fn TopBar(
                             span { class: "text-[var(--accent)] font-semibold", "{unread}" }
                         }
                     }
-                    if cfg!(any(target_os = "android", target_os = "ios")) {
-                        {settings_button}
-                        {account_button}
-                    } else {
-                        {account_button}
-                        {settings_button}
-                    }
+                    {account_button}
+                    {settings_button}
                 }
             }
             if open() {

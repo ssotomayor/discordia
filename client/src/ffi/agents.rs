@@ -783,10 +783,7 @@ mod tests {
     fn a_server_agent_is_never_offered_the_coding_agent() {
         assert!(!presets(false).iter().any(|p| p.preset == AgentPreset::Acp));
         let on_device = presets(true).iter().any(|p| p.preset == AgentPreset::Acp);
-        assert_eq!(
-            on_device,
-            !cfg!(any(target_os = "android", target_os = "ios"))
-        );
+        assert_eq!(on_device, !cfg!(target_os = "android"));
         let custom = presets(true)
             .into_iter()
             .find(|p| p.preset == AgentPreset::Custom)

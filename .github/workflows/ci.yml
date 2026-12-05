@@ -40,16 +40,12 @@ jobs:
           node-version: "22"
       - name: Critical chat and attachment mutations
         run: node scripts/test-bridge-mutations.cjs
-      - name: Mobile rendering and measurement regressions
+      - name: Narrow layout and rendering regressions
         run: |
           node scripts/test-globe.mjs
-          node scripts/test-measure-android.mjs
-          node scripts/test-android-edits.cjs
-          node --test scripts/test-android-back.cjs
-          node --test scripts/test-mobile-pager.cjs
           node --test scripts/test-chat-scroll.cjs
-      - name: Android release metadata and signing regressions
-        run: python3 scripts/test_android_release.py
+      - name: Android release tool regressions
+        run: python3 android-native/tools/test_tools.py
       - name: Release tag preparation regressions
         run: node --test scripts/test-release-tag.cjs
 
@@ -206,7 +202,6 @@ jobs:
           node client/tests/chat_attachment_bridge.cjs
           node client/tests/chat_composer.cjs
           node --test client/tests/text_menu.cjs
-          node --test client/tests/swipe_reply.cjs
           node --test client/tests/stream_fullscreen.cjs
           node client/tests/native_ui_bridges.cjs
           node client/tests/activity_sdk.cjs
@@ -217,8 +212,6 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/header-layout" --no-save playwright@1.62.1
           node "$RUNNER_TEMP/header-layout/node_modules/playwright/cli.js" install --with-deps chromium
           NODE_PATH="$RUNNER_TEMP/header-layout/node_modules" node scripts/test-home-header.cjs
-          NODE_PATH="$RUNNER_TEMP/header-layout/node_modules" node scripts/test-mobile-settings.cjs
-          NODE_PATH="$RUNNER_TEMP/header-layout/node_modules" node scripts/test-mobile-pager-browser.cjs
           NODE_PATH="$RUNNER_TEMP/header-layout/node_modules" node scripts/test-appearance-backgrounds.cjs
           NODE_PATH="$RUNNER_TEMP/header-layout/node_modules" node scripts/test-xp-bars.cjs
           NODE_PATH="$RUNNER_TEMP/header-layout/node_modules" node scripts/test-accent-palette.cjs
@@ -318,7 +311,7 @@ jobs:
           cargo test -p discordia --test live_sfu bundled_sfu_preserves_screen_audio_source -- --ignored --test-threads=1
 
   # The Android app (#566): the release asset, signed on a push.
-  # This job is the only one that compiles the headless core's Android-gated Rust (`android_native.rs`).
+  # This job is the only one that compiles the headless core's Android-gated Rust (`client/src/android.rs`).
   android-native:
     name: Android APK (arm64)
     runs-on: ubuntu-latest
@@ -436,7 +429,7 @@ jobs:
         run: |
           umask 077
           python -c "import base64, os, pathlib; pathlib.Path(os.environ['RUNNER_TEMP'], 'discordia-release.jks').write_bytes(base64.b64decode(os.environ['ANDROID_KEYSTORE_BASE64'], validate=True))"
-          python scripts/sign-android.py \
+          python android-native/tools/sign_release.py \
             --input target/android-release/Discordia-android-arm64-unsigned.apk \
             --output target/android-release/Discordia-android-arm64.apk \
             --keystore "$RUNNER_TEMP/discordia-release.jks" \

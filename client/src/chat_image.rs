@@ -236,7 +236,6 @@ fn open_checked(
 }
 
 #[cfg(feature = "ui")]
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn read_clipboard(max_bytes: usize) -> Result<String, String> {
     // The system clipboard is not to be read from two threads at once; a second ask is refused, not queued.
     static READING: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
@@ -253,11 +252,6 @@ pub fn read_clipboard(max_bytes: usize) -> Result<String, String> {
 #[cfg(target_os = "android")]
 pub fn read_clipboard(max_bytes: usize) -> Result<String, String> {
     from_bytes_with_limit(&crate::android::read_clipboard_image()?, max_bytes)
-}
-
-#[cfg(target_os = "ios")]
-pub fn read_clipboard(_max_bytes: usize) -> Result<String, String> {
-    Err("Pasting clipboard images is not available on mobile yet.".into())
 }
 
 fn check_dimensions(width: u64, height: u64) -> Result<(), String> {

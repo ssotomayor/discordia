@@ -15,7 +15,7 @@ fun opensChat(previous: Selection, current: Selection, railPick: String?): Boole
         current.channelId != null &&
         railPick != current.channelId
 
-/** `mobile-pager.js` `PAGE_MS`: a tab press turns the page in a short linear slide, shorter when nearer. */
+/** A tab press turns the page in a short linear slide, shorter when nearer. */
 fun pageTurnMillis(from: Float, to: Int): Int = (PAGE_MS * minOf(1f, kotlin.math.abs(to - from))).toInt()
 
 private const val PAGE_MS = 120

@@ -11,11 +11,7 @@ const SMALL_BUTTON: &str = "text-[10px] uppercase tracking-wider border border-[
 const PRIMARY_BUTTON: &str = "dxf-cta w-full py-2.5 rounded-xl text-sm transition-all disabled:opacity-30 disabled:cursor-not-allowed";
 
 fn waiting_text() -> String {
-    if cfg!(target_os = "android") {
-        crate::i18n::text("Finish signing in with Google…", &[])
-    } else {
-        crate::i18n::text("Finish signing in with Google in your browser…", &[])
-    }
+    crate::i18n::text("Finish signing in with Google in your browser…", &[])
 }
 
 fn done_page() -> String {
@@ -283,11 +279,7 @@ pub fn GoogleSignIn(on_done: EventHandler<Identity>) -> Element {
                         r#type: "button",
                         class: PRIMARY_BUTTON,
                         onclick: move |_| start(),
-                        if cfg!(target_os = "android") {
-                            {crate::i18n::text("Try again", &[])}
-                        } else {
-                            {crate::i18n::text("Try another Google account", &[])}
-                        }
+                        {crate::i18n::text("Try another Google account", &[])}
                     }
                 },
                 Restore::Choosing(found) => rsx! {

@@ -169,7 +169,7 @@ pub(crate) fn start_lease(
 ) -> tokio::sync::watch::Sender<bool> {
     let (sender, receiver) = tokio::sync::watch::channel(focused);
     // A phone holds none: it is the device that would ring.
-    if !cfg!(any(target_os = "android", target_os = "ios"))
+    if !cfg!(target_os = "android")
         && let Some(relay) = relay
     {
         crate::service_task::spawn(keep_lease(relay, identity, receiver));

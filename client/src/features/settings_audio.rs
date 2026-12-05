@@ -40,35 +40,36 @@ pub(super) fn AppSounds() -> Element {
     let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
     let persist_settings = move |_: FormEvent| crate::settings::save(&settings.read());
     rsx! {
-        details { class: "dxf-audio-sounds", open: true,
-            summary { {crate::i18n::text(if cfg!(target_os = "android") { "App sounds" } else { "App sounds and soundboard" }, &[])} }
-            p { class: "dxf-audio-sounds-note", {crate::i18n::text("Adjust the volume of what you hear in the app.", &[])} }
-            div { class: "dxf-audio-sound-row",
-                label { r#for: "app-sounds-volume", {crate::i18n::text("App sounds", &[])} }
-                div { class: "flex items-center gap-2",
-                    input { id: "app-sounds-volume", r#type: "range", min: "0", max: "100", value: "{settings.read().sfx_volume}", class: "flex-1",
-                        aria_label: crate::i18n::text("App sounds volume", &[]),
-                        title: crate::i18n::text("Messages, incoming and outgoing calls, and interface notifications.", &[]),
-                        oninput: move |e| {
-                            let val: u8 = e.value().parse().unwrap_or(70).min(100);
-                            let mut next = settings.read().clone(); next.sfx_volume = val; settings.set(next);
-                        }, onchange: persist_settings,
-                    }
-                    output { "for": "app-sounds-volume", "{settings.read().sfx_volume}%" }
-                }
-            }
-            div { class: "dxf-audio-sound-row",
-                span { {crate::i18n::text("Soundboard volume", &[])} }
-                crate::features::soundboard::SoundboardVolume {}
-            }
-            p { class: "dxf-audio-sounds-note",
-                {crate::i18n::text("Do Not Disturb silences incoming alerts. Sounds for your own actions remain available.", &[])}
-            }
-            button { class: "dxf-audio-preview-sound", onclick: move |_| {
-                let saved = settings.read();
-                crate::native_sounds::configure(saved.sfx_volume, saved.selected_output_device.clone());
-                crate::native_sounds::preview("call-connected");
-            }, {crate::i18n::text("Test app sound", &[])} }
-        }
+           details { class: "dxf-audio-sounds", open: true,
+               summary { {crate::i18n::text("App sounds and soundboard", &[])}
     }
+               p { class: "dxf-audio-sounds-note", {crate::i18n::text("Adjust the volume of what you hear in the app.", &[])} }
+               div { class: "dxf-audio-sound-row",
+                   label { r#for: "app-sounds-volume", {crate::i18n::text("App sounds", &[])} }
+                   div { class: "flex items-center gap-2",
+                       input { id: "app-sounds-volume", r#type: "range", min: "0", max: "100", value: "{settings.read().sfx_volume}", class: "flex-1",
+                           aria_label: crate::i18n::text("App sounds volume", &[]),
+                           title: crate::i18n::text("Messages, incoming and outgoing calls, and interface notifications.", &[]),
+                           oninput: move |e| {
+                               let val: u8 = e.value().parse().unwrap_or(70).min(100);
+                               let mut next = settings.read().clone(); next.sfx_volume = val; settings.set(next);
+                           }, onchange: persist_settings,
+                       }
+                       output { "for": "app-sounds-volume", "{settings.read().sfx_volume}%" }
+                   }
+               }
+               div { class: "dxf-audio-sound-row",
+                   span { {crate::i18n::text("Soundboard volume", &[])} }
+                   crate::features::soundboard::SoundboardVolume {}
+               }
+               p { class: "dxf-audio-sounds-note",
+                   {crate::i18n::text("Do Not Disturb silences incoming alerts. Sounds for your own actions remain available.", &[])}
+               }
+               button { class: "dxf-audio-preview-sound", onclick: move |_| {
+                   let saved = settings.read();
+                   crate::native_sounds::configure(saved.sfx_volume, saved.selected_output_device.clone());
+                   crate::native_sounds::preview("call-connected");
+               }, {crate::i18n::text("Test app sound", &[])} }
+           }
+       }
 }

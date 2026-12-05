@@ -1,5 +1,4 @@
 use std::path::PathBuf;
-#[cfg(not(target_os = "android"))]
 use std::time::Duration;
 
 use dioxus::prelude::*;
@@ -105,40 +104,24 @@ pub fn use_updates() -> Updates {
                     state.write().download_finished(result);
                 }
                 Command::Install(path) => {
-                    #[cfg(target_os = "android")]
-                    {
-                        let tag = state
-                            .peek()
-                            .offer
-                            .as_ref()
-                            .map(|offer| offer.tag.clone())
-                            .unwrap_or_default();
-                        let result = super::android::install(&path, &tag).await;
-                        state.write().android_install_finished(path, result);
-                    }
-                    #[cfg(not(target_os = "android"))]
-                    {
-                        let result = tokio::task::spawn_blocking(move || {
-                            super::perform(&super::plan_install(path))
-                        })
-                        .await;
-                        match result {
-                            Ok(Ok(super::Applied::Opened)) => state.write().phase = Phase::Opened,
-                            Ok(Ok(_)) => {
-                                state.write().phase = Phase::Finished;
-                                tokio::time::sleep(Duration::from_millis(900)).await;
-                                std::process::exit(0);
-                            }
-                            Ok(Err(error)) => state.write().phase = Phase::Failed(error),
-                            Err(error) => state.write().phase = Phase::Failed(error.to_string()),
+                    let result = tokio::task::spawn_blocking(move || {
+                        super::perform(&super::plan_install(path))
+                    })
+                    .await;
+                    match result {
+                        Ok(Ok(super::Applied::Opened)) => state.write().phase = Phase::Opened,
+                        Ok(Ok(_)) => {
+                            state.write().phase = Phase::Finished;
+                            tokio::time::sleep(Duration::from_millis(900)).await;
+                            std::process::exit(0);
                         }
+                        Ok(Err(error)) => state.write().phase = Phase::Failed(error),
+                        Err(error) => state.write().phase = Phase::Failed(error.to_string()),
                     }
                 }
             }
         }
     });
-    #[cfg(target_os = "android")]
-    use_hook(move || crate::platform::window().keep_alive_task(commands.task()));
     let updates = Updates {
         state,
         open_request,
@@ -166,9 +149,6 @@ pub fn UpdateBanner() -> Element {
     };
     let detail = match state.phase {
         Phase::Downloading => "You can keep using Discordia.",
-        Phase::Ready(_) if cfg!(target_os = "android") => {
-            "Install when it suits you. Android will ask for confirmation."
-        }
         Phase::Ready(_) => "Restart when it suits you.",
         _ => "Improvements and fixes for Discordia.",
     };
@@ -204,9 +184,8 @@ fn UpdateStatusIcon(kind: &'static str) -> Element {
 pub fn UpdatePanel() -> Element {
     let updates = use_context::<Updates>();
     let state = updates.state.read().clone();
-    let android = cfg!(target_os = "android");
-    let title = super::state::title(&state, android);
-    let detail = super::state::detail(&state, android);
+    let title = super::state::title(&state, false);
+    let detail = super::state::detail(&state, false);
     let kind = super::state::kind(&state);
     let checked = state
         .checked
@@ -243,7 +222,7 @@ pub fn UpdatePanel() -> Element {
                 if state.offer.is_some() {
                   div { class: "dxf-update-actions",
                     if let Phase::Ready(_) = &state.phase {
-                        button { class: "dxf-update-primary", disabled: state.in_call, onclick: move |_| updates.request_install(), {crate::i18n::text(if cfg!(target_os = "android") { "Install update" } else { "Restart and update" }, &[])} }
+                        button { class: "dxf-update-primary", disabled: state.in_call, onclick: move |_| updates.request_install(), {crate::i18n::text("Restart and update", &[])} }
                     } else if matches!(state.phase, Phase::Offered | Phase::Failed(_)) && state.offer.as_ref().is_some_and(|offer| offer.download.is_some()) {
                         button { class: "dxf-update-primary", disabled: state.check == Check::Searching, onclick: move |_| updates.download(), {crate::i18n::text("Download update", &[])} }
                     }
@@ -255,7 +234,7 @@ pub fn UpdatePanel() -> Element {
                     }
                   }
                 }
-                if matches!(state.phase, Phase::Ready(_)) && state.in_call { p { {crate::i18n::text(super::state::call_note(android), &[])} } }
+                if matches!(state.phase, Phase::Ready(_)) && state.in_call { p { {crate::i18n::text(super::state::call_note(false), &[])} } }
                 if let Check::Failed(message) = &state.check {
                     p { class: "dxf-update-error", role: "alert", {crate::i18n::text("Could not check for updates. Try again.", &[])} }
                     details { summary { {crate::i18n::text("Details", &[])} } {crate::i18n::message(message)} }

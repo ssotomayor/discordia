@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity(), ActivityHost {
     override fun launchForResult(intent: Intent) = resultLauncher.launch(intent)
     override fun launchIntentSender(request: IntentSenderRequest) = senderLauncher.launch(request)
 
-    // Back never finishes the Activity: with nothing to close it sends the task back (`mobile_back.rs`).
+    // Back never finishes the Activity: with nothing to close it sends the task back.
     private val back = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
             backStack.current()?.invoke() ?: moveTaskToBack(true)

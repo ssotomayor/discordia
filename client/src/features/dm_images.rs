@@ -46,13 +46,9 @@ pub(super) fn EncryptedFile(channel_id: Id, message_id: Id) -> Element {
                         error.set(None);
                         spawn(async move {
                             let result: Result<(), String> = async {
-                                #[cfg(not(target_os = "android"))]
                                 let Some(path) = crate::file_dialog::save_file(&name).await? else { return Ok(()); };
                                 let data = crate::nostr::dm_image::load_original(&owner, &descriptor).await?;
                                 let bytes = crate::chat_image::data_url_bytes(&data)?;
-                                #[cfg(target_os = "android")]
-                                crate::android::document(name, String::new(), Some(bytes)).await?;
-                                #[cfg(not(target_os = "android"))]
                                 tokio::task::spawn_blocking(move || super::chat_tools::save_download(&path, &bytes))
                                     .await.map_err(|e| e.to_string())??;
                                 Ok(())

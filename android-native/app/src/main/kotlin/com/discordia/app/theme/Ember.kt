@@ -33,10 +33,8 @@ data class EmberColors(
     val warn: Color,
     val danger: Color,
 ) {
-    /** `mobile.css`: `--mobile-line`. */
     val mobileLine: Color get() = colorMix(border, 0.75f, text, 0.06f)
 
-    /** `mobile.css`: `--mobile-muted`. */
     val mobileMuted: Color get() = colorMix(textMuted, 0.8f, text, 0.2f)
 
     /** Text on a danger fill: dark where the theme's danger is light enough to carry it, else white. */

@@ -29,9 +29,9 @@ fn CameraSetupDialog() -> Element {
     });
     let mut quality = use_signal(move || settings.read().camera_quality.normalized());
     let mut revision = use_signal(|| 0_u64);
-    #[cfg(any(target_os = "android", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     let mut image = use_signal(String::new);
-    #[cfg(not(any(target_os = "android", target_os = "windows")))]
+    #[cfg(not(target_os = "windows"))]
     let image = use_signal(String::new);
     let mut ready = use_signal(|| false);
     let mut error = use_signal(|| None::<String>);
@@ -42,9 +42,9 @@ fn CameraSetupDialog() -> Element {
         let _ = document::eval("document.getElementById('camera-setup-dialog')?.focus();");
     });
 
-    #[cfg(any(target_os = "android", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     let controller = use_hook(crate::syscamera::preview_controller);
-    #[cfg(any(target_os = "android", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     {
         let commands = controller.0.clone();
         use_effect(move || {
@@ -84,7 +84,7 @@ fn CameraSetupDialog() -> Element {
             }
         });
     }
-    #[cfg(not(any(target_os = "android", target_os = "windows")))]
+    #[cfg(not(target_os = "windows"))]
     {
         use_effect(move || {
             let selected = device();
@@ -194,10 +194,10 @@ fn CameraSetupDialog() -> Element {
                             if !ready() || submitting() { return; }
                             submitting.set(true);
                             let gateway = gateway.clone();
-                            #[cfg(any(target_os = "android", target_os = "windows"))]
+                            #[cfg(target_os = "windows")]
                             let commands = controller.0.clone();
                             spawn(async move {
-                                #[cfg(any(target_os = "android", target_os = "windows"))]
+                                #[cfg(target_os = "windows")]
                                 {
                                     let (done, stopped) = tokio::sync::oneshot::channel();
                                     if commands.send(crate::syscamera::PreviewCommand::Stop(done)).is_err() || stopped.await.is_err() {
@@ -206,7 +206,7 @@ fn CameraSetupDialog() -> Element {
                                         return;
                                     }
                                 }
-                                #[cfg(not(any(target_os = "android", target_os = "windows")))]
+                                #[cfg(not(target_os = "windows"))]
                                 { let mut eval = document::eval("window.dxScreen.stopCameraPreview(); dioxus.send(true);"); if eval.recv::<bool>().await.is_err() { submitting.set(false); return; } }
                                 crate::camera_control::start_from_setup(state, settings, &gateway, call, device(), quality());
                             });

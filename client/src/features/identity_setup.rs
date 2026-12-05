@@ -66,7 +66,7 @@ pub fn IdentitySetupView(notice: Option<String>, on_done: EventHandler<Identity>
                     class: "dxf-drag-region h-8 shrink-0 {mac_top_pad}",
                     onmousedown: move |_| crate::app::start_window_drag(),
                 }
-                if !cfg!(target_os = "android") { FolderSettings { rev: folder_rev } }
+                FolderSettings { rev: folder_rev }
                 div { class: "px-8 py-2", crate::i18n::LanguageSelector {} }
                 div { class: "flex-1 overflow-auto px-8 py-8 flex flex-col dxf-no-drag",
                     div { class: "w-full max-w-md mx-auto my-auto space-y-5",
@@ -548,7 +548,7 @@ fn FolderSettings(rev: Signal<u32>) -> Element {
                             oninput: move |e| input.set(e.value()),
                         }
                         div { class: "flex flex-wrap gap-2",
-                            if !cfg!(any(target_os = "linux", target_os = "android", target_os = "ios")) {
+                            if !cfg!(target_os = "linux") {
                                 button {
                                     r#type: "button",
                                     class: "px-3 py-1.5 rounded-lg border border-[var(--edge)] text-xs text-[var(--text)] hover:border-[var(--accent)] transition-colors",

@@ -341,7 +341,7 @@ private fun MessageBody(
     }
 }
 
-/** `mobile.css` `.dxf-swiping::after`: the reply glyph uncovered as the row moves left. */
+/** The reply glyph uncovered as the row moves left. */
 @Composable
 private fun ReplyGlyph(swipe: SwipeState, modifier: Modifier) {
     val colors = Ember.colors

@@ -33,7 +33,7 @@ impl Preset {
 
     /// A server runs no coding agent, and a phone has nothing to start one with.
     pub fn offered(on_device: bool) -> Vec<Preset> {
-        let acp = on_device && !cfg!(any(target_os = "android", target_os = "ios"));
+        let acp = on_device && !cfg!(target_os = "android");
         Self::ALL
             .into_iter()
             .filter(|p| *p != Preset::Acp || acp)

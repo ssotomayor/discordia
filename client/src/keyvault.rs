@@ -52,7 +52,6 @@ impl Backend {
     pub fn describe(self) -> &'static str {
         match self {
             Backend::Keychain if cfg!(target_os = "macos") => "the macOS Keychain",
-            Backend::Keychain if cfg!(target_os = "ios") => "the iOS Keychain",
             Backend::Keychain if cfg!(target_os = "android") => "Android Keystore",
             Backend::Keychain if cfg!(target_os = "windows") => "the Windows Credential Manager",
             Backend::Keychain => "the desktop's Secret Service",

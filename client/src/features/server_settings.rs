@@ -55,9 +55,6 @@ pub fn ServerSettingsDialog() -> Element {
         });
     }
     let mut section = use_signal(|| Section::Identity);
-    crate::mobile_back::use_handler(crate::mobile_back::SETTINGS, open(), move |_| {
-        state.write().server_settings_open = false
-    });
     if !open() {
         return rsx! {};
     }

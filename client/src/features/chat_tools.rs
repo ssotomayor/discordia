@@ -509,7 +509,6 @@ pub(super) fn FileAttachment(attachment: Attachment) -> Element {
                 let attachment = attachment.clone();
                 spawn(async move {
                     let result: Result<(), String> = async {
-                        #[cfg(not(target_os = "android"))]
                         let Some(path) = crate::file_dialog::save_file(&attachment.name).await? else { return Ok::<(), String>(()); };
                         let mut data = None;
                         for _ in 0..100 {
@@ -522,9 +521,6 @@ pub(super) fn FileAttachment(attachment: Attachment) -> Element {
                         let payload = data.strip_prefix("data:application/octet-stream;base64,").ok_or("Invalid file data")?;
                         let bytes = base64::engine::general_purpose::STANDARD.decode(payload).map_err(|_| "Invalid file data")?;
                         if bytes.len() as u64 != attachment.bytes || bytes.len() > crate::protocol::MAX_GUILD_UPLOAD_BYTES { return Err("Invalid file size".into()); }
-                        #[cfg(target_os = "android")]
-                        crate::android::document(attachment.name.clone(), String::new(), Some(bytes)).await?;
-                        #[cfg(not(target_os = "android"))]
                         tokio::task::spawn_blocking(move || {
                             save_download(&path, &bytes)?;
                             open_download_folder(&path).map_err(|e| format!("The file was saved, but its folder could not be opened: {e}"))
@@ -548,7 +544,6 @@ pub(super) fn FileAttachment(attachment: Attachment) -> Element {
     }
 }
 
-#[cfg(not(target_os = "android"))]
 pub(super) fn save_download(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     mark_download(path).map_err(|e| format!("Couldn't mark this download as untrusted: {e}"))?;
@@ -562,7 +557,6 @@ pub(super) fn mark_download(path: &std::path::Path) -> std::io::Result<()> {
     std::fs::write(zone, b"[ZoneTransfer]\r\nZoneId=3\r\n")
 }
 
-#[cfg(not(target_os = "android"))]
 fn download_folder(path: &std::path::Path) -> Result<std::path::PathBuf, String> {
     let parent = path
         .parent()
@@ -574,7 +568,6 @@ fn download_folder(path: &std::path::Path) -> Result<std::path::PathBuf, String>
     Ok(folder)
 }
 
-#[cfg(not(target_os = "android"))]
 fn open_download_folder(path: &std::path::Path) -> Result<(), String> {
     open_folder(&download_folder(path)?)
 }

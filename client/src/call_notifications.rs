@@ -91,10 +91,8 @@ fn apply(
 
 #[cfg(target_os = "android")]
 pub(crate) use native::wake;
-#[cfg(all(target_os = "android", not(feature = "ui")))]
+#[cfg(target_os = "android")]
 pub(crate) use native::{Bridge, GuildBinding, act, bind, refresh, start, stop};
-#[cfg(all(target_os = "android", feature = "ui"))]
-pub(crate) use native::{use_controls, use_guild_route};
 
 #[cfg(target_os = "android")]
 mod native {
@@ -104,13 +102,6 @@ mod native {
     use crate::protocol::ClientMessage;
     use crate::state::GatewayTx;
     use crate::store::Store;
-    #[cfg(feature = "ui")]
-    use dioxus::prelude::*;
-    #[cfg(feature = "ui")]
-    use jni::{
-        JNIEnv,
-        objects::{JObject, JString},
-    };
     use std::{cell::RefCell, rc::Rc, sync::OnceLock, time::Duration};
     use tokio::sync::mpsc;
 
@@ -140,28 +131,6 @@ mod native {
                     tracing::debug!("Call notification owner stopped")
                 }
             }
-        }
-    }
-
-    #[cfg(feature = "ui")]
-    #[unsafe(no_mangle)]
-    pub extern "system" fn Java_com_discordia_app_DioxusForegroundService_onCallAction(
-        mut env: JNIEnv<'_>,
-        _service: JObject<'_>,
-        key: JString<'_>,
-        code: jni::sys::jint,
-    ) {
-        if ControlAction::from_code(code).is_none() {
-            return;
-        }
-        let key = env.get_string(&key).map(String::from);
-        if env.exception_check().unwrap_or(false)
-            && let Err(error) = env.exception_clear()
-        {
-            tracing::warn!(%error, "Could not clear call action JNI exception");
-        }
-        if let Ok(token) = key {
-            act(token, code);
         }
     }
 
@@ -226,12 +195,6 @@ mod native {
             id,
             bridge: bridge.clone(),
         }
-    }
-
-    #[cfg(feature = "ui")]
-    pub fn use_guild_route(gateway: GatewayTx, voice: VoiceTx) {
-        let bridge = use_context::<Bridge>();
-        use_hook(move || Rc::new(bind(&bridge, gateway, voice)));
     }
 
     #[derive(serde::Serialize, PartialEq)]
@@ -388,17 +351,6 @@ mod native {
             current.take();
             publish(None);
         }
-    }
-
-    #[cfg(feature = "ui")]
-    pub fn use_controls(state: Signal<AppState>, nostr: NostrTx) {
-        let (owner, bridge) = use_hook(move || start(state, nostr));
-        provide_context(bridge.clone());
-        use_effect(move || {
-            let _state = state.read();
-            refresh(&bridge);
-        });
-        use_drop(move || stop(owner));
     }
 }
 

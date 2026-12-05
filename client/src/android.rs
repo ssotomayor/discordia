@@ -1,735 +1,156 @@
+//! `crate::android` for the native app (#566): no Activity and no tao. The
+//! front end answers through `ffi::Platform`; `NativeRuntime.initialize` gives
+//! the process its JVM and application context. Its capturers' frames come back
+//! through `ffi/capture.rs` into `capture_sinks`.
+
+use std::future::Future;
 use std::path::PathBuf;
-use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::pin::Pin;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use jni::objects::{JByteArray, JObject, JString, JValue};
-use jni::sys::{jint, jlong};
-use jni::{JNIEnv, JavaVM};
+use jni::JNIEnv;
+use jni::objects::JObject;
 use zeroize::Zeroizing;
 
-// Changing the alias or label would make existing encrypted identities unreadable.
-const VAULT_ALIAS: &str = "com.discordia.identity-vault.hmac.v1";
-const VAULT_LABEL: &[u8] = b"discordia/identity-vault/passphrase/v1";
-const VAULT_MARKER: &str = "android-keystore-hmac-v1";
-static CONFIG_DIR: OnceLock<PathBuf> = OnceLock::new();
-static CACHE_DIR: OnceLock<PathBuf> = OnceLock::new();
-static VAULT_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
-static MEDIA_READY: AtomicBool = AtomicBool::new(false);
-static MEDIA_INIT: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
-static PERMISSION_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-static DOCUMENT_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 pub(crate) use crate::wakeups::{network_changes, nostr_wakeups, note_resume, resumes};
 
-/// Kotlin calls this on its way to `killProcess`, from the UI thread.
+const NOT_YET: &str = "Not available in this build yet.";
+const NO_HOST: &str = "The identity vault cannot be opened before the app has started.";
+const NO_APP: &str = "Not available before the app has started.";
+const MICROPHONE_REQUIRED: &str =
+    "Microphone permission is required. Enable it in Android app settings.";
+const CAMERA_REQUIRED: &str = "Camera permission is required. Enable it in Android app settings.";
+/// The classes checked before WebRTC starts: without them the
+/// first voice call fails in Java rather than here.
+const WEBRTC_CLASSES: [&str; 4] = [
+    "livekit/org/jni_zero/JniZero",
+    "livekit/org/jni_zero/CommonApis",
+    "livekit/org/webrtc/ContextUtils",
+    "livekit/org/webrtc/DefaultVideoEncoderFactory",
+];
+
+pub(crate) type Later<T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send>>;
+
+/// What only the running front end can answer; `ffi::Core` registers it.
+pub(crate) trait Host: Send + Sync {
+    /// The vault passphrase, lowercase hex. The front end owns `vault.backend`
+    /// and never makes a key once anything is stored (trap 23).
+    fn vault_passphrase(&self) -> Result<Zeroizing<String>, String>;
+    fn system_language(&self) -> String;
+    fn microphone_granted(&self) -> Result<bool, String>;
+    fn request_microphone(&self) -> Later<bool>;
+    fn camera_granted(&self) -> Result<bool, String>;
+    fn request_camera(&self) -> Later<bool>;
+    fn start_call_service(&self, slot: u32) -> Later<bool>;
+    fn stop_call_service(&self, slot: u32) -> Result<(), String>;
+    fn notification_command(&self, method: &str, payload: String) -> Result<(), String>;
+    fn set_notification_account(&self, account: String, labels: String) -> Result<(), String>;
+    fn request_push_token(&self) -> Result<(), String>;
+    fn push_available(&self) -> Result<bool, String>;
+    fn installed_version(&self) -> Result<Option<u64>, String>;
+    fn install_update(&self, path: String, version: u64) -> Later<bool>;
+    fn cancel_update(&self) -> Result<(), String>;
+    fn camera_devices(&self) -> Result<Vec<crate::state::CameraDevice>, String>;
+    fn start_camera_capture(
+        &self,
+        slot: u32,
+        device: Option<String>,
+        width: u32,
+        height: u32,
+        fps: u32,
+    ) -> Later<bool>;
+    fn stop_camera_capture(&self, slot: u32) -> Result<(), String>;
+    fn stop_camera_capture_wait(&self, slot: u32) -> Later<()>;
+    fn display_size(&self) -> Result<(u32, u32), String>;
+    fn request_screen_capture(&self) -> Later<bool>;
+    fn start_screen_share(&self, slot: u32, width: u32, height: u32, fps: u32) -> Later<bool>;
+    fn resize_screen_share(&self, slot: u32, width: u32, height: u32, fps: u32) -> Later<bool>;
+    fn stop_screen_share(&self, slot: u32) -> Result<(), String>;
+    fn screen_capture_pressure(&self) -> Result<u8, String>;
+    fn playback_capture_supported(&self) -> Result<bool, String>;
+    fn start_playback_audio(&self, slot: u32) -> Later<bool>;
+    fn playback_audio_active(&self, slot: u32) -> Later<bool>;
+    fn stop_playback_audio(&self, slot: u32) -> Result<(), String>;
+}
+
+static HOST: parking_lot::RwLock<Option<Arc<dyn Host>>> = parking_lot::RwLock::new(None);
+static DIRS: OnceLock<(PathBuf, PathBuf)> = OnceLock::new();
+static PERMISSION_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// WebRTC's Java side, started once by `NativeRuntime.initialize`.
+static WEBRTC: OnceLock<Result<(), String>> = OnceLock::new();
+
+pub(crate) fn set_host(host: Option<Arc<dyn Host>>) {
+    *HOST.write() = host;
+}
+
+fn host() -> Option<Arc<dyn Host>> {
+    HOST.read().clone()
+}
+
+/// From `DiscordiaApp.onCreate` on the main thread, before any core: cpal, the
+/// DNS reader and netdev find the JVM and the application through `ndk_context`.
+/// FindClass here sees the app's classes, which WebRTC's class loader needs.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_dioxus_main_MainActivity_onProcessEnding(
-    _env: JNIEnv,
-    _activity: JObject,
-    restarting: jni::sys::jboolean,
-) {
-    crate::wakeups::process_ending(restarting != 0);
-}
-
-pub async fn background_app() -> Result<(), String> {
-    on_ui(|env, activity| {
-        env.call_method(activity, "moveTaskToBack", "(Z)Z", &[JValue::Bool(1)])
-            .map_err(system_error)?;
-        Ok(())
-    })
-    .await
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_dioxus_main_MainActivity_onNetworkChanged(
-    _env: JNIEnv,
-    _activity: JObject,
-) {
-    crate::wakeups::network_changed();
-}
-
-pub use crate::capture_sinks::{
-    filter_capture_frames, next_slot, register_frame_sink, unregister_frame_sink,
-};
-
-/// Posted to the Activity's UI thread and never waited on.
-pub(crate) fn dispatch(action: impl FnOnce(&mut JNIEnv<'_>, &JObject<'_>) + Send + 'static) {
-    crate::platform::wry::prelude::dispatch(move |env, activity, _| action(env, activity));
-}
-
-pub(crate) async fn on_ui<T: Send + 'static>(
-    action: impl FnOnce(&mut JNIEnv<'_>, &JObject<'_>) -> Result<T, String> + Send + 'static,
-) -> Result<T, String> {
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    crate::platform::wry::prelude::dispatch(move |env, activity, _| {
-        let mut result = action(env, activity);
-        match env.exception_check() {
-            Ok(true) => {
-                if let Err(error) = env.exception_clear() {
-                    result = Err(system_error(error));
-                } else if result.is_ok() {
-                    result = Err("Android platform call raised an exception.".into());
-                }
-            }
-            Err(error) => result = Err(system_error(error)),
-            Ok(false) => {}
-        }
-        if tx.send(result).is_err() {
-            tracing::debug!("Android UI operation requester closed");
-        }
-    });
-    tokio::time::timeout(Duration::from_secs(10), rx)
-        .await
-        .map_err(|_| "Android UI did not respond.".to_string())?
-        .map_err(|_| "Android UI operation was interrupted.".to_string())?
-}
-
-pub async fn ensure_media_ready() -> Result<(), String> {
-    MEDIA_INIT
-        .get_or_try_init(|| async {
-            on_ui(|env, activity| {
-                for name in [
-                    "livekit/org/jni_zero/JniZero",
-                    "livekit/org/jni_zero/CommonApis",
-                    "livekit/org/webrtc/ContextUtils",
-                    "livekit/org/webrtc/DefaultVideoEncoderFactory",
-                ] {
-                    crate::platform::wry::prelude::find_class(env, activity, name.into())
-                        .map_err(|_| "Android voice components are missing. Rebuild with scripts/build-android.py.".to_string())?;
-                }
-                // WebRTC FindClass needs an application Java frame, not the looper's boot loader.
-                let ready = env
-                    .call_method(activity, "initializeWebRtc", "()Z", &[])
-                    .and_then(|value| value.z())
-                    .map_err(system_error)?;
-                if !ready {
-                    return Err("Android voice initialization failed.".into());
-                }
-                MEDIA_READY.store(true, Ordering::Release);
-                tracing::info!("Android WebRTC initialized with application context");
-                Ok(())
-            })
-            .await
-        })
-        .await
-        .map(|_| ())
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_dioxus_main_MainActivity_initializeWebRtc(
+pub extern "system" fn Java_com_discordia_app_platform_NativeRuntime_initialize(
     mut env: JNIEnv<'_>,
-    activity: JObject<'_>,
+    _runtime: JObject<'_>,
+    context: JObject<'_>,
 ) -> jni::sys::jboolean {
-    let result = (|| -> Result<bool, String> {
-        let application = env
-            .call_method(
-                &activity,
-                "getApplicationContext",
-                "()Landroid/content/Context;",
-                &[],
-            )
-            .and_then(|value| value.l())
-            .map_err(system_error)?;
-        let vm = env.get_java_vm().map_err(system_error)?;
-        // SAFETY: Android supplies this JVM/frame; the application reference stays live until the JNI return.
-        Ok(unsafe {
-            webrtc_sys::android::ffi::init_android_context(
-                vm.get_java_vm_pointer().cast(),
-                application.as_raw() as usize,
-            )
-        })
-    })();
-    match env.exception_check() {
-        Ok(true) => {
-            if let Err(error) = env.exception_clear() {
-                tracing::error!(%error, "failed to clear WebRTC initialization exception");
-            }
-            return jni::sys::JNI_FALSE;
-        }
-        Err(error) => {
-            tracing::error!(%error, "failed to inspect WebRTC initialization exception");
-            return jni::sys::JNI_FALSE;
-        }
-        Ok(false) => {}
+    let ready = WEBRTC.get_or_init(|| initialize(&mut env, &context));
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
     }
-    match result {
-        Ok(true) => jni::sys::JNI_TRUE,
-        Ok(false) => jni::sys::JNI_FALSE,
-        Err(error) => {
-            tracing::error!(%error, "Android WebRTC initialization failed");
-            jni::sys::JNI_FALSE
-        }
+    match ready {
+        Ok(()) => jni::sys::JNI_TRUE,
+        Err(_) => jni::sys::JNI_FALSE,
     }
 }
 
-pub fn check_voice_ready() -> Result<(), String> {
-    if MEDIA_READY.load(Ordering::Acquire) {
-        Ok(())
-    } else {
-        Err("Android voice is not initialized yet.".into())
-    }
-}
-
-pub fn check_microphone_permission() -> Result<(), String> {
-    if permission_granted("android.permission.RECORD_AUDIO")? {
-        Ok(())
-    } else {
-        Err("Microphone permission is required. Enable it in Android app settings.".into())
-    }
-}
-
-pub fn check_camera_permission() -> Result<(), String> {
-    if permission_granted("android.permission.CAMERA")? {
-        Ok(())
-    } else {
-        Err("Camera permission is required. Enable it in Android app settings.".into())
-    }
-}
-
-pub fn camera_permission_granted() -> bool {
-    permission_granted("android.permission.CAMERA").unwrap_or(false)
-}
-
-fn permission_granted(permission: &str) -> Result<bool, String> {
-    with_env(|env| {
-        // SAFETY: Tao owns this Activity global reference for the current Activity lifetime.
-        let activity =
-            unsafe { JObject::from_raw(ndk_context::android_context().context().cast()) };
-        let name = env.new_string(permission).map_err(system_error)?;
-        let granted = env
-            .call_method(
-                &activity,
-                "checkSelfPermission",
-                "(Ljava/lang/String;)I",
-                &[JValue::Object(&name)],
-            )
-            .and_then(|v| v.i())
-            .map_err(system_error)?;
-        Ok(granted == 0)
-    })
-}
-
-/// Asked for on use, like the microphone: a camera starts only after the person agrees.
-pub async fn prepare_camera() -> Result<(), String> {
-    let _guard = PERMISSION_LOCK.lock().await;
-    if check_camera_permission().is_ok() {
-        return Ok(());
-    }
-    on_ui(|env, activity| {
-        env.call_method(activity, "requestCameraPermission", "()V", &[])
-            .map_err(system_error)?;
-        Ok(())
-    })
-    .await?;
-    tokio::time::timeout(Duration::from_secs(60), async {
-        loop {
-            let result = on_ui(|env, activity| {
-                env.call_method(activity, "getCameraPermissionResult", "()I", &[])
-                    .and_then(|v| v.i())
-                    .map_err(system_error)
-            })
-            .await?;
-            match result {
-                1 => return check_camera_permission(),
-                -1 => {
-                    return Err(
-                        "Camera permission is required. Enable it in Android app settings.".into(),
-                    );
-                }
-                _ => tokio::time::sleep(Duration::from_millis(100)).await,
-            }
-        }
-    })
-    .await
-    .map_err(|_| "Camera permission request timed out.".to_string())?
-}
-
-pub async fn prepare_voice() -> Result<(), String> {
-    ensure_media_ready().await?;
-    let _guard = PERMISSION_LOCK.lock().await;
-    if check_microphone_permission().is_ok() {
-        return Ok(());
-    }
-    on_ui(|env, activity| {
-        env.call_method(activity, "requestMicrophonePermission", "()V", &[])
-            .map_err(system_error)?;
-        Ok(())
-    })
-    .await?;
-    tokio::time::timeout(Duration::from_secs(60), async {
-        loop {
-            let result = on_ui(|env, activity| {
-                env.call_method(activity, "getMicrophonePermissionResult", "()I", &[])
-                    .and_then(|v| v.i())
-                    .map_err(system_error)
-            })
-            .await?;
-            match result {
-                1 => return check_microphone_permission(),
-                -1 => {
-                    return Err(
-                        "Microphone permission is required. Enable it in Android app settings."
-                            .into(),
-                    );
-                }
-                _ => tokio::time::sleep(Duration::from_millis(100)).await,
-            }
-        }
-    })
-    .await
-    .map_err(|_| "Microphone permission request timed out.".to_string())?
-}
-
-pub struct BackgroundCall {
-    slot: u32,
-}
-
-impl BackgroundCall {
-    pub async fn start() -> Result<Self, String> {
-        let guard = Self { slot: next_slot() };
-        let slot = guard.slot;
-        let started = on_ui(move |env, activity| {
-            env.call_method(
-                activity,
-                "startVoiceService",
-                "(I)Z",
-                &[JValue::Int(slot as i32)],
-            )
-            .and_then(|value| value.z())
-            .map_err(system_error)
-        })
-        .await?;
-        if !started {
-            return Err("Android could not keep this call active in the background. Open the app and try again.".into());
-        }
-        tokio::time::timeout(Duration::from_secs(10), async {
-            loop {
-                let result = on_ui(move |env, activity| {
-                    env.call_method(
-                        activity,
-                        "voiceServiceResult",
-                        "(I)I",
-                        &[JValue::Int(slot as i32)],
-                    )
-                    .and_then(|value| value.i())
-                    .map_err(system_error)
-                })
-                .await?;
-                match result {
-                    1 => return Ok(()),
-                    -1 => return Err(
-                        "Android refused the call foreground service. Open the app and try again."
-                            .to_string(),
-                    ),
-                    _ => tokio::time::sleep(Duration::from_millis(50)).await,
-                }
-            }
-        })
-        .await
-        .map_err(|_| "Android call foreground service timed out.".to_string())??;
-        crate::call_notifications::wake();
-        Ok(guard)
-    }
-}
-
-impl Drop for BackgroundCall {
-    fn drop(&mut self) {
-        crate::call_notifications::wake();
-        let slot = self.slot;
-        if let Err(error) = with_activity(|env, activity| {
-            env.call_method(
-                activity,
-                "stopVoiceService",
-                "(I)V",
-                &[JValue::Int(slot as i32)],
-            )
-            .map(|_| ())
-            .map_err(system_error)
-        }) {
-            tracing::warn!(%error, "Android call foreground service cleanup failed");
-        }
-    }
-}
-
-fn system_error(error: jni::errors::Error) -> String {
-    format!("Android system call failed: {error}")
-}
-
-fn with_env<T>(action: impl FnOnce(&mut JNIEnv<'_>) -> Result<T, String>) -> Result<T, String> {
-    let context = ndk_context::android_context();
-    // SAFETY: Tao initializes this JVM before main and owns it throughout the Activity lifetime.
-    let vm = unsafe { JavaVM::from_raw(context.vm().cast()) }.map_err(system_error)?;
-    let mut env = vm.attach_current_thread().map_err(system_error)?;
-    let result = env.with_local_frame(48, |env| Ok::<_, jni::errors::Error>(action(env)));
-    if env.exception_check().map_err(system_error)? {
-        env.exception_clear().map_err(system_error)?;
-    }
-    result.map_err(system_error)?
-}
-
-pub async fn start_playback_audio(slot: u32) -> Result<bool, String> {
-    on_ui(move |env, activity| {
-        env.call_method(
-            activity,
-            "startPlaybackAudio",
-            "(I)Z",
-            &[JValue::Int(slot as jint)],
+fn initialize(env: &mut JNIEnv<'_>, context: &JObject<'_>) -> Result<(), String> {
+    let application = env
+        .call_method(
+            context,
+            "getApplicationContext",
+            "()Landroid/content/Context;",
+            &[],
         )
-        .and_then(|value| value.z())
-        .map_err(|error| error.to_string())
-    })
-    .await
-}
-
-pub async fn playback_audio_active(slot: u32) -> Result<bool, String> {
-    on_ui(move |env, activity| {
-        env.call_method(
-            activity,
-            "playbackAudioActive",
-            "(I)Z",
-            &[JValue::Int(slot as jint)],
-        )
-        .and_then(|value| value.z())
-        .map_err(|error| error.to_string())
-    })
-    .await
-}
-
-pub fn stop_playback_audio(slot: u32) {
-    dispatch(move |env, activity| {
-        if let Err(error) = env.call_method(
-            activity,
-            "stopPlaybackAudioSlot",
-            "(I)V",
-            &[JValue::Int(slot as jint)],
-        ) {
-            tracing::warn!(%error, "Android playback capture cleanup failed");
-        }
-    });
-}
-
-pub fn playback_capture_supported() -> bool {
-    static SUPPORTED: OnceLock<bool> = OnceLock::new();
-    *SUPPORTED.get_or_init(|| {
-        with_env(|env| {
-            env.get_static_field("android/os/Build$VERSION", "SDK_INT", "I")
-                .and_then(|value| value.i())
-                .map(|level| level >= 29)
-                .map_err(system_error)
-        })
-        .unwrap_or(false)
-    })
-}
-
-fn with_activity<T>(
-    action: impl FnOnce(&mut JNIEnv<'_>, &JObject<'_>) -> Result<T, String>,
-) -> Result<T, String> {
-    with_env(|env| {
-        // SAFETY: Tao owns this global reference; this wrapper does not delete it.
-        let activity =
-            unsafe { JObject::from_raw(ndk_context::android_context().context().cast()) };
-        action(env, &activity)
-    })
-}
-
-pub(crate) fn notification_command(method: &'static str, payload: String) {
-    // Wry's bounded pipe can block the runtime while Android suspends its native looper.
-    // These Activity methods post to the Java UI queue, which still handles background alerts.
-    if let Err(error) = with_activity(|env, activity| {
-        let value = env.new_string(payload).map_err(system_error)?;
-        env.call_method(
-            activity,
-            method,
-            "(Ljava/lang/String;)V",
-            &[JValue::Object(&value)],
-        )
-        .map(|_| ())
-        .map_err(system_error)
-    }) {
-        tracing::warn!(%error, method, "Android notification operation failed");
-    }
-}
-
-/// Whose notifications Android shows, and their labels: a push may start a
-/// process with no Rust UI, and Kotlin keeps these for it.
-pub(crate) fn set_notification_account(account: String, labels: String) {
-    crate::platform::wry::prelude::dispatch(move |env, activity, _| {
-        let result = (|| -> Result<(), jni::errors::Error> {
-            let account = env.new_string(account)?;
-            let labels = env.new_string(labels)?;
-            env.call_method(
-                activity,
-                "setDmNotificationAccount",
-                "(Ljava/lang/String;Ljava/lang/String;)V",
-                &[JValue::Object(&account), JValue::Object(&labels)],
-            )?;
-            Ok(())
-        })();
-        if let Err(error) = result {
-            tracing::warn!(%error, "Could not initialize DM notifications");
-        }
-        if env.exception_check().unwrap_or(false) {
-            if let Err(error) = env.exception_clear() {
-                tracing::warn!(%error, "Could not clear notification exception");
-            }
-        }
-    });
-}
-
-/// Android picks what opens it: the app that claims the link, else the browser.
-pub(crate) fn open_external(url: &str) -> Result<(), String> {
-    with_activity(|env, activity| {
-        let value = env.new_string(url).map_err(system_error)?;
-        env.call_method(
-            activity,
-            "openExternal",
-            "(Ljava/lang/String;)V",
-            &[JValue::Object(&value)],
-        )
-        .map(|_| ())
-        .map_err(system_error)
-    })
-}
-
-/// Kotlin reports the stored token and the notification switch through
-/// `DioxusNotifier.onPushPlatform` before this returns, then fetches a fresh token.
-pub(crate) fn request_push_token() -> Result<(), String> {
-    with_activity(|env, activity| {
-        env.call_method(activity, "requestPushToken", "()V", &[])
-            .map(|_| ())
-            .map_err(system_error)
-    })
-}
-
-/// False in a build without the `FIREBASE_*` values: Firebase never started.
-pub(crate) fn push_available() -> bool {
-    with_activity(|env, activity| {
-        env.call_method(activity, "pushAvailable", "()Z", &[])
-            .and_then(|value| value.z())
-            .map_err(system_error)
-    })
-    .unwrap_or(false)
-}
-
-fn activity_string(method: &str) -> Result<String, String> {
-    with_activity(|env, activity| {
-        let value = env
-            .call_method(activity, method, "()Ljava/lang/String;", &[])
-            .and_then(|value| value.l())
-            .map_err(system_error)?;
-        let value = JString::from(value);
-        env.get_string(&value)
-            .map(|value| value.into())
-            .map_err(system_error)
-    })
-}
-
-pub fn set_screen_preview(payload: &str) -> Result<(), String> {
-    with_activity(|env, activity| {
-        let payload = env.new_string(payload).map_err(system_error)?;
-        env.call_method(
-            activity,
-            "setScreenPreview",
-            "(Ljava/lang/String;)V",
-            &[JValue::Object(&payload)],
-        )
-        .map(|_| ())
-        .map_err(system_error)
-    })
-}
-
-pub fn system_language() -> String {
-    activity_string("systemLanguage").unwrap_or_else(|error| {
-        tracing::warn!(%error, "Couldn't read Android language");
-        String::new()
-    })
-}
-
-pub fn copy_text(text: &str) -> Result<bool, String> {
-    with_activity(|env, activity| {
-        let text = env.new_string(text).map_err(system_error)?;
-        env.call_method(
-            activity,
-            "copyText",
-            "(Ljava/lang/String;)Z",
-            &[JValue::Object(&text)],
-        )
-        .and_then(|value| value.z())
-        .map_err(system_error)
-    })
-}
-
-pub fn read_clipboard() -> Result<serde_json::Value, String> {
-    let value = activity_string("readClipboard")?;
-    serde_json::from_str(&value).map_err(|error| error.to_string())
-}
-
-pub fn read_clipboard_image() -> Result<Vec<u8>, String> {
-    with_activity(|env, activity| {
-        let bytes = env
-            .call_method(activity, "readClipboardImage", "()[B", &[])
-            .and_then(|value| value.l())
-            .map_err(system_error)?;
-        env.convert_byte_array(JByteArray::from(bytes))
-            .map_err(system_error)
-    })
-}
-
-struct DocumentRequest(String);
-
-impl Drop for DocumentRequest {
-    fn drop(&mut self) {
-        let request = self.0.clone();
-        crate::platform::wry::prelude::dispatch(move |env, activity, _| {
-            let result = (|| {
-                let request = env.new_string(request)?;
-                env.call_method(
-                    activity,
-                    "cancelDocument",
-                    "(Ljava/lang/String;)V",
-                    &[JValue::Object(&request)],
-                )?;
-                Ok::<_, jni::errors::Error>(())
-            })();
-            if let Err(error) = result {
-                tracing::warn!(%error, "Couldn't close Android document request");
-            }
-            if let Err(error) = env.exception_clear() {
-                tracing::warn!(%error, "Couldn't clear Android document exception");
-            }
-        });
-    }
-}
-
-pub async fn document(
-    name: String,
-    extensions: String,
-    bytes: Option<Vec<u8>>,
-) -> Result<serde_json::Value, String> {
-    let _lock = DOCUMENT_LOCK
-        .try_lock()
-        .map_err(|_| "A document request is already open.".to_string())?;
-    let request = DocumentRequest(uuid::Uuid::new_v4().to_string());
-    let id = request.0.clone();
-    on_ui(move |env, activity| {
-        let id = env.new_string(id).map_err(system_error)?;
-        let name = env.new_string(name).map_err(system_error)?;
-        let extensions = env.new_string(extensions).map_err(system_error)?;
-        let bytes = match bytes {
-            Some(bytes) => JObject::from(env.byte_array_from_slice(&bytes).map_err(system_error)?),
-            None => JObject::null(),
-        };
-        env.call_method(
-            activity,
-            "startDocument",
-            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[B)V",
-            &[
-                JValue::Object(&id),
-                JValue::Object(&name),
-                JValue::Object(&extensions),
-                JValue::Object(&bytes),
-            ],
-        )
+        .and_then(|value| value.l())
         .map_err(system_error)?;
-        Ok(())
-    })
-    .await?;
-    loop {
-        let id = request.0.clone();
-        let result = on_ui(move |env, activity| {
-            let id = env.new_string(id).map_err(system_error)?;
-            let result = env
-                .call_method(
-                    activity,
-                    "takeDocumentResult",
-                    "(Ljava/lang/String;)Ljava/lang/String;",
-                    &[JValue::Object(&id)],
-                )
-                .and_then(|value| value.l())
-                .map_err(system_error)?;
-            if result.is_null() {
-                return Ok(None);
-            }
-            let result = JString::from(result);
-            let value: String = env.get_string(&result).map_err(system_error)?.into();
-            Ok(Some(value))
-        })
-        .await?;
-        if let Some(result) = result {
-            let result: serde_json::Value =
-                serde_json::from_str(&result).map_err(|error| error.to_string())?;
-            if let Some(error) = result["error"].as_str() {
-                return Err(error.to_owned());
-            }
-            return Ok(result);
+    let application = env.new_global_ref(application).map_err(system_error)?;
+    let vm = env
+        .get_java_vm()
+        .map_err(system_error)?
+        .get_java_vm_pointer();
+    let context = application.as_obj().as_raw();
+    // Both keep the reference for the life of the process.
+    std::mem::forget(application);
+    // SAFETY: the VM and a global reference that is never deleted; this runs once per process.
+    unsafe { ndk_context::initialize_android_context(vm.cast(), context.cast()) };
+    for name in WEBRTC_CLASSES {
+        if env.find_class(name).is_err() {
+            let _ = env.exception_clear();
+            return Err(format!("{name} is not in the APK"));
         }
-        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    // SAFETY: as above; WebRTC's FindClass needs this application Java frame.
+    let ready =
+        unsafe { webrtc_sys::android::ffi::init_android_context(vm.cast(), context as usize) };
+    if ready {
+        Ok(())
+    } else {
+        Err("WebRTC did not take the application context".into())
     }
 }
 
-pub fn initialize() -> Result<(), String> {
-    let (config_path, cache_path) = with_env(|env| {
-        // SAFETY: Tao holds this Context as a global reference; this wrapper never deletes it.
-        let context = unsafe { JObject::from_raw(ndk_context::android_context().context().cast()) };
-        let directory = env
-            .call_method(&context, "getNoBackupFilesDir", "()Ljava/io/File;", &[])
-            .and_then(|value| value.l())
-            .map_err(system_error)?;
-        let path = env
-            .call_method(&directory, "getAbsolutePath", "()Ljava/lang/String;", &[])
-            .and_then(|value| value.l())
-            .map_err(system_error)?;
-        let path = JString::from(path);
-        let value: String = env.get_string(&path).map_err(system_error)?.into();
-        let config_path = PathBuf::from(value).join("discordia");
-
-        let cache_directory = env
-            .call_method(&context, "getCacheDir", "()Ljava/io/File;", &[])
-            .and_then(|value| value.l())
-            .map_err(system_error)?;
-        let cache_path = env
-            .call_method(
-                &cache_directory,
-                "getAbsolutePath",
-                "()Ljava/lang/String;",
-                &[],
-            )
-            .and_then(|value| value.l())
-            .map_err(system_error)?;
-        let cache_path = JString::from(cache_path);
-        let cache_value: String = env.get_string(&cache_path).map_err(system_error)?.into();
-        let cache_path = PathBuf::from(cache_value).join("discordia");
-
-        Ok((config_path, cache_path))
-    })?;
-    if !config_path.is_absolute() {
-        return Err("Android returned a nonabsolute private storage path".into());
-    }
-    std::fs::create_dir_all(&config_path).map_err(|error| format!("private storage: {error}"))?;
-    if let Some(previous) = CONFIG_DIR.get() {
-        if previous != &config_path {
-            return Err("Android private storage changed during the session".into());
-        }
-    } else if CONFIG_DIR.set(config_path).is_err() {
-        return Err("Android private storage initialized concurrently".into());
-    }
-
-    if cache_path.is_absolute() {
-        let _ = std::fs::create_dir_all(&cache_path);
-        if let Some(previous) = CACHE_DIR.get() {
-            if previous != &cache_path {
-                return Err("Android cache storage changed during the session".into());
-            }
-        } else if CACHE_DIR.set(cache_path).is_err() {
-            return Err("Android cache storage initialized concurrently".into());
-        }
-    }
-    Ok(())
+/// Android's folders never move, so the first core's stay valid after it stops.
+pub(crate) fn remember_dirs(config: PathBuf, cache: PathBuf) {
+    let _ = DIRS.set((config, cache));
 }
 
 pub fn config_dir() -> PathBuf {
-    match CONFIG_DIR.get() {
-        Some(path) => path.clone(),
+    match DIRS.get() {
+        Some((config, _)) => config.clone(),
         None => {
             // Falling back to a working or temporary directory would misplace the identity.
             eprintln!("Android private storage was accessed before initialization");
@@ -739,20 +160,202 @@ pub fn config_dir() -> PathBuf {
 }
 
 pub fn cache_dir() -> PathBuf {
-    match CACHE_DIR.get() {
-        Some(path) => path.clone(),
+    match DIRS.get() {
+        Some((_, cache)) => cache.clone(),
         None => config_dir(),
     }
 }
 
+pub fn vault_passphrase() -> Result<Zeroizing<String>, String> {
+    host().ok_or(NO_HOST)?.vault_passphrase()
+}
+
+pub fn system_language() -> String {
+    host()
+        .map(|host| host.system_language())
+        .unwrap_or_default()
+}
+
+pub use crate::capture_sinks::{
+    filter_capture_frames, next_slot, register_frame_sink, unregister_frame_sink,
+};
+
+pub(crate) async fn on_ui<T: Send + 'static>(
+    _action: impl FnOnce(&mut JNIEnv<'_>, &JObject<'_>) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    Err(NOT_YET.into())
+}
+
+pub async fn ensure_media_ready() -> Result<(), String> {
+    static LOGGED: std::sync::Once = std::sync::Once::new();
+    match WEBRTC.get() {
+        Some(Ok(())) => Ok(()),
+        Some(Err(error)) => {
+            LOGGED.call_once(|| tracing::error!(%error, "Android WebRTC initialization failed"));
+            Err("Android voice initialization failed.".into())
+        }
+        None => Err("Android voice is not initialized yet.".into()),
+    }
+}
+
+pub fn check_voice_ready() -> Result<(), String> {
+    match WEBRTC.get() {
+        Some(Ok(())) => Ok(()),
+        _ => Err("Android voice is not initialized yet.".into()),
+    }
+}
+
+pub fn check_microphone_permission() -> Result<(), String> {
+    if host().ok_or(NO_APP)?.microphone_granted()? {
+        Ok(())
+    } else {
+        Err(MICROPHONE_REQUIRED.into())
+    }
+}
+
+pub fn check_camera_permission() -> Result<(), String> {
+    if host().ok_or(NO_APP)?.camera_granted()? {
+        Ok(())
+    } else {
+        Err(CAMERA_REQUIRED.into())
+    }
+}
+
+pub fn camera_permission_granted() -> bool {
+    host().is_some_and(|host| host.camera_granted().unwrap_or(false))
+}
+
+/// Asked for on use, like the microphone: a camera starts only after the person agrees.
+pub async fn prepare_camera() -> Result<(), String> {
+    let _guard = PERMISSION_LOCK.lock().await;
+    if check_camera_permission().is_ok() {
+        return Ok(());
+    }
+    let asked = host().ok_or(NO_APP)?.request_camera();
+    let granted = tokio::time::timeout(Duration::from_secs(60), asked)
+        .await
+        .map_err(|_| "Camera permission request timed out.".to_string())??;
+    if granted {
+        check_camera_permission()
+    } else {
+        Err(CAMERA_REQUIRED.into())
+    }
+}
+
+/// Asked for on use: a refusal keeps nobody from chatting.
+pub async fn prepare_voice() -> Result<(), String> {
+    ensure_media_ready().await?;
+    let _guard = PERMISSION_LOCK.lock().await;
+    if check_microphone_permission().is_ok() {
+        return Ok(());
+    }
+    let asked = host().ok_or(NO_APP)?.request_microphone();
+    let granted = tokio::time::timeout(Duration::from_secs(60), asked)
+        .await
+        .map_err(|_| "Microphone permission request timed out.".to_string())??;
+    if granted {
+        check_microphone_permission()
+    } else {
+        Err(MICROPHONE_REQUIRED.into())
+    }
+}
+
+/// The call foreground service, held for the microphone while this lives.
+pub struct BackgroundCall {
+    slot: u32,
+}
+
+impl BackgroundCall {
+    pub async fn start() -> Result<Self, String> {
+        let host = host().ok_or(NO_APP)?;
+        let guard = Self { slot: next_slot() };
+        let started =
+            tokio::time::timeout(Duration::from_secs(10), host.start_call_service(guard.slot))
+                .await
+                .map_err(|_| "Android call foreground service timed out.".to_string())??;
+        if !started {
+            return Err("Android could not keep this call active in the background. Open the app and try again.".into());
+        }
+        crate::call_notifications::wake();
+        Ok(guard)
+    }
+}
+
+impl Drop for BackgroundCall {
+    fn drop(&mut self) {
+        crate::call_notifications::wake();
+        let stopped = host()
+            .ok_or_else(|| NO_APP.to_string())
+            .and_then(|host| host.stop_call_service(self.slot));
+        if let Err(error) = stopped {
+            tracing::warn!(%error, "Android call foreground service cleanup failed");
+        }
+    }
+}
+
+pub(crate) fn notification_command(method: &'static str, payload: String) {
+    let done = host()
+        .ok_or_else(|| NO_APP.to_string())
+        .and_then(|host| host.notification_command(method, payload));
+    if let Err(error) = done {
+        tracing::warn!(%error, method, "Android notification operation failed");
+    }
+}
+
+pub(crate) fn set_notification_account(account: String, labels: String) {
+    let done = host()
+        .ok_or_else(|| NO_APP.to_string())
+        .and_then(|host| host.set_notification_account(account, labels));
+    if let Err(error) = done {
+        tracing::warn!(%error, "Could not initialize DM notifications");
+    }
+}
+
+/// The front end reports the stored token and the notification switch through
+/// `on_push_platform` before this returns, then fetches a fresh token.
+pub(crate) fn request_push_token() -> Result<(), String> {
+    host().ok_or(NO_APP)?.request_push_token()
+}
+
+/// False in a build without the `FIREBASE_*` values: Firebase never started.
+pub(crate) fn push_available() -> bool {
+    host().is_some_and(|host| host.push_available().unwrap_or(false))
+}
+
+fn system_error(error: jni::errors::Error) -> String {
+    format!("Android system call failed: {error}")
+}
+
+/// Android 10 and later, whose projection can record other apps' playback.
+pub fn playback_capture_supported() -> bool {
+    host().is_some_and(|host| host.playback_capture_supported().unwrap_or(false))
+}
+
+/// The share's own projection, so no second consent; this app's sounds are left out.
+pub async fn start_playback_audio(slot: u32) -> Result<bool, String> {
+    host().ok_or(NO_APP)?.start_playback_audio(slot).await
+}
+
+pub async fn playback_audio_active(slot: u32) -> Result<bool, String> {
+    host().ok_or(NO_APP)?.playback_audio_active(slot).await
+}
+
+pub fn stop_playback_audio(slot: u32) {
+    if let Some(Err(error)) = host().map(|host| host.stop_playback_audio(slot)) {
+        tracing::warn!(%error, "Android playback capture cleanup failed");
+    }
+}
+
+pub fn read_clipboard_image() -> Result<Vec<u8>, String> {
+    Err(NOT_YET.into())
+}
+
+/// `None` is a build the updater leaves alone: debug, or another package.
 pub fn update_version() -> Result<Option<u64>, String> {
-    with_activity(|env, activity| {
-        let version = env
-            .call_method(activity, "installedUpdateVersion", "()J", &[])
-            .and_then(|value| value.j())
-            .map_err(system_error)?;
-        Ok((version > 0).then_some(version as u64))
-    })
+    match host() {
+        Some(host) => host.installed_version(),
+        None => Ok(None),
+    }
 }
 
 pub async fn install_update(path: &std::path::Path, version: u64) -> Result<bool, String> {
@@ -760,364 +363,28 @@ pub async fn install_update(path: &std::path::Path, version: u64) -> Result<bool
         .to_str()
         .ok_or("Invalid Android update path.")?
         .to_owned();
-    let started = on_ui(move |env, activity| {
-        let path = env.new_string(path).map_err(system_error)?;
-        env.call_method(
-            activity,
-            "beginAppUpdate",
-            "(Ljava/lang/String;J)Z",
-            &[JValue::Object(&path), JValue::Long(version as i64)],
-        )
-        .and_then(|value| value.z())
-        .map_err(system_error)
-    })
-    .await?;
-    if !started {
-        return Err("Android update installation is unavailable.".into());
-    }
-    struct Cancel;
+    let host = host().ok_or("Android update installation is unavailable.")?;
+    struct Cancel(Arc<dyn Host>);
     impl Drop for Cancel {
         fn drop(&mut self) {
-            crate::platform::wry::prelude::dispatch(|env, activity, _| {
-                if env
-                    .call_method(activity, "cancelAppUpdate", "()V", &[])
-                    .is_err()
-                {
-                    let _ = env.exception_clear();
-                }
-            });
-        }
-    }
-    let _cancel = Cancel;
-    tokio::time::timeout(Duration::from_secs(15 * 60), async {
-        loop {
-            let state = on_ui(|env, activity| {
-                let value = env
-                    .call_method(activity, "appUpdateState", "()Ljava/lang/String;", &[])
-                    .and_then(|value| value.l())
-                    .map_err(system_error)?;
-                let value = JString::from(value);
-                let text: String = env.get_string(&value).map_err(system_error)?.into();
-                serde_json::from_str::<serde_json::Value>(&text).map_err(|error| error.to_string())
-            })
-            .await?;
-            match state["status"].as_str() {
-                Some("installed") => return Ok(true),
-                Some("cancelled") => return Ok(false),
-                Some("failed") => {
-                    return Err(state["message"]
-                        .as_str()
-                        .unwrap_or("Android update failed.")
-                        .to_owned());
-                }
-                _ => tokio::time::sleep(Duration::from_millis(500)).await,
+            if let Err(error) = self.0.cancel_update() {
+                tracing::debug!(%error, "Android update cancel failed");
             }
         }
-    })
-    .await
-    .map_err(|_| "Android installer did not respond. You can try again.".to_owned())?
-}
-
-fn vault_state_exists() -> Result<bool, String> {
-    let directory = config_dir();
-    if directory.join("vault.backend").exists() || directory.join("identity.json").exists() {
-        return Ok(true);
     }
-    match std::fs::read_dir(directory.join("identities")) {
-        Ok(mut entries) => match entries.next() {
-            None => Ok(false),
-            Some(Ok(_)) => Ok(true),
-            Some(Err(error)) => Err(format!("read identities: {error}")),
-        },
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(format!("read identities: {error}")),
-    }
-}
-
-pub fn vault_passphrase() -> Result<Zeroizing<String>, String> {
-    let _guard = VAULT_LOCK.lock();
-    let stored_state = vault_state_exists()?;
-    let marker_path = config_dir().join("vault.backend");
-    check_vault_marker(&marker_path)?;
-    let bytes = with_env(|env| keystore_hmac(env, !stored_state))?;
-    crate::identity::write_private(&marker_path, VAULT_MARKER)?;
-    Ok(Zeroizing::new(hex::encode(bytes.as_slice())))
-}
-
-fn check_vault_marker(path: &std::path::Path) -> Result<(), String> {
-    match std::fs::read_to_string(path) {
-        Ok(marker) if marker.trim() != VAULT_MARKER => {
-            Err("The identity vault belongs to another storage backend.".into())
-        }
-        Ok(_) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(format!("read vault backend: {error}")),
-    }
-}
-
-/// For a push in a process that may have no Activity: the `env` it was called
-/// with, the directory it was given, and never a new key (trap 23).
-pub(crate) fn headless_vault_passphrase(
-    env: &mut JNIEnv<'_>,
-    dir: &std::path::Path,
-) -> Result<Zeroizing<String>, String> {
-    check_vault_marker(&dir.join("vault.backend"))?;
-    let result = env.with_local_frame(48, |env| {
-        Ok::<_, jni::errors::Error>(keystore_hmac(env, false))
-    });
-    if env.exception_check().map_err(system_error)? {
-        env.exception_clear().map_err(system_error)?;
-    }
-    let bytes = result.map_err(system_error)??;
-    Ok(Zeroizing::new(hex::encode(bytes.as_slice())))
-}
-
-fn keystore_hmac(env: &mut JNIEnv<'_>, may_create: bool) -> Result<Zeroizing<Vec<u8>>, String> {
-    let provider = env.new_string("AndroidKeyStore").map_err(system_error)?;
-    let store = env
-        .call_static_method(
-            "java/security/KeyStore",
-            "getInstance",
-            "(Ljava/lang/String;)Ljava/security/KeyStore;",
-            &[JValue::Object(&provider)],
-        )
-        .and_then(|value| value.l())
-        .map_err(system_error)?;
-    env.call_method(
-        &store,
-        "load",
-        "(Ljava/security/KeyStore$LoadStoreParameter;)V",
-        &[JValue::Object(&JObject::null())],
-    )
-    .map_err(system_error)?;
-    let alias = env.new_string(VAULT_ALIAS).map_err(system_error)?;
-    let present = env
-        .call_method(
-            &store,
-            "containsAlias",
-            "(Ljava/lang/String;)Z",
-            &[JValue::Object(&alias)],
-        )
-        .and_then(|value| value.z())
-        .map_err(system_error)?;
-    if !present {
-        if !may_create {
-            return Err("The Android Keystore key is missing. Existing identities cannot be opened on this device.".into());
-        }
-        create_vault_key(env, &alias, &provider)?;
-    }
-    let key = env
-        .call_method(
-            &store,
-            "getKey",
-            "(Ljava/lang/String;[C)Ljava/security/Key;",
-            &[JValue::Object(&alias), JValue::Object(&JObject::null())],
-        )
-        .and_then(|value| value.l())
-        .map_err(system_error)?;
-    let encoded = env
-        .call_method(&key, "getEncoded", "()[B", &[])
-        .and_then(|value| value.l())
-        .map_err(system_error)?;
-    if !encoded.is_null() {
-        return Err("Android returned an exportable key instead of a Keystore key.".into());
-    }
-    let algorithm = env.new_string("HmacSHA256").map_err(system_error)?;
-    let mac = env
-        .call_static_method(
-            "javax/crypto/Mac",
-            "getInstance",
-            "(Ljava/lang/String;)Ljavax/crypto/Mac;",
-            &[JValue::Object(&algorithm)],
-        )
-        .and_then(|value| value.l())
-        .map_err(system_error)?;
-    env.call_method(
-        &mac,
-        "init",
-        "(Ljava/security/Key;)V",
-        &[JValue::Object(&key)],
-    )
-    .map_err(system_error)?;
-    let label = env
-        .byte_array_from_slice(VAULT_LABEL)
-        .map_err(system_error)?;
-    let result = env
-        .call_method(&mac, "doFinal", "([B)[B", &[JValue::Object(&label)])
-        .and_then(|value| value.l())
-        .map_err(system_error)?;
-    let result = JByteArray::from(result);
-    let bytes = Zeroizing::new(env.convert_byte_array(&result).map_err(system_error)?);
-    if bytes.len() != 32 {
-        return Err("Android Keystore returned an invalid vault key length.".into());
-    }
-    env.set_byte_array_region(&result, 0, &[0; 32])
-        .map_err(system_error)?;
-    Ok(bytes)
-}
-
-fn create_vault_key(
-    env: &mut JNIEnv<'_>,
-    alias: &JString<'_>,
-    provider: &JString<'_>,
-) -> Result<(), String> {
-    let algorithm = env.new_string("HmacSHA256").map_err(system_error)?;
-    let generator = env
-        .call_static_method(
-            "javax/crypto/KeyGenerator",
-            "getInstance",
-            "(Ljava/lang/String;Ljava/lang/String;)Ljavax/crypto/KeyGenerator;",
-            &[JValue::Object(&algorithm), JValue::Object(provider)],
-        )
-        .and_then(|value| value.l())
-        .map_err(system_error)?;
-    let purpose = env
-        .get_static_field(
-            "android/security/keystore/KeyProperties",
-            "PURPOSE_SIGN",
-            "I",
-        )
-        .and_then(|value| value.i())
-        .map_err(system_error)?;
-    let builder = env
-        .new_object(
-            "android/security/keystore/KeyGenParameterSpec$Builder",
-            "(Ljava/lang/String;I)V",
-            &[JValue::Object(alias), JValue::Int(purpose)],
-        )
-        .map_err(system_error)?;
-    env.call_method(
-        &builder,
-        "setKeySize",
-        "(I)Landroid/security/keystore/KeyGenParameterSpec$Builder;",
-        &[JValue::Int(256)],
-    )
-    .map_err(system_error)?;
-    let spec = env
-        .call_method(
-            &builder,
-            "build",
-            "()Landroid/security/keystore/KeyGenParameterSpec;",
-            &[],
-        )
-        .and_then(|value| value.l())
-        .map_err(system_error)?;
-    env.call_method(
-        &generator,
-        "init",
-        "(Ljava/security/spec/AlgorithmParameterSpec;)V",
-        &[JValue::Object(&spec)],
-    )
-    .map_err(system_error)?;
-    env.call_method(&generator, "generateKey", "()Ljavax/crypto/SecretKey;", &[])
-        .map_err(system_error)?;
-    Ok(())
+    let installing = host.install_update(path, version);
+    let _cancel = Cancel(host);
+    tokio::time::timeout(Duration::from_secs(15 * 60), installing)
+        .await
+        .map_err(|_| "Android installer did not respond. You can try again.".to_owned())?
 }
 
 pub fn display_size() -> Result<(u32, u32), String> {
-    let value = activity_string("displaySize")?;
-    let (width, height) = value
-        .split_once('x')
-        .ok_or("Android returned an invalid display size")?;
-    let width = width
-        .parse()
-        .map_err(|_| "Android returned an invalid display width".to_string())?;
-    let height = height
-        .parse()
-        .map_err(|_| "Android returned an invalid display height".to_string())?;
-    Ok((width, height))
+    host().ok_or(NO_APP)?.display_size()
 }
 
 pub fn camera_devices() -> Result<Vec<crate::state::CameraDevice>, String> {
-    let value = activity_string("cameraDevices")?;
-    let devices: Vec<serde_json::Value> =
-        serde_json::from_str(&value).map_err(|error| error.to_string())?;
-    Ok(devices
-        .into_iter()
-        .filter_map(|device| {
-            Some(crate::state::CameraDevice {
-                id: device.get("id")?.as_str()?.to_string(),
-                label: device
-                    .get("label")
-                    .and_then(|value| value.as_str())
-                    .unwrap_or("")
-                    .to_string(),
-            })
-        })
-        .collect())
-}
-
-const DRIVE_CONSENT_WINDOW: Duration = Duration::from_secs(5 * 60);
-
-/// Leaving the wait in any way, a dropped future included, clears the Kotlin
-/// side: a request it still held pending would refuse the next sign-in.
-struct DriveRequest;
-
-impl Drop for DriveRequest {
-    fn drop(&mut self) {
-        let _ = with_activity(|env, activity| {
-            env.call_method(activity, "cancelDriveAuthorization", "()V", &[])
-                .map(|_| ())
-                .map_err(system_error)
-        });
-    }
-}
-
-/// A Drive token from Play services, scoped to the app folder only.
-pub async fn drive_access_token() -> Result<Zeroizing<String>, String> {
-    let launched = on_ui(|env, activity| {
-        env.call_method(activity, "cancelDriveAuthorization", "()V", &[])
-            .map_err(system_error)?;
-        env.call_method(activity, "beginDriveAuthorization", "()Z", &[])
-            .and_then(|value| value.z())
-            .map_err(system_error)
-    })
-    .await?;
-    if !launched {
-        return Err("Couldn't start Google sign-in.".into());
-    }
-    let _request = DriveRequest;
-    tokio::time::timeout(DRIVE_CONSENT_WINDOW, async {
-        loop {
-            let reply = Zeroizing::new(activity_string("takeDriveAuthorization")?);
-            let reply: serde_json::Value = serde_json::from_str(&reply)
-                .map_err(|_| "Google sent an unreadable answer.".to_string())?;
-            match reply["status"].as_str() {
-                Some("pending") => tokio::time::sleep(Duration::from_millis(150)).await,
-                Some("ok") => {
-                    return reply["token"]
-                        .as_str()
-                        .filter(|token| !token.is_empty())
-                        .map(|token| Zeroizing::new(token.to_owned()))
-                        .ok_or_else(|| "Google sent an unreadable answer.".to_string());
-                }
-                Some("cancelled") => return Err("Google sign-in was cancelled.".into()),
-                Some("denied") => {
-                    return Err("Discordia needs access to its own Google Drive folder. Sign in again and leave that box ticked.".into());
-                }
-                _ => {
-                    tracing::warn!(detail = reply["message"].as_str().unwrap_or(""), "Google authorization failed");
-                    return Err("Google sign-in failed. Google Play services may be missing or out of date.".into());
-                }
-            }
-        }
-    })
-    .await
-    .map_err(|_| "Google sign-in timed out. Try again.".to_string())?
-}
-
-/// Asks for the projection on its own, before the app announces a share.
-pub async fn request_screen_capture() -> Result<(), String> {
-    let launched = on_ui(|env, activity| {
-        env.call_method(activity, "requestScreenCapture", "()Z", &[])
-            .and_then(|value| value.z())
-            .map_err(system_error)
-    })
-    .await?;
-    if !launched {
-        return Err("Android refused to open the screen capture dialog.".into());
-    }
-    await_screen_result().await
+    host().ok_or(NO_APP)?.camera_devices()
 }
 
 pub async fn start_screen_share(
@@ -1126,83 +393,46 @@ pub async fn start_screen_share(
     height: u32,
     fps: u32,
 ) -> Result<(), String> {
-    let launched = on_ui(move |env, activity| {
-        env.call_method(
-            activity,
-            "startScreenShare",
-            "(IIII)Z",
-            &[
-                JValue::Int(slot as jint),
-                JValue::Int(width as jint),
-                JValue::Int(height as jint),
-                JValue::Int(fps as jint),
-            ],
-        )
-        .and_then(|value| value.z())
-        .map_err(system_error)
-    })
-    .await?;
-    if !launched {
-        return Err("Android refused to open the screen capture dialog.".into());
+    let started = host()
+        .ok_or(NO_APP)?
+        .start_screen_share(slot, width, height, fps);
+    if answered_within(SCREEN_CONSENT, started, SCREEN_TIMED_OUT).await? {
+        Ok(())
+    } else {
+        Err(SCREEN_REFUSED.into())
     }
-    await_screen_result().await
+}
+
+/// Asked on its own, before the app announces a share.
+pub async fn request_screen_capture() -> Result<(), String> {
+    let granted = host().ok_or(NO_APP)?.request_screen_capture();
+    if answered_within(SCREEN_CONSENT, granted, SCREEN_TIMED_OUT).await? {
+        Ok(())
+    } else {
+        Err(SCREEN_REFUSED.into())
+    }
 }
 
 pub async fn screen_capture_pressure() -> Result<u8, String> {
-    on_ui(|env, activity| {
-        env.call_method(activity, "screenCapturePressure", "()I", &[])
-            .and_then(|value| value.i())
-            .map(|value| value as u8)
-            .map_err(system_error)
-    })
-    .await
+    host().ok_or(NO_APP)?.screen_capture_pressure()
 }
 
 pub async fn resize_screen_share(
     slot: u32,
     settings: crate::sysvideo::Settings,
 ) -> Result<(), String> {
-    let applied = on_ui(move |env, activity| {
-        env.call_method(
-            activity,
-            "resizeScreenShare",
-            "(IIII)Z",
-            &[
-                JValue::Int(slot as jint),
-                JValue::Int(settings.width as jint),
-                JValue::Int(settings.height as jint),
-                JValue::Int(settings.fps as jint),
-            ],
-        )
-        .and_then(|value| value.z())
-        .map_err(system_error)
-    })
-    .await?;
+    let resized = host().ok_or(NO_APP)?.resize_screen_share(
+        slot,
+        settings.width,
+        settings.height,
+        settings.fps,
+    );
+    let applied = answered_within(CAMERA_START, resized, SCREEN_TIMED_OUT).await?;
     if applied {
         Ok(())
     } else {
         Err("Android screen capture could not change its budget".into())
     }
-}
-
-async fn await_screen_result() -> Result<(), String> {
-    tokio::time::timeout(Duration::from_secs(60), async {
-        loop {
-            let result = on_ui(|env, activity| {
-                env.call_method(activity, "takeScreenShareResult", "()I", &[])
-                    .and_then(|value| value.i())
-                    .map_err(system_error)
-            })
-            .await?;
-            match result {
-                1 => return Ok(()),
-                -1 => return Err("Screen sharing was refused.".into()),
-                _ => tokio::time::sleep(Duration::from_millis(100)).await,
-            }
-        }
-    })
-    .await
-    .map_err(|_| "The screen capture request timed out.".to_string())?
 }
 
 pub async fn start_camera_capture(
@@ -1212,118 +442,41 @@ pub async fn start_camera_capture(
     height: u32,
     fps: u32,
 ) -> Result<(), String> {
-    let started = on_ui(move |env, activity| {
-        let device = match device {
-            Some(device) => JObject::from(env.new_string(device).map_err(system_error)?),
-            None => JObject::null(),
-        };
-        env.call_method(
-            activity,
-            "startCameraCapture",
-            "(ILjava/lang/String;III)Z",
-            &[
-                JValue::Int(slot as jint),
-                JValue::Object(&device),
-                JValue::Int(width as jint),
-                JValue::Int(height as jint),
-                JValue::Int(fps as jint),
-            ],
-        )
-        .and_then(|value| value.z())
-        .map_err(system_error)
-    })
-    .await?;
-    if started {
+    let started = host()
+        .ok_or(NO_APP)?
+        .start_camera_capture(slot, device, width, height, fps);
+    if answered_within(CAMERA_START, started, CAMERA_TIMED_OUT).await? {
         Ok(())
     } else {
         Err("The camera could not be opened.".into())
     }
 }
 
+/// Never waited on: callers may be dropping a publication.
 pub fn stop_screen_share(slot: u32) {
-    dispatch_capture("stopScreenShareSlot", slot);
+    if let Some(Err(error)) = host().map(|host| host.stop_screen_share(slot)) {
+        tracing::warn!(%error, "Couldn't stop an Android capture");
+    }
 }
 
 pub fn stop_camera_capture(slot: u32) {
-    dispatch_capture("stopCameraCaptureSlot", slot);
+    if let Some(Err(error)) = host().map(|host| host.stop_camera_capture(slot)) {
+        tracing::warn!(%error, "Couldn't stop an Android capture");
+    }
 }
 
 pub async fn stop_camera_capture_wait(slot: u32) -> Result<(), String> {
-    on_ui(move |env, activity| {
-        env.call_method(
-            activity,
-            "stopCameraCaptureSlot",
-            "(I)V",
-            &[JValue::Int(slot as jint)],
-        )
-        .map(|_| ())
-        .map_err(system_error)
-    })
-    .await
+    host().ok_or(NO_APP)?.stop_camera_capture_wait(slot).await
 }
 
-/// Stopping a capturer touches its own handler thread, so it is posted to the UI
-/// thread and never waited on: callers may be dropping a publication.
-fn dispatch_capture(method: &'static str, slot: u32) {
-    crate::platform::wry::prelude::dispatch(move |env, activity, _| {
-        if let Err(error) = env.call_method(activity, method, "(I)V", &[JValue::Int(slot as jint)])
-        {
-            tracing::warn!(%error, "Couldn't stop an Android capture");
-        }
-        if let Err(error) = env.exception_clear() {
-            tracing::warn!(%error, "Couldn't clear an Android capture exception");
-        }
-    });
-}
+const SCREEN_CONSENT: Duration = Duration::from_secs(60);
+const CAMERA_START: Duration = Duration::from_secs(20);
+const SCREEN_TIMED_OUT: &str = "The screen capture request timed out.";
+const CAMERA_TIMED_OUT: &str = "The camera did not start in time.";
+const SCREEN_REFUSED: &str = "Screen sharing was refused.";
 
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_dioxus_main_MainActivity_shouldCaptureVideoFrame(
-    _env: JNIEnv<'_>,
-    _activity: JObject<'_>,
-    slot: jint,
-) -> jni::sys::jboolean {
-    crate::capture_sinks::admits(slot)
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_dioxus_main_MainActivity_onVideoFrame(
-    env: JNIEnv<'_>,
-    _activity: JObject<'_>,
-    slot: jint,
-    y: JObject<'_>,
-    u: JObject<'_>,
-    v: JObject<'_>,
-    stride_y: jint,
-    stride_u: jint,
-    stride_v: jint,
-    width: jint,
-    height: jint,
-    rotation: jint,
-    timestamp_ns: jlong,
-    conversion_ns: jlong,
-) {
-    crate::capture_sinks::deliver_frame(
-        env,
-        slot,
-        y,
-        u,
-        v,
-        stride_y,
-        stride_u,
-        stride_v,
-        width,
-        height,
-        rotation,
-        timestamp_ns,
-        conversion_ns,
-    );
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_dioxus_main_MainActivity_onCaptureStopped(
-    _env: JNIEnv<'_>,
-    _activity: JObject<'_>,
-    slot: jint,
-) {
-    crate::capture_sinks::capture_stopped(slot);
+async fn answered_within<T>(limit: Duration, answer: Later<T>, late: &str) -> Result<T, String> {
+    tokio::time::timeout(limit, answer)
+        .await
+        .map_err(|_| late.to_string())?
 }

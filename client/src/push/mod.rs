@@ -2,8 +2,6 @@
 //! process that never had an Activity; the rest runs in the live app.
 
 pub mod actions;
-#[cfg(all(target_os = "android", feature = "ui"))]
-mod android;
 pub mod attention;
 pub mod avatars;
 pub mod desk;

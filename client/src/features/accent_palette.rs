@@ -53,7 +53,6 @@ fn Palette(
             on_cancel.call(());
         }
     };
-    crate::mobile_back::use_handler(crate::mobile_back::CONTENT, true, move |_| cancel());
     let valid = draft().is_none() || Color::parse(&hex()).is_some();
     let current = color();
     let channels = current.channels();

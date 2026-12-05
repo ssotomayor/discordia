@@ -6,10 +6,7 @@ pub(crate) use headless::{Owner, Task, cancel_owned, owned_by, running, running_
 
 #[cfg(feature = "ui")]
 pub fn spawn(future: impl std::future::Future<Output = ()> + 'static) -> Task {
-    let task = dioxus::prelude::spawn(future);
-    #[cfg(target_os = "android")]
-    crate::platform::window().keep_alive_task(task);
-    task
+    dioxus::prelude::spawn(future)
 }
 
 #[cfg(not(feature = "ui"))]

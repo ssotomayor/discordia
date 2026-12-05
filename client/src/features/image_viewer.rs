@@ -99,9 +99,6 @@ fn ZoomViewer(id: Uuid, src: crate::image_assets::ImageSource) -> Element {
     });
     let instance = use_hook(|| uuid::Uuid::new_v4().to_string());
     let mut mounted = use_signal(|| false);
-    crate::mobile_back::use_handler(crate::mobile_back::SETTINGS + 1, true, move |_| {
-        state.write().image_viewer = None
-    });
     {
         let instance = instance.clone();
         use_effect(move || {

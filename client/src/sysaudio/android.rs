@@ -62,16 +62,6 @@ impl Drop for AndroidCapture {
     }
 }
 
-#[cfg(feature = "ui")]
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_dioxus_main_MainActivity_onPlaybackAudio(
-    env: JNIEnv<'_>,
-    _activity: jni::objects::JObject<'_>,
-    slot: jint,
-    buffer: JShortArray<'_>,
-) -> jboolean {
-    playback_samples(env, slot, buffer)
-}
 
 /// `onPlaybackAudio`'s body: false tells the reader to stop.
 pub(crate) fn playback_samples(env: JNIEnv<'_>, slot: jint, buffer: JShortArray<'_>) -> jboolean {
@@ -128,16 +118,6 @@ fn report_error(slot: u32, message: String) {
     }
 }
 
-#[cfg(feature = "ui")]
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_dioxus_main_MainActivity_onPlaybackAudioError(
-    env: JNIEnv<'_>,
-    _activity: jni::objects::JObject<'_>,
-    slot: jint,
-    message: JString<'_>,
-) {
-    playback_error(env, slot, message);
-}
 
 pub(crate) fn playback_error(mut env: JNIEnv<'_>, slot: jint, message: JString<'_>) {
     let message = env

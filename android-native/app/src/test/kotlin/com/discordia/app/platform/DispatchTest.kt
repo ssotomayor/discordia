@@ -6,7 +6,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Ported from scripts/test-android-notification-dispatch.py and test-android-network.py.
 class DispatchTest {
     @Test
     fun notificationWorkRunsLaterInOrderAndSurvivesAFailure() {

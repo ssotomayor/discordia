@@ -255,9 +255,7 @@ pub fn ConnectForm(
 
                 div { class: "flex gap-1 p-1 rounded-[11px] bg-[var(--panel2)] border border-[var(--edge)]",
                     TabButton { active: mode() == Mode::Join, label: crate::i18n::text("Join a server", &[]), onclick: move |_| mode.set(Mode::Join) }
-                    if !cfg!(any(target_os = "android", target_os = "ios")) {
-                        TabButton { active: mode() == Mode::Create, label: crate::i18n::text("Create a server", &[]), onclick: move |_| mode.set(Mode::Create) }
-                    }
+                    TabButton { active: mode() == Mode::Create, label: crate::i18n::text("Create a server", &[]), onclick: move |_| mode.set(Mode::Create) }
                 }
 
                 if let Some(err) = lookup_error().or(error) {

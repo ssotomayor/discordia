@@ -5,7 +5,7 @@
         <ignore path="build/generated/uniffi/**" />
         <ignore regexp=".*/generated/uniffi/.*" />
     </issue>
-    <!-- client/android/res is shared with the Dioxus build; below API 27 the platform ignores this item. -->
+    <!-- Below API 27 the platform ignores this item. -->
     <issue id="NewApi">
         <ignore regexp="windowLightNavigationBar" />
     </issue>

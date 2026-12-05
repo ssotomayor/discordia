@@ -5,7 +5,7 @@ import android.util.Log
 
 /**
  * The core library's JVM and application context, once per process and before any core
- * (`android_native.rs`): what tao gave the Dioxus build. It makes no core, folder or thread,
+ * (`client/src/android.rs`). It makes no core, folder or thread,
  * so a push-started process runs it too.
  */
 object NativeRuntime {

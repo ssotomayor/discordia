@@ -12,7 +12,6 @@ junit = "4.13.2"
 jna = "5.14.0"
 # The 2.x line: its Fetcher/Keyer/AsyncImage API is what `media/Pictures.kt` is written against.
 coil = "2.7.0"
-# The Dioxus build's pins (`client/android/webrtc.init.gradle`), so both APKs speak to Google alike.
 playServicesAuth = "21.2.0"
 firebaseMessaging = "24.0.0"
 

@@ -35,7 +35,6 @@ pub fn AppearanceButton() -> Element {
 pub fn AppearancePanel(mut open: Signal<bool>, at: Option<(f64, f64)>) -> Element {
     let mut settings = use_context::<Signal<ClientSettings>>();
     let err = use_signal::<Option<String>>(|| None);
-    crate::mobile_back::use_handler(crate::mobile_back::OVERLAY, true, move |_| open.set(false));
 
     let mut update = move |f: &dyn Fn(&mut ClientSettings)| {
         let mut next = settings.read().clone();

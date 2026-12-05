@@ -491,7 +491,6 @@ pub fn ActivityHost(
     let gateway = use_gateway();
 
     let local_picker = use_signal(|| false);
-    let unavailable = cfg!(any(target_os = "android", target_os = "ios"));
     let mut picker_open = picker.unwrap_or(local_picker);
     let mut consenting = use_signal(|| None::<Pending>);
     let mut pending = use_signal(|| None::<Pending>);
@@ -827,11 +826,6 @@ pub fn ActivityHost(
                         }
                     }
                     div { class: "p-2",
-                        if unavailable {
-                            div { class: "px-2 pb-2 text-sm text-[var(--text-muted)]",
-                                {crate::i18n::text("Activities, including Dice Roller and Rock Paper Scissors, are not available on mobile yet.", &[])}
-                            }
-                        }
                         if let Some(err) = problem() {
                             div { class: "px-2 pb-2 text-[11px] text-[var(--danger)]", {crate::i18n::message(&(err).to_string())} }
                         }
@@ -857,12 +851,10 @@ pub fn ActivityHost(
                                     key: "{activity.key()}",
                                     activity: activity.clone(),
                                     on_pick: move |a: Activity| {
-                                        if unavailable { return; }
                                         let channel = state.peek().selected_channel;
                                         let mode = if a.shared() && channel.is_some() { Mode::Start } else { Mode::Solo };
                                         consenting.set(Some(Pending { activity: a, channel, mode }));
                                     },
-                                    disabled: unavailable,
                                 }
                             }
                         }
@@ -1114,17 +1106,12 @@ fn OpenActivityRow(
 }
 
 #[component]
-fn ActivityRow(
-    activity: Activity,
-    on_pick: EventHandler<Activity>,
-    #[props(default = false)] disabled: bool,
-) -> Element {
+fn ActivityRow(activity: Activity, on_pick: EventHandler<Activity>) -> Element {
     let third_party = matches!(activity.source, Source::App { .. });
     let pick = activity.clone();
     rsx! {
         button {
-            class: "w-full flex items-center gap-3 px-2 py-2 rounded hover:bg-white/[0.03] disabled:opacity-50 text-left transition-colors",
-            disabled,
+            class: "w-full flex items-center gap-3 px-2 py-2 rounded hover:bg-white/[0.03] text-left transition-colors",
             onclick: move |_| on_pick.call(pick.clone()),
             span { class: "w-9 h-9 rounded-md border border-[var(--border)] flex items-center justify-center text-lg shrink-0",
                 "{activity.icon}"

@@ -117,22 +117,12 @@ mod navigation_tests {
 #[component]
 pub fn SettingsDialog() -> Element {
     let mut state = use_app_state();
-    crate::mobile_back::use_handler(
-        crate::mobile_back::SETTINGS,
-        state.read().audio_settings,
-        move |_| state.write().audio_settings = false,
-    );
     let gw_camera = crate::state::use_gateway();
     let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
 
     let mut show_stats = use_signal(|| false);
-    let mut settings_tab = use_signal(|| {
-        if cfg!(target_os = "android") {
-            SettingsTab::General
-        } else {
-            SettingsTab::Audio
-        }
-    });
+    let mut settings_tab = use_signal(|| SettingsTab::Audio);
+
     let updates = try_consume_context::<crate::update::Updates>();
     let mut update_request = use_signal(|| {
         updates
@@ -197,10 +187,9 @@ pub fn SettingsDialog() -> Element {
                 }
 
                     div { class: "dxf-settings-body flex-1 flex min-h-0",
-                        if !cfg!(target_os = "android") {
                         div { class: "dxf-settings-nav shrink-0 border-r border-[var(--border)] bg-[var(--panel2)] p-2 flex flex-col gap-0.5 overflow-y-auto",
                             for (group, t, label, icon) in SETTINGS_TABS.iter().copied().filter(|(_, tab, _, _)| {
-                                settings_tab_visible(*tab, cfg!(target_os = "android"), cfg!(target_os = "ios"))
+                                settings_tab_visible(*tab, false, false)
                             }) {
                                 {
                                     let group = crate::i18n::label(group);
@@ -237,49 +226,10 @@ pub fn SettingsDialog() -> Element {
                                 }
                             }
                         }
-                        }
                         div { class: "dxf-settings-content flex-1 min-w-0 overflow-y-auto",
-                        if cfg!(target_os = "android") && super::settings_mobile::group(settings_tab()) == SettingsTab::Updates {
-                            super::settings_mobile::AppTabs { selected: settings_tab }
-                        }
                         if settings_tab() == SettingsTab::General {
                             h3 { class: "dxf-display text-[17px] font-bold text-[var(--text)]", {crate::i18n::text("General", &[])} }
                             div { class: "dxf-general-language mt-4", crate::i18n::LanguageSelector {} }
-                            if cfg!(any(target_os = "android", target_os = "ios")) {
-                                div { class: "mt-4 mb-3",
-                                    label { class: "flex items-center gap-2 cursor-pointer select-none",
-                                        style: "min-height:44px;",
-                                        input {
-                                            r#type: "checkbox",
-                                            class: "accent-[var(--accent)]",
-                                            checked: settings.read().show_mobile_presence,
-                                            onchange: move |event| {
-                                                let mut next = settings.read().clone();
-                                                next.show_mobile_presence = event.checked();
-                                                settings.set(next.clone());
-                                                crate::settings::save(&next);
-                                            },
-                                        }
-                                        span { class: "text-[13px] text-[var(--text)]", {crate::i18n::text("Show that I am on mobile", &[])} }
-                                    }
-                                    p { class: "mt-1 ml-5 text-[11px] text-[var(--text-dim)]",
-                                        {crate::i18n::text("Show a phone icon instead of the online dot in community member lists. Turn this off to keep the dot.", &[])}
-                                    }
-                                    if state.read().server_session() == crate::state::ServerSession::Live
-                                        && !state.read().server_mobile_presence_updates
-                                    {
-                                        p { class: "mt-1 ml-5 text-[11px] text-[var(--text-dim)]",
-                                            {crate::i18n::text("On this server, changes apply the next time you connect.", &[])}
-                                        }
-                                    }
-                                }
-                            }
-                            if cfg!(target_os = "android") {
-                                div { class: "dxf-general-notifications", { notification_settings() } }
-                                div { class: "dxf-general-level",
-                                    ActivitySettings {}
-                                }
-                            }
                         }
                         if settings_tab() == SettingsTab::Notifications { { notification_settings() } }
                         if settings_tab() == SettingsTab::Updates { crate::update::UpdatePanel {} }
@@ -420,9 +370,6 @@ pub fn SettingsDialog() -> Element {
                         }
                         }
                     }
-                    if cfg!(target_os = "android") {
-                        super::settings_mobile::Navigation { selected: settings_tab }
-                    }
             }
         }
     }
@@ -457,7 +404,6 @@ fn ActivitySettings() -> Element {
                                 {crate::i18n::text("A number and a count of servers — never which ones. Anyone reading it sees a claim your key signed, marked as self-reported, and it gates nothing anywhere.", &[])}
                             }
                         }
-                        if !cfg!(any(target_os = "android", target_os = "ios")) {
                         h3 { class: "dxf-display text-[17px] font-bold tracking-tight text-[var(--text)]", {crate::i18n::text("Game activity", &[])} }
                         p { class: "mt-0.5 mb-4 text-[12.5px] text-[var(--text-dim)]",
                             {crate::i18n::text("Shows the people you share a guild with what you are playing. Enabled by default. Turn off sharing to stop publishing your game activity.", &[])}
@@ -542,20 +488,15 @@ fn ActivitySettings() -> Element {
                                 GameDetectionOverrides {}
                             }
                         }
-                        }
     }
 }
 
 fn notification_settings() -> Element {
-    #[cfg(target_os = "android")]
-    {
-        rsx! { crate::dm_notifications::NotificationSettings {} }
-    }
     #[cfg(target_os = "windows")]
     {
         rsx! { WindowsNotificationSettings {} }
     }
-    #[cfg(not(any(target_os = "android", target_os = "windows")))]
+    #[cfg(not(target_os = "windows"))]
     {
         rsx! {}
     }

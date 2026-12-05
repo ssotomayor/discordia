@@ -387,6 +387,8 @@ pub struct AppState {
     /// Whether the person is using this computer (`push::desk`); `None` on a
     /// phone and where the OS does not say.
     pub at_desk: Option<bool>,
+    /// The native app turns to this conversation after a notification tap; desktop selects it directly.
+    #[cfg_attr(feature = "ui", allow(dead_code))]
     pub dm_notification_open: Option<Id>,
     /// The DM a notification tap opened. A session's first Ready keeps it
     /// selected instead of the server's default channel (`net::apply_ready`).
