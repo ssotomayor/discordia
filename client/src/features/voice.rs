@@ -3765,7 +3765,13 @@ impl MicCapture {
                 }
             }
         };
-        let stream = match sample_format {
+        if !matches!(
+            sample_format,
+            cpal::SampleFormat::F32 | cpal::SampleFormat::I16 | cpal::SampleFormat::U16
+        ) {
+            return Err(format!("unsupported sample format: {sample_format:?}"));
+        }
+        let stream = crate::audio_device::voice_streams(|| match sample_format {
             cpal::SampleFormat::F32 => {
                 let accum = accum.clone();
                 let frame_tx = frame_tx.clone();
@@ -3847,8 +3853,8 @@ impl MicCapture {
                     None,
                 )
             }
-            other => return Err(format!("unsupported sample format: {other:?}")),
-        }
+            _ => unreachable!("checked before the build"),
+        })
         .map_err(|e| format!("build_input_stream: {e}"))?;
 
         stream.play().map_err(|e| format!("play mic: {e}"))?;
@@ -3948,6 +3954,10 @@ fn forward_mic(
             .chunks(device_channels as usize)
             .map(|c| c.iter().copied().sum::<f32>() / c.len() as f32),
     );
+    // Zeros, not nothing: frames must keep flowing while a track is published (trap 38).
+    if crate::audio_device::interrupted() {
+        mono_buf.fill(0.0);
+    }
     {
         let mut rs = resampler.lock();
         match rs.as_mut() {
@@ -4334,7 +4344,7 @@ fn refresh_gains(
     if tracks.buffers.is_empty() {
         return;
     }
-    if deafened.load(Ordering::Relaxed) {
+    if deafened.load(Ordering::Relaxed) || crate::audio_device::interrupted() {
         for track in tracks.buffers.values_mut() {
             track.gain = 0.0;
         }
@@ -4499,7 +4509,13 @@ impl PlaybackMixer {
                 }
             }
         };
-        let stream = match sample_format {
+        if !matches!(
+            sample_format,
+            cpal::SampleFormat::F32 | cpal::SampleFormat::I16
+        ) {
+            return Err(format!("unsupported output format: {sample_format:?}"));
+        }
+        let stream = crate::audio_device::voice_streams(|| match sample_format {
             cpal::SampleFormat::F32 => device.build_output_stream(
                 config.into(),
                 move |data: &mut [f32], _| {
@@ -4589,8 +4605,8 @@ impl PlaybackMixer {
                 report_fault(faults),
                 None,
             ),
-            other => return Err(format!("unsupported output format: {other:?}")),
-        }
+            _ => unreachable!("checked before the build"),
+        })
         .map_err(|e| format!("build_output_stream: {e}"))?;
 
         // After play(), not before: set_rate drops queued PCM and repoints the

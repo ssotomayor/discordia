@@ -21,6 +21,7 @@ import com.discordia.app.ffi.PushPlatform as FfiPushPlatform
 import com.discordia.app.ffi.handleDmAction as ffiHandleDmAction
 import com.discordia.app.ffi.handlePush as ffiHandlePush
 import com.discordia.app.ffi.onAppVisibilityChanged
+import com.discordia.app.ffi.onAudioInterrupted as ffiOnAudioInterrupted
 import com.discordia.app.ffi.onCallAction as ffiOnCallAction
 import com.discordia.app.ffi.onDmAction as ffiOnDmAction
 import com.discordia.app.ffi.onDmNotificationOpened as ffiOnDmNotificationOpened
@@ -47,6 +48,8 @@ object CoreEvents : PlatformEvents {
     override fun onNetworkChanged() = Unit
 
     override fun onProcessEnding(restarting: Boolean) = ffiOnProcessEnding(restarting)
+
+    override fun onAudioInterrupted(interrupted: Boolean) = ffiOnAudioInterrupted(interrupted)
 
     override fun onCallAction(token: String, action: CallAction) = ffiOnCallAction(
         token,

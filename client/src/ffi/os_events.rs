@@ -199,6 +199,12 @@ pub fn on_app_visibility_changed(resumed: bool) {
     super::app_visibility(resumed);
 }
 
+/// Android took the call's audio focus for a while (a phone call, an alarm), or gave it back.
+#[uniffi::export]
+pub fn on_audio_interrupted(interrupted: bool) {
+    crate::audio_device::set_interrupted(interrupted);
+}
+
 /// `onDmNotificationSettingsChanged`.
 #[uniffi::export]
 pub fn on_notification_settings_changed() {

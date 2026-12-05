@@ -1,13 +1,14 @@
 [workspace]
 resolver = "2"
 members = ["client", "server", "rendezvous", "grid-layout", "protocol", "bot-sdk", "agent", "image-policy", "nostr", "gateway-common", "push-relay", "tools/uniffi-bindgen"]
-exclude = ["vendor/webrtc-sys", "vendor/webrtc-sys-build", "vendor/livekit", "vendor/dioxus-desktop"]
+exclude = ["vendor/webrtc-sys", "vendor/webrtc-sys-build", "vendor/livekit", "vendor/dioxus-desktop", "vendor/ndk"]
 
 [patch.crates-io]
 webrtc-sys = { path = "vendor/webrtc-sys" }
 webrtc-sys-build = { path = "vendor/webrtc-sys-build" }
 livekit = { path = "vendor/livekit" }
 dioxus-desktop = { path = "vendor/dioxus-desktop" }
+ndk = { path = "vendor/ndk" }
 
 [workspace.dependencies]
 discordia-server = { path = "server", default-features = false }

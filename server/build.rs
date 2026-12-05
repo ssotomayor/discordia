@@ -74,11 +74,7 @@ fn ensure_binary(out_dir: &Path, target_os: &str, bin_path: &Path) {
     }
 
     let target_arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap();
-
-    let result = match target_os {
-        "macos" => build_from_source(out_dir, &version, bin_path),
-        _ => download_release(target_os, &target_arch, &version, bin_path),
-    };
+    let result = shared_binary(out_dir, target_os, &target_arch, &version, bin_path);
 
     if let Err(e) = result {
         panic!(
@@ -97,6 +93,57 @@ fn ensure_binary(out_dir: &Path, target_os: &str, bin_path: &Path) {
         fs::set_permissions(bin_path, perms).unwrap();
     }
     fs::write(version_path, version).expect("record bundled LiveKit version");
+}
+
+/// One copy per version under `target/`, shared by every build of this crate: each new
+/// fingerprint gets its own OUT_DIR, and a CI job cloning livekit once per step got refused.
+fn shared_dir(out_dir: &Path, target_os: &str, target_arch: &str, version: &str) -> PathBuf {
+    let build = out_dir
+        .ancestors()
+        .find(|dir| dir.file_name().is_some_and(|name| name == "build"));
+    let root = build
+        .and_then(Path::parent)
+        .and_then(Path::parent)
+        .map_or_else(|| out_dir.to_path_buf(), Path::to_path_buf);
+    root.join("livekit-bundle")
+        .join(format!("v{version}-{target_os}-{target_arch}"))
+}
+
+fn shared_binary(
+    out_dir: &Path,
+    target_os: &str,
+    target_arch: &str,
+    version: &str,
+    bin_path: &Path,
+) -> Result<(), String> {
+    let shared = shared_dir(out_dir, target_os, target_arch, version);
+    let file_name = bin_path.file_name().ok_or("binary has no file name")?;
+    let cached = shared.join(file_name);
+    let usable = |path: &Path| fs::metadata(path).is_ok_and(|m| m.len() > 0);
+    if !usable(&cached) {
+        fs::create_dir_all(&shared).map_err(|e| format!("create {}: {e}", shared.display()))?;
+        // Built under a name of its own and renamed, so a parallel build never reads half a binary.
+        let partial = shared.join(format!(
+            "{}.{}.partial",
+            file_name.to_string_lossy(),
+            std::process::id()
+        ));
+        let made = match target_os {
+            "macos" => build_from_source(&shared, version, &partial),
+            _ => download_release(target_os, target_arch, version, &partial),
+        };
+        if let Err(e) = made {
+            let _ = fs::remove_file(&partial);
+            return Err(e);
+        }
+        if !usable(&cached) {
+            fs::rename(&partial, &cached).map_err(|e| format!("keep the bundle: {e}"))?;
+        } else {
+            let _ = fs::remove_file(&partial);
+        }
+    }
+    fs::copy(&cached, bin_path).map_err(|e| format!("copy the bundle: {e}"))?;
+    Ok(())
 }
 
 fn download_release(
@@ -167,7 +214,7 @@ fn extract_zip(bytes: &[u8], target: &str) -> Result<Vec<u8>, String> {
     Err(format!("{target} not found in zip archive"))
 }
 
-fn build_from_source(out_dir: &Path, version: &str, bin_path: &Path) -> Result<(), String> {
+fn build_from_source(shared: &Path, version: &str, bin_path: &Path) -> Result<(), String> {
     let go = find_executable("go").ok_or_else(|| {
         "go not found in PATH or common install dirs. `brew install go`, or set LIVEKIT_BUNDLE_SKIP=1 to skip voice bundling.".to_string()
     })?;
@@ -177,20 +224,10 @@ fn build_from_source(out_dir: &Path, version: &str, bin_path: &Path) -> Result<(
     })?;
 
     // Keyed by version: an existing clone is reused as-is, so a bump must not find the old one.
-    let src_dir = out_dir.join(format!("livekit-src-{version}"));
+    let src_dir = shared.join(format!("livekit-src-{version}"));
     if !src_dir.exists() {
         println!("cargo:warning=cloning livekit v{version} source (~50MB, one-time)");
-        let status = Command::new(&git)
-            .args(["clone", "--depth", "1", "--branch"])
-            .arg(format!("v{version}"))
-            .arg("https://github.com/livekit/livekit")
-            .arg(&src_dir)
-            .status()
-            .map_err(|e| format!("git clone: {e}"))?;
-        if !status.success() {
-            let _ = fs::remove_dir_all(&src_dir);
-            return Err(format!("git clone of v{version} failed"));
-        }
+        clone_with_retries(&git, version, &src_dir)?;
     }
 
     println!("cargo:warning=building livekit-server from source (~2-3 min one-time)");
@@ -208,6 +245,41 @@ fn build_from_source(out_dir: &Path, version: &str, bin_path: &Path) -> Result<(
         return Err("go build succeeded but produced no binary".into());
     }
     Ok(())
+}
+
+/// GitHub turns down an anonymous clone now and then. Without a terminal, git asks for a
+/// username it cannot get, so prompts are off and the clone is tried again after a pause.
+fn clone_with_retries(git: &Path, version: &str, src_dir: &Path) -> Result<(), String> {
+    let mut name = src_dir
+        .file_name()
+        .ok_or("clone has no name")?
+        .to_os_string();
+    name.push(format!(".partial-{}", std::process::id()));
+    let partial = src_dir.with_file_name(name);
+    for pause in [0u64, 10, 30] {
+        if pause > 0 {
+            println!("cargo:warning=livekit clone refused; retrying in {pause}s");
+            std::thread::sleep(std::time::Duration::from_secs(pause));
+        }
+        let _ = fs::remove_dir_all(&partial);
+        let status = Command::new(git)
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .args(["clone", "--depth", "1", "--branch"])
+            .arg(format!("v{version}"))
+            .arg("https://github.com/livekit/livekit")
+            .arg(&partial)
+            .status()
+            .map_err(|e| format!("git clone: {e}"))?;
+        if status.success() {
+            if fs::rename(&partial, src_dir).is_err() && !src_dir.exists() {
+                return Err("could not keep the livekit clone".into());
+            }
+            let _ = fs::remove_dir_all(&partial);
+            return Ok(());
+        }
+    }
+    let _ = fs::remove_dir_all(&partial);
+    Err(format!("git clone of v{version} failed after 3 attempts"))
 }
 
 fn find_executable(name: &str) -> Option<PathBuf> {
