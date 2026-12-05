@@ -30,7 +30,7 @@ pub(crate) fn store(root: &Path, updates: Vec<(String, Option<String>, i64)>) {
         if !crate::protocol::is_canonical_pubkey(&owner)
             || image
                 .as_deref()
-                .is_some_and(|image| !discordia_server::media::is_image_address(image))
+                .is_some_and(|image| !crate::protocol::media::is_image_address(image))
         {
             continue;
         }

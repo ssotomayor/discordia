@@ -1,3 +1,5 @@
+use crate::protocol::media::{SENTINEL, sanitize};
+pub use crate::protocol::media::{is_address, is_image_address};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -6,8 +8,6 @@ use std::time::{Duration, SystemTime};
 
 use base64::Engine as _;
 use sha2::{Digest, Sha256};
-
-const SENTINEL: &str = "media:";
 
 pub fn image_metadata(url: &str, original_name: Option<&str>) -> crate::protocol::ImageMetadata {
     let name = original_name.and_then(|name| {
@@ -436,25 +436,6 @@ impl MediaStore {
     }
 }
 
-/// Emoji rows hold the bare name and everything else the `media:` form.
-pub fn is_address(stored: &str) -> bool {
-    sanitize(stored.strip_prefix(SENTINEL).unwrap_or(stored)).is_some()
-}
-
-/// Exactly the names the store writes. Any other spelling of one — capitals
-/// above all — opens the same file on a case-insensitive volume while slipping
-/// past every check that compares names.
-fn sanitize(name: &str) -> Option<String> {
-    let (hash, ext) = name.split_once('.')?;
-    let lower_hex = |c: char| c.is_ascii_digit() || ('a'..='f').contains(&c);
-    (hash.len() == 64 && hash.chars().all(lower_hex) && STORED_EXTENSIONS.contains(&ext))
-        .then(|| name.to_string())
-}
-
-const STORED_EXTENSIONS: [&str; 10] = [
-    "png", "jpg", "gif", "webp", "avif", "mp3", "ogg", "wav", "bin", "dxa",
-];
-
 /// A blob the store wrote: a regular file under a sentinel name. The sweep
 /// deletes only these, so nothing it finds in the directory leads it elsewhere.
 fn is_blob(entry: &std::fs::DirEntry) -> bool {
@@ -657,15 +638,6 @@ fn decode(
         return Err(StoreError::ImageBounds);
     }
     Ok((bytes, ext))
-}
-
-pub fn is_image_address(raw: &str) -> bool {
-    raw.strip_prefix(SENTINEL)
-        .and_then(sanitize)
-        .is_some_and(|name| {
-            name.rsplit_once('.')
-                .is_some_and(|(_, ext)| matches!(ext, "png" | "jpg" | "gif" | "webp" | "avif"))
-        })
 }
 
 /// Kept apart so a message picture or an avatar can never be stored as audio.

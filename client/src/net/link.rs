@@ -110,7 +110,7 @@ pub(super) fn server_words(reason: &str) -> Option<&str> {
 }
 
 pub(super) fn refusal(reason: &str) -> Refusal {
-    let rejected = discordia_server::gateway::IDENTIFY_REJECTED;
+    let rejected = crate::protocol::gateway::IDENTIFY_REJECTED;
     match admission_refusal(reason) {
         Some(said) if said.starts_with(rejected) => Refusal::Final,
         _ => Refusal::Transient,

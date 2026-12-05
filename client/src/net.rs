@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use discordia_server::watchdog::{ArmWatch, op_of, watchdog};
+use discordia_gateway_common::watchdog::{ArmWatch, op_of, watchdog};
 
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -18,7 +18,9 @@ pub(crate) use background_socket::say_goodbye;
 
 use link::{Event, Link};
 
-use crate::host::{HostHandle, start_self_host};
+use crate::host::HostHandle;
+#[cfg(feature = "selfhost")]
+use crate::host::start_self_host;
 use crate::protocol::{ClientMessage, Id, ServerMessage};
 use crate::state::{
     AppState, ConnectionStatus, GatewayTx, MuteChange, SessionMode, SessionParams, Transport,
@@ -195,6 +197,12 @@ async fn resolve_session(
 ) -> Result<(Dial, Option<HostHandle>), String> {
     match mode {
         SessionMode::Remote { server_url } => Ok((parse_target(&server_url)?, None)),
+        #[cfg(not(feature = "selfhost"))]
+        SessionMode::SelfHost { .. } => {
+            let _ = identity;
+            Err("This build cannot host a server.".into())
+        }
+        #[cfg(feature = "selfhost")]
         SessionMode::SelfHost {
             allow_lan,
             manual_ip,
@@ -429,7 +437,7 @@ async fn run(
 ) -> Result<(), String> {
     let (dial, mut host_handle) =
         resolve_session(params.mode.clone(), params.identity.clone(), &mut state).await?;
-    let mut host_updates = host_handle.as_mut().and_then(|h| h.updates.take());
+    let mut host_updates = host_handle.as_mut().and_then(HostHandle::take_updates);
     let host_monitor = host_handle
         .as_ref()
         .and_then(HostHandle::connection_monitor);
@@ -618,8 +626,8 @@ async fn connect_gateway(dial: &Dial) -> Result<(Socket, Transport, String), Str
     }
 }
 
-fn apply_host_update(s: &mut AppState, update: crate::rendezvous::HostUpdate) {
-    use crate::rendezvous::HostUpdate;
+fn apply_host_update(s: &mut AppState, update: discordia_gateway_common::host::HostUpdate) {
+    use discordia_gateway_common::host::HostUpdate;
     let Some(info) = s.host_info.as_mut() else {
         return;
     };
@@ -650,11 +658,11 @@ enum Socket {
 /// The channels a session talks over, apart from the socket itself.
 struct Links<'a> {
     link: &'a mut Link,
-    host_monitor: Option<discordia_server::GatewayShutdown>,
+    host_monitor: Option<crate::host::HostMonitor>,
     tx: &'a UnboundedSender<ClientMessage>,
     rx: &'a mut UnboundedReceiver<ClientMessage>,
     voice_tx: &'a UnboundedSender<VoiceCmd>,
-    host_updates: &'a mut Option<UnboundedReceiver<crate::rendezvous::HostUpdate>>,
+    host_updates: &'a mut Option<UnboundedReceiver<discordia_gateway_common::host::HostUpdate>>,
     shutdown: tokio::sync::watch::Receiver<bool>,
 }
 
@@ -787,7 +795,7 @@ where
                 if let Some(monitor) = &host_monitor {
                     let connections = monitor.connections().into_iter()
                         .filter(|connection| connection.pubkey != params.identity.pubkey
-                            || connection.route != discordia_server::connection_routes::GatewayRoute::Local).collect::<Vec<_>>();
+                            || connection.route != discordia_gateway_common::host::GatewayRoute::Local).collect::<Vec<_>>();
                     let changed = state.peek().host_info.as_ref().is_some_and(|info| info.connections != connections);
                     if changed && let Some(info) = state.write().host_info.as_mut() {
                         info.connections = connections;
@@ -974,7 +982,7 @@ mod graceful_shutdown_tests {
 
     #[test]
     fn stopped_and_unreachable_hosts_do_not_show_reconnect_diagnostics() {
-        let stopped = discordia_server::gateway::HOST_STOPPED;
+        let stopped = crate::protocol::gateway::HOST_STOPPED;
         for transport in [
             Transport::Loopback,
             Transport::Proxied,
@@ -1020,7 +1028,7 @@ mod graceful_shutdown_tests {
         dom.rebuild_checked();
         dom.in_scope(ScopeId::ROOT, || {
             let mut state = AppState::empty();
-            record_gateway_interruption(&mut state, discordia_server::gateway::HOST_STOPPED, true);
+            record_gateway_interruption(&mut state, crate::protocol::gateway::HOST_STOPPED, true);
             assert!(state.gateway_failure.is_none());
             record_gateway_interruption(&mut state, "server closed before Hello", false);
             assert!(state.gateway_failure.is_none());
@@ -1397,7 +1405,7 @@ fn reconnect_failure_report(reason: &str, transport: Transport) -> Option<String
         .lines()
         .find_map(|line| line.strip_prefix("Server reason: "))
         .filter(|reason| *reason != "not received");
-    let stopped = discordia_server::gateway::HOST_STOPPED;
+    let stopped = crate::protocol::gateway::HOST_STOPPED;
     if first == stopped || server_reason == Some(stopped) {
         return None;
     }

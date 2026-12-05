@@ -1,0 +1,11 @@
+[package]
+name = "discordia-gateway-common"
+version = "0.1.0"
+edition = "2024"
+description = "What the gateway and its clients share at runtime beyond wire types: the socket-loop watchdog and QUIC coordination."
+publish = false
+
+[dependencies]
+iroh = { workspace = true }
+tokio = { workspace = true, features = ["rt", "time"] }
+tracing = { workspace = true }

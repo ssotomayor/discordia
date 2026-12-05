@@ -2536,6 +2536,7 @@ dependencies = [
  "dirs 5.0.1",
  "discordia-agent",
  "discordia-bot",
+ "discordia-gateway-common",
  "discordia-image-policy",
  "discordia-nostr",
  "discordia-protocol",
@@ -2652,6 +2653,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "discordia-gateway-common"
+version = "0.1.0"
+dependencies = [
+ "iroh",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "discordia-image-policy"
 version = "0.1.0"
 dependencies = [
@@ -2763,6 +2773,7 @@ dependencies = [
  "dashmap",
  "discordia-agent",
  "discordia-bot",
+ "discordia-gateway-common",
  "discordia-image-policy",
  "discordia-nostr",
  "discordia-protocol",
