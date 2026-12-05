@@ -17,7 +17,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Ported from scripts/test-android-notifier.py, which pins the same rules in DioxusNotifier.kt.
 class NotificationRulesTest {
     private val account = "a".repeat(64)
     private val peer = "b".repeat(64)

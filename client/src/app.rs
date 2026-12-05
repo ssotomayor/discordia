@@ -148,11 +148,7 @@ pub fn open_external(url: &str) {
             );
         }
     }
-    #[cfg(target_os = "android")]
-    if let Err(error) = crate::android::open_external(url.as_str()) {
-        tracing::warn!(%error, "could not hand the link to Android");
-    }
-    #[cfg(not(any(target_os = "windows", target_os = "android")))]
+    #[cfg(not(target_os = "windows"))]
     {
         #[cfg(target_os = "macos")]
         let opener = "open";
@@ -844,7 +840,6 @@ fn window_close_behavior(
 
 #[component]
 pub fn App() -> Element {
-    crate::mobile_back::use_navigation();
     let mut exit = use_signal(|| Exit::Staying);
     use_context_provider(|| QuitRequest(exit));
     let mut session = use_signal(|| None::<SessionParams>);
@@ -1025,7 +1020,7 @@ pub fn App() -> Element {
             return;
         };
         let saved = last_session.peek().clone();
-        let Some(mode) = session::resume_at_start(saved, cfg!(target_os = "android")) else {
+        let Some(mode) = session::resume_at_start(saved, false) else {
             return;
         };
         session.set(Some(SessionParams { mode, identity }));
@@ -1056,20 +1051,14 @@ pub fn App() -> Element {
         root_style.push_str(&accent_vars(a));
     }
     let shell = shell_style(background.is_some(), pattern_class);
-    let platform_class = if cfg!(any(target_os = "android", target_os = "ios")) {
-        "dxf-platform-mobile"
-    } else {
-        ""
-    };
 
     rsx! {
         AppHead {}
         style { {include_str!("../assets/updates.css")} }
-        style { {include_str!("../assets/mobile.css")} }
         style { "{size_css}" }
 
         div {
-            class: "dxf-ui {platform_class} h-screen w-screen bg-[var(--bg)] text-[var(--text)] antialiased overflow-hidden",
+            class: "dxf-ui h-screen w-screen bg-[var(--bg)] text-[var(--text)] antialiased overflow-hidden",
             style: "{root_style}; display:flex; flex-direction:column;",
             if !pattern_class.is_empty() {
                 div { class: "{pattern_class}" }

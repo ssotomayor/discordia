@@ -28,10 +28,6 @@ pub fn IntegrationsDialog(guild_id: Id, on_close: EventHandler<()>) -> Element {
         });
     }
 
-    crate::mobile_back::use_handler(crate::mobile_back::SETTINGS, true, move |_| {
-        on_close.call(())
-    });
-
     rsx! {
         div {
             class: "dxf-sheet-backdrop dxf-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/50",

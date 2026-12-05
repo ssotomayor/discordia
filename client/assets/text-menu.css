@@ -48,3 +48,4 @@
 }
 /* A touch that turns into a scroll is cancelled within a few frames; the fade keeps it from flashing. */
 [data-context-message] { transition: box-shadow 90ms ease-out; }
+.dxf-composer-suggestions { max-height: min(360px, 40dvh); overflow-y: auto; overscroll-behavior: contain; }

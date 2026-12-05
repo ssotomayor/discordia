@@ -18,8 +18,8 @@ import com.discordia.app.ffi.NotificationLabels as FfiNotificationLabels
 import com.discordia.app.ffi.Platform as FfiPlatform
 
 /**
- * What the Rust core asks of Android, answered by [AndroidPlatform]. The folders are the Dioxus
- * build's, where existing installs keep their keys, and the vault is `android.rs`'s byte for byte.
+ * What the Rust core asks of Android, answered by [AndroidPlatform]. The folders and the vault are
+ * the ones existing installs keep their keys in, byte for byte.
  * The core calls from its own threads, never the main one; the suspending calls run where UniFFI puts them.
  */
 class CorePlatform(private val platform: AndroidPlatform) : FfiPlatform {
@@ -98,7 +98,7 @@ class CorePlatform(private val platform: AndroidPlatform) : FfiPlatform {
 
     override fun stopPlaybackAudio(slot: UInt) = platform.capturers.stopPlaybackLater(slot.toInt())
 
-    // The core reads a failure as its English message, as `android.rs` returned them.
+    // The core reads a failure as its English message.
     private inline fun <T> answered(call: () -> T): T = try {
         call()
     } catch (error: PlatformException) {

@@ -1743,31 +1743,13 @@ fn source_resolution_notice(width: u32, height: u32, quality: &str) -> Option<St
     ))
 }
 
-/// tao answers `false` to both on Android, which would leave the app believing
-/// its own window is hidden: no self preview and no stream decoding at all.
 pub(crate) fn window_active(window: &crate::platform::DesktopContext) -> bool {
-    #[cfg(any(target_os = "android", target_os = "ios"))]
-    {
-        let _ = window;
-        true
-    }
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    {
-        window.window.is_focused() && window.window.is_visible() && !window.window.is_minimized()
-    }
+    window.window.is_focused() && window.window.is_visible() && !window.window.is_minimized()
 }
 
 /// The same without the focus requirement: a background stream window still decodes.
 pub(crate) fn window_shown(window: &crate::platform::DesktopContext) -> bool {
-    #[cfg(any(target_os = "android", target_os = "ios"))]
-    {
-        let _ = window;
-        true
-    }
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    {
-        window.window.is_visible() && !window.window.is_minimized()
-    }
+    window.window.is_visible() && !window.window.is_minimized()
 }
 
 /// The list as `RTCIceServer[]`; the wire type already uses those field names.
@@ -2581,8 +2563,6 @@ pub fn ScreenSelfPreview(
         Some(crate::sysvideo::Target::Display(_)) => "Sharing your screen",
         Some(crate::sysvideo::Target::Window(_)) => "Sharing one window",
         Some(crate::sysvideo::Target::Application(_)) => "Sharing an app",
-        #[cfg(target_os = "android")]
-        Some(crate::sysvideo::Target::AndroidScreen) => "Sharing your screen",
         #[cfg(target_os = "windows")]
         Some(crate::sysvideo::Target::WindowsMonitor(_)) => "Sharing your screen",
         #[cfg(target_os = "windows")]
@@ -2624,11 +2604,7 @@ pub fn ScreenSelfPreview(
     let mut preview_task = use_signal(|| None::<dioxus::core::Task>);
     let mut applied_preview = use_signal(|| None::<(Option<String>, bool)>);
     use_effect(move || {
-        let identity = if cfg!(target_os = "android") || sharing() {
-            self_pk()
-        } else {
-            None
-        };
+        let identity = if sharing() { self_pk() } else { None };
         let enabled = sharing() && preview_active() && visible();
         if !enabled {
             drag.set(None);
@@ -2652,7 +2628,7 @@ pub fn ScreenSelfPreview(
                 sharing = identity.is_some(),
                 "self screen preview state"
             );
-            let remote_enabled = *enabled && !cfg!(target_os = "android");
+            let remote_enabled = *enabled;
             let _ = document::eval(&format!(
                 "window.dxScreen.setSelfPreview({},{remote_enabled});",
                 serde_json::to_string(identity).unwrap_or_else(|_| "null".into()),
@@ -2669,15 +2645,6 @@ pub fn ScreenSelfPreview(
         if let Some(task) = preview_task.write().take() {
             task.cancel();
         }
-        #[cfg(target_os = "android")]
-        {
-            let identity =
-                serde_json::to_string(&self_pk.peek().clone()).unwrap_or_else(|_| "null".into());
-            let _ = document::eval(&format!(
-                "window.dxScreen.setSelfPreview({identity},false);"
-            ));
-        }
-        #[cfg(not(target_os = "android"))]
         let _ = document::eval("window.dxScreen.setSelfPreview(null,true);");
     });
 
@@ -2836,7 +2803,7 @@ pub fn ScreenSelfPreview(
                 }
             }
             div {
-                class: if cfg!(target_os = "android") { "relative flex-1 min-h-0 bg-black flex flex-col" } else { "relative flex-1 min-h-0 bg-black" },
+                class: "relative flex-1 min-h-0 bg-black",
                 SelfPreviewContent { visible: visible() && preview_active() }
 
                 if !preview_active() {
@@ -2846,13 +2813,13 @@ pub fn ScreenSelfPreview(
                     }
                 }
                 if !visible_health_reason(&health_reason(), state.read().media_diagnostics).is_empty() {
-                    div { class: if cfg!(target_os = "android") { "shrink-0 px-2 py-1 bg-black text-[10px]" } else { "absolute left-2 right-2 top-2 px-2 py-1 rounded bg-black/70 pointer-events-none" },
+                    div { class: "absolute left-2 right-2 top-2 px-2 py-1 rounded bg-black/70 pointer-events-none",
                         StreamQualityNotice { reason: String::new(), health_reason: health_reason(), diagnostics: state.read().media_diagnostics }
                     }
                 }
                 if native_capture {
                     div {
-                        class: if cfg!(target_os = "android") { "shrink-0 px-1.5 py-0.5 bg-black text-[9px] pointer-events-none" } else { "absolute left-2 bottom-2 px-1.5 py-0.5 rounded bg-black/70 text-[9px] pointer-events-none" },
+                        class: "absolute left-2 bottom-2 px-1.5 py-0.5 rounded bg-black/70 text-[9px] pointer-events-none",
                         if frames() > 0 {
                             span { class: "text-[var(--up)]", {crate::i18n::message(&actual_label)} }
                         } else {
@@ -2879,55 +2846,6 @@ pub fn ScreenSelfPreview(
 
 #[component]
 fn SelfPreviewContent(visible: bool) -> Element {
-    #[cfg(target_os = "android")]
-    {
-        let revision = use_hook(crate::android::next_slot);
-        let id = format!("native-screen-preview-{revision}");
-        let element_id = id.clone();
-        use_resource(use_reactive((&visible,), move |(visible,)| {
-            let id = id.clone();
-            async move {
-                if !visible {
-                    let _ = document::eval(&format!(
-                        "if (window.__dxfNativeScreenPreview?.revision === {revision}) window.__dxfNativeScreenPreview.stop();"
-                    ));
-                    let payload =
-                        serde_json::json!({ "revision": revision, "visible": false }).to_string();
-                    if let Err(error) = crate::android::set_screen_preview(&payload) {
-                        tracing::debug!(%error, "Could not hide the local screen preview");
-                    }
-                    return;
-                }
-                let mut eval = document::eval(&format!(
-                    "({})({}, {revision})",
-                    include_str!("../../assets/native-screen-preview.js"),
-                    serde_json::to_string(&id).unwrap_or_default()
-                ));
-                while let Ok(bounds) = eval.recv::<serde_json::Value>().await {
-                    if bounds.get("revision").and_then(serde_json::Value::as_u64)
-                        != Some(u64::from(revision))
-                    {
-                        continue;
-                    }
-                    if let Err(error) = crate::android::set_screen_preview(&bounds.to_string()) {
-                        tracing::warn!(%error, "Could not update the local screen preview");
-                    }
-                }
-            }
-        }));
-        use_drop(move || {
-            let _ = document::eval(&format!(
-                "if (window.__dxfNativeScreenPreview?.revision === {revision}) window.__dxfNativeScreenPreview.stop();"
-            ));
-            let payload = serde_json::json!({ "revision": revision, "visible": false }).to_string();
-            if let Err(error) = crate::android::set_screen_preview(&payload) {
-                tracing::debug!(%error, "Could not release the local screen preview");
-            }
-        });
-        rsx! { div { id: element_id, style: "flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center;",
-        class: "text-[var(--text-dim)] text-[10px]", {crate::i18n::text("Starting…", &[])} } }
-    }
-    #[cfg(not(target_os = "android"))]
     rsx! { div { id: "screenshare-self", style: "width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;",
     class: "text-[var(--text-dim)] text-[10px]", {crate::i18n::text("Starting…", &[])} } }
 }

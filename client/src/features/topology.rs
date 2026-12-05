@@ -148,10 +148,6 @@ pub fn TopologyDialog(on_close: EventHandler<()>) -> Element {
     let Topology { legs, db_line, you } = topology(&state.read());
     let diagram = diagram_svg(&legs, you);
 
-    crate::mobile_back::use_handler(crate::mobile_back::SETTINGS, true, move |_| {
-        on_close.call(())
-    });
-
     rsx! {
         div {
             class: "dxf-sheet-backdrop dxf-backdrop-in fixed inset-0 z-[75] flex items-center justify-center bg-black/50 p-6",

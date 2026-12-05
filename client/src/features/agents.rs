@@ -49,9 +49,6 @@ pub fn AgentsDialog() -> Element {
             gateway.send(ClientMessage::FetchServerAgents);
         }
     });
-    crate::mobile_back::use_handler(crate::mobile_back::SETTINGS, open(), move |_| {
-        state.write().agents_open = false
-    });
     if !open() {
         return rsx! {};
     }

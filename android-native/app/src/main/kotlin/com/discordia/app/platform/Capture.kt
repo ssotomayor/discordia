@@ -58,7 +58,7 @@ object Capture {
 }
 
 /**
- * The camera and screen capturers, ported from the Dioxus APK's `MainActivity`. Each serves one
+ * The camera and screen capturers. Each serves one
  * slot; a call for any other is ignored, so a capturer that outlived its publication cannot stop the
  * next one. Capturer state is touched only on the main thread.
  */

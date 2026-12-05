@@ -1,39 +1,63 @@
-"""Finds the WebRTC Java jar webrtc-sys built beside its native library, as
-scripts/build-android.py does for the Dioxus APK, and checks the same classes;
-with --apk, checks that a built APK's DEX carries them.
+"""Finds the WebRTC Java jar webrtc-sys built beside its native library and
+checks its classes; with --apk, checks that a built APK's DEX carries them.
 
     python3 android-native/tools/webrtc_jar.py <cargo build dir> <destination jar>
     python3 android-native/tools/webrtc_jar.py --apk <apk>
 """
 import hashlib
-import importlib.util
 from pathlib import Path
 import shutil
+import struct
 import sys
 import zipfile
 
-ROOT = Path(__file__).resolve().parents[2]
+REQUIRED_WEBRTC_CLASSES = (
+    "livekit/org/jni_zero/JniZero.class",
+    "livekit/org/jni_zero/CommonApis.class",
+    "livekit/org/webrtc/ContextUtils.class",
+    "livekit/org/webrtc/HardwareVideoEncoderFactory.class",
+    "livekit/org/webrtc/ScreenCapturerAndroid.class",
+    "livekit/org/webrtc/Camera2Enumerator.class",
+    "livekit/org/webrtc/SurfaceTextureHelper.class",
+    "livekit/org/webrtc/SurfaceViewRenderer.class",
+)
 
 
-def build_android():
-    spec = importlib.util.spec_from_file_location("build_android", ROOT / "scripts" / "build-android.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def required_classes():
-    return build_android().REQUIRED_WEBRTC_CLASSES
+def dex_classes(data):
+    try:
+        if len(data) < 112 or not data.startswith(b"dex\n"):
+            raise ValueError("invalid header")
+        strings = struct.unpack_from("<I", data, 0x3C)[0]
+        types = struct.unpack_from("<I", data, 0x44)[0]
+        count, definitions = struct.unpack_from("<II", data, 0x60)
+        if definitions + count * 32 > len(data):
+            raise ValueError("invalid class table")
+        classes = set()
+        for index in range(count):
+            type_index = struct.unpack_from("<I", data, definitions + index * 32)[0]
+            string_index = struct.unpack_from("<I", data, types + type_index * 4)[0]
+            offset = struct.unpack_from("<I", data, strings + string_index * 4)[0]
+            for _ in range(5):
+                byte = data[offset]
+                offset += 1
+                if byte < 128:
+                    break
+            else:
+                raise ValueError("invalid string length")
+            end = data.index(b"\0", offset)
+            classes.add(data[offset:end])
+        return classes
+    except (IndexError, ValueError, struct.error) as error:
+        raise RuntimeError(f"Invalid APK DEX: {error}") from error
 
 
 def verify_apk(apk):
-    dioxus = build_android()
     classes = set()
     with zipfile.ZipFile(apk) as archive:
         for name in archive.namelist():
             if name.endswith(".dex"):
-                classes.update(dioxus.dex_classes(archive.read(name)))
-    missing = [name for name in dioxus.REQUIRED_WEBRTC_CLASSES if ("L" + name.removesuffix(".class") + ";").encode() not in classes]
+                classes.update(dex_classes(archive.read(name)))
+    missing = [name for name in REQUIRED_WEBRTC_CLASSES if ("L" + name.removesuffix(".class") + ";").encode() not in classes]
     if missing:
         raise SystemExit(f"webrtc_jar: {apk} is missing {missing}")
 
@@ -53,7 +77,7 @@ def matching_jar(build):
         raise SystemExit(f"webrtc_jar: expected one WebRTC Java jar under {build}, found {len(candidates)}")
     jar = next(iter(candidates.values()))
     with zipfile.ZipFile(jar) as archive:
-        missing = set(required_classes()) - set(archive.namelist())
+        missing = set(REQUIRED_WEBRTC_CLASSES) - set(archive.namelist())
     if missing:
         raise SystemExit(f"webrtc_jar: {jar} is missing {sorted(missing)}")
     return jar

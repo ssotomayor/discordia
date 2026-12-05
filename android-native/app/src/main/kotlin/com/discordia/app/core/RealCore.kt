@@ -390,7 +390,7 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
         }
     }
 
-    // The Dioxus APK answers true on Android too; a phone without Play services fails at the token.
+    // A phone without Play services fails at the token, not here.
     override val googleDriveAvailable: Boolean = true
 
     init {

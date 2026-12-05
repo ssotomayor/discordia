@@ -37,7 +37,7 @@ private val OPTIONS = listOf(
     Language.Japanese to StringKey("日本語"),
 )
 
-/** `i18n::LanguageSelector`, stacked as `mobile.css` stacks it. */
+/** `i18n::LanguageSelector`, stacked: label above the full-width list. */
 @Composable
 fun LanguageSelector(current: Language, onSelect: (Language) -> Unit, modifier: Modifier = Modifier) {
     val colors = Ember.colors

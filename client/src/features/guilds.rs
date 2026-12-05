@@ -489,9 +489,6 @@ fn DmHomeButton(active: bool, count: usize, onclick: EventHandler<()>) -> Elemen
             aria_pressed: active,
             title: crate::i18n::text("Direct messages", &[]),
             onclick: move |_| onclick.call(()),
-            if cfg!(target_os = "android") {
-                span { class: "dxf-dm-icon", dangerous_inner_html: super::icons::CHAT }
-            }
             span { {crate::i18n::text("DM", &[])} }
             if count > 0 {
                 MentionBadge { count: count as u32 }
@@ -535,7 +532,7 @@ fn GuildIcon(
     // Derived from the id, not the name: a rename should not repaint the tile
     // someone has learned to find by colour.
     let tint = crate::identity::signature_accent(&id.to_string());
-    let tile = if image.is_some() || cfg!(target_os = "android") {
+    let tile = if image.is_some() {
         String::new()
     } else {
         format!("color: {tint}; background: color-mix(in srgb, {tint} 16%, transparent);")

@@ -77,9 +77,7 @@ pub(super) fn GifPicker(
                     placeholder: crate::i18n::text("Search GIPHY…", &[]),
                     value: "{query}",
                     onmounted: move |e| async move {
-                        if !cfg!(target_os = "android") {
-                            let _ = e.set_focus(true).await;
-                        }
+                        let _ = e.set_focus(true).await;
                     },
                     oninput: move |e| query.set(e.value()),
                     onkeydown: move |e: KeyboardEvent| {

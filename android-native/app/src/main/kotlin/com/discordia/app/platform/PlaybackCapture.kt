@@ -10,7 +10,7 @@ import androidx.annotation.RequiresApi
 import androidx.annotation.RequiresPermission
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** The share's playback, read 480 samples at a time on its own audio thread (`DioxusPlaybackCapture`). */
+/** The share's playback, read 480 samples at a time on its own audio thread. */
 class PlaybackCapture private constructor(
     private val recorder: AudioRecord,
     private val onSamples: (ShortArray) -> Boolean,

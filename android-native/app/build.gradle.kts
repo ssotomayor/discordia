@@ -52,7 +52,7 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
         ndk {
-            // The only ABI the core is built for, as the Dioxus APK.
+            // The only ABI the core is built for.
             abiFilters += "arm64-v8a"
         }
     }
@@ -89,11 +89,7 @@ android {
     sourceSets {
         getByName("main") {
             java.srcDir(coreBindings)
-            res.srcDirs(client.resolve("android/res"))
             assets.srcDirs(client.resolve("locales"))
-        }
-        getByName("debug") {
-            res.srcDirs(client.resolve("android/debug/res"))
         }
         getByName("test") {
             resources.srcDirs(client.resolve("locales"))
@@ -107,7 +103,7 @@ android {
 
     lint {
         lintConfig = file("lint.xml")
-        // targetSdk stays the Dioxus build's until cutover (#566); raising it changes runtime behaviour.
+        // Raising targetSdk changes runtime behaviour, so it moves on its own and is tested on a phone.
         disable += "ExpiredTargetSdkVersion"
     }
 }
@@ -148,7 +144,7 @@ abstract class GlobeLand : DefaultTask() {
     }
 }
 
-// The shared splash and launcher name `discordia_logo`, which build-android.py makes from this icon.
+// The splash and launcher name `discordia_logo`, made here from this icon.
 androidComponents {
     onVariants { variant ->
         val task = tasks.register<BrandingLogo>("${variant.name}BrandingLogo") {

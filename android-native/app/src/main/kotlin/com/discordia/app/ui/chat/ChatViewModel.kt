@@ -447,7 +447,7 @@ class ChatViewModel(
     fun startReply(row: MessageRow) =
         storeReply(ReplyDraft(row.channelId, row.id, row.authorPubkey, row.authorName, row.replyExcerpt))
 
-    /** `swipe-reply.js` focuses inside the gesture, where Android still lets focus raise the keyboard. */
+    /** Focuses inside the gesture, where Android still lets focus raise the keyboard. */
     fun swipeReply(row: MessageRow) {
         startReply(row)
         focusRequests++

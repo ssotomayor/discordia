@@ -1,39 +1,28 @@
-#[cfg(any(not(target_os = "android"), test))]
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
 };
 
 use dioxus::prelude::*;
-#[cfg(not(target_os = "android"))]
 use tokio::sync::mpsc;
 
 use crate::state::AppState;
-#[cfg(not(target_os = "android"))]
 use crate::{
     identity::Identity, nostr::service::NostrTx, settings::ClientSettings, state::GatewayTx,
 };
 
-#[cfg(any(target_os = "android", test))]
+#[cfg(test)]
 fn use_inline_social() -> (Signal<bool>, EventHandler<()>) {
     let mut open = use_signal(|| false);
     (open, EventHandler::new(move |_| open.toggle()))
 }
 
-#[cfg(target_os = "android")]
-pub(super) fn use_social_window(_state: Signal<AppState>) -> (Signal<bool>, EventHandler<()>) {
-    // Android has one activity WebView; a second desktop window never finishes mounting there.
-    use_inline_social()
-}
-
-#[cfg(not(target_os = "android"))]
 pub(super) fn use_social_window(state: Signal<AppState>) -> (Signal<bool>, EventHandler<()>) {
     let mut open = use_signal(|| false);
     let mut creating = use_signal(|| false);
     let mut generation = use_signal(|| 0_u64);
     let settings = use_context::<Signal<ClientSettings>>();
     let nostr = use_context::<NostrTx>();
-    #[cfg(not(target_os = "ios"))]
     let transfers = try_use_context::<super::dm_transfer::Transfers>();
     let identity = use_context::<Identity>();
     let gateway = use_context::<GatewayTx>();
@@ -98,7 +87,6 @@ pub(super) fn use_social_window(state: Signal<AppState>) -> (Signal<bool>, Event
         .with_root_context(identity.clone())
         .with_root_context(gateway.clone());
         let dom = dom.with_root_context(invite_connector.clone());
-        #[cfg(not(target_os = "ios"))]
         let dom = match transfers {
             Some(transfers) => dom.with_root_context(transfers),
             None => dom,
@@ -270,7 +258,6 @@ mod tests {
     }
 }
 
-#[cfg(not(target_os = "android"))]
 #[derive(Clone, Props)]
 struct SocialWindowProps {
     alive: Rc<Cell<bool>>,
@@ -278,7 +265,6 @@ struct SocialWindowProps {
     generation: u64,
 }
 
-#[cfg(not(target_os = "android"))]
 impl PartialEq for SocialWindowProps {
     fn eq(&self, other: &Self) -> bool {
         self.generation == other.generation
@@ -287,7 +273,6 @@ impl PartialEq for SocialWindowProps {
     }
 }
 
-#[cfg(not(target_os = "android"))]
 #[allow(non_snake_case)]
 fn SocialWindow(props: SocialWindowProps) -> Element {
     super::bookmarks::use_panel();

@@ -12,10 +12,10 @@ phase merges — `docs/MAP.md`, `docs/OPS.md` and `CLAUDE.md` carry what stays t
 
 | Phase | State |
 |---|---|
-| 0 Spike | Not run on its own: the real cold path was built instead. Loading `libmain` with no Activity is still unproven until an APK from CI is tried on a phone. |
+| 0 Spike | Not run on its own: the real cold path was built instead. In the native app every process runs `DiscordiaApp.onCreate`, which loads `libdiscordia` (`NativeRuntime`); a push waking a dead process is unproven until tried on a phone. |
 | 1 `discordia-nostr` | Built, tested. |
 | 2 Push relay | Built, tested against a fake Google; never against FCM itself. |
-| 3 Android plumbing | Written, never compiled: Kotlin, Gradle, the Android-only Rust and the settings UI. CI is the first build. |
+| 3 Android plumbing | Built in the native app (`android-native/`): `PushService`, `Notifier`, Firebase values in Gradle; CI compiles it. |
 | 4 DMs | Relay watcher and phone handler built, tested. |
 | 5 Mentions | Server, client registration, attention and tap routing built, tested. |
 | 6 Docs and validation | Docs done. Phone validation, the relay's deployment and the measurements are open. |
@@ -24,7 +24,7 @@ phase merges — `docs/MAP.md`, `docs/OPS.md` and `CLAUDE.md` carry what stays t
 
 | Decision | Why |
 |---|---|
-| Firebase Cloud Messaging wakes the phone | The only route with one app, no foreground service, delivery after process death. Free. The APK already links Play services (`DioxusDriveAuth.kt`). |
+| Firebase Cloud Messaging wakes the phone | The only route with one app, no foreground service, delivery after process death. Free. The APK already links Play services (`DriveAuth.kt`). |
 | One project-run **push relay** holds the Firebase credential | A self-hosted server cannot hold it. Servers and the DM watcher reach phones only through the relay. |
 | Push bodies are ciphertext end to end | The relay and Google see a device, a time and a size; for a DM also the recipient's key and the gift wrap, which any relay subscriber can already read. Never a sender, name or text. |
 | Every filter that needs private state runs **on the phone** | Mutes, read marks, DM standing and DND are device-local or encrypted to the person's key; the relay cannot read them and must not be given them. |
@@ -32,7 +32,7 @@ phase merges — `docs/MAP.md`, `docs/OPS.md` and `CLAUDE.md` carry what stays t
 | DM pushes come from a relay-side watcher on kind 1059, not from the sender | A sender-side "poke" would show the relay the sender's address beside the recipient's key, which gift wraps exist to hide. The watcher sees only what relays already publish. |
 | Mention payloads use a per-server symmetric key, not the identity key | No vault unlock (scrypt) per mention, and the server needs no key agreement. |
 | A DM alert shows its text unless `dm_notification_text` is off; the lock screen line and mentions stay generic | The text is decrypted on the phone (`push::dm_alert_text`); nothing more reaches the relay or Google. |
-| Only the active account alerts | Existing rule in `DioxusDmNotifications.show`. One registration per install at a time. |
+| Only the active account alerts | Live: `AndroidPlatform.showDmNotification` drops any account but `Notifier.liveAccount`; cold: `identity.json`. One registration per install at a time. |
 | No push for phones without Play services in this plan | See [Later](#later). |
 
 ## What the Slack chart gives us
@@ -67,7 +67,7 @@ sequenceDiagram
     participant N as Nostr relays
     participant R as Push relay (VPS)
     participant F as FCM
-    participant P as Phone (DioxusPushService → Rust)
+    participant P as Phone (PushService → Rust)
     Note over P,R: once: PUT /v1/devices (signed), POST /v1/handles
     P->>G: RegisterPush { handle, key }
     G->>R: POST /v1/push/{handle}  (NIP-44 ciphertext)
@@ -84,7 +84,7 @@ sequenceDiagram
 | `protocol/src/push.rs` | protocol | Signed-request payload, relay DTOs, FCM data shapes, mention payload. |
 | `server/src/push.rs` | server | Registration store, `decide`, `PushRelay` trait and HTTP impl, bounded send queue. |
 | `client/src/push/` | client | Registration (all platforms compile it; only Android registers), and `headless` — the wake handler. |
-| `DioxusPushService.kt`, `DioxusNotifier.kt` | `client/android/` | FCM service; Context-only notification posting split out of `DioxusDmNotifications`. |
+| `PushService.kt`, `Notifier.kt`, `NotificationRules.kt` | `android-native/app/src/main/kotlin/com/discordia/app/platform/` | FCM service; Context-only notification posting, channels and dedup. |
 
 ## Wire formats
 
@@ -173,7 +173,7 @@ relay under 10 minutes ago, not yet pushed to that recipient, (relay, pubkey) al
 |---|---|---|---|
 | Recipient is the active account | `identity.json` | ✓ | via `push.json` |
 | Category toggle on, permission granted | `SharedPreferences` | ✓ | ✓ |
-| App not resumed | process-level flag in `DioxusNotifier` | ✓ | ✓ |
+| App not resumed | `Notifier.resumed`, a process-level flag | ✓ | ✓ |
 | Rumor is a kind 14/15 chat message — not a call signal, call record, edit or delete | unwrap | ✓ | — |
 | Author is not me (self-copies from other devices arrive too) and `author == peer` | unwrap | ✓ | — |
 | Not blocked or ignored; standing is Inbox | `settings.json` `dm_blocked`/`dm_ignored`/`dm_accepted`, `push-peers.json` | ✓ | — |
@@ -183,30 +183,28 @@ relay under 10 minutes ago, not yet pushed to that recipient, (relay, pubkey) al
 | Not already alerted | `SharedPreferences` tag → last alerted `at`, 64 entries | ✓ | ✓ |
 
 The last row is also what dedups against the live in-process path: both end in
-`DioxusNotifier.show`, which drops anything at or before the recorded `at` for its tag.
+`Notifier.showDm`/`showMention`, which drop anything at or before the recorded `at` for its tag (`NotificationRules.remember`).
 
 ## Phases
 
 One branch and PR per phase, branched from `origin/master` (every master push publishes
-a pre-release). CI is the Android build; the devcontainer cannot produce an APK.
+a pre-release). CI is the Android build (job `android-native`); the devcontainer cannot produce an APK.
 
 ### 0 — Spike: Rust from a service with no Activity
 
 Throwaway branch; the outcome decides whether phases 3–5 stand as written.
 
-Today Rust only starts from tao's `create`, and three things abort the process if a
-service calls into it cold: `ndk_context::android_context()` panics uninitialised;
-`android::config_dir()` calls `process::exit(1)` before `android::initialize()`;
-initialising `ndk_context` from a service makes tao's later `create` assert.
+The native app has no tao: `NativeRuntime` sets `ndk_context` in `DiscordiaApp.onCreate`,
+which every process runs, and the cold path is `ffi::handle_push`, a free function that
+makes no `Core` (trap 40). `android::config_dir()` still exits before the front end has
+given the folders, so the cold path takes its directory and language as arguments.
 
 Prove on a phone:
 
-1. A `FirebaseMessagingService` calls `System.loadLibrary("main")` with the Activity never started, then a JNI export that takes `JNIEnv`, `Context` and the files dir as arguments and touches no `ndk_context`, `with_env`, `with_activity`, `on_ui` or `config_dir()`.
-2. Opening the Activity afterwards in the same process does not abort; neither does a push after the Activity is destroyed.
-3. The export derives the vault passphrase from AndroidKeyStore with the passed env (the HMAC key has no user-auth requirement) and decrypts the identity. Record wall time for scrypt `LOG_N = 16`; budget is 20 s total per push.
-4. Check whether the Android profile sets `panic = "abort"`. If so `catch_unwind` is useless and the path must be panic-free by construction.
-
-If loading `libmain` cold is not viable, the fallback is a second small `cdylib` holding only the headless code; decide before phase 3.
+1. `PushService.onMessageReceived` with the Activity never started reaches `handlePush` and posts, touching no `config_dir()` and no `Core`.
+2. Opening the Activity afterwards in the same process works; so does a push after the Activity is destroyed.
+3. `KeystoreColdVault` derives the vault passphrase from AndroidKeyStore (the HMAC key has no user-auth requirement) and the identity decrypts. Record wall time for scrypt `LOG_N = 16`; budget is 20 s total per push.
+4. Check whether the Android profile sets `panic = "abort"`. If so `catch_unwind` (`ffi::handle_push`) is useless and the path must be panic-free by construction.
 
 ### 1 — Extract `discordia-nostr`
 
@@ -235,10 +233,10 @@ group (trap 14).
 
 ### 3 — Android plumbing and registration
 
-- `firebase-messaging` in **both** `webrtc.init.gradle` and `webrtc.dx.init.gradle`, beside `play-services-auth`. Pin a version that builds with compileSdk 34 / AGP 8.7.
-- No `google-services` plugin (dx's root build has no classpath for it). `build-android.py` writes the four values as string resources (`google_app_id`, `google_api_key`, `gcm_defaultSenderId`, `project_id`) from env — `FIREBASE_PROJECT_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_APP_ID_DEBUG` — release values into main `res`, the `.debug` app's ID into `client/android/debug/res`. Unset: the build ships without push and the setting is hidden, the `GIPHY_API_KEY` rule. Firebase lives in the Google Cloud project that already holds the Drive sign-in client (`discordia-513801`); the owner's `google-services*.json` at the repo root is git-ignored and is only where those five values come from.
-- `DioxusPushService` in the overlay manifest (`com.google.firebase.MESSAGING_EVENT`, not exported), the `package_sources` copy list, `REQUIRED_CLASSES`, `REQUIRED_SYMBOLS`, a `-keep` in `discordia.pro`, and `test_android_release.py`.
-- Split `DioxusDmNotifications`: `DioxusNotifier` (an `object`, Context only) creates channels, posts, dedups and holds `resumed`; the Activity-bound class keeps permission prompts and tap intents. Channel names come from Rust today — persist the last localized names so a cold process has them.
+- `firebase-messaging` in the version catalog (`android-native/gradle/libs.versions.toml`), beside `play-services-auth`.
+- No `google-services` plugin: its JSON is not shipped. `app/build.gradle.kts` writes the four values as `resValue` strings (`google_app_id`, `google_api_key`, `gcm_defaultSenderId`, `project_id`) from env or `-P` — `FIREBASE_PROJECT_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_APP_ID_DEBUG` — the release id for `com.discordia.app`, the `.debug` app's for the debug variant. Unset: the build ships without push and the setting is hidden, the `GIPHY_API_KEY` rule. Firebase lives in the Google Cloud project that already holds the Drive sign-in client (`discordia-513801`); the owner's `google-services*.json` at the repo root is git-ignored and is only where those five values come from.
+- `PushService` in the manifest (`com.google.firebase.MESSAGING_EVENT`, not exported).
+- `Notifier` (an `object`, Context only) creates channels, posts, dedups and holds `resumed`; `AndroidPlatform` keeps permission prompts and tap intents. Channel names come from Rust — `Notifier.saveLabels` persists the last localized names so a cold process has them.
 - Rust `push::registration`: relay URL from `option_env!("DISCORDIA_PUSH_RELAY_URL")` with a runtime override, default `https://push.discordia.world`. On account mount: token → `PUT /v1/devices`. On token rotation: PUT with `replaces`. On sign-out or switch: `DELETE` signed by the outgoing key *before* it is dropped. State in `<config_dir>/push.json` (token, per-origin handle and key), written atomically like `write_private`.
 - Settings: the existing DM opt-in becomes Notifications with DMs and Mentions toggles. Turning both off deletes the device.
 - `ping` reaches a killed app and posts a test notification.
@@ -252,7 +250,7 @@ Relay watcher:
 
 Phone:
 
-- `handle_push` for `t = dm`: read `identity.json` and `identities/<p>.json` with a loader that has no side effects (`Identity::load` migrates and rewrites; do not call it), derive the passphrase with the passed env, `keyvault::decrypt`, take the wrap inline or fetch it by id (10 s budget, current-thread runtime), `nip59::unwrap`, `nip17::open_rumor`, run the table above, return the existing `Notice` shape or nothing.
+- `handle_push` for `t = dm`: read `identity.json` and `identities/<p>.json` with a loader that has no side effects (`Identity::load` migrates and rewrites; do not call it), derive the passphrase through the passed `ColdVault`, `keyvault::decrypt`, take the wrap inline or fetch it by id (10 s budget, current-thread runtime), `nip59::unwrap`, `nip17::open_rumor`, run the table above, return the existing `Notice` shape or nothing.
 - `dm_standing` also grants Inbox to contacts and guild-mates, which live only in memory. The running app writes `push-peers.json` — pubkeys currently in Inbox with the name it resolved — debounced, whole-file. It is a notification cache only; nothing in the UI reads it (trap 8).
 - The handler never writes a file the app owns.
 
@@ -270,12 +268,12 @@ Client:
 
 - On Ready: if `ServerInfo.push` matches, ensure a handle and key for this origin, send `RegisterPush`. Leaving a server: `UnregisterPush`, `DELETE /v1/handles/{handle}`.
 - `SetAttention` from `AppState::attending` (`desk::idle` on macOS and Windows, else `app_foreground`: `use_foreground` on desktop, `resumed` on Android), sent on change and after Ready when false.
-- `handle_push` for `t = m`: handle → origin and key from `push.json`, `nip44::decrypt`, filters, notice. Channel `discordia-mention-v1`, tag `discordia-mention:<account>:<origin>:<channel>`, title guild · channel, text "<author> mentioned you".
-- Tap: `discordia://mention/…` → a JNI export beside `onDmNotificationOpened` → the account task selects the guild and channel, connecting to that saved server first if it is not the live session.
+- `handle_push` for `t = m`: handle → origin and key from `push.json`, `nip44::decrypt`, filters, notice. Channel `Notifier.MENTION_CHANNEL`, tag `discordia-mention:<account>:<origin>:<channel>`, title guild · channel, text "<author> mentioned you".
+- Tap: `discordia://mention/…` → `on_mention_notification_opened` beside `on_dm_notification_opened` (`ffi/os_events.rs`) → the account task selects the guild and channel, connecting to that saved server first if it is not the live session.
 
 ### 6 — Docs and validation
 
-- `docs/MAP.md` rows; `docs/OPS.md` env tables, the relay's deployment, what the relay and Google can see; `docs/MOBILE_PLAN.md` row; `CLAUDE.md` crates table and one trap (handle is a capability; filters run on the phone; the headless path may not touch `ndk_context`); `docs/DEPENDENCIES.md`.
+- `docs/MAP.md` rows; `docs/OPS.md` env tables, the relay's deployment, what the relay and Google can see; `CLAUDE.md` crates table and one trap (handle is a capability; filters run on the phone; the cold path makes no `Core`); `docs/DEPENDENCIES.md`.
 - `docs/MAP.md` names a `chat::mentions_user` that does not exist — the client calls `protocol::mentions_name`. Fix it in this pass.
 - On a physical phone, Release build: DM and mention with the app foreground (no alert), background, screen locked, swiped away; token rotation; sign-out; account switch; two devices on one key; relay restart; airplane mode for an hour then back (one alert per conversation, not a storm). Record idle battery with and without push.
 - Document, do not promise: nothing after a force-stop from Settings; some manufacturers restrict background delivery.
@@ -288,13 +286,13 @@ Client:
 | relay | Registration auth, replay window, caps, rate limits, 404 on unknown handle, token eviction on `UNREGISTERED` — recording `Sender`. Watcher against an in-process fake relay (`delivery.rs` `fake_relay` is the model): backlog not pushed, post-baseline pushed once across two relays, `expiration` skipped. |
 | server | `decide` table test, one row per numbered rule. Integration with a recording `PushRelay` (`server/tests/voice.rs` `RecordingMinter`): offline mention pushes once; attended session, DND, bot, author, non-member do not; ciphertext opens with the registered key. |
 | client | `headless` core is plain Rust over a directory: self-copy, blocked, muted, DND, read, call signal, edit all return nothing; a clean DM returns a notice without the body. |
-| Android | `test-android-notification-dispatch.py` pattern for `DioxusNotifier` dedup and the cold-channel path. |
+| Android | JVM tests (`android-native/app/src/test/`) for `NotificationRules` dedup and the cold-channel path. |
 
 ## Risks
 
 | Risk | Handling |
 |---|---|
-| Cold `libmain` load aborts | Phase 0 gates everything; fallback is a second `cdylib`. |
+| A cold process cannot reach Rust | Phase 0 gates everything; fallback is a second small `cdylib` holding only the headless code. |
 | High-priority pushes that show nothing (self-copies, edits, muted) make FCM deprioritise the app | Unavoidable for DMs — the relay cannot tell a self-copy from a message. Measure the ratio in phase 6; if delivery degrades, see Later. |
 | A stranger floods a key with gift wraps | Relay rate limit; the phone alerts only for Inbox peers. |
 | A server floods its members | Per-handle limit; the person revokes that one handle. |

@@ -31,7 +31,7 @@ pub(crate) fn sync_mobile_presence(
     }
     if state.read().server_session() != ServerSession::Live {
         Some(None)
-    } else if cfg!(any(target_os = "android", target_os = "ios"))
+    } else if cfg!(target_os = "android")
         && state.read().server_mobile_presence_updates
         && sent != Some(visible)
     {

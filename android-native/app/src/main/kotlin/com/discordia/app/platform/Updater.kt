@@ -23,7 +23,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
-/** Checks that need no Android object; `DioxusUpdater.kt` made each of them. */
+/** Checks that need no Android object. */
 object UpdateRules {
     const val PACKAGE = "com.discordia.app"
     const val APK = "Discordia-android-arm64.apk"

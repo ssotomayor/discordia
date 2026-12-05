@@ -865,8 +865,8 @@ fn fetch_returns_the_event_a_relay_holds_and_nothing_else() {
     assert!(block_on(fetch_event(&"01".repeat(32), &url)).is_err());
 }
 
-/// The native app's cold path (`ffi::handle_push`, `ffi::handle_dm_action`): the
-/// same rules as `push/android.rs`'s natives, reached with the real clock.
+/// The native app's cold path (`ffi::handle_push`, `ffi::handle_dm_action`),
+/// reached with the real clock.
 #[cfg(feature = "ffi")]
 mod native_app {
     use std::collections::HashMap;

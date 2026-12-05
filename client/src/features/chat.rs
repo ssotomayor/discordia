@@ -437,8 +437,6 @@ fn file_kb(data_url: &str) -> usize {
     (encoded / 4 * 3).div_ceil(1000).max(1)
 }
 
-const DEFER_CHANNEL_SWITCH: bool = cfg!(target_os = "android");
-
 #[component]
 pub fn ChatView() -> Element {
     let mut state = use_app_state();
@@ -447,24 +445,7 @@ pub fn ChatView() -> Element {
     let mut dropped_file = use_signal::<Option<Dropped>>(|| None);
 
     let snapshot = state.read();
-    let actual_channel = snapshot.selected_channel;
-    // Android keeps this page mounted off-screen beside the channel list. Building
-    // the new conversation one update later lets the tap's own change paint first.
-    let mut shown_channel = use_signal(|| actual_channel);
-    let selected_channel = if DEFER_CHANNEL_SWITCH {
-        let shown = shown_channel();
-        if shown != actual_channel {
-            spawn(async move {
-                tokio::task::yield_now().await;
-                if *shown_channel.peek() != actual_channel {
-                    shown_channel.set(actual_channel);
-                }
-            });
-        }
-        shown
-    } else {
-        actual_channel
-    };
+    let selected_channel = snapshot.selected_channel;
     let dm = selected_channel.and_then(|cid| snapshot.dm_of(cid).cloned());
     let channel_meta =
         selected_channel.and_then(|cid| snapshot.channels.iter().find(|c| c.id == cid).cloned());
@@ -516,13 +497,7 @@ pub fn ChatView() -> Element {
     let channel_guild = channel_meta.as_ref().map(|c| c.guild_id);
     let typing_label = typing_label(&typers);
 
-    let selected_memo = use_memo(move || {
-        if DEFER_CHANNEL_SWITCH {
-            shown_channel()
-        } else {
-            state.read().selected_channel
-        }
-    });
+    let selected_memo = use_memo(move || state.read().selected_channel);
     // Read in the render that opens the conversation, before anything marks it.
     let unread_from = use_memo(move || {
         let cid = selected_memo();
@@ -537,11 +512,7 @@ pub fn ChatView() -> Element {
     let mut scroll_ready = use_signal(|| false);
     let mut virtual_enabled = use_signal(|| true);
     let mut scroll_mounted = use_signal(|| 0_u64);
-    use_hook(|| {
-        if cfg!(target_os = "android") {
-            let _ = document::eval(include_str!("../../assets/swipe-reply.js"));
-        }
-    });
+
     use_future(move || async move {
         let mut eval = document::eval(SCROLL_JS);
         if eval.recv::<bool>().await.is_err() {
@@ -562,9 +533,6 @@ pub fn ChatView() -> Element {
     });
     use_drop(move || {
         let _ = document::eval("window.__dxfChatScrollOff && window.__dxfChatScrollOff();");
-        if cfg!(target_os = "android") {
-            let _ = document::eval("window.__dxfSwipeReplyOff && window.__dxfSwipeReplyOff();");
-        }
         if let Ok(mut s) = state.try_write() {
             s.evict_inactive_dm_images(None);
         }
@@ -1082,7 +1050,6 @@ pub(super) fn MessageRow(
     let direct_file = state.read().dm_of(channel_id).is_some()
         && crate::dm_transfer::Invitation::from_message(&message.content).is_some();
     let has_text = has_text && !direct_file;
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let direct_card = direct_file.then(|| {
         rsx! {
             super::dm_transfer::TransferOffer {
@@ -1091,10 +1058,6 @@ pub(super) fn MessageRow(
                 mine: self_pubkey.as_deref() == Some(author_pubkey.as_str()),
             }
         }
-    });
-    #[cfg(any(target_os = "android", target_os = "ios"))]
-    let direct_card = direct_file.then(|| rsx! {
-        div { class: "dxf-file-card", {crate::i18n::text(crate::dm_transfer::INVITATION_LABEL, &[])} }
     });
     let author_name = state
         .read()
@@ -1228,7 +1191,7 @@ pub(super) fn MessageRow(
     };
 
     let nostr_retry = nostr.clone();
-    let (mark, sending_dim) = delivery_look(delivery, cfg!(target_os = "android"));
+    let (mark, sending_dim) = delivery_look(delivery, false);
     let delivery_mark = (mark != DeliveryMark::None).then(move || {
         let icon = "inline-block w-3 h-3 align-[-1px] text-[var(--text-dim)]";
         match mark {
@@ -1255,8 +1218,7 @@ pub(super) fn MessageRow(
     let text_dim = if sending_dim { "opacity-60" } else { "" };
 
     let menu_open = show_react() || confirm_delete();
-    // A phone has no hover: the bar stays out of the DOM there (`mobile.css`) and
-    // the long-press menu (`text-menu.js`) clicks its buttons by data-context-action.
+    // The long-press menu (`text-menu.js`) clicks the bar's buttons by data-context-action.
     let bar_visibility = if menu_open {
         "dxf-msg-bar dxf-msg-bar-open opacity-100"
     } else {
@@ -1657,11 +1619,7 @@ fn ReactionPicker(
     let state = use_app_state();
     // A guild reacts with its own emoji; a DM with the person's saved ones.
     let (emojis, urls) = guild_emoji_uris_of(&state.read(), channel_id);
-    let focus = if cfg!(target_os = "android") {
-        ""
-    } else {
-        "?.querySelector('input')?.focus({ preventScroll: true })"
-    };
+    let focus = "?.querySelector('input')?.focus({ preventScroll: true })";
     rsx! {
         div {
             id: "{id}",
@@ -2867,11 +2825,8 @@ fn EmojiPicker(
                     aria_label: crate::i18n::text("Search emoji…", &[]),
                     placeholder: crate::i18n::text("Search emoji…", &[]),
                     value: "{query}",
-                    // The soft keyboard would cover the grid the search is meant to narrow.
                     onmounted: move |e| async move {
-                        if !cfg!(target_os = "android") {
-                            let _ = e.set_focus(true).await;
-                        }
+                        let _ = e.set_focus(true).await;
                     },
                     oninput: move |e| query.set(e.value()),
                     onkeydown: move |e: KeyboardEvent| match e.key() {
@@ -3155,9 +3110,7 @@ fn Composer(
     let gateway_submit = gateway.clone();
     let nostr_submit = use_context::<crate::nostr::service::NostrTx>();
     let nostr_gif = nostr_submit.clone();
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let direct_nostr = nostr_submit.clone();
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let direct_transfers = try_use_context::<super::dm_transfer::Transfers>();
     let settings = use_context::<Signal<crate::settings::ClientSettings>>();
     let identity = use_context::<crate::identity::Identity>();
@@ -3167,11 +3120,7 @@ fn Composer(
     let focus_id = composer_id.clone();
     use_effect(move || {
         let (active, _revision) = focus_request();
-        // Focus raises Android's soft keyboard over the messages just opened.
-        if active
-            && !cfg!(target_os = "android")
-            && let Some(editor) = mounted_editor()
-        {
+        if active && let Some(editor) = mounted_editor() {
             let id = focus_id.clone();
             spawn(async move {
                 if let Err(error) = editor.set_focus(true).await {
@@ -3196,11 +3145,8 @@ fn Composer(
     let mut generation = use_signal(|| 0_u64);
     let loading_image = use_signal(|| false);
     let mut show_format = use_signal(|| false);
-    let mut selecting = use_signal(|| false);
     let mut view_once = use_signal(|| false);
-    // A phone's row has no room for another button, so there the bar comes with a selection.
-    let format_bar =
-        show_format() || (cfg!(any(target_os = "android", target_os = "ios")) && selecting());
+    let format_bar = show_format();
     use_effect(move || {
         if let Some(dropped) = dropped_file() {
             dropped_file.set(None);
@@ -3231,7 +3177,6 @@ fn Composer(
     });
 
     let is_dm = state.read().dm_of(channel_id).is_some();
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let direct_menu = direct_transfers.filter(|_| is_dm).map(|transfers| rsx! {
         for (legacy, label) in [(false, "Transfer file live"), (true, "Transfer to an older version")] {
             {
@@ -3250,13 +3195,8 @@ fn Composer(
             }
         }
     });
-    #[cfg(any(target_os = "android", target_os = "ios"))]
-    let direct_menu: Option<Element> = None;
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let direct_status =
         is_dm.then(|| rsx! { super::dm_transfer::TransferStatus { channel: channel_id } });
-    #[cfg(any(target_os = "android", target_os = "ios"))]
-    let direct_status: Option<Element> = None;
     let markdown = state
         .read()
         .channels
@@ -3621,9 +3561,6 @@ fn Composer(
                             }
                         }
                         Some("dismiss") => caret_token.set(None),
-                        Some("selection") => {
-                            selecting.set(msg.get("on").and_then(Value::as_bool).unwrap_or(false));
-                        }
                         _ => {}
                     }
                 }
@@ -3868,21 +3805,19 @@ fn Composer(
                         aria_label: crate::i18n::text("Message {0}", &[(composer_label).to_string()]),
                     }
 
-                    if !cfg!(any(target_os = "android", target_os = "ios")) {
-                        button {
-                            r#type: "button",
-                            class: if show_format() {
-                                "w-8 h-8 shrink-0 flex items-center justify-center rounded-lg border border-[var(--accent)] bg-[var(--panel2)] text-[var(--accent)] transition-colors"
-                            } else {
-                                "w-8 h-8 shrink-0 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors"
-                            },
-                            title: crate::i18n::text("Text formatting", &[]),
-                            aria_label: crate::i18n::text("Text formatting", &[]),
-                            aria_pressed: show_format(),
-                            onmousedown: move |e| e.prevent_default(),
-                            onclick: move |_| show_format.toggle(),
-                            span { class: "block w-4 h-4", dangerous_inner_html: super::icons::TYPE }
-                        }
+                    button {
+                        r#type: "button",
+                        class: if show_format() {
+                            "w-8 h-8 shrink-0 flex items-center justify-center rounded-lg border border-[var(--accent)] bg-[var(--panel2)] text-[var(--accent)] transition-colors"
+                        } else {
+                            "w-8 h-8 shrink-0 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors"
+                        },
+                        title: crate::i18n::text("Text formatting", &[]),
+                        aria_label: crate::i18n::text("Text formatting", &[]),
+                        aria_pressed: show_format(),
+                        onmousedown: move |e| e.prevent_default(),
+                        onclick: move |_| show_format.toggle(),
+                        span { class: "block w-4 h-4", dangerous_inner_html: super::icons::TYPE }
                     }
 
                     button {
@@ -3921,29 +3856,17 @@ fn Composer(
 
                     // Enter already sends; the button is for the pointer, and a
                     // permanently greyed one is a control that never does anything.
-                    // Neither button takes focus: that would blur the field and drop the soft keyboard.
+                    // Neither button takes focus: that would blur the field.
                     if !draft().trim().is_empty() || pending_image().is_some() || pending_file().is_some() {
-                        if cfg!(any(target_os = "android", target_os = "ios")) {
-                            button {
-                                class: "dxf-cta shrink-0 h-8 w-8 flex items-center justify-center rounded-lg transition-all",
-                                r#type: "submit",
-                                title: crate::i18n::text("Send", &[]),
-                                aria_label: crate::i18n::text("Send", &[]),
-                                onmousedown: move |e| e.prevent_default(),
-                                span { class: "block w-4 h-4", dangerous_inner_html: super::icons::SEND }
-                            }
-                        } else {
-                            button {
-                                class: "dxf-cta shrink-0 h-8 text-xs font-semibold uppercase tracking-wider px-4 rounded-lg transition-all",
-                                r#type: "submit",
-                                onmousedown: move |e| e.prevent_default(),
-                                {crate::i18n::text("Send", &[])}
-                            }
+                        button {
+                            class: "dxf-cta shrink-0 h-8 text-xs font-semibold uppercase tracking-wider px-4 rounded-lg transition-all",
+                            r#type: "submit",
+                            onmousedown: move |e| e.prevent_default(),
+                            {crate::i18n::text("Send", &[])}
                         }
                     }
                 }
                 // A phone has no keyboard shortcuts to show, and the row would cost a line of chat.
-                if !cfg!(any(target_os = "android", target_os = "ios")) || file_request().is_some() {
                 div {
                     class: "flex flex-wrap pt-1.5 px-1 font-mono text-[10px] text-[var(--text-dim)]",
                     style: "column-gap: 0.875rem; row-gap: 0.125rem;",
@@ -3955,7 +3878,8 @@ fn Composer(
                         title: crate::i18n::text("Or type **bold**, *italic* and __underline__", &[]),
                         {crate::i18n::text("{0}B bold · {0}I italic · {0}U underline", &[shortcut.to_string()])}
                     }
-                    if markdown && !cfg!(any(target_os = "android", target_os = "ios")) {
+                    if markdown {
+
                         span {
                             class: "text-[var(--accent)]",
                             title: crate::i18n::text("Headings, lists, quotes, code and links render here", &[]),
@@ -3965,7 +3889,6 @@ fn Composer(
                     if file_request().is_some() {
                         span { class: "text-[var(--accent)]", {crate::i18n::text("Uploading file…", &[])} }
                     }
-                }
                 }
             }
         }

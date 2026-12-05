@@ -18,7 +18,7 @@ fun interface VaultKey {
 }
 
 /**
- * The Android vault of `android.rs`, byte for byte: a changed alias, label, marker or hex case
+ * The Android vault, byte for byte as installs stored it: a changed alias, label, marker or hex case
  * leaves every stored identity unreadable (trap 23).
  */
 object Vault {

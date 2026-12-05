@@ -94,10 +94,6 @@ pub fn GuildSettingsDialog(
         }
     });
 
-    crate::mobile_back::use_handler(crate::mobile_back::SETTINGS, true, move |_| {
-        on_close.call(())
-    });
-
     let Some(g) = guild() else {
         return rsx! { Fragment {} };
     };

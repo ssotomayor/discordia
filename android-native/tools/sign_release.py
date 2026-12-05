@@ -48,7 +48,7 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--keystore", required=True, type=Path)
     parser.add_argument("--alias", default="discordia")
-    parser.add_argument("--certificate", type=Path, default=Path(__file__).resolve().parents[1] / "client/android/release-signing.sha256")
+    parser.add_argument("--certificate", type=Path, default=Path(__file__).resolve().parents[1] / "release-signing.sha256")
     parser.add_argument("--build-tools", type=Path, required=True)
     args = parser.parse_args()
     sign_apk(args.input, args.output, args.keystore, args.alias, args.certificate, args.build_tools)

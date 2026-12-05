@@ -44,7 +44,7 @@ mod dm_images;
 pub(crate) mod dm_menu;
 #[cfg(feature = "ui")]
 mod dm_requests;
-#[cfg(all(feature = "ui", not(any(target_os = "android", target_os = "ios"))))]
+#[cfg(feature = "ui")]
 mod dm_transfer;
 #[cfg(feature = "ui")]
 mod events;
@@ -124,8 +124,6 @@ pub mod settings_dialog;
 pub(crate) mod settings_mic_status;
 #[cfg(feature = "ui")]
 mod settings_microphone;
-#[cfg(feature = "ui")]
-mod settings_mobile;
 #[cfg(feature = "ui")]
 mod social_window;
 #[cfg(feature = "ui")]

@@ -1,4 +1,4 @@
-//! The capture half both Android bridges share (`android.rs`, `ffi/capture.rs`): a
+//! The capture half of the Android bridge (`ffi/capture.rs`): a
 //! capturer per slot and its frame sink, and a Java I420 frame copied for WebRTC.
 
 use std::sync::Arc;

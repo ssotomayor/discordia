@@ -30,7 +30,7 @@ import com.discordia.app.ffi.onProcessEnding as ffiOnProcessEnding
 import com.discordia.app.ffi.onPushPlatform as ffiOnPushPlatform
 
 /**
- * [PlatformEvents] on the Rust core's free functions: each is a Dioxus APK JNI native and writes
+ * [PlatformEvents] on the Rust core's free functions: each writes
  * process state, so none creates the core, and a push-started process stays without one (trap 40).
  */
 object CoreEvents : PlatformEvents {

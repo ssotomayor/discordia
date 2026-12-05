@@ -79,15 +79,6 @@ thread_local! {
 /// so the request waits for the next event — the same loop turn as the click.
 pub fn open(spec: OpenSpec) {
     close(spec.key);
-    #[cfg(any(target_os = "android", target_os = "ios"))]
-    {
-        if let Err(error) = spec.tx.send(FromActivity::Failed(
-            "External activities are not available on mobile yet.".into(),
-        )) {
-            tracing::debug!(%error, "activity owner closed");
-        }
-    }
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     PENDING.with(|p| p.borrow_mut().push(spec));
 }
 
@@ -253,12 +244,6 @@ pub fn serve(bundle: &Bundle, host: &str, path: &str) -> Response<Cow<'static, [
         .expect("static response")
 }
 
-#[cfg(any(target_os = "android", target_os = "ios"))]
-fn build<T>(_spec: OpenSpec, _target: &EventLoopWindowTarget<T>) -> Result<Open, String> {
-    Err("External activities are not available on mobile yet.".into())
-}
-
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn build<T>(spec: OpenSpec, target: &EventLoopWindowTarget<T>) -> Result<Open, String> {
     if !valid_host(&spec.host) {
         return Err("activity has no valid bundle hash".into());

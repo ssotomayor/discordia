@@ -1,11 +1,7 @@
 #![cfg_attr(not(feature = "ui"), allow(dead_code, unused_imports))]
 
 #[cfg(feature = "ui")]
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(crate) use dioxus::desktop as platform;
-#[cfg(feature = "ui")]
-#[cfg(any(target_os = "android", target_os = "ios"))]
-pub(crate) use dioxus::mobile as platform;
 
 mod accent_color;
 mod account_card;
@@ -17,15 +13,11 @@ mod activity_window;
 mod agc;
 mod agent_editor;
 mod agents;
-#[cfg(all(target_os = "android", feature = "ui"))]
-mod android;
-#[cfg(all(target_os = "android", not(feature = "ui")))]
-#[path = "android_native.rs"]
+#[cfg(target_os = "android")]
 mod android;
 #[cfg(feature = "ui")]
 mod app;
 #[cfg(feature = "ui")]
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod app_badge;
 mod app_install;
 mod appearance_settings;
@@ -55,8 +47,6 @@ mod e2ee;
 mod echo;
 mod message_search;
 mod mic_profile;
-#[cfg(feature = "ui")]
-mod mobile_back;
 #[cfg(feature = "ui")]
 mod text_menu;
 #[macro_use]
@@ -195,7 +185,6 @@ mod xp_ledger;
 #[cfg(target_os = "windows")]
 use crate::platform::tao::window::Icon;
 #[cfg(feature = "ui")]
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use crate::platform::{Config, WindowBuilder, tao::dpi::LogicalSize};
 #[cfg(feature = "ui")]
 use dioxus::LaunchBuilder;
@@ -411,12 +400,6 @@ pub fn run() {
             }
         }
     }
-    #[cfg(target_os = "android")]
-    if let Err(error) = android::initialize() {
-        eprintln!("Android initialization failed: {error}");
-        return;
-    }
-    #[cfg(not(target_os = "android"))]
     identity::migrate_legacy_config_dir();
     register_ports();
     init_logging();
@@ -435,7 +418,6 @@ pub fn run() {
     #[cfg(target_os = "windows")]
     app::init_tray_quit_bridge();
 
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     update::sweep_outgoing();
 
     #[cfg(target_os = "windows")]
@@ -467,7 +449,6 @@ pub fn run() {
         }
     }
 
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         let window = WindowBuilder::new()
             .with_title(MAIN_WINDOW_TITLE)
@@ -484,15 +465,6 @@ pub fn run() {
                 app::desktop_config(settings::load_or_default().language.resolve())
                     .with_window(window)
                     .with_custom_event_handler(activity_window::on_event),
-            ))
-            .launch(app::App);
-    }
-
-    #[cfg(any(target_os = "android", target_os = "ios"))]
-    {
-        LaunchBuilder::new()
-            .with_cfg(app::desktop_config(
-                settings::load_or_default().language.resolve(),
             ))
             .launch(app::App);
     }
@@ -517,7 +489,7 @@ fn register_ports() {
                     .map_err(|_| "Could not stop the voice channel media.".to_string())
             })
         },
-        #[cfg(any(target_os = "android", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
         dm_notification: dm_notifications::show,
     });
 }
@@ -539,19 +511,13 @@ fn init_windows_identity() {
 }
 
 #[cfg(feature = "ui")]
-#[cfg(all(
-    target_os = "macos",
-    not(any(target_os = "android", target_os = "ios"))
-))]
+#[cfg(target_os = "macos")]
 fn apply_menu(cfg: Config) -> Config {
     cfg
 }
 
 #[cfg(feature = "ui")]
-#[cfg(all(
-    not(target_os = "macos"),
-    not(any(target_os = "android", target_os = "ios"))
-))]
+#[cfg(not(target_os = "macos"))]
 fn apply_menu(cfg: Config) -> Config {
     cfg.with_menu(None)
 }
@@ -581,7 +547,6 @@ fn mac_window(w: WindowBuilder) -> WindowBuilder {
 
 #[cfg(feature = "ui")]
 #[cfg(not(target_os = "macos"))]
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn mac_window(w: WindowBuilder) -> WindowBuilder {
     w
 }

@@ -103,8 +103,6 @@ pub(crate) fn show_dm_pane(mut state: Store<AppState>, open: bool) {
 }
 
 /// A conversation read in front is read, whatever count it held when it came on screen.
-// Android's Dioxus build marks it read from `dm_notifications` instead.
-#[cfg_attr(all(feature = "ui", target_os = "android"), allow(dead_code))]
 pub(crate) fn read_on_screen(mut state: Store<AppState>, on_screen: Option<crate::protocol::Id>) {
     if let Some(channel) = on_screen {
         state.write().mark_dm_read(channel);

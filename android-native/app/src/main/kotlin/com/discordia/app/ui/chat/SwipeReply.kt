@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
-/** `swipe-reply.js`, in dp: where the gesture is decided, where it arms, where it stops following. */
+/** In dp: where the gesture is decided, where it arms, where it stops following. */
 object SwipeReply {
     const val SLOP = 10f
     const val ARM = 56f

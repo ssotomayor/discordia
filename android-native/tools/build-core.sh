@@ -35,7 +35,7 @@ esac
 llvm="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$host"
 bin="$llvm/bin"
 sysroot="$llvm/sysroot/usr/lib/$target"
-# The app's minimum SDK: the NDK's API 26 compilers, as the Dioxus APK's CI job sets them.
+# The app's minimum SDK: the NDK's API 26 compilers.
 export CC_aarch64_linux_android="${CC_aarch64_linux_android:-$bin/aarch64-linux-android26-clang}"
 export CXX_aarch64_linux_android="${CXX_aarch64_linux_android:-$bin/aarch64-linux-android26-clang++}"
 export AR_aarch64_linux_android="${AR_aarch64_linux_android:-$bin/llvm-ar}"

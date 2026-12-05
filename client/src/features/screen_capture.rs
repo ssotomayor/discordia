@@ -119,22 +119,10 @@ pub(crate) fn selected_capture_settings(
     {
         capture = crate::sysvideo::mobile_budget::limit_settings(capture);
     }
-    #[cfg(target_os = "ios")]
-    mobile_capture_budget(&mut capture);
     capture
 }
 
 // iOS retains the conservative capture ceiling until its native cost is measured.
-#[cfg(target_os = "ios")]
-fn mobile_capture_budget(capture: &mut crate::sysvideo::Settings) {
-    let scale = (1280.0 / capture.width.max(1) as f64)
-        .min(720.0 / capture.height.max(1) as f64)
-        .min(1.0);
-    capture.width = ((capture.width as f64 * scale) as u32).max(2);
-    capture.height = ((capture.height as f64 * scale) as u32).max(2);
-    capture.fps = capture.fps.min(30);
-    capture.max_bitrate = u64::from(upload_budget(capture.height, capture.fps));
-}
 
 pub(crate) type ScreenBridgeState = (
     u64,

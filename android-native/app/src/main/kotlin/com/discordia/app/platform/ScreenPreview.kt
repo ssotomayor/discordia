@@ -7,7 +7,7 @@ import livekit.org.webrtc.SurfaceViewRenderer
 import livekit.org.webrtc.VideoFrame
 
 /**
- * My own share as I send it (`DioxusScreenPreview`): the capturer's frames drawn in the strip's
+ * My own share as I send it: the capturer's frames drawn in the strip's
  * renderer, on the capture's EGL context, since the core never receives my own screen back.
  * [show], [hide], [start] and [stop] run on the main thread; [frame] on the capturer's.
  */

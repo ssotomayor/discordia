@@ -1,5 +1,5 @@
-//! The settings Android shows (`settings_dialog.rs`, `settings_mobile.rs`): General,
-//! Audio, App and Appearance. Each setter changes what the Dioxus control changes.
+//! The settings Android shows: General, Audio, App and Appearance. Each setter
+//! changes what the desktop control (`settings_dialog.rs`) changes.
 
 use super::*;
 use crate::mic_profile::{Config, Profile};

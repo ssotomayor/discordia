@@ -359,7 +359,7 @@ internal class FakeSettings(private val scope: CoroutineScope) : SettingsCore {
         recording = null
     }
 
-    /** `xdg-open` does not exist on Android, so this is what the Dioxus build answers too. */
+    /** `xdg-open` does not exist on Android, so this is what `RealCore` answers too. */
     override fun openCallRecordingFolder(): Result<Unit> = Result.failure(CoreError("No such file or directory (os error 2)"))
 
     // Appearance.

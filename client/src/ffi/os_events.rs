@@ -1,5 +1,4 @@
-//! What Android tells the core. Each event is a JNI native of the Dioxus APK and,
-//! like it, writes process state the running account reads, so it needs no `Core`
+//! What Android tells the core. Each event writes process state the running account reads, so it needs no `Core`
 //! and never waits for one: Kotlin may call it while the core is calling Kotlin.
 
 use std::collections::HashMap;
@@ -19,7 +18,7 @@ pub enum CallAction {
 }
 
 impl CallAction {
-    /// The notification's codes, as `DioxusForegroundService` sends them.
+    /// The notification's codes, as `CallService` sends them.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     fn code(self) -> i32 {
         match self {
@@ -216,7 +215,7 @@ pub fn on_process_ending(restarting: bool) {
     let _ = restarting;
 }
 
-/// `DioxusForegroundService.onCallAction`: a button of the ongoing call's notification.
+/// A button of the ongoing call's notification.
 #[uniffi::export]
 pub fn on_call_action(token: String, action: CallAction) {
     #[cfg(target_os = "android")]
@@ -225,7 +224,7 @@ pub fn on_call_action(token: String, action: CallAction) {
     let _ = (token, action);
 }
 
-/// `DioxusNotifier.onPushPlatform`: only updates `device::platform()`; the
+/// Only updates `device::platform()`; the
 /// running account's loop acts on it.
 #[uniffi::export]
 pub fn on_push_platform(platform: PushPlatform) {
@@ -236,7 +235,7 @@ pub fn on_push_platform(platform: PushPlatform) {
     ));
 }
 
-/// `DioxusDmActions.onLiveAction`: a notification button while its account runs.
+/// A notification button while its account runs.
 #[uniffi::export]
 pub fn on_dm_action(action: DmAction) {
     #[cfg(any(target_os = "android", test))]
@@ -253,7 +252,7 @@ fn cold_passphrase(vault: &dyn ColdVault) -> Result<String, String> {
         .map(|mut secret| std::mem::take(&mut *secret))
 }
 
-/// `DioxusPushService.handlePush`: at most one alert from the files on disk
+/// A push: at most one alert from the files on disk
 /// alone. The vault is asked only once every check that needs no key passed.
 #[uniffi::export]
 pub fn handle_push(
@@ -281,7 +280,7 @@ pub fn handle_push(
     .map(PushAlert::from)
 }
 
-/// `DioxusDmActions.handleAction`: a notification button with no account
+/// A notification button with no account
 /// running, under `handle_push`'s rules. True when done.
 #[uniffi::export]
 pub fn handle_dm_action(config_dir: String, action: DmAction, vault: Arc<dyn ColdVault>) -> bool {

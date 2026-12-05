@@ -1,13 +1,7 @@
 use std::io::{self, SeekFrom};
 use std::time::Duration;
 
-#[cfg(any(
-    test,
-    any(
-        feature = "ffi",
-        all(feature = "ui", not(any(target_os = "android", target_os = "ios")))
-    )
-))]
+#[cfg(any(test, any(feature = "ffi", feature = "ui")))]
 use iroh::{Endpoint, RelayMode, endpoint::presets};
 use iroh::{EndpointAddr, EndpointId, TransportAddr, endpoint::Connection};
 use serde::{Deserialize, Serialize};
@@ -17,10 +11,7 @@ use tokio::{
 };
 
 use crate::protocol::Id;
-#[cfg(any(
-    feature = "ffi",
-    all(feature = "ui", not(any(target_os = "android", target_os = "ios")))
-))]
+#[cfg(any(feature = "ffi", feature = "ui"))]
 use crate::quic::ClosingEndpoint;
 
 const LEGACY_ALPN: &[u8] = b"discordia/dm-file/1";
@@ -139,10 +130,7 @@ impl Offer {
     }
 }
 
-#[cfg(any(
-    feature = "ffi",
-    all(feature = "ui", not(any(target_os = "android", target_os = "ios")))
-))]
+#[cfg(any(feature = "ffi", feature = "ui"))]
 pub(crate) async fn endpoint(alpn: &[u8]) -> io::Result<ClosingEndpoint> {
     Endpoint::builder(presets::Minimal)
         .relay_mode(RelayMode::Default)
@@ -153,10 +141,7 @@ pub(crate) async fn endpoint(alpn: &[u8]) -> io::Result<ClosingEndpoint> {
         .map_err(io::Error::other)
 }
 
-#[cfg(any(
-    feature = "ffi",
-    all(feature = "ui", not(any(target_os = "android", target_os = "ios")))
-))]
+#[cfg(any(feature = "ffi", feature = "ui"))]
 pub(crate) async fn serve(
     endpoint: &Endpoint,
     offer: Offer,
@@ -196,10 +181,7 @@ pub(crate) async fn serve(
     }
 }
 
-#[cfg(any(
-    feature = "ffi",
-    all(feature = "ui", not(any(target_os = "android", target_os = "ios")))
-))]
+#[cfg(any(feature = "ffi", feature = "ui"))]
 pub(crate) async fn receive_file(
     invite: &Invitation,
     file: &mut File,

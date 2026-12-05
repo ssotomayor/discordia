@@ -50,8 +50,8 @@ import com.discordia.app.ui.components.IconAction
 import com.discordia.app.ui.voice.VoiceViewModel
 
 /**
- * `MobileMedia`: my share and camera, the cameras and screens I watch, above the chat of the
- * call's guild. At most 48 % of the screen tall, scrolling past that (`mobile.css`).
+ * My share and camera, the cameras and screens I watch, above the chat of the
+ * call's guild. At most 48 % of the screen tall, scrolling past that.
  */
 @Composable
 fun MediaStrip(vm: VoiceViewModel, myPubkey: String?, visible: Boolean) {
