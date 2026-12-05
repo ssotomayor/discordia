@@ -334,6 +334,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
+          components: clippy
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -364,6 +365,11 @@ jobs:
             echo "The Android core depends on the Dioxus UI" >&2
             exit 1
           fi
+      - name: Clippy (Android core)
+        # livekit has no Android build to bundle; build-core.sh sets the same.
+        env:
+          LIVEKIT_BUNDLE_SKIP: "1"
+        run: cargo clippy -p discordia --no-default-features --features ffi --lib --tests --target aarch64-linux-android -- -D warnings
       - name: Core library and Kotlin bindings
         run: android-native/tools/build-core.sh --release
       - name: No Dioxus, wry or tao in libdiscordia.so

@@ -383,6 +383,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg(not(target_os = "android"))]
     fn a_first_run_makes_the_passphrase_and_later_runs_reuse_it() {
         let dir = crate::identity::test_config_dir();
         let first = passphrase().expect("first run");
@@ -394,6 +395,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(target_os = "android"))]
     fn a_lost_vault_key_is_refused_rather_than_replaced() {
         let dir = crate::identity::test_config_dir();
         let id = crate::identity::Identity::restore_from_private_key("44".repeat(32), "kept")
@@ -411,6 +413,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(target_os = "android"))]
     fn a_marker_without_its_passphrase_is_refused() {
         let dir = crate::identity::test_config_dir();
         std::fs::write(dir.join(BACKEND_MARKER), "file").unwrap();
@@ -418,6 +421,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(target_os = "android"))]
     fn an_env_backend_must_agree_with_the_marker() {
         use Backend::{File, Keychain};
         assert!(settled(Some(File), Some(Keychain)).is_err());

@@ -1,4 +1,6 @@
 #![cfg_attr(not(feature = "ui"), allow(dead_code, unused_imports))]
+// Android's `thread_local!` expands to OS-key storage, which this lint flags even with a `const` initializer.
+#![cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
 
 #[cfg(feature = "ui")]
 pub(crate) use dioxus::desktop as platform;
