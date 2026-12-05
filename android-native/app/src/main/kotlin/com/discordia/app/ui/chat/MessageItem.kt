@@ -114,6 +114,9 @@ class RowActions(
     val onDownload: (FileRef) -> Unit,
     /** A file card's download state, read where the card draws so only it recomposes. */
     val downloadOf: (String) -> Download?,
+    val onDirectFile: (MessageRow) -> Unit = {},
+    val directFileComplete: (String) -> Boolean = { false },
+    val directFileBusy: () -> Boolean = { false },
     val onDmImage: (MessageRow) -> Unit = {},
     /** "Load image" or "Retry" on a download; an upload's retry is [onRetry]. */
     val onDmImageAction: (MessageRow) -> Unit = {},
@@ -406,7 +409,19 @@ private fun Body(row: MessageRow, customEmoji: Set<String>, zone: ZoneId, action
     // A phone dims a DM still on its way instead of drawing the clock, and draws nothing once accepted.
     val dim = row.delivery == Delivery.Pending
     val failed = row.delivery == Delivery.Failed
-    if (row.content.isNotEmpty() && row.card == null && row.dmImage == null) {
+    val directFileName = row.directFileName
+    if (directFileName != null) {
+        Text(directFileName, color = colors.text, fontSize = 13.sp)
+        if (actions.directFileComplete(row.id)) {
+            Text(t("Transfer complete"), color = colors.textMuted, fontSize = 12.sp)
+        } else if (row.directFileCanAccept) {
+            androidx.compose.material3.TextButton(
+                onClick = { actions.onDirectFile(row) },
+                enabled = !actions.directFileBusy(),
+            ) { Text(t("Accept")) }
+        }
+    }
+    if (row.content.isNotEmpty() && row.card == null && row.dmImage == null && directFileName == null) {
         val editedLabel = row.editedAtMillis?.let { t("Edited {0}", editedTime(it, zone)) }
         val suffix = editedSuffix(row, t("(edited)"), colors.textDim)
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

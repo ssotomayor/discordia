@@ -12,6 +12,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
@@ -43,6 +44,58 @@ object DocumentRules {
 
 class Documents(private val context: Context, private val bridge: ActivityBridge) {
     private val lock = Mutex()
+
+    suspend fun withDirectDocument(send: suspend (UInt, String) -> Unit): Boolean {
+        val uri = exclusive {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            val answer = bridge.startForResult(intent)
+            answer.data?.data.takeIf { answer.resultCode == Activity.RESULT_OK }
+        } ?: return false
+        withContext(Dispatchers.IO) {
+            require(uri.scheme == "content") { "Unsupported document provider" }
+            val resolver = context.contentResolver
+            val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }
+            val safe = DocumentRules.safeName(name)
+                .map { if (it in ":*?\"<>|") '_' else it }.joinToString("")
+                .take(80).trimEnd(' ', '.').ifBlank { DocumentRules.FALLBACK_NAME }
+            resolver.openFileDescriptor(uri, "r")?.use { send(it.fd.toUInt(), safe) }
+                ?: error("Selected file unavailable")
+        }
+        return true
+    }
+
+    suspend fun saveDirectDocument(name: String, path: String): Boolean = exclusive {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/octet-stream")
+            .putExtra(Intent.EXTRA_TITLE, DocumentRules.saveTitle(name))
+        val answer = bridge.startForResult(intent)
+        val uri = answer.data?.data
+        if (answer.resultCode != Activity.RESULT_OK || uri == null) return@exclusive false
+        withContext(Dispatchers.IO) {
+            require(uri.scheme == "content") { "Unsupported document provider" }
+            val resolver = context.contentResolver
+            try {
+                resolver.openOutputStream(uri, "wt")?.use { output ->
+                    File(path).inputStream().use { input ->
+                        val buffer = ByteArray(1024 * 1024)
+                        while (true) {
+                            coroutineContext.ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                } ?: error("Destination unavailable")
+                File(path).delete()
+            } catch (error: Throwable) {
+                runCatching { android.provider.DocumentsContract.deleteDocument(resolver, uri) }
+                throw failure(error)
+            }
+        }
+        true
+    }
 
     suspend fun pick(extensions: List<String>): String? = exclusive {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")

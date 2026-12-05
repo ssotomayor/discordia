@@ -577,6 +577,29 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
     override suspend fun prepareAttachment(channelId: String, path: String, name: String?, image: Boolean): Result<AttachmentDraft> =
         call { attachmentDraft(it.prepareAttachment(channelId, path, name, image)) }
 
+    private val directTransfer = kotlinx.coroutines.sync.Mutex()
+
+    private suspend fun runDirectTransfer(work: suspend (Ffi) -> Boolean): Result<Boolean> {
+        if (!directTransfer.tryLock()) {
+            return Result.failure(CoreError("Finish or cancel the active transfer first."))
+        }
+        return try {
+            call(work)
+        } finally {
+            directTransfer.unlock()
+        }
+    }
+
+    override suspend fun sendDirectFile(channelId: String): Result<Boolean> = runDirectTransfer { core ->
+        platform.withDirectDocument { descriptor, name -> core.sendDirectFile(channelId, descriptor, name) }
+    }
+
+    override suspend fun receiveDirectFile(messageId: String, name: String): Result<Boolean> = runDirectTransfer { core ->
+        val directory = java.io.File(platform.cacheDir(), "direct-transfers")
+        val path = core.receiveDirectFile(messageId, directory.absolutePath)
+        platform.saveDirectDocument(name, path)
+    }
+
     override suspend fun sendAttachment(
         channelId: String,
         text: String,

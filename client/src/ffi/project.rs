@@ -421,6 +421,8 @@ pub struct MessageRow {
     pub image: Option<ImageRef>,
     pub attachment: Option<FileRef>,
     pub dm_image: Option<DmImage>,
+    pub direct_file_name: Option<String>,
+    pub direct_file_can_accept: bool,
     /// A call-history entry: the row draws only this.
     pub call: Option<super::social::CallRecord>,
     pub card: Option<MessageCard>,
@@ -1460,8 +1462,11 @@ pub(crate) fn message_row(
         .iter()
         .find(|c| c.id == m.channel_id)
         .is_some_and(|c| c.markdown);
-    let content = if s.dm_of(m.channel_id).is_some() {
-        crate::dm_transfer::Invitation::display_text(&m.content)
+    let direct_file = s
+        .dm_of(m.channel_id)
+        .and_then(|_| crate::dm_transfer::Invitation::from_message(&m.content));
+    let content = if direct_file.is_some() {
+        crate::dm_transfer::INVITATION_LABEL
     } else {
         &m.content
     };
@@ -1546,6 +1551,10 @@ pub(crate) fn message_row(
             expires_at_millis: file.expires_ms,
         }),
         dm_image: s.dm_images.get(&m.id).map(|image| dm_image(s, m, image)),
+        direct_file_can_accept: direct_file.is_some()
+            && me != Some(m.author.pubkey.as_str())
+            && crate::dm_image_view::allowed(s, m.channel_id),
+        direct_file_name: direct_file.map(|invitation| invitation.name),
         call: super::social::row_call(s, m, chrono::Utc::now().timestamp()),
         card: if m.event_notice.is_some() {
             Some(MessageCard::EventNotice)

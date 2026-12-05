@@ -1,14 +1,12 @@
 use std::{collections::HashSet, io, time::Duration};
 
 use dioxus::prelude::*;
-use iroh::{Endpoint, RelayMode, endpoint::presets};
 use tokio::fs::{self, File, OpenOptions};
 
 use crate::{
     dm_transfer::{self, Invitation, Offer},
     nostr::service::{NostrCmd, NostrTx},
     protocol::Id,
-    quic::ClosingEndpoint,
     service_task::Task,
     state::{AppState, DmStanding, use_app_state},
 };
@@ -129,16 +127,6 @@ impl Transfers {
     }
 }
 
-async fn endpoint(alpn: &[u8]) -> io::Result<ClosingEndpoint> {
-    Endpoint::builder(presets::Minimal)
-        .relay_mode(RelayMode::Default)
-        .alpns(vec![alpn.to_vec()])
-        .bind()
-        .await
-        .map(ClosingEndpoint::new)
-        .map_err(io::Error::other)
-}
-
 fn safe_name(name: &std::ffi::OsStr) -> String {
     let mut result = String::new();
     for c in name.to_string_lossy().chars() {
@@ -209,7 +197,9 @@ pub(super) fn pick(
                         .await
                         .map_err(|e| e.to_string())?;
                 }
-                let endpoint = endpoint(offer.alpn()).await.map_err(|e| e.to_string())?;
+                let endpoint = dm_transfer::endpoint(offer.alpn())
+                    .await
+                    .map_err(|e| e.to_string())?;
                 if tokio::time::timeout(Duration::from_secs(3), endpoint.online())
                     .await
                     .is_err()
@@ -237,7 +227,14 @@ pub(super) fn pick(
                     entry.total = offer.bytes;
                     entry.status = "Waiting for recipient…";
                 });
-                let result = serve(&endpoint, offer, &mut source, transfers).await;
+                let result = dm_transfer::serve(
+                    &endpoint,
+                    offer,
+                    &mut source,
+                    |bytes| transfers.progress(offer.id, bytes),
+                    || transfers.update(offer.id, |entry| entry.status = "Waiting for recipient…"),
+                )
+                .await;
                 endpoint.close().await;
                 result.map_err(|e| e.to_string())
             },
@@ -246,44 +243,6 @@ pub(super) fn pick(
             state.write().error_toast = Some(error.into());
         }
     });
-}
-
-async fn serve(
-    endpoint: &Endpoint,
-    offer: Offer,
-    source: &mut File,
-    transfers: Transfers,
-) -> io::Result<()> {
-    let mut deadline = tokio::time::Instant::now() + Duration::from_secs(600);
-    loop {
-        let incoming = tokio::time::timeout_at(deadline, endpoint.accept())
-            .await?
-            .ok_or_else(|| io::Error::other("file transfer endpoint closed"))?;
-        let connection = match tokio::time::timeout_at(deadline, incoming).await? {
-            Ok(connection) => connection,
-            Err(error) => {
-                tracing::debug!(%error, "file transfer connection failed");
-                continue;
-            }
-        };
-        let mut authorized = false;
-        let result = dm_transfer::send(&connection, offer, source, |bytes| {
-            authorized = true;
-            transfers.progress(offer.id, bytes);
-        })
-        .await;
-        if authorized {
-            deadline = tokio::time::Instant::now() + Duration::from_secs(600);
-        }
-        match result {
-            Ok(()) => return Ok(()),
-            Err(error) if tokio::time::Instant::now() < deadline => {
-                transfers.update(offer.id, |entry| entry.status = "Waiting for recipient…");
-                tracing::debug!(%error, "file transfer may be resumed");
-            }
-            Err(error) => return Err(error),
-        }
-    }
 }
 
 #[component]
@@ -393,25 +352,10 @@ async fn download(
         .write(true)
         .open(&part)
         .await?;
-    let endpoint = endpoint(invite.offer.alpn()).await?;
-    let connection = tokio::time::timeout(
-        Duration::from_secs(20),
-        endpoint.connect(invite.endpoint.clone(), invite.offer.alpn()),
-    )
-    .await?
-    .map_err(io::Error::other)?;
-    let result = dm_transfer::receive(
-        &connection,
-        invite.endpoint.id,
-        invite.offer,
-        &mut file,
-        |bytes| {
-            transfers.progress(invite.offer.id, bytes);
-        },
-    )
-    .await;
-    endpoint.close().await;
-    result?;
+    dm_transfer::receive_file(invite, &mut file, |bytes| {
+        transfers.progress(invite.offer.id, bytes);
+    })
+    .await?;
     drop(file);
     #[cfg(target_os = "windows")]
     {

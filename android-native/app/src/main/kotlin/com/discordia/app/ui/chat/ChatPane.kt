@@ -166,6 +166,9 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, nav: ChatNav, mo
             onEditCancel = vm::cancelEdit,
             onImage = { viewer.open(ViewerTarget.Media(it.media)) },
             onDownload = vm::download,
+            onDirectFile = vm::acceptDirectFile,
+            directFileComplete = vm::directFileComplete,
+            directFileBusy = { vm.liveTransfer },
             downloadOf = { vm.downloads[it] },
             onDmImage = { viewer.open(ViewerTarget.Dm(it.id)) },
             onDmImageAction = vm::retryDmImage,
@@ -247,6 +250,11 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, nav: ChatNav, mo
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp).heightIn(min = 16.dp),
                     )
+                }
+                if (window.isDm && vm.liveTransfer) {
+                    androidx.compose.material3.TextButton(onClick = vm::cancelDirectFile) {
+                        Text(t("Direct file transfer") + " · " + t("Cancel"))
+                    }
                 }
                 Composer(
                     window = window,
@@ -411,6 +419,7 @@ private fun BoxScope.ComposerPanelHost(
             poll = window.polls,
             onImage = { vm.pickImage(window.channelId) },
             onFile = { vm.pickFile(window.channelId) },
+            onDirectFile = if (window.isDm && !vm.liveTransfer) ({ vm.sendDirectFile(window.channelId) }) else null,
             onPoll = onPoll,
             modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 8.dp),
         )

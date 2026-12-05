@@ -44,6 +44,10 @@ interface Platform {
 
     /** A private copy of the picked file, or null when the person cancelled. The caller deletes its folder. */
     suspend fun pickDocument(extensions: List<String>): String?
+    suspend fun withDirectDocument(send: suspend (UInt, String) -> Unit): Boolean =
+        throw UnsupportedOperationException("Direct file transfer")
+    suspend fun saveDirectDocument(name: String, path: String): Boolean =
+        throw UnsupportedOperationException("Direct file transfer")
     /** False when the person cancelled. */
     suspend fun saveDocument(name: String, bytes: ByteArray): Boolean
 

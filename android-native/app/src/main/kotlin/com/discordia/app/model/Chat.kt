@@ -94,6 +94,8 @@ data class MessageRow(
     val gif: String? = null,
     /** An encrypted DM picture: drawn in place of [content], which is not shown. */
     val dmImage: DmImage? = null,
+    val directFileName: String? = null,
+    val directFileCanAccept: Boolean = false,
     /** A call-history entry (`CallHistoryRow`): the row draws only this. */
     val call: CallRecord? = null,
     /** A voice invitation: [voiceInviteCard] is drawn under the text, which no longer carries the link. */
