@@ -82,10 +82,10 @@ pub fn MicrophoneTestPanel(mut exclusive: Signal<bool>) -> Element {
                 if data.limited_gain { p { class: "mt-1 text-[11px] text-[var(--text-dim)]", {crate::i18n::text("Your input is quiet. Moving the microphone closer can improve it further.", &[])} } }
                 if data.background_noise { p { class: "mt-1 text-[12px] text-[var(--text-muted)]", role: "status", {crate::i18n::text("Some background noise remains to preserve quiet words. Compare both samples before applying.", &[])} } }
                 div { class: "flex gap-2 mt-2 flex-wrap",
-                    button { class: "rounded px-3 py-1 text-[12px] border border-[var(--border)] text-[var(--text)]", "aria-pressed": selected == Mode::Before, onclick: move |_| { let next = if panel.peek().mode == Mode::Before { Mode::Ready } else { Mode::Before }; panel.write().choose(next, false) }, {crate::i18n::text("Listen to current", &[])} }
-                    if !data.keep_current { button { class: "rounded px-3 py-1 text-[12px] border border-[var(--border)] text-[var(--text)]", "aria-pressed": selected == Mode::After, onclick: move |_| { let next = if panel.peek().mode == Mode::After { Mode::Ready } else { Mode::After }; panel.write().choose(next, false) }, {crate::i18n::text("Listen to recommended", &[])} } }
-                    button { class: "rounded px-3 py-1 text-[12px] border border-[var(--border)] text-[var(--text)]", onclick: move |_| panel.write().choose(Mode::Record, true), {crate::i18n::text("Repeat adjustment", &[])} }
-                    if !data.keep_current { button { class: "rounded px-3 py-1 text-[12px] border border-[var(--border)] text-[var(--text)]",
+                    button { class: "dxf-btn-quiet dxf-btn-sm", "aria-pressed": selected == Mode::Before, onclick: move |_| { let next = if panel.peek().mode == Mode::Before { Mode::Ready } else { Mode::Before }; panel.write().choose(next, false) }, {crate::i18n::text("Listen to current", &[])} }
+                    if !data.keep_current { button { class: "dxf-btn-quiet dxf-btn-sm", "aria-pressed": selected == Mode::After, onclick: move |_| { let next = if panel.peek().mode == Mode::After { Mode::Ready } else { Mode::After }; panel.write().choose(next, false) }, {crate::i18n::text("Listen to recommended", &[])} } }
+                    button { class: "dxf-btn-quiet dxf-btn-sm", onclick: move |_| panel.write().choose(Mode::Record, true), {crate::i18n::text("Repeat adjustment", &[])} }
+                    if !data.keep_current { button { class: "dxf-cta dxf-btn-sm",
                         onclick: move |_| driver::apply_recommendation(state, settings, &voice, panel), {crate::i18n::text("Apply recommendation", &[])}
                     } }
                 }
@@ -98,13 +98,13 @@ pub fn MicrophoneTestPanel(mut exclusive: Signal<bool>) -> Element {
                     if !adjusting && !busy {
                         p { class: "dxf-mic-private-note", {crate::i18n::text(if selected == Mode::Monitor { "Only you hear this test. Use headphones to avoid feedback." } else { "Only you hear the test. The 15-second adjustment applies after you confirm." }, &[])} }
                     }
-                    button { class: "dxf-mic-test-button", disabled: busy || adjusting,
+                    button { class: "dxf-btn-quiet dxf-btn-lg", disabled: busy || adjusting,
                         onclick: move |_| { let next = if panel.peek().mode == Mode::Monitor { Mode::Idle } else { Mode::Monitor }; panel.write().choose(next, true) },
                         if selected == Mode::Monitor { {crate::i18n::text("Stop test", &[])} } else { {crate::i18n::text("Test microphone", &[])} }
                     }
                 if !adjusting && panel.read().status.action().is_some() {
                 if let Some(action) = panel.read().status.action() {
-                    button { class: "dxf-mic-adjust-button", r#type: "button", onclick: move |_| {
+                    button { class: "dxf-cta dxf-btn-lg", r#type: "button", onclick: move |_| {
                         match panel.peek().status {
                             Status::Muted | Status::Deafened => {
                                 let followup = state.write().voice.change_mute(crate::state::MuteChange::Unmute);
@@ -116,13 +116,13 @@ pub fn MicrophoneTestPanel(mut exclusive: Signal<bool>) -> Element {
                     }, {crate::i18n::label(action)} }
                 }
                 } else {
-                    button { class: "dxf-mic-adjust-button", disabled: busy || adjusting,
+                    button { class: "dxf-cta dxf-btn-lg", disabled: busy || adjusting,
                         onclick: move |_| panel.write().choose(Mode::Record, true),
                         {crate::i18n::text("Adjust my microphone", &[])}
                     }
                 }
                 }
-            if adjusting { button { class: "mt-2 rounded px-3 py-1 text-[12px] border border-[var(--border)] text-[var(--text-muted)]", onclick: move |_| panel.write().mode = Mode::Idle, {crate::i18n::text("Keep my settings", &[])} } }
+            if adjusting { button { class: "dxf-btn-quiet dxf-btn-sm mt-2", onclick: move |_| panel.write().mode = Mode::Idle, {crate::i18n::text("Keep my settings", &[])} } }
             if let Some(failure) = panel.read().error.clone() { p { class: "mt-2 text-[12px]", style: "color: var(--danger);", role: "alert", {crate::i18n::message(failure.message())} } }
         }
     }

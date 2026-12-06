@@ -354,20 +354,20 @@ pub fn ImageEditor(
 
                 div { class: "flex gap-2 justify-end mt-3",
                     button {
-                        class: "rounded px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)] border border-[var(--border)] hover:text-[var(--text)] transition-colors",
+                        class: "dxf-btn-quiet",
                         onclick: move |_| on_cancel.call(()),
                         {crate::i18n::text("Cancel", &[])}
                     }
                     if let Some(original) = on_original {
                         button {
-                            class: "rounded px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)] border border-[var(--border)] hover:text-[var(--text)] transition-colors",
+                            class: "dxf-btn-quiet",
                             disabled: working(),
                             onclick: move |_| original.call(()),
                             {crate::i18n::text("Use as is", &[])}
                         }
                     }
                     button {
-                        class: "dxf-cta rounded px-3 py-1 text-[10px] uppercase tracking-wider disabled:opacity-50",
+                        class: "dxf-cta",
                         disabled: working(),
                         onclick: apply,
                         if working() { {crate::i18n::text("Working…", &[])} } else { {crate::i18n::text("Use image", &[])} }

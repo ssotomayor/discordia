@@ -320,7 +320,7 @@ pub fn IdentitySetupView(notice: Option<String>, on_done: EventHandler<Identity>
     }
 }
 
-const PRIMARY_BUTTON: &str = "dxf-cta w-full py-2.5 rounded-xl text-sm transition-all disabled:opacity-30 disabled:cursor-not-allowed";
+const PRIMARY_BUTTON: &str = "dxf-cta dxf-btn-lg w-full";
 
 /// The keys already in the config folder. Signing out leaves one behind, so
 /// the second visit is a click instead of a re-import.
@@ -551,7 +551,7 @@ fn FolderSettings(rev: Signal<u32>) -> Element {
                             if !cfg!(target_os = "linux") {
                                 button {
                                     r#type: "button",
-                                    class: "px-3 py-1.5 rounded-lg border border-[var(--edge)] text-xs text-[var(--text)] hover:border-[var(--accent)] transition-colors",
+                                    class: "dxf-btn-quiet dxf-btn-sm",
                                     onclick: move |_| {
                                         let start = std::path::PathBuf::from(input().trim());
                                         spawn(async move {
@@ -567,14 +567,14 @@ fn FolderSettings(rev: Signal<u32>) -> Element {
                             }
                             button {
                                 r#type: "button",
-                                class: "px-3 py-1.5 rounded-lg text-xs dxf-cta transition-colors disabled:opacity-30",
+                                class: "dxf-cta dxf-btn-sm",
                                 disabled: input().trim().is_empty(),
                                 onclick: move |_| apply(Some(std::path::PathBuf::from(input().trim()))),
                                 {crate::i18n::text("Use this folder", &[])}
                             }
                             button {
                                 r#type: "button",
-                                class: "px-3 py-1.5 rounded-lg border border-[var(--edge)] text-xs text-[var(--text-muted)] hover:text-[var(--text)] transition-colors disabled:opacity-30",
+                                class: "dxf-btn-quiet dxf-btn-sm",
                                 disabled: is_default,
                                 onclick: move |_| apply(None),
                                 {crate::i18n::text("Use default", &[])}

@@ -156,7 +156,7 @@ pub fn UpdateBanner() -> Element {
         section { class: "dxf-update-banner", role: "status", "aria-live": "polite",
             UpdateStatusIcon { kind: "available" }
             div { class: "dxf-update-banner-copy", strong { {crate::i18n::label(title)} } p { {crate::i18n::label(detail)} } }
-            button { class: "dxf-update-primary", onclick: move |_| updates.open(), {crate::i18n::text("View update", &[])} }
+            button { class: "dxf-cta dxf-btn-lg", onclick: move |_| updates.open(), {crate::i18n::text("View update", &[])} }
             button { class: "dxf-update-dismiss", aria_label: crate::i18n::text("Dismiss update notice", &[]), onclick: move |_| updates.state.write().dismissed = true, "×" }
         }
     }
@@ -222,15 +222,15 @@ pub fn UpdatePanel() -> Element {
                 if state.offer.is_some() {
                   div { class: "dxf-update-actions",
                     if let Phase::Ready(_) = &state.phase {
-                        button { class: "dxf-update-primary", disabled: state.in_call, onclick: move |_| updates.request_install(), {crate::i18n::text("Restart and update", &[])} }
+                        button { class: "dxf-cta dxf-btn-lg", disabled: state.in_call, onclick: move |_| updates.request_install(), {crate::i18n::text("Restart and update", &[])} }
                     } else if matches!(state.phase, Phase::Offered | Phase::Failed(_)) && state.offer.as_ref().is_some_and(|offer| offer.download.is_some()) {
-                        button { class: "dxf-update-primary", disabled: state.check == Check::Searching, onclick: move |_| updates.download(), {crate::i18n::text("Download update", &[])} }
+                        button { class: "dxf-cta dxf-btn-lg", disabled: state.check == Check::Searching, onclick: move |_| updates.download(), {crate::i18n::text("Download update", &[])} }
                     }
                     if state.phase == Phase::Downloading {
-                        button { class: "dxf-update-secondary", aria_label: crate::i18n::text("Cancel download", &[]), onclick: move |_| updates.cancel_download(), {crate::i18n::text("Cancel download", &[])} }
+                        button { class: "dxf-btn-quiet dxf-btn-lg", aria_label: crate::i18n::text("Cancel download", &[]), onclick: move |_| updates.cancel_download(), {crate::i18n::text("Cancel download", &[])} }
                     }
                     if let Some(offer) = state.offer.clone() {
-                        button { class: "dxf-update-secondary", onclick: move |_| crate::app::open_external(&offer.url), {crate::i18n::text("View release notes", &[])} }
+                        button { class: "dxf-btn-quiet dxf-btn-lg", onclick: move |_| crate::app::open_external(&offer.url), {crate::i18n::text("View release notes", &[])} }
                     }
                   }
                 }
@@ -245,7 +245,7 @@ pub fn UpdatePanel() -> Element {
                     } else {
                         p { {crate::i18n::text("No checks yet", &[])} }
                     }
-                    button { class: "dxf-update-secondary", disabled: !state.can_check(), onclick: move |_| updates.check(),
+                    button { class: "dxf-btn-quiet dxf-btn-lg", disabled: !state.can_check(), onclick: move |_| updates.check(),
                         if state.check == Check::Searching { {crate::i18n::text("Checking for updates…", &[])} }
                         else { {crate::i18n::text("Check for updates", &[])} }
                     }

@@ -97,7 +97,7 @@ fn InstalledRow(guild_id: Id, bot: BotInstall, others: Vec<BotInstall>) -> Eleme
                     span { class: "text-[9px] text-[var(--text-dim)] font-mono", {crate::i18n::text("v{0}", &[(app . version).to_string()])} }
                 }
                 button {
-                    class: "text-[10px] uppercase tracking-wider text-[var(--danger)] border border-[var(--danger)]/40 rounded px-2 py-0.5 hover:bg-[var(--danger)]/10 transition-colors",
+                    class: "dxf-btn-danger dxf-btn-sm",
                     onclick: move |_| gateway.send(ClientMessage::UninstallBot {
                         guild_id,
                         bot_pubkey: pk.clone(),
@@ -148,7 +148,7 @@ fn InstalledRow(guild_id: Id, bot: BotInstall, others: Vec<BotInstall>) -> Eleme
                         div { class: "text-[11px] text-[var(--text)]", "• {line}" }
                     }
                     button {
-                        class: "w-full mt-1 rounded px-2 py-1 text-[10px] uppercase tracking-wider text-[var(--warn)] border border-[var(--warn)]/40 hover:bg-[var(--warn)]/10 transition-colors",
+                        class: "dxf-cta w-full mt-1",
                         onclick: move |_| approve_gw.send(ClientMessage::ApproveAppUpdate {
                             guild_id,
                             bot_pubkey: approve_pk.clone(),
@@ -288,17 +288,13 @@ fn ManualInstall(guild_id: Id) -> Element {
                 }
 
                 button {
-                    class: if confirming() {
-                        "w-full mt-1 rounded px-2 py-1.5 text-[11px] uppercase tracking-wider text-[var(--warn)] border border-[var(--warn)]/40 transition-colors"
-                    } else {
-                        "w-full mt-1 rounded px-2 py-1.5 text-[11px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors"
-                    },
+                    class: "dxf-cta w-full mt-1",
                     onclick: move |_| submit(),
                     if confirming() { {crate::i18n::text("Grant and install", &[])} } else { {crate::i18n::text("Install", &[])} }
                 }
                 if confirming() {
                     button {
-                        class: "w-full rounded px-2 py-1 text-[10px] uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--text-muted)] transition-colors",
+                        class: "dxf-btn-quiet w-full",
                         onclick: move |_| confirming.set(false),
                         {crate::i18n::text("Cancel", &[])}
                     }
@@ -353,7 +349,7 @@ fn InstallForm(guild_id: Id) -> Element {
                     onkeydown: move |e| if e.key() == Key::Enter { look_up.call(()); },
                 }
                 button {
-                    class: "rounded px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors",
+                    class: "dxf-btn-quiet dxf-btn-sm",
                     onclick: move |_| look_up.call(()),
                     {crate::i18n::text("Look up", &[])}
                 }
@@ -497,11 +493,7 @@ pub(crate) fn AppConsent(
             }
             button {
                 disabled: blocked.is_some(),
-                class: if privileged {
-                    "w-full rounded px-2 py-1.5 text-[11px] uppercase tracking-wider text-[var(--warn)] border border-[var(--warn)]/40 hover:bg-[var(--warn)]/10 transition-colors"
-                } else {
-                    "w-full rounded px-2 py-1.5 text-[11px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors"
-                },
+                class: "dxf-cta w-full",
                 onclick: install,
                 {crate::i18n::text("Approve and install", &[])}
             }
@@ -548,7 +540,7 @@ fn BundleRow(
                 div { class: "text-[10px] text-[var(--text-dim)]", {crate::i18n::text("Or provide the file yourself:", &[])} }
                 div { class: "flex gap-2",
                     button {
-                        class: "rounded px-2 py-0.5 text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors disabled:opacity-50",
+                        class: "dxf-btn-quiet dxf-btn-sm",
                         disabled: busy(),
                         onclick: move |_| {
                             spawn(async move {
@@ -570,7 +562,7 @@ fn BundleRow(
                     }
                     if let Some(url) = url {
                         button {
-                            class: "rounded px-2 py-0.5 text-[10px] uppercase tracking-wider text-[var(--text-muted)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors disabled:opacity-50",
+                            class: "dxf-btn-quiet dxf-btn-sm",
                             title: crate::i18n::text("Downloads from {0} — that site sees your address. Members never do.", std::slice::from_ref(&(url))),
                             disabled: busy(),
                             onclick: move |_| {
@@ -778,7 +770,7 @@ fn AppLookRow(guild_id: Id, bot: BotInstall) -> Element {
                     }
                     div { class: "flex gap-2",
                         button {
-                            class: "flex-1 rounded px-2 py-1 text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--accent)]/40 hover:bg-[var(--accent-soft)] transition-colors disabled:opacity-40 disabled:pointer-events-none",
+                            class: "dxf-cta flex-1",
                             disabled: !dirty,
                             onclick: move |_| save_gw.send(ClientMessage::SetAppLook {
                                 guild_id,
@@ -971,7 +963,7 @@ fn BlocklistsSection(guild_id: Id) -> Element {
                     oninput: move |e| input.set(e.value()),
                 }
                 button {
-                    class: "rounded px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors",
+                    class: "dxf-btn-quiet dxf-btn-sm",
                     onclick: follow,
                     {crate::i18n::text("Follow", &[])}
                 }

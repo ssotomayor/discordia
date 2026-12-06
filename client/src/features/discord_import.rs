@@ -5,8 +5,8 @@ use crate::protocol::ChannelKind;
 use crate::state::{use_app_state, use_gateway};
 
 const INPUT: &str = "w-full bg-transparent border border-[var(--border)] focus:border-[var(--accent)] rounded px-2 py-1.5 text-xs font-mono text-[var(--text)] outline-none transition-colors";
-const BUTTON: &str = "px-3 py-1.5 rounded text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors disabled:opacity-30 disabled:cursor-not-allowed";
-const QUIET: &str = "px-3 py-1.5 rounded text-[10px] uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--text-muted)] transition-colors";
+const BUTTON: &str = "dxf-cta";
+const QUIET: &str = "dxf-btn-quiet";
 const LABEL: &str = "text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]";
 
 #[component]

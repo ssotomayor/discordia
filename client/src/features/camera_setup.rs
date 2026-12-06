@@ -185,11 +185,11 @@ fn CameraSetupDialog() -> Element {
                     if let Some(message) = error() { p { role: "alert", class: "text-xs text-[var(--accent)]", {crate::i18n::message(&(message).to_string())} } }
                 }
                 div { class: "px-4 py-3 flex items-center gap-2 border-t border-[var(--border)]",
-                    button { disabled: submitting(), onclick: close, {crate::i18n::text("Cancel", &[])} }
+                    button { class: "dxf-btn-quiet", disabled: submitting(), onclick: close, {crate::i18n::text("Cancel", &[])} }
                     button {
                         id: "camera-setup-start",
                         r#type: "button",
-                        disabled: !can_start, class: "px-3 py-2 rounded border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text)] text-sm",
+                        disabled: !can_start, class: "dxf-cta",
                         onclick: move |_| {
                             if !ready() || submitting() { return; }
                             submitting.set(true);

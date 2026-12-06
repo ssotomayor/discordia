@@ -363,7 +363,7 @@ pub fn GuildSettingsDialog(
                                             {invite().unwrap_or_else(|| "…".into())}
                                         }
                                         button {
-                                            class: "rounded px-2 py-1 text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors",
+                                            class: "dxf-btn-quiet dxf-btn-sm",
                                             onclick: move |_| {
                                                 if let Some(code) = invite() {
                                                     copied.set(crate::clipboard::copy_text(&code));
@@ -372,7 +372,7 @@ pub fn GuildSettingsDialog(
                                             if copied() { {crate::i18n::text("Copied!", &[])} } else { {crate::i18n::text("Copy", &[])} }
                                         }
                                         button {
-                                            class: "rounded px-2 py-1 text-[10px] uppercase tracking-wider text-[var(--warn)] border border-[var(--warn)]/40 hover:bg-[var(--warn)]/10 transition-colors",
+                                            class: "dxf-btn-quiet dxf-btn-sm",
                                             title: crate::i18n::text("Invalidate the current code and mint a new one", &[]),
                                             onclick: {
                                                 let gateway = gateway.clone();
@@ -491,7 +491,7 @@ pub fn GuildSettingsDialog(
                                                             }
                                                         }
                                                         button {
-                                                            class: "text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] rounded px-2 py-0.5 hover:border-[var(--accent)] transition-colors",
+                                                            class: "dxf-btn-quiet dxf-btn-sm",
                                                             onclick: move |_| gw.send(ClientMessage::UnbanMember {
                                                                 guild_id,
                                                                 user_pubkey: pk.clone(),
@@ -567,12 +567,12 @@ pub fn GuildSettingsDialog(
                         }
                     }
                     button {
-                        class: "rounded px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)] border border-[var(--border)] hover:border-[var(--border-strong)] transition-colors",
+                        class: "dxf-btn-quiet",
                         onclick: move |_| on_close.call(()),
                         if dirty { {crate::i18n::text("Discard", &[])} } else { {crate::i18n::text("Close", &[])} }
                     }
                     button {
-                        class: "dxf-cta rounded px-4 py-1.5 text-[11px] uppercase tracking-wider",
+                        class: "dxf-cta",
                         disabled: !dirty || name_empty,
                         onclick: save_all,
                         {crate::i18n::text("Save changes", &[])}
@@ -642,7 +642,7 @@ pub(crate) fn ImagePickButton(
                 },
             }
         }
-        label { class: "rounded px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)] border border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors cursor-pointer",
+        label { class: "dxf-btn-quiet dxf-btn-sm",
             "{label}"
             input {
                 r#type: "file",
@@ -761,7 +761,7 @@ fn EmojiSettings(guild_id: Id) -> Element {
                         oninput: move |e| shortcode.set(e.value()),
                     }
                     button {
-                        class: "rounded px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors disabled:opacity-40",
+                        class: "dxf-cta dxf-btn-sm",
                         disabled: pending().is_none() || shortcode().trim().is_empty(),
                         onclick: submit,
                         {crate::i18n::text("Add", &[])}
@@ -804,7 +804,7 @@ fn EmojiSettings(guild_id: Id) -> Element {
                                     oninput: move |ev| rename_draft.set(ev.value()),
                                 }
                                 button {
-                                    class: "text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] rounded px-2 py-0.5 hover:border-[var(--accent)] transition-colors",
+                                    class: "dxf-cta dxf-btn-sm",
                                     onclick: move |_| {
                                         if form::rename_emoji(&gw_ren, guild_id, id, &rename_draft()) {
                                             renaming.set(None);

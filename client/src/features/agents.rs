@@ -13,7 +13,8 @@ use crate::state::{ServerSession, SessionMode, use_app_state, use_gateway};
 const INPUT: &str = "w-full bg-transparent border border-[var(--border)] focus:border-[var(--accent)] rounded px-2 py-1 text-xs text-[var(--text)] outline-none transition-colors";
 const LABEL: &str =
     "text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1";
-const BUTTON: &str = "rounded px-2.5 py-1 text-[11px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors disabled:opacity-50";
+const BUTTON: &str = "dxf-btn-quiet dxf-btn-sm";
+const DANGER: &str = "dxf-btn-danger dxf-btn-sm";
 
 fn dot(light: Light) -> &'static str {
     match light {
@@ -130,13 +131,13 @@ pub fn AgentsDialog() -> Element {
                         }
                         div { class: "p-2 border-t border-[var(--border)] space-y-1.5",
                             button {
-                                class: "{BUTTON} w-full",
+                                class: "dxf-btn-quiet w-full",
                                 onclick: move |_| selected.set(Some(Pick::Device(String::new()))),
                                 {crate::i18n::text("New agent", &[])}
                             }
                             if operator() {
                                 button {
-                                    class: "{BUTTON} w-full",
+                                    class: "dxf-btn-quiet w-full",
                                     onclick: move |_| selected.set(Some(Pick::Server(String::new()))),
                                     {crate::i18n::text("New server agent", &[])}
                                 }
@@ -401,7 +402,7 @@ fn TryIt(
                     oninput: move |e| input.set(e.value()),
                     onkeydown: { let run = run.clone(); move |e: KeyboardEvent| if e.key() == Key::Enter { run(()) } },
                 }
-                button { class: BUTTON, disabled: busy(), onclick: { let run = run.clone(); move |_| run(()) }, {crate::i18n::text("Send", &[])} }
+                button { class: "dxf-cta dxf-btn-sm", disabled: busy(), onclick: { let run = run.clone(); move |_| run(()) }, {crate::i18n::text("Send", &[])} }
             }
             if let Some(text) = reply() {
                 div { class: "mt-2 rounded border border-[var(--border)] p-2 text-xs text-[var(--text)] whitespace-pre-wrap", "{text}" }
@@ -631,7 +632,7 @@ fn AgentEditor(
                 }
             }
             div { class: "flex items-center gap-2",
-                button { class: BUTTON, disabled: busy(), onclick: save,
+                button { class: "dxf-cta", disabled: busy(), onclick: save,
                     if is_new { {crate::i18n::text("Create", &[])} } else { {crate::i18n::text("Save", &[])} }
                 }
                 if !is_new {
@@ -657,7 +658,7 @@ fn AgentEditor(
                     }
                     div { class: "flex-1" }
                     if confirm_delete() {
-                        button { class: "{BUTTON} text-[var(--danger)]", onclick: delete, {crate::i18n::text("Delete for good", &[])} }
+                        button { class: DANGER, onclick: delete, {crate::i18n::text("Delete for good", &[])} }
                     } else {
                         button { class: BUTTON, onclick: move |_| confirm_delete.set(true), {crate::i18n::text("Delete", &[])} }
                     }
@@ -849,13 +850,13 @@ fn ServerAgentEditor(view: Option<ServerAgentView>, on_done: EventHandler<()>) -
                 }
             }
             div { class: "flex items-center gap-2",
-                button { class: BUTTON, disabled: busy(), onclick: save,
+                button { class: "dxf-cta", disabled: busy(), onclick: save,
                     if is_new { {crate::i18n::text("Create", &[])} } else { {crate::i18n::text("Save", &[])} }
                 }
                 if !is_new {
                     div { class: "flex-1" }
                     if confirm_delete() {
-                        button { class: "{BUTTON} text-[var(--danger)]", onclick: delete, {crate::i18n::text("Delete for good", &[])} }
+                        button { class: DANGER, onclick: delete, {crate::i18n::text("Delete for good", &[])} }
                     } else {
                         button { class: BUTTON, onclick: move |_| confirm_delete.set(true), {crate::i18n::text("Delete", &[])} }
                     }
@@ -1076,7 +1077,7 @@ pub fn ServerAppsPanel() -> Element {
                         oninput: move |e| ban_input.set(e.value()),
                     }
                     button {
-                        class: "{BUTTON} text-[var(--danger)]",
+                        class: DANGER,
                         onclick: { let ban = ban.clone(); move |_| {
                             let raw = ban_input.peek().clone();
                             if let Ok(key) = crate::identity::pubkey_from_input(&raw) {
@@ -1322,7 +1323,7 @@ pub fn AppAccessRow(guild_id: Id, bot: crate::protocol::BotInstall) -> Element {
                             {crate::i18n::text("People who manage the guild always may.", &[])}
                         }
                     }
-                    button { class: BUTTON, onclick: save, {crate::i18n::text("Save", &[])} }
+                    button { class: "dxf-cta", onclick: save, {crate::i18n::text("Save", &[])} }
                 }
             }
         }

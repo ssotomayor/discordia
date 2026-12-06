@@ -1505,6 +1505,7 @@
   "Open folder": ["Abrir carpeta", "Abrir pasta", "打开文件夹", "フォルダーを開く"],
   "Remove": ["Quitar", "Remover", "移除", "削除"],
   "Remove from my emoji": ["Quitar de mis emojis", "Remover dos meus emojis", "从我的表情符号中删除", "絵文字から削除"],
+  "Remove {0} from my emoji": ["Quitar {0} de mis emojis", "Remover {0} dos meus emojis", "从我的表情符号中删除 {0}", "{0} を絵文字から削除"],
   "Remove from this list": ["Quitar de esta lista", "Remover desta lista", "从此列表中删除", "このリストから削除"],
   "Remove from your Nostr contact list. This list is public.": ["Quitar de tu lista de contactos de Nostr. Esta lista es pública.", "Remover da sua lista de contatos do Nostr. Esta lista é pública.", "从您的 Nostr 联系人列表中删除。该列表是公开的。", "Nostr 連絡先リストから削除します。このリストは公開されています。"],
   "Remove this server from the list": ["Quitar este servidor de la lista", "Remover este servidor da lista", "从列表中删除该服务器", "このサーバーをリストから削除します"],

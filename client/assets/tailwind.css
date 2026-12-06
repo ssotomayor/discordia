@@ -667,8 +667,8 @@
   .min-h-10 {
     min-height: calc(var(--spacing) * 10);
   }
-  .min-h-12 {
-    min-height: calc(var(--spacing) * 12);
+  .min-h-11 {
+    min-height: calc(var(--spacing) * 11);
   }
   .min-h-\[4\.5rem\] {
     min-height: 4.5rem;
@@ -1197,12 +1197,6 @@
   }
   .border-\[var\(--accent\)\] {
     border-color: var(--accent);
-  }
-  .border-\[var\(--accent\)\]\/40 {
-    border-color: var(--accent);
-    @supports (color: color-mix(in lab, red, red)) {
-      border-color: color-mix(in oklab, var(--accent) 40%, transparent);
-    }
   }
   .border-\[var\(--border\)\] {
     border-color: var(--border);
@@ -1758,9 +1752,6 @@
   .text-\[var\(--warn\)\] {
     color: var(--warn);
   }
-  .text-black {
-    color: var(--color-black);
-  }
   .lowercase {
     text-transform: lowercase;
   }
@@ -1989,13 +1980,6 @@
       }
     }
   }
-  .hover\:bg-\[var\(--accent-soft\)\] {
-    &:hover {
-      @media (hover: hover) {
-        background-color: var(--accent-soft);
-      }
-    }
-  }
   .hover\:bg-\[var\(--bg2\)\] {
     &:hover {
       @media (hover: hover) {
@@ -2134,14 +2118,6 @@
       }
     }
   }
-  .hover\:brightness-110 {
-    &:hover {
-      @media (hover: hover) {
-        --tw-brightness: brightness(110%);
-        filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,) var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,) var(--tw-drop-shadow,);
-      }
-    }
-  }
   .hover\:brightness-125 {
     &:hover {
       @media (hover: hover) {
@@ -2160,15 +2136,15 @@
       border-color: var(--border-strong);
     }
   }
+  .focus\:opacity-100 {
+    &:focus {
+      opacity: 100%;
+    }
+  }
   .focus\:outline-none {
     &:focus {
       --tw-outline-style: none;
       outline-style: none;
-    }
-  }
-  .active\:scale-\[0\.98\] {
-    &:active {
-      scale: 0.98;
     }
   }
   .enabled\:hover\:border-\[var\(--accent\)\] {
@@ -2201,19 +2177,9 @@
       }
     }
   }
-  .disabled\:pointer-events-none {
-    &:disabled {
-      pointer-events: none;
-    }
-  }
   .disabled\:cursor-default {
     &:disabled {
       cursor: default;
-    }
-  }
-  .disabled\:cursor-not-allowed {
-    &:disabled {
-      cursor: not-allowed;
     }
   }
   .disabled\:opacity-20 {

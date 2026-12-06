@@ -176,12 +176,12 @@ fn ChannelAccessDialog(channel: Channel) -> Element {
                 }
                 div { class: "px-3 py-2.5 border-t border-[var(--border)] flex items-center justify-end gap-2 shrink-0",
                     button {
-                        class: "rounded px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)] border border-[var(--border)] hover:border-[var(--border-strong)] transition-colors",
+                        class: "dxf-btn-quiet",
                         onclick: close,
                         {crate::i18n::text("Cancel", &[])}
                     }
                     button {
-                        class: "dxf-cta rounded px-4 py-1.5 text-[11px] uppercase tracking-wider",
+                        class: "dxf-cta",
                         onclick: save,
                         {crate::i18n::text("Save", &[])}
                     }

@@ -130,8 +130,8 @@ fn Palette(
                     if draft().is_none() { " ✓" }
                 }
                 footer {
-                    button { r#type: "button", aria_label: crate::i18n::text("Cancel", &[]), onclick: move |_| cancel(), {crate::i18n::text("Cancel", &[])} }
-                    button { class: "dxf-accent-apply", r#type: "button", disabled: !valid || draft() == initial,
+                    button { class: "dxf-btn-quiet", r#type: "button", aria_label: crate::i18n::text("Cancel", &[]), onclick: move |_| cancel(), {crate::i18n::text("Cancel", &[])} }
+                    button { class: "dxf-cta", r#type: "button", disabled: !valid || draft() == initial,
                         aria_label: crate::i18n::text("Apply", &[]),
                         onclick: move |_| {
                             let value = draft();

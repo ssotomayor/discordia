@@ -586,7 +586,7 @@ fn CallRecording() -> Element {
                 div { class: "mt-1 ml-5 flex items-center gap-2 text-[11px]",
                     span { class: "min-w-0 flex-1 truncate text-[var(--text-muted)]", title: "{dir.display()}", "{dir.display()}" }
                     button {
-                        class: "rounded border border-[var(--border)] px-2 py-0.5 hover:text-[var(--accent)]",
+                        class: "dxf-btn-quiet dxf-btn-sm",
                         onclick: move |_| {
                             if let Err(message) = super::chat_tools::open_folder(&dir) {
                                 error.set(Some(message));
@@ -630,7 +630,7 @@ fn GameDetectionOverrides() -> Element {
                     oninput: move |e| title.set(e.value()),
                 }
                 button {
-                    class: "rounded border border-[var(--border)] px-2 py-1 text-xs hover:text-[var(--accent)] disabled:opacity-40",
+                    class: "dxf-cta dxf-btn-sm",
                     disabled: executable.read().trim().is_empty() || title.read().trim().is_empty(),
                     aria_label: crate::i18n::text("Add game", &[]),
                     onclick: move |_| {

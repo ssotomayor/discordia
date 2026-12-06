@@ -11,7 +11,7 @@ pub struct EventsTarget(pub Signal<Option<Id>>);
 
 use crate::rail::{LIVE_NAME_CHARS, shortened};
 const FIELD: &str = "w-full bg-[var(--panel2)] border border-[var(--edge-strong)] rounded-[10px] px-3 py-2 text-[12.5px] text-[var(--text)] focus:outline-none focus:border-[var(--accent)] transition-colors";
-const SECONDARY: &str = "shrink-0 rounded-lg px-3 py-1 text-xs text-[var(--text-muted)] border border-[var(--border)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors";
+const SECONDARY: &str = "dxf-btn-quiet dxf-btn-sm shrink-0";
 
 use crate::guild_events::{EventRow, REPEATS, host_label, repeat_label};
 
@@ -215,7 +215,7 @@ fn EventsPanel(guild_id: Id, on_close: EventHandler<()>) -> Element {
                                                             button { r#type: "button", class: SECONDARY, onclick: move |_| confirm_delete.set(None), {crate::i18n::text("Cancel", &[])} }
                                                             button {
                                                                 r#type: "button",
-                                                                class: "shrink-0 rounded-lg px-3 py-1 text-xs text-[var(--danger)] border border-[var(--danger)] transition-colors",
+                                                                class: "dxf-btn-danger dxf-btn-sm shrink-0",
                                                                 onclick: move |_| {
                                                                     crate::guild_events::delete(&gateway, guild_id, id);
                                                                     confirm_delete.set(None);
@@ -238,7 +238,7 @@ fn EventsPanel(guild_id: Id, on_close: EventHandler<()>) -> Element {
                             div { class: "px-4 py-3 border-t border-[var(--border)] flex justify-end",
                                 button {
                                     r#type: "button",
-                                    class: "px-3 py-1 rounded border border-[var(--accent)] text-[11px] text-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors",
+                                    class: "dxf-btn-quiet dxf-btn-sm",
                                     onclick: move |_| pane.set(Pane::Edit(None)),
                                     {crate::i18n::text("New event", &[])}
                                 }
@@ -435,13 +435,13 @@ fn EventForm(guild_id: Id, event: Option<GuildEvent>, on_done: EventHandler<()>)
         div { class: "px-4 py-3 border-t border-[var(--border)] flex items-center justify-end gap-2",
             button {
                 r#type: "button",
-                class: "px-3 py-1 rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] transition-colors",
+                class: "dxf-btn-quiet",
                 onclick: move |_| on_done.call(()),
                 {crate::i18n::text("Cancel", &[])}
             }
             button {
                 r#type: "button",
-                class: "px-3 py-1 rounded border border-[var(--accent)] text-[11px] text-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors",
+                class: "dxf-cta",
                 onclick: save,
                 {crate::i18n::text("Save event", &[])}
             }

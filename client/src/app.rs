@@ -350,17 +350,54 @@ option:disabled { color: var(--text-dim); }
   }
 }
 
+/* Size lives here, unlayered, so it beats a call site's padding and font
+   utilities: a form cannot drift back to a look of its own. */
+.dxf-cta, .dxf-btn-quiet, .dxf-btn-danger {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 34px; padding: 0 16px; border-radius: 9px; border: 1px solid transparent;
+  font-size: 13px; font-weight: 600; line-height: 1.15; letter-spacing: 0.01em;
+  text-transform: none; white-space: nowrap; cursor: pointer; user-select: none;
+  transition: filter .15s var(--ease), box-shadow .15s var(--ease), background-color .15s var(--ease),
+              border-color .15s var(--ease), color .15s var(--ease), transform .1s var(--ease);
+}
+.dxf-btn-sm { min-height: 28px; padding: 0 12px; border-radius: 7px; font-size: 12px; }
+.dxf-btn-lg { min-height: 44px; padding: 0 20px; border-radius: 12px; font-size: 15px; }
+:is(.dxf-cta, .dxf-btn-quiet, .dxf-btn-danger):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:is(.dxf-cta, .dxf-btn-quiet, .dxf-btn-danger):active:not(:disabled) { transform: translateY(1px); }
+:is(.dxf-cta, .dxf-btn-quiet, .dxf-btn-danger):disabled { cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) { :is(.dxf-cta, .dxf-btn-quiet, .dxf-btn-danger):active:not(:disabled) { transform: none; } }
 .dxf-cta {
   background-image: linear-gradient(100deg, var(--accent-strong), var(--accent));
-  color: #1a1206; font-weight: 700; border: 1px solid transparent;
+  color: #1a1206; font-weight: 700;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent),
+              0 4px 16px -4px color-mix(in srgb, var(--accent) 60%, transparent);
 }
-.dxf-cta:hover:not(:disabled) { filter: brightness(1.06); }
+.dxf-cta:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent),
+              0 6px 24px -4px color-mix(in srgb, var(--accent) 85%, transparent);
+}
 /* Not `opacity`: a faded gradient still reads as the live button. Off gets its
    own surface, so the eye stops offering it. */
 .dxf-cta:disabled {
-  background-image: none; background-color: var(--panel2);
+  background-image: none; background-color: var(--panel2); box-shadow: none;
   border-color: var(--border); color: var(--text-dim); font-weight: 600;
 }
+.dxf-btn-quiet { background-color: transparent; border-color: var(--border-strong); color: var(--text-muted); }
+.dxf-btn-quiet[aria-pressed='true'] { background-color: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+.dxf-btn-quiet:hover:not(:disabled) {
+  background-color: var(--panel2); color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-strong));
+}
+.dxf-btn-danger {
+  background-color: color-mix(in srgb, var(--danger) 14%, transparent);
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent); color: var(--danger);
+}
+.dxf-btn-danger:hover:not(:disabled) {
+  background-color: var(--danger); border-color: var(--danger); color: #fff;
+  box-shadow: 0 4px 16px -4px color-mix(in srgb, var(--danger) 70%, transparent);
+}
+:is(.dxf-btn-quiet, .dxf-btn-danger):disabled { opacity: 0.5; }
 .dxf-wordmark { color: var(--text); }
 
 .dxf-fold > summary { list-style: none; }

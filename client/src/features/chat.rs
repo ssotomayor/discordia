@@ -717,7 +717,7 @@ pub fn ChatView() -> Element {
                                         rsx! {
                                             div { class: "flex justify-center pb-3",
                                                 button {
-                                                    class: "text-[11px] uppercase tracking-wider text-[var(--text-muted)] border border-[var(--border)] rounded px-3 py-1 hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors disabled:opacity-60",
+                                                    class: "dxf-btn-quiet dxf-btn-sm",
                                                     disabled: fetching,
                                                     onclick: move |_| match earlier {
                                                         Some(id) => {
@@ -748,7 +748,7 @@ pub fn ChatView() -> Element {
                                         rsx! {
                                             div { class: "flex justify-center pb-3",
                                                 button {
-                                                    class: "text-[11px] uppercase tracking-wider text-[var(--text-muted)] border border-[var(--border)] rounded px-3 py-1 hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors",
+                                                    class: "dxf-btn-quiet dxf-btn-sm",
                                                     onclick: move |_| gw.send(older.clone()),
                                                     {crate::i18n::text("Load earlier messages", &[])}
                                                 }
@@ -1348,12 +1348,12 @@ pub(super) fn MessageRow(
                         div { class: "flex items-center gap-2 text-[10px] text-[var(--text-dim)]",
                             span { class: "flex-1", {crate::i18n::text("Enter save · Shift+Enter new line · Esc cancel", &[])} }
                             button {
-                                class: "px-2 h-6 rounded text-[10px] uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--text-muted)] transition-colors",
+                                class: "dxf-btn-quiet dxf-btn-sm",
                                 onclick: move |_| editing.set(None),
                                 {crate::i18n::text("Cancel", &[])}
                             }
                             button {
-                                class: "px-2 h-6 rounded text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors",
+                                class: "dxf-cta dxf-btn-sm",
                                 onclick: move |_| save_edit.call(()),
                                 {crate::i18n::text("Save", &[])}
                             }
@@ -1578,7 +1578,7 @@ pub(super) fn MessageRow(
                         div { class: "dxf-pop-in absolute right-0 bottom-full mb-1 z-30 flex items-center gap-1 p-1 bg-[var(--panel-solid)] border border-[var(--border)] rounded-md shadow-lg",
                             span { class: "text-[10px] text-[var(--text-muted)] px-1", {crate::i18n::text("Delete?", &[])} }
                             button {
-                                class: "px-2 h-6 rounded text-[10px] uppercase tracking-wider text-[var(--danger)] border border-[var(--danger)]/40 hover:bg-[var(--danger)]/10 transition-colors",
+                                class: "dxf-btn-danger dxf-btn-sm",
                                 onclick: {
                                     let g = gateway.clone();
                                     let nostr = nostr.clone();
@@ -1594,7 +1594,7 @@ pub(super) fn MessageRow(
                                 {crate::i18n::text("Yes", &[])}
                             }
                             button {
-                                class: "px-2 h-6 rounded text-[10px] uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--text-muted)] transition-colors",
+                                class: "dxf-btn-quiet dxf-btn-sm",
                                 onclick: move |_| confirm_delete.set(false),
                                 {crate::i18n::text("No", &[])}
                             }
@@ -1794,7 +1794,7 @@ fn EmojiSaveForm(target: EmojiMenuTarget, on_done: EventHandler<()>) -> Element 
                 div { class: "flex gap-2",
                     button {
                         r#type: "button",
-                        class: "text-[10px] uppercase tracking-wider text-[var(--danger)] border border-[var(--border)] rounded px-2 py-0.5 hover:border-[var(--danger)] transition-colors",
+                        class: "dxf-btn-danger dxf-btn-sm",
                         onclick: move |_| {
                             state.write().remove_saved_emoji(&image_rm);
                             on_done.call(());
@@ -1828,7 +1828,7 @@ fn EmojiSaveForm(target: EmojiMenuTarget, on_done: EventHandler<()>) -> Element 
                 div { class: "flex gap-2 mt-1.5",
                     button {
                         r#type: "button",
-                        class: "text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] rounded px-2 py-0.5 hover:border-[var(--accent)] transition-colors",
+                        class: "dxf-cta dxf-btn-sm",
                         onclick: move |_| {
                             match state.write().save_emoji(&name(), &image, target.guild_id) {
                                 Ok(()) => on_done.call(()),
@@ -3860,7 +3860,7 @@ fn Composer(
                     // Neither button takes focus: that would blur the field.
                     if !draft().trim().is_empty() || pending_image().is_some() || pending_file().is_some() {
                         button {
-                            class: "dxf-cta shrink-0 h-8 text-xs font-semibold uppercase tracking-wider px-4 rounded-lg transition-all",
+                            class: "dxf-cta shrink-0",
                             r#type: "submit",
                             onmousedown: move |e| e.prevent_default(),
                             {crate::i18n::text("Send", &[])}

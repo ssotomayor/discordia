@@ -505,7 +505,7 @@ pub fn ProfileCard(
                     }
                     if !is_self {
                         button {
-                            class: "mt-4 w-full py-2 rounded-xl text-xs border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] transition-all",
+                            class: "dxf-btn-quiet mt-4 w-full",
                             title: if is_contact { crate::i18n::text("Remove from your Nostr contact list. This list is public.", &[]) } else { crate::i18n::text("Add to your Nostr contact list, so they follow you to any server. This list is public.", &[]) },
                             onclick: move |_| {
                                 nostr_contact.send(crate::nostr::service::NostrCmd::SetContact {
@@ -516,7 +516,7 @@ pub fn ProfileCard(
                             if is_contact { {crate::i18n::text("✓ In your contacts", &[])} } else { {crate::i18n::text("+ Add contact", &[])} }
                         }
                         if !embedded { button {
-                            class: "dxf-cta mt-2 w-full py-2.5 rounded-xl text-sm transition-all",
+                            class: "dxf-cta dxf-btn-lg mt-2 w-full",
                             onclick: move |_| {
                                 nostr.send(crate::nostr::service::NostrCmd::Open {
                                     peer: dm_pubkey.clone(),
@@ -663,159 +663,161 @@ pub fn ProfileEditor(class: String, children: Element) -> Element {
                 class: "dxf-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/50",
                 onclick: move |_| close.call(()),
                 div {
-                    class: "dxf-modal-in w-80 max-h-[90vh] overflow-y-auto bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl p-4",
+                    class: "dxf-modal-in w-80 max-h-[90vh] flex flex-col bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl",
                     onclick: move |e| e.stop_propagation(),
-                    h3 { class: "text-sm font-medium text-[var(--accent)] mb-3", {crate::i18n::text("Edit profile", &[])} }
+                    div { class: "flex-1 min-h-0 overflow-y-auto p-4",
+                        h3 { class: "text-sm font-medium text-[var(--accent)] mb-3", {crate::i18n::text("Edit profile", &[])} }
 
-                    if rename.is_some() {
-                        label { class: "block mb-3 text-xs text-[var(--text-muted)]",
-                            {crate::i18n::text("Display name", &[])}
-                            input {
-                                class: "w-full mt-1 bg-transparent border border-[var(--border)] focus:border-[var(--accent)] rounded px-2 py-1.5 text-sm text-[var(--text)] outline-none transition-colors",
-                                r#type: "text",
-                                aria_label: crate::i18n::text("Display name", &[]),
-                                maxlength: crate::protocol::MAX_USERNAME_LEN as i64,
-                                value: "{display_name}",
-                                oninput: move |e| display_name.set(crate::protocol::truncate_username(&e.value())),
-                            }
-                            span { class: "block mt-1 text-[10px] text-[var(--text-dim)]", {crate::i18n::text("This changes your account name across Discordia.", &[])} }
-                        }
-                    }
-
-                    div { class: "flex items-center gap-3 mb-3",
-                        div { class: "w-16 h-16 rounded-md border border-[var(--border)] overflow-hidden flex items-center justify-center text-[var(--text-dim)] text-xs shrink-0",
-                            if let Some(url) = avatar().and_then(|a| state.read().media_src(&a).map(str::to_string)) {
-                                img { class: "w-full h-full object-cover", src: "{url}", alt: crate::i18n::text("avatar preview", &[]) }
-                            } else {
-                                {crate::i18n::text("none", &[])}
+                        if rename.is_some() {
+                            label { class: "block mb-3 text-xs text-[var(--text-muted)]",
+                                {crate::i18n::text("Display name", &[])}
+                                input {
+                                    class: "w-full mt-1 bg-transparent border border-[var(--border)] focus:border-[var(--accent)] rounded px-2 py-1.5 text-sm text-[var(--text)] outline-none transition-colors",
+                                    r#type: "text",
+                                    aria_label: crate::i18n::text("Display name", &[]),
+                                    maxlength: crate::protocol::MAX_USERNAME_LEN as i64,
+                                    value: "{display_name}",
+                                    oninput: move |e| display_name.set(crate::protocol::truncate_username(&e.value())),
+                                }
+                                span { class: "block mt-1 text-[10px] text-[var(--text-dim)]", {crate::i18n::text("This changes your account name across Discordia.", &[])} }
                             }
                         }
-                        div { class: "flex flex-col gap-1",
-                            button {
-                                r#type: "button",
-                                class: "px-3 py-1.5 rounded text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors cursor-pointer text-center",
-                                onclick: move |_| pick_profile_image(crate::image_edit::MAX_AVATAR_INPUT_BYTES, editing_avatar, err, image_generation),
-                                {crate::i18n::text("Choose image", &[])}
-                            }
-                            if avatar().is_some() {
-                                button {
-                                    r#type: "button",
-                                    class: "px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--danger)] transition-colors",
-                                    onclick: move |_| { reset_images(); avatar.set(None); },
-                                    {crate::i18n::text("Remove", &[])}
+
+                        div { class: "flex items-center gap-3 mb-3",
+                            div { class: "w-16 h-16 rounded-md border border-[var(--border)] overflow-hidden flex items-center justify-center text-[var(--text-dim)] text-xs shrink-0",
+                                if let Some(url) = avatar().and_then(|a| state.read().media_src(&a).map(str::to_string)) {
+                                    img { class: "w-full h-full object-cover", src: "{url}", alt: crate::i18n::text("avatar preview", &[]) }
+                                } else {
+                                    {crate::i18n::text("none", &[])}
                                 }
                             }
-                        }
-                    }
-
-                    div { class: "mb-3",
-                        div { class: "text-[10px] uppercase tracking-wider text-[var(--text-muted)] mb-1", {crate::i18n::text("Banner", &[])} }
-                        div { class: "h-16 rounded-md border border-[var(--border)] overflow-hidden bg-[var(--accent-soft)] flex items-center justify-center text-[var(--text-dim)] text-xs",
-                            if let Some(url) = banner().and_then(|b| state.read().media_src(&b).map(str::to_string)) {
-                                img { class: "w-full h-full object-cover", src: "{url}", alt: crate::i18n::text("banner preview", &[]) }
-                            } else {
-                                {crate::i18n::text("no banner", &[])}
-                            }
-                        }
-                        div { class: "flex gap-2 mt-1",
-                            button {
-                                r#type: "button",
-                                class: "px-3 py-1 rounded text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors cursor-pointer",
-                                onclick: move |_| pick_profile_image(crate::image_edit::MAX_BANNER_INPUT_BYTES, editing_banner, err, image_generation),
-                                {crate::i18n::text("Choose banner", &[])}
-                            }
-                            if banner().is_some() {
+                            div { class: "flex flex-col gap-1",
                                 button {
                                     r#type: "button",
-                                    class: "px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--danger)] transition-colors",
-                                    onclick: move |_| { reset_images(); banner.set(None); },
-                                    {crate::i18n::text("Remove", &[])}
+                                    class: "dxf-btn-quiet dxf-btn-sm",
+                                    onclick: move |_| pick_profile_image(crate::image_edit::MAX_AVATAR_INPUT_BYTES, editing_avatar, err, image_generation),
+                                    {crate::i18n::text("Choose image", &[])}
                                 }
-                            }
-                        }
-                    }
-
-                    div { class: "text-[10px] uppercase tracking-wider text-[var(--text-muted)] mb-1", {crate::i18n::text("Status", &[])} }
-                    div { class: "flex gap-1 mb-3",
-                        for ((id, label), color) in crate::profile_editor::STATUSES.into_iter().zip([
-                            "var(--success)",
-                            "var(--warn)",
-                            "var(--danger)",
-                        ]) {
-                            {
-                                let selected = status() == id;
-                                let ring = if selected { "border-[var(--accent)] text-[var(--text)]" } else { "border-[var(--border)] text-[var(--text-muted)]" };
-                                rsx! {
+                                if avatar().is_some() {
                                     button {
-                                        key: "{id}",
                                         r#type: "button",
-                                        class: "flex items-center gap-1.5 px-2 py-1 rounded border text-[11px] transition-colors {ring}",
-                                        onclick: move |_| status.set(id.to_string()),
-                                        span { class: "w-2 h-2 rounded-full", style: "background-color:{color};" }
-                                        {crate::i18n::label(label)}
+                                        class: "px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--danger)] transition-colors",
+                                        onclick: move |_| { reset_images(); avatar.set(None); },
+                                        {crate::i18n::text("Remove", &[])}
                                     }
                                 }
                             }
                         }
-                    }
-                    input {
-                        class: "w-full mb-3 bg-transparent border border-[var(--border)] focus:border-[var(--accent)] rounded px-2 py-1.5 text-sm text-[var(--text)] outline-none transition-colors",
-                        r#type: "text",
-                        placeholder: crate::i18n::text("Custom status (optional)", &[]),
-                        maxlength: 80,
-                        value: "{custom_status}",
-                        oninput: move |e| custom_status.set(e.value()),
-                    }
 
-                    textarea {
-                        class: "w-full h-20 bg-transparent border border-[var(--border)] focus:border-[var(--accent)] rounded px-2 py-1.5 text-sm text-[var(--text)] outline-none resize-none transition-colors",
-                        placeholder: crate::i18n::text("Bio (optional)", &[]),
-                        maxlength: 280,
-                        value: "{bio}",
-                        oninput: move |e| bio.set(e.value()),
-                    }
-
-                    if owns_a_guild || is_operator {
-                        div { class: "mt-2 flex flex-col gap-1.5 text-[11px] text-[var(--text)]",
-                            if owns_a_guild {
-                                label { class: "flex items-center gap-2 cursor-pointer",
-                                    input {
-                                        r#type: "checkbox",
-                                        checked: show_crown(),
-                                        oninput: move |e| show_crown.set(e.value() == "true"),
-                                    }
-                                    {crate::i18n::text("Show a crown on guilds I own", &[])}
+                        div { class: "mb-3",
+                            div { class: "text-[10px] uppercase tracking-wider text-[var(--text-muted)] mb-1", {crate::i18n::text("Banner", &[])} }
+                            div { class: "h-16 rounded-md border border-[var(--border)] overflow-hidden bg-[var(--accent-soft)] flex items-center justify-center text-[var(--text-dim)] text-xs",
+                                if let Some(url) = banner().and_then(|b| state.read().media_src(&b).map(str::to_string)) {
+                                    img { class: "w-full h-full object-cover", src: "{url}", alt: crate::i18n::text("banner preview", &[]) }
+                                } else {
+                                    {crate::i18n::text("no banner", &[])}
                                 }
                             }
-                            if is_operator {
-                                label { class: "flex items-center gap-2 cursor-pointer",
-                                    input {
-                                        r#type: "checkbox",
-                                        checked: show_operator(),
-                                        oninput: move |e| show_operator.set(e.value() == "true"),
+                            div { class: "flex gap-2 mt-1",
+                                button {
+                                    r#type: "button",
+                                    class: "dxf-btn-quiet dxf-btn-sm",
+                                    onclick: move |_| pick_profile_image(crate::image_edit::MAX_BANNER_INPUT_BYTES, editing_banner, err, image_generation),
+                                    {crate::i18n::text("Choose banner", &[])}
+                                }
+                                if banner().is_some() {
+                                    button {
+                                        r#type: "button",
+                                        class: "px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--danger)] transition-colors",
+                                        onclick: move |_| { reset_images(); banner.set(None); },
+                                        {crate::i18n::text("Remove", &[])}
                                     }
-                                    {crate::i18n::text("Show that I run this server", &[])}
                                 }
                             }
                         }
+
+                        div { class: "text-[10px] uppercase tracking-wider text-[var(--text-muted)] mb-1", {crate::i18n::text("Status", &[])} }
+                        div { class: "flex gap-1 mb-3",
+                            for ((id, label), color) in crate::profile_editor::STATUSES.into_iter().zip([
+                                "var(--success)",
+                                "var(--warn)",
+                                "var(--danger)",
+                            ]) {
+                                {
+                                    let selected = status() == id;
+                                    let ring = if selected { "border-[var(--accent)] text-[var(--text)]" } else { "border-[var(--border)] text-[var(--text-muted)]" };
+                                    rsx! {
+                                        button {
+                                            key: "{id}",
+                                            r#type: "button",
+                                            class: "flex items-center gap-1.5 px-2 py-1 rounded border text-[11px] transition-colors {ring}",
+                                            onclick: move |_| status.set(id.to_string()),
+                                            span { class: "w-2 h-2 rounded-full", style: "background-color:{color};" }
+                                            {crate::i18n::label(label)}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        input {
+                            class: "w-full mb-3 bg-transparent border border-[var(--border)] focus:border-[var(--accent)] rounded px-2 py-1.5 text-sm text-[var(--text)] outline-none transition-colors",
+                            r#type: "text",
+                            placeholder: crate::i18n::text("Custom status (optional)", &[]),
+                            maxlength: 80,
+                            value: "{custom_status}",
+                            oninput: move |e| custom_status.set(e.value()),
+                        }
+
+                        textarea {
+                            class: "w-full h-20 bg-transparent border border-[var(--border)] focus:border-[var(--accent)] rounded px-2 py-1.5 text-sm text-[var(--text)] outline-none resize-none transition-colors",
+                            placeholder: crate::i18n::text("Bio (optional)", &[]),
+                            maxlength: 280,
+                            value: "{bio}",
+                            oninput: move |e| bio.set(e.value()),
+                        }
+
+                        if owns_a_guild || is_operator {
+                            div { class: "mt-2 flex flex-col gap-1.5 text-[11px] text-[var(--text)]",
+                                if owns_a_guild {
+                                    label { class: "flex items-center gap-2 cursor-pointer",
+                                        input {
+                                            r#type: "checkbox",
+                                            checked: show_crown(),
+                                            oninput: move |e| show_crown.set(e.value() == "true"),
+                                        }
+                                        {crate::i18n::text("Show a crown on guilds I own", &[])}
+                                    }
+                                }
+                                if is_operator {
+                                    label { class: "flex items-center gap-2 cursor-pointer",
+                                        input {
+                                            r#type: "checkbox",
+                                            checked: show_operator(),
+                                            oninput: move |e| show_operator.set(e.value() == "true"),
+                                        }
+                                        {crate::i18n::text("Show that I run this server", &[])}
+                                    }
+                                }
+                            }
+                        }
+
+                        SavedEmojiSection {}
+
+                        div { class: "mt-2 text-[10px] text-[var(--text-dim)]", {crate::i18n::label(IMAGE_HELP)} }
                     }
 
-                    SavedEmojiSection {}
-
-                    div { class: "mt-2 text-[10px] text-[var(--text-dim)]", {crate::i18n::label(IMAGE_HELP)} }
                     if let Some(e) = err() {
-                        div { class: "mt-2 text-[10px] text-[var(--danger)]", {crate::i18n::message(&(e).to_string())} }
+                        div { class: "px-4 pt-2 text-[10px] text-[var(--danger)]", {crate::i18n::message(&(e).to_string())} }
                     }
-
-                    div { class: "mt-3 flex gap-2 justify-end",
+                    div { class: "shrink-0 px-4 py-3 border-t border-[var(--border)] flex gap-2 justify-end",
                         button {
-                            class: "px-3 py-1.5 rounded text-xs uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--text-muted)] transition-colors",
+                            class: "dxf-btn-quiet",
                             aria_label: crate::i18n::text("Cancel", &[]),
                             onclick: move |_| close.call(()),
                             {crate::i18n::text("Cancel", &[])}
                         }
                         button {
-                            class: "px-3 py-1.5 rounded text-xs uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors",
+                            class: "dxf-cta",
                             aria_label: crate::i18n::text("Save", &[]),
                             disabled: rename.is_some() && display_name.read().trim().is_empty(),
                             onclick: move |_| save(),
@@ -846,31 +848,38 @@ fn SavedEmojiSection() -> Element {
     };
     rsx! {
         div { class: "mt-3 pt-3 border-t border-[var(--border)]",
-            div { class: "text-[10px] uppercase tracking-wider text-[var(--text-muted)] mb-1", {crate::i18n::text("Saved emoji", &[])} }
+            div { class: "flex items-baseline gap-1.5 mb-1",
+                span { class: "text-[10px] uppercase tracking-wider text-[var(--text-muted)]", {crate::i18n::text("Saved emoji", &[])} }
+                if !saved_emoji.is_empty() {
+                    span { class: "text-[10px] text-[var(--text-dim)]", "{saved_emoji.len()}" }
+                }
+            }
             if saved_emoji.is_empty() {
                 div { class: "text-xs text-[var(--text-dim)]",
                     {crate::i18n::text("Right-click a guild's emoji in a picker to keep it here. Saved emoji work in DMs.", &[])}
                 }
             }
-            div { class: "flex flex-col gap-1 max-h-40 overflow-y-auto",
+            div { class: "flex flex-wrap gap-1 overflow-y-auto",
+                style: "max-height: 4.75rem;",
                 for (e, url) in saved_emoji.iter().cloned() {
                     {
                         let image = e.image.clone();
+                        let name = format!(":{}:", e.shortcode);
                         rsx! {
-                            div { key: "{e.image}", class: "flex items-center gap-2 text-xs",
-                                span { class: "w-6 flex items-center justify-center shrink-0",
-                                    if url.is_empty() {
-                                        span { class: "text-[8px] text-[var(--text-dim)]", "…" }
-                                    } else {
-                                        img { src: "{url}", style: "height:1.4em;width:auto;" }
-                                    }
+                            div {
+                                key: "{e.image}",
+                                class: "group relative w-9 h-9 shrink-0 rounded border border-[var(--border)] flex items-center justify-center",
+                                title: "{name} — {e.guild_name}",
+                                if url.is_empty() {
+                                    span { class: "text-[8px] text-[var(--text-dim)]", "…" }
+                                } else {
+                                    img { src: "{url}", alt: "{name}", style: "max-width:1.5rem;max-height:1.5rem;" }
                                 }
-                                span { class: "font-mono text-[var(--text)] shrink-0", ":{e.shortcode}:" }
-                                span { class: "text-[var(--text-dim)] truncate flex-1", title: "{e.guild_name}", "{e.guild_name}" }
                                 button {
                                     r#type: "button",
-                                    class: "text-[10px] uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--danger)] transition-colors shrink-0",
+                                    class: "absolute top-0 right-0 w-3.5 h-3.5 rounded-full flex items-center justify-center text-[8px] leading-none bg-[var(--panel-solid)] text-[var(--text-dim)] hover:text-[var(--danger)] opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity",
                                     title: crate::i18n::text("Remove from my emoji", &[]),
+                                    aria_label: crate::i18n::text("Remove {0} from my emoji", std::slice::from_ref(&name)),
                                     onclick: move |_| state.write().remove_saved_emoji(&image),
                                     "✕"
                                 }

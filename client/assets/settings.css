@@ -55,10 +55,6 @@
 .dxf-voice-quality-row { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 18px; }
 .dxf-voice-quality-row select { margin-top: 0; }
 .dxf-voice-quality select { font-weight: 400; }
-.dxf-mic-test-button, .dxf-mic-adjust-button { padding: 10px 18px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; font-weight: 500; color: var(--text); }
-.dxf-mic-test-button { border-color: var(--text-dim); }
-.dxf-mic-adjust-button { background-color: var(--accent); border-color: var(--accent); color: #17130c; }
-.dxf-mic-test-button:disabled, .dxf-mic-adjust-button:disabled { opacity: .5; }
 @media (prefers-reduced-motion: reduce) { .dxf-mic-meter-fill { transition: none; } }
 
 @media (max-width: 720px) { .dxf-mic-device-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
