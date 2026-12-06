@@ -3,7 +3,6 @@ use dioxus::prelude::*;
 use crate::nostr::service::{NostrCmd, NostrTx};
 use crate::state::{DmStanding, use_app_state};
 
-
 /// Conversations from keys we share nothing with (#311). Opening one marks it
 /// read but accepts nothing; replying, or Accept, does.
 #[component]
