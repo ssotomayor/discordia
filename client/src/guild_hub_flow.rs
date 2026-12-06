@@ -179,6 +179,11 @@ pub(crate) fn may_create(s: &AppState) -> bool {
     s.is_operator || s.server_info.limits.guild_creation == crate::protocol::GuildCreation::Anyone
 }
 
+/// Only the operator may create guilds here, and that is me.
+pub(crate) fn creates_as_operator(s: &AppState) -> bool {
+    s.is_operator && s.server_info.limits.guild_creation != crate::protocol::GuildCreation::Anyone
+}
+
 /// Public guilds not joined yet, whose name holds `filter`.
 pub(crate) fn available(s: &AppState, filter: &str) -> Vec<GuildSummary> {
     let query = filter.trim().to_lowercase();

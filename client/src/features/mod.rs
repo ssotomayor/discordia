@@ -100,6 +100,8 @@ pub mod members;
 mod mobile_workspace;
 #[cfg(test)]
 mod native_teardown;
+#[cfg(feature = "ui")]
+pub mod owner_badge;
 pub(crate) mod pending_notice;
 #[cfg(feature = "ui")]
 mod polls;

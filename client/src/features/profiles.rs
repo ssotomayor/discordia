@@ -779,23 +779,25 @@ pub fn ProfileEditor(class: String, children: Element) -> Element {
                         if owns_a_guild || is_operator {
                             div { class: "mt-2 flex flex-col gap-1.5 text-[11px] text-[var(--text)]",
                                 if owns_a_guild {
-                                    label { class: "flex items-center gap-2 cursor-pointer",
+                                    label { class: "dxf-only flex items-center gap-2 pr-5 cursor-pointer",
                                         input {
                                             r#type: "checkbox",
                                             checked: show_crown(),
                                             oninput: move |e| show_crown.set(e.value() == "true"),
                                         }
                                         {crate::i18n::text("Show a crown on guilds I own", &[])}
+                                        super::owner_badge::OnlyBadge { only: super::owner_badge::Only::GuildOwner }
                                     }
                                 }
                                 if is_operator {
-                                    label { class: "flex items-center gap-2 cursor-pointer",
+                                    label { class: "dxf-only flex items-center gap-2 pr-5 cursor-pointer",
                                         input {
                                             r#type: "checkbox",
                                             checked: show_operator(),
                                             oninput: move |e| show_operator.set(e.value() == "true"),
                                         }
                                         {crate::i18n::text("Show that I run this server", &[])}
+                                        super::owner_badge::OnlyBadge { only: super::owner_badge::Only::ServerOwner }
                                     }
                                 }
                             }

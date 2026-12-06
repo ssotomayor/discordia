@@ -29,11 +29,12 @@ pub fn ServerSettingsButton() -> Element {
     }
     rsx! {
         button {
-            class: "dxf-workspace-server-settings w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors",
+            class: "dxf-workspace-server-settings dxf-only w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors",
             title: crate::i18n::text("Server Settings", &[]),
             aria_label: crate::i18n::text("Server Settings", &[]),
             onclick: move |_| state.write().server_settings_open = true,
             span { class: "block w-4 h-4", dangerous_inner_html: crate::features::icons::SERVER }
+            super::owner_badge::OnlyBadge { only: super::owner_badge::Only::ServerOwner, corner: true }
         }
     }
 }

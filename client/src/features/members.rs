@@ -366,9 +366,10 @@ fn MemberMenuPopover(
                         }
                         if can_xp {
                             button {
-                                class: "w-full text-left px-3 py-1.5 rounded text-[var(--text)] hover:bg-white/[0.04] transition-colors",
+                                class: "dxf-only w-full text-left px-3 py-1.5 pr-6 rounded text-[var(--text)] hover:bg-white/[0.04] transition-colors",
                                 onclick: move |_| on_adjust_xp.call(()),
                                 {crate::i18n::text("Adjust XP…", &[])}
+                                super::owner_badge::OnlyBadge { only: super::owner_badge::Only::GuildOwner }
                             }
                         }
                         if can_disconnect && in_a_call_here {
