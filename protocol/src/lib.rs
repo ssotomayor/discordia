@@ -9,9 +9,6 @@ pub mod rendezvous;
 pub type Id = Uuid;
 
 pub const MAX_IMAGE_BYTES: usize = 2 * 1024 * 1024;
-pub const DEFAULT_GUILD_UPLOAD_BYTES: u64 = 10_000_000;
-pub const DEFAULT_GUILD_AVATAR_BYTES: u64 = MAX_IMAGE_BYTES as u64;
-pub const DEFAULT_GUILD_STICKER_BYTES: u64 = MAX_IMAGE_BYTES as u64;
 pub const MAX_STICKER_SIDE: u32 = 160;
 pub const MAX_GUILD_UPLOAD_BYTES: usize = 10_000_000;
 pub const MAX_GUILD_UPLOAD_DATA_LEN: usize = MAX_GUILD_UPLOAD_BYTES.div_ceil(3) * 4 + 128;
@@ -1402,31 +1399,14 @@ pub struct ImageMetadata {
     pub sticker: bool,
 }
 
-const fn default_avatar_bytes() -> u64 {
-    DEFAULT_GUILD_AVATAR_BYTES
-}
-const fn default_sticker_bytes() -> u64 {
-    DEFAULT_GUILD_STICKER_BYTES
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+/// What every guild's uploads are held to: the operator's `ServerLimits`,
+/// which no guild can change.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FilePolicy {
     pub max_bytes: u64,
     pub retention_days: u32,
-    #[serde(default = "default_avatar_bytes")]
     pub max_avatar_bytes: u64,
-    #[serde(default = "default_sticker_bytes")]
     pub max_sticker_bytes: u64,
-}
-impl Default for FilePolicy {
-    fn default() -> Self {
-        Self {
-            max_bytes: DEFAULT_GUILD_UPLOAD_BYTES,
-            retention_days: 7,
-            max_avatar_bytes: DEFAULT_GUILD_AVATAR_BYTES,
-            max_sticker_bytes: DEFAULT_GUILD_STICKER_BYTES,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -1546,7 +1526,7 @@ impl Permission {
                 "Create, edit and reorder roles, and give or take roles made only of permissions already held."
             }
             Permission::ManageGuild => {
-                "Change the guild's profile, accent, access, panic mode, file limits, retention and leveling; read the audit log; manage soundboard sounds; install apps; make invites."
+                "Change the guild's profile, accent, access, panic mode, message retention and leveling; read the audit log; manage soundboard sounds; install apps; make invites."
             }
             Permission::CreateInvite => "Make and replace the invite link.",
             Permission::ManageEmojis => "Add, rename and remove custom emoji and stickers.",
@@ -1995,6 +1975,7 @@ pub enum GuildCreation {
 }
 
 pub const MAX_FILE_RETENTION_DAYS: u32 = 365;
+pub const DEFAULT_FILE_RETENTION_DAYS: u32 = 7;
 pub const MAX_MESSAGE_RETENTION_DAYS: u32 = 3650;
 pub const MAX_GUILDS_PER_OWNER_CEILING: u32 = 1000;
 pub const MAX_GUILDS_CEILING: u32 = 100_000;
@@ -2002,8 +1983,8 @@ pub const MAX_GUILDS_CEILING: u32 = 100_000;
 pub const MIN_MEDIA_MAX_BYTES: u64 = 16 * 1024 * 1024;
 pub const DEFAULT_MEDIA_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
-/// The operator's ceilings over every guild's own settings. A guild keeps
-/// what it chose; the lower of the two is what applies.
+/// The operator's limits. File sizes and file expiry apply to every guild as
+/// they are; a guild's message retention may only be shorter.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ServerLimits {
     pub max_upload_bytes: u64,
@@ -2027,7 +2008,7 @@ impl Default for ServerLimits {
             max_upload_bytes: MAX_GUILD_UPLOAD_BYTES as u64,
             max_avatar_bytes: MAX_GUILD_UPLOAD_BYTES as u64,
             max_sticker_bytes: MAX_GUILD_UPLOAD_BYTES as u64,
-            max_file_retention_days: MAX_FILE_RETENTION_DAYS,
+            max_file_retention_days: DEFAULT_FILE_RETENTION_DAYS,
             max_message_retention_days: None,
             max_guilds_per_owner: 10,
             max_guilds: None,
@@ -2037,12 +2018,13 @@ impl Default for ServerLimits {
 }
 
 impl ServerLimits {
-    pub fn file_policy(&self, mut policy: FilePolicy) -> FilePolicy {
-        policy.max_bytes = policy.max_bytes.min(self.max_upload_bytes);
-        policy.max_avatar_bytes = policy.max_avatar_bytes.min(self.max_avatar_bytes);
-        policy.max_sticker_bytes = policy.max_sticker_bytes.min(self.max_sticker_bytes);
-        policy.retention_days = policy.retention_days.min(self.max_file_retention_days);
-        policy
+    pub fn file_policy(&self) -> FilePolicy {
+        FilePolicy {
+            max_bytes: self.max_upload_bytes,
+            retention_days: self.max_file_retention_days,
+            max_avatar_bytes: self.max_avatar_bytes,
+            max_sticker_bytes: self.max_sticker_bytes,
+        }
     }
 
     pub fn message_retention(&self, guild: Option<u32>) -> Option<u32> {
@@ -2927,13 +2909,6 @@ pub enum ClientMessage {
     FetchGuildStickers {
         guild_id: Id,
     },
-    FetchGuildFilePolicy {
-        guild_id: Id,
-    },
-    SetGuildFilePolicy {
-        guild_id: Id,
-        policy: FilePolicy,
-    },
     CreateGuildSticker {
         guild_id: Id,
         name: String,
@@ -3565,10 +3540,6 @@ pub fn ice_urls(servers: &[IceServer]) -> Vec<&str> {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", content = "d", rename_all = "snake_case")]
 pub enum ServerMessage {
-    GuildFilePolicy {
-        guild_id: Id,
-        policy: FilePolicy,
-    },
     FileUploadResult {
         request_id: Id,
         error: Option<String>,

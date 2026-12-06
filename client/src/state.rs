@@ -303,7 +303,6 @@ pub struct AppState {
     pub server_progressive_image_uploads: bool,
     pub server_media_token_refresh: bool,
     pub server_mobile_presence_updates: bool,
-    pub guild_file_policies: BTreeMap<Id, crate::protocol::FilePolicy>,
     pub guild_stickers: BTreeMap<Id, Vec<crate::protocol::GuildEmoji>>,
     pub voice_states: Vec<VoiceState>,
     pub voice: VoiceSession,
@@ -576,14 +575,9 @@ pub struct AppState {
 }
 
 impl AppState {
-    /// The guild's file policy under the server's ceilings: what the server enforces.
-    pub fn file_policy(&self, guild_id: Id) -> crate::protocol::FilePolicy {
-        self.server_info.limits.file_policy(
-            self.guild_file_policies
-                .get(&guild_id)
-                .cloned()
-                .unwrap_or_default(),
-        )
+    /// What the server holds every guild's uploads to.
+    pub fn file_policy(&self) -> crate::protocol::FilePolicy {
+        self.server_info.limits.file_policy()
     }
 
     pub fn empty() -> Self {
@@ -610,7 +604,6 @@ impl AppState {
             server_progressive_image_uploads: false,
             server_media_token_refresh: false,
             server_mobile_presence_updates: false,
-            guild_file_policies: BTreeMap::new(),
             guild_stickers: BTreeMap::new(),
             voice_states: Vec::new(),
             voice: VoiceSession::default(),
@@ -948,7 +941,6 @@ impl AppState {
             server_progressive_image_uploads,
             server_media_token_refresh,
             server_mobile_presence_updates,
-            guild_file_policies,
             guild_stickers,
             voice_states,
             selected_guild,
@@ -1152,7 +1144,6 @@ impl AppState {
         *server_progressive_image_uploads = false;
         *server_media_token_refresh = false;
         *server_mobile_presence_updates = false;
-        guild_file_policies.clear();
         guild_stickers.clear();
         voice_states.clear();
         *selected_guild = None;
@@ -2847,7 +2838,6 @@ mod tests {
                 server_progressive_image_uploads = true => |v| !*v;
                 server_media_token_refresh = true => |v| !*v;
                 server_mobile_presence_updates = true => |v| !*v;
-                guild_file_policies = BTreeMap::from([(guild, Default::default())]) => |v| v.is_empty();
                 guild_stickers = BTreeMap::from([(guild, Vec::new())]) => |v| v.is_empty();
                 voice_states = vec![VoiceState {
                     user_pubkey: peer.into(),

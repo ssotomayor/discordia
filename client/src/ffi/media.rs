@@ -153,7 +153,6 @@ impl Core {
             if let Some(guild_id) = guild {
                 let gateway = inner.gateway()?;
                 gateway.send(ClientMessage::FetchGuildStickers { guild_id });
-                gateway.send(ClientMessage::FetchGuildFilePolicy { guild_id });
             }
             Ok(())
         })
@@ -194,11 +193,7 @@ impl Core {
             })
             .await?;
         self.run(move |inner| async move {
-            let limit = inner
-                .state()?
-                .peek()
-                .file_policy(guild_id)
-                .max_sticker_bytes as usize;
+            let limit = inner.state()?.peek().file_policy().max_sticker_bytes as usize;
             if crate::chat_image::data_url_len(&image) > limit {
                 return Err(
                     crate::i18n::text(STICKER_TOO_LARGE, &[(limit / 1000).to_string()]).into(),

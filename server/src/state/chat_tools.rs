@@ -89,48 +89,6 @@ impl AppState {
         command: ClientMessage,
     ) -> Result<Option<ServerMessage>, String> {
         match command {
-            ClientMessage::FetchGuildFilePolicy { guild_id } => {
-                if !self.is_guild_member(guild_id, &user.pubkey) {
-                    return Err("you don't belong to that community".into());
-                }
-                Ok(Some(ServerMessage::GuildFilePolicy {
-                    guild_id,
-                    policy: self
-                        .store
-                        .file_policy(guild_id)
-                        .await
-                        .map_err(|e| e.to_string())?,
-                }))
-            }
-            ClientMessage::SetGuildFilePolicy { guild_id, policy } => {
-                let _write = self.durable_writes.lock().await;
-                self.require_permission(guild_id, &user.pubkey, Permission::ManageGuild)?;
-                if policy.max_bytes == 0
-                    || policy.max_bytes > crate::protocol::MAX_GUILD_UPLOAD_BYTES as u64
-                    || !(1..=365).contains(&policy.retention_days)
-                    || policy.max_avatar_bytes == 0
-                    || policy.max_avatar_bytes > crate::protocol::MAX_GUILD_UPLOAD_BYTES as u64
-                    || policy.max_sticker_bytes == 0
-                    || policy.max_sticker_bytes > crate::protocol::MAX_GUILD_UPLOAD_BYTES as u64
-                {
-                    return Err(
-                        "file limits must be 1 byte to 10 MB; expiry must be 1 to 365 days".into(),
-                    );
-                }
-                let limits = crate::server_settings::limits(self);
-                if limits.file_policy(policy.clone()) != policy {
-                    return Err("that is over what this server allows; see its limits".into());
-                }
-                durable(
-                    self.store.set_file_policy(guild_id, &policy).await,
-                    "file policy",
-                )?;
-                self.deliver(
-                    self.guild_member_pubkeys(guild_id),
-                    ServerMessage::GuildFilePolicy { guild_id, policy },
-                );
-                Ok(None)
-            }
             ClientMessage::SearchMessages {
                 channel_id,
                 request_id,
@@ -220,7 +178,7 @@ impl AppState {
             } => {
                 let gid = self.chat_send_allowed(channel_id, user)?;
                 let _write = self.durable_writes.lock().await;
-                let policy = self.file_policy(gid).await?;
+                let policy = self.file_policy();
                 let name = file_name(&name)?;
                 let limit =
                     (policy.max_bytes as usize).min(crate::protocol::MAX_GUILD_UPLOAD_BYTES);
@@ -334,7 +292,7 @@ impl AppState {
                         "sticker name already exists or the community has 128 stickers".into(),
                     );
                 }
-                let policy = self.file_policy(guild_id).await?;
+                let policy = self.file_policy();
                 let limit = (policy.max_sticker_bytes as usize)
                     .min(crate::protocol::MAX_GUILD_UPLOAD_BYTES);
                 let side = crate::protocol::MAX_STICKER_SIDE;

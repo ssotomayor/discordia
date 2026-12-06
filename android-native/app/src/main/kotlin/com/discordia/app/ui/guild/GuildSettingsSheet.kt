@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.i18n.t
 import com.discordia.app.media.PictureSource
+import com.discordia.app.model.FileLimits
 import com.discordia.app.model.GuildSettings
 import com.discordia.app.model.GuildSettingsDraft
 import com.discordia.app.model.GuildTab
@@ -151,7 +152,7 @@ private fun IndexPage(vm: GuildSettingsViewModel, settings: GuildSettings, draft
                         GroupedRow(
                             title = info.title,
                             icon = iconOf(info.tab),
-                            subtitle = summaryOf(info.tab, settings, draft, vm.limitsForm),
+                            subtitle = summaryOf(info.tab, settings, draft, vm.fileLimits),
                             minHeight = 60.dp,
                             onClick = { vm.showTab(info.tab) },
                         ) {
@@ -170,7 +171,7 @@ private fun IndexPage(vm: GuildSettingsViewModel, settings: GuildSettings, draft
 
 /** A section's row on the index: what the draft holds now, in a line. */
 @Composable
-private fun summaryOf(tab: GuildTab, settings: GuildSettings, draft: GuildSettingsDraft, limits: FilesForm?): String {
+private fun summaryOf(tab: GuildTab, settings: GuildSettings, draft: GuildSettingsDraft, limits: FileLimits?): String {
     val i18n = LocalI18n.current
     return when (tab) {
         GuildTab.Overview -> t("Name, description, icon, banner")
@@ -180,7 +181,7 @@ private fun summaryOf(tab: GuildTab, settings: GuildSettings, draft: GuildSettin
             if (draft.panicMode) t("Lockdown") else null,
         ).joinToString(" · ")
         GuildTab.Files -> listOfNotNull(
-            limits?.let { t("Chat {0} MB", it.filesMb) },
+            limits?.let { t("Chat {0} MB", mbText(it.filesKb)) },
             (draft.retention.ifBlank { null } ?: settings.limits.retentionCap?.toString())?.let { t("messages kept {0} days", it) } ?: t("messages kept forever"),
         ).joinToString(" · ")
         GuildTab.Moderation -> listOfNotNull(

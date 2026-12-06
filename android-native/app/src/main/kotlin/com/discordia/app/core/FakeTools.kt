@@ -41,7 +41,6 @@ internal class FakeTools(
     private val hosts: (String) -> List<EventHost>,
     private val openTextChannel: () -> Pair<String, String>?,
 ) {
-    private val limits = HashMap<String, MutableStateFlow<FileLimits?>>()
     private val events = HashMap<String, MutableList<EventRow>>()
     private val forms = HashMap<String, EventForm>()
     private val eventFlows = HashMap<String, MutableStateFlow<EventList>>()
@@ -58,7 +57,6 @@ internal class FakeTools(
 
     /** Members came or went, someone's presence changed, or another channel opened. */
     fun publish() {
-        for ((guild, flow) in limits) flow.value = limitsOf(guild)
         for ((guild, flow) in eventFlows) flow.value = eventListOf(guild)
         for ((key, flow) in commandFlows) {
             val (guild, bot) = key.split('|')
@@ -67,24 +65,9 @@ internal class FakeTools(
         for ((channel, flow) in noteFlows) flow.value = notes.value.filter { it.first == channel }.map { it.second }
     }
 
-    fun fileLimits(guildId: String): StateFlow<FileLimits?> = limits.getOrPut(guildId) { MutableStateFlow(limitsOf(guildId)) }.asStateFlow()
+    private val limits = MutableStateFlow<FileLimits?>(FileLimits(10_000, 2_097, 2_097, 7))
 
-    private val chosen = HashMap<String, FileLimits>()
-
-    private fun limitsOf(guildId: String): FileLimits =
-        (chosen[guildId] ?: FileLimits(10_000, 2_097, 2_097, 7, 10_000, 10_000, 10_000, 365, false)).copy(canEdit = operator())
-
-    fun setFileLimits(guildId: String, filesKb: Long, avatarsKb: Long, stickersKb: Long, days: Int): Result<Unit> {
-        val held = limitsOf(guildId)
-        if (filesKb !in 1..held.maxFilesKb || avatarsKb !in 1..held.maxAvatarsKb || stickersKb !in 1..held.maxStickersKb || days !in 1..held.maxDays) {
-            return Result.failure(
-                CoreError("This server allows at most ${held.maxFilesKb} KB per file, ${held.maxAvatarsKb} KB per avatar, ${held.maxStickersKb} KB per sticker and ${held.maxDays} days."),
-            )
-        }
-        chosen[guildId] = held.copy(filesKb = filesKb, avatarsKb = avatarsKb, stickersKb = stickersKb, days = days)
-        publish()
-        return Result.success(Unit)
-    }
+    fun fileLimits(): StateFlow<FileLimits?> = limits.asStateFlow()
 
     fun guildEvents(guildId: String): StateFlow<EventList> = eventFlows.getOrPut(guildId) { MutableStateFlow(eventListOf(guildId)) }.asStateFlow()
 

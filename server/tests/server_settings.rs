@@ -10,8 +10,7 @@ use std::time::Duration;
 use discordia_bot::{Bot, BotIdentity};
 use discordia_server::livekit::LiveKitConfig;
 use discordia_server::protocol::{
-    ClientMessage, FilePolicy, GuildCreation, Id, ServerInfo, ServerMessage, ServerSettings,
-    ServerSettingsView,
+    ClientMessage, GuildCreation, Id, ServerInfo, ServerMessage, ServerSettings, ServerSettingsView,
 };
 use discordia_server::server_settings::LaunchSettings;
 
@@ -149,15 +148,6 @@ async fn only_an_operator_changes_them_and_every_member_hears() {
     assert!(refused.contains("operator"), "{refused}");
 
     let lobby = lobby[0];
-    let over = error_after(
-        &mut operator,
-        ClientMessage::SetGuildFilePolicy {
-            guild_id: lobby,
-            policy: FilePolicy::default(),
-        },
-    )
-    .await;
-    assert!(over.contains("server allows"), "{over}");
     let longer = error_after(
         &mut operator,
         ClientMessage::SetGuildRetention {

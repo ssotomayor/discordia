@@ -1866,7 +1866,7 @@ pub(crate) fn sticker_shelf(s: &AppState) -> StickerShelf {
             guild_id: None,
             stickers: Vec::new(),
             can_manage: false,
-            max_bytes: crate::protocol::FilePolicy::default().max_sticker_bytes,
+            max_bytes: s.file_policy().max_sticker_bytes,
         };
     };
     StickerShelf {
@@ -1885,7 +1885,7 @@ pub(crate) fn sticker_shelf(s: &AppState) -> StickerShelf {
             })
             .unwrap_or_default(),
         can_manage: s.can(gid, crate::protocol::Permission::ManageEmojis),
-        max_bytes: s.file_policy(gid).max_sticker_bytes,
+        max_bytes: s.file_policy().max_sticker_bytes,
     }
 }
 
@@ -2683,7 +2683,7 @@ mod tests {
         assert_eq!(shelf.stickers[0].media, "media:cd.webp");
         assert_eq!(
             shelf.max_bytes,
-            crate::protocol::FilePolicy::default().max_sticker_bytes
+            crate::protocol::ServerLimits::default().max_sticker_bytes
         );
     }
 

@@ -124,7 +124,6 @@ fun WorkspaceScreen(
 
     val agents: AgentsViewModel = viewModel(factory = AppViewModel.Factory)
     val serverSettings: ServerSettingsViewModel = viewModel(factory = AppViewModel.Factory)
-    val guildSettings: GuildSettingsViewModel = viewModel(factory = AppViewModel.Factory)
     val calls: VoiceViewModel = viewModel(factory = AppViewModel.Factory)
     val channels by core.channels.collectAsStateWithLifecycle()
     val myVoice by core.myVoice.collectAsStateWithLifecycle()
@@ -236,12 +235,6 @@ fun WorkspaceScreen(
                                 onBack = { tab = MobileTab.Channels.ordinal },
                                 place = guild?.name,
                                 onMembers = { tab = MobileTab.Members.ordinal },
-                                onFiles = guild?.let { owner ->
-                                    {
-                                        guildSettings.open(owner.id, GuildTab.Files)
-                                        workspace.show(Overlay.Settings(owner.id, GuildTab.Files))
-                                    }
-                                },
                             ),
                             modifier = pageModifier,
                         ) {

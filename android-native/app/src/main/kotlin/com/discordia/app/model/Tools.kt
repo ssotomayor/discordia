@@ -19,18 +19,13 @@ data class SearchQuery(
 @Immutable
 data class SearchResults(val rows: List<MessageRow>, val offset: Int, val hasNewer: Boolean, val hasOlder: Boolean)
 
-/** A guild's file limits in KB and days, with this server's ceilings; [canEdit] is Manage Guild. */
+/** This server's file limits in KB and days: the operator's, the same in every guild. */
 @Immutable
 data class FileLimits(
     val filesKb: Long,
     val avatarsKb: Long,
     val stickersKb: Long,
     val days: Int,
-    val maxFilesKb: Long,
-    val maxAvatarsKb: Long,
-    val maxStickersKb: Long,
-    val maxDays: Int,
-    val canEdit: Boolean,
 )
 
 /** One answer: [percent] fills the bar; [voters] are names joined, empty on an anonymous poll. */

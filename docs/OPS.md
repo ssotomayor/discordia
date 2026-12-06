@@ -125,8 +125,8 @@ then `import f.json` on the target. Fresh ids, pubkeys preserved.
 
 | Setting | Default | Where |
 |---|---|---|
-| File size | 2 MB | Chat → Attach file → Save file limits (Manage guild); 1–2000 KB |
-| File lifetime | 7 days | Same controls; 1–365 days, applied to new uploads |
+| File size | 10 MB | Server Settings → Storage and limits (operator only); the same in every guild |
+| File lifetime | 7 days | Same place; 1–365 days, applied to new uploads |
 | Total media storage | 2 GiB | `DISCORDIA_MEDIA_MAX_BYTES`; shared by files, pictures and sounds |
 
 Expired files cannot be downloaded; the message retains its name and size. The

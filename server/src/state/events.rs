@@ -62,7 +62,7 @@ impl AppState {
                 let cover = match draft.cover {
                     None => None,
                     Some(cover) => {
-                        let policy = self.file_policy(guild_id).await?;
+                        let policy = self.file_policy();
                         let limit = (policy.max_avatar_bytes as usize)
                             .min(crate::protocol::MAX_GUILD_UPLOAD_BYTES);
                         Some(

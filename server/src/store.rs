@@ -216,7 +216,6 @@ impl Store {
 
     async fn init_schema(&self) -> Result<()> {
         let ddl = [
-            "CREATE TABLE IF NOT EXISTS guild_file_policies (guild_id TEXT PRIMARY KEY, policy TEXT NOT NULL)",
             "CREATE TABLE IF NOT EXISTS server_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
             "CREATE TABLE IF NOT EXISTS server_agents (pubkey TEXT PRIMARY KEY, spec TEXT NOT NULL, secret TEXT NOT NULL, api_key TEXT NOT NULL, version INTEGER NOT NULL)",
             "CREATE TABLE IF NOT EXISTS app_rules (pubkey TEXT PRIMARY KEY, rule TEXT NOT NULL)",
@@ -683,7 +682,6 @@ impl Store {
             "roles",
             "guild_emojis",
             "guild_stickers",
-            "guild_file_policies",
             "guild_sounds",
             "bans",
             "invites",
@@ -1581,26 +1579,6 @@ impl Store {
             .execute(&self.pool)
             .await?;
         Ok(result.rows_affected() > 0)
-    }
-
-    pub async fn file_policy(&self, guild_id: Id) -> Result<crate::protocol::FilePolicy> {
-        let row = sqlx::query("SELECT policy FROM guild_file_policies WHERE guild_id = ?")
-            .bind(guild_id.to_string())
-            .fetch_optional(&self.pool)
-            .await?;
-        Ok(row
-            .and_then(|r| serde_json::from_str(&r.get::<String, _>(0)).ok())
-            .unwrap_or_default())
-    }
-
-    pub async fn set_file_policy(
-        &self,
-        guild_id: Id,
-        policy: &crate::protocol::FilePolicy,
-    ) -> Result<()> {
-        sqlx::query("INSERT INTO guild_file_policies(guild_id, policy) VALUES (?, ?) ON CONFLICT(guild_id) DO UPDATE SET policy = excluded.policy")
-            .bind(guild_id.to_string()).bind(serde_json::to_string(policy).expect("policy serializes")).execute(&self.pool).await?;
-        Ok(())
     }
 
     pub async fn default_guild(&self) -> Result<Option<Id>> {

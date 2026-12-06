@@ -3,8 +3,6 @@ package com.discordia.app.ui.chat
 import androidx.compose.foundation.layout.Arrangement
 import com.discordia.app.ui.tools.ToolPanel
 import com.discordia.app.ui.components.TouchTarget
-import com.discordia.app.ui.components.SectionLabel
-import com.discordia.app.ui.components.RowChevron
 import com.discordia.app.ui.components.IconAction
 import com.discordia.app.ui.components.GroupedRow
 import com.discordia.app.ui.components.BottomSheet
@@ -25,7 +23,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -66,7 +63,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.i18n.t
 import com.discordia.app.model.ChatWindow
-import com.discordia.app.model.FileLimits
 import com.discordia.app.model.UnicodeEmoji
 import com.discordia.app.nav.BackEntry
 import com.discordia.app.nav.BackPriority
@@ -83,7 +79,6 @@ import com.discordia.app.ui.tools.GuildEventsButton
 import com.discordia.app.ui.tools.ResultActions
 import com.discordia.app.ui.tools.ToolsViewModel
 import com.discordia.app.ui.voice.VoiceViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Where a conversation's header leads: back to the list it came from, and what belongs to its place. */
 class ChatNav(
@@ -95,8 +90,6 @@ class ChatNav(
     /** A DM's other person: their picture, and their profile on a tap. */
     val peerAvatar: String? = null,
     val onPeer: (() -> Unit)? = null,
-    /** The guild's Files & retention page, for whoever may set its limits. */
-    val onFiles: (() -> Unit)? = null,
 )
 
 /** `ChatView` on a phone: header, history, who is typing, composer; the long-press menu over all of it. */
@@ -139,10 +132,7 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, nav: ChatNav, mo
     val selection by core.selection.collectAsStateWithLifecycle()
     val members by core.members.collectAsStateWithLifecycle()
     val guildId = selection.guildId.takeIf { !window.isDm }
-    val noLimits = remember { MutableStateFlow<FileLimits?>(null) }
-    val limits by remember(guildId) { guildId?.let(core::fileLimits) ?: noLimits }.collectAsStateWithLifecycle()
     val toolsShown = !window.isDm && window.stickers
-    if (toolsShown) LaunchedEffect(window.channelId) { core.openChatTools(window.channelId) }
     val toolPanel = tools.panel?.takeIf { toolsShown && tools.panelChannel == window.channelId }
     BackEntry(BackPriority.OVERLAY, enabled = toolPanel != null) { tools.closePanel() }
     val customEmoji = remember(window.customEmoji) { window.customEmoji.mapTo(HashSet()) { it.shortcode } }
@@ -307,12 +297,6 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, nav: ChatNav, mo
                     onSaved = {
                         sheet = false
                         tools.openBookmarks()
-                    },
-                    onFiles = nav.onFiles?.takeIf { limits?.canEdit == true }?.let { open ->
-                        {
-                            sheet = false
-                            open()
-                        }
                     },
                     onClose = { sheet = false },
                 )
@@ -596,7 +580,7 @@ private fun RowScope.DmTitle(window: ChatWindow, nav: ChatNav) {
 
 /** The channel's ⋮: what the header no longer has room for. */
 @Composable
-private fun ChatSheet(window: ChatWindow, onPins: (() -> Unit)?, onSaved: () -> Unit, onFiles: (() -> Unit)?, onClose: () -> Unit) {
+private fun ChatSheet(window: ChatWindow, onPins: (() -> Unit)?, onSaved: () -> Unit, onClose: () -> Unit) {
     val colors = Ember.colors
     BottomSheet(onDismiss = onClose) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -617,17 +601,6 @@ private fun ChatSheet(window: ChatWindow, onPins: (() -> Unit)?, onSaved: () -> 
         Column(Modifier.padding(start = 6.dp, end = 6.dp, bottom = 6.dp)) {
             if (onPins != null) GroupedRow(t("Pinned messages"), icon = DxIcons.Pin, minHeight = 60.dp, onClick = onPins)
             GroupedRow(t("Saved messages"), icon = DxIcons.Bookmark, subtitle = t("Yours, from any channel"), minHeight = 60.dp, onClick = onSaved)
-            if (onFiles != null) {
-                Box(Modifier.padding(horizontal = 14.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(colors.edge))
-                SectionLabel(t("Guild settings"), Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 2.dp))
-                GroupedRow(
-                    t("Files & retention"),
-                    icon = DxIcons.Folder,
-                    subtitle = t("Upload sizes, how long things are kept"),
-                    minHeight = 60.dp,
-                    onClick = onFiles,
-                ) { RowChevron() }
-            }
         }
     }
 }

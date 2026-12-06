@@ -23,9 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -33,7 +31,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.discordia.app.i18n.LocalI18n
 import com.discordia.app.i18n.t
 import com.discordia.app.model.GuildSettings
 import com.discordia.app.model.GuildSettingsDraft
@@ -47,45 +44,31 @@ import com.discordia.app.ui.components.SectionLabel
 import com.discordia.app.ui.components.TouchTarget
 
 /**
- * Files & retention: upload sizes in megabytes over the stored kilobytes, and both keep-for times.
- * The limits go by their own call and retention with the draft; the one save bar sends both.
+ * Files & retention: the server's upload sizes and file expiry, which only its operator sets, then this
+ * guild's message retention, which goes with the draft.
  */
 @Composable
 internal fun FilesPage(vm: GuildSettingsViewModel, settings: GuildSettings, draft: GuildSettingsDraft, info: TabInfo, onBack: () -> Unit) {
-    val colors = Ember.colors
     val limits = vm.fileLimits
-    val form = vm.limitsForm
-    val editable = vm.canEditLimits
     val megabytes = t("MB")
     val days = t("days")
     SectionPage(info.title, onBack, subtitle = info.blurb, bottom = { DraftSaveBar(vm) }) {
-        if (limits != null && form != null) {
+        if (limits != null) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionLabel(t("Largest upload"))
                 GroupedList(dividerInset = 47.dp) {
-                    ValueRow(DxIcons.Image, t("Chat files & photos"), form.filesMb, megabytes, decimal = true, editable = editable) { vm.editLimits(form.copy(filesMb = it)) }
-                    ValueRow(DxIcons.User, t("Avatars & banners"), form.avatarsMb, megabytes, decimal = true, editable = editable) { vm.editLimits(form.copy(avatarsMb = it)) }
-                    ValueRow(DxIcons.Smile, t("Emojis & stickers"), form.stickersMb, megabytes, decimal = true, editable = editable) { vm.editLimits(form.copy(stickersMb = it)) }
+                    ValueRow(DxIcons.Image, t("Chat files & photos"), mbText(limits.filesKb), megabytes, editable = false) {}
+                    ValueRow(DxIcons.User, t("Avatars & banners"), mbText(limits.avatarsKb), megabytes, editable = false) {}
+                    ValueRow(DxIcons.Smile, t("Emojis & stickers"), mbText(limits.stickersKb), megabytes, editable = false) {}
                 }
-                if (editable) {
-                    Text(
-                        t("This server allows at most {0} MB for files, {1} MB for avatars, {2} MB for stickers and {3} days.", *ceilingArguments(limits)),
-                        color = if (vm.limitsInvalid) colors.danger else colors.textDim,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        modifier = if (vm.limitsInvalid) Modifier.semantics { liveRegion = LiveRegionMode.Assertive } else Modifier,
-                    )
-                }
-                vm.limitsFailure?.let {
-                    PageNote(LocalI18n.current.message(it), Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, color = colors.danger)
-                }
+                PageNote(t("Set by this server's operator, the same in every guild."))
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionLabel(t("Keep for"))
             GroupedList(dividerInset = 47.dp) {
-                if (limits != null && form != null) {
-                    ValueRow(DxIcons.Paperclip, t("Files"), form.days, days, editable = editable) { vm.editLimits(form.copy(days = it.take(5))) }
+                if (limits != null) {
+                    ValueRow(DxIcons.Paperclip, t("Files"), limits.days.toString(), days, editable = false) {}
                 }
                 ValueRow(
                     DxIcons.Chat,

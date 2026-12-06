@@ -1,6 +1,6 @@
 //! The chat tools' search, pinned list and file limits, as `ChatTools` sends them.
 
-use crate::protocol::{ClientMessage, FilePolicy, Id, Message, MessageSearch, ServerLimits};
+use crate::protocol::{ClientMessage, Id, Message, MessageSearch};
 use crate::state::AppState;
 
 /// A page of results; a full one means there may be an older page.
@@ -81,44 +81,6 @@ pub(crate) fn results(s: &AppState, channel: Id, request: Id) -> Option<Vec<Mess
         .map(|(_, _, m)| m.clone())
 }
 
-/// The file-limits form's Save: each value within what this server allows.
-pub(crate) fn file_policy(
-    files_kb: Option<u64>,
-    avatars_kb: Option<u64>,
-    stickers_kb: Option<u64>,
-    days: Option<u32>,
-    limits: &ServerLimits,
-) -> Result<FilePolicy, String> {
-    let max_upload_kb = limits.max_upload_bytes / 1000;
-    let max_avatar_kb = limits.max_avatar_bytes / 1000;
-    let max_sticker_kb = limits.max_sticker_bytes / 1000;
-    let max_days = limits.max_file_retention_days;
-    match (files_kb, avatars_kb, stickers_kb, days) {
-        (Some(f_kb), Some(a_kb), Some(s_kb), Some(d))
-            if (1..=max_upload_kb).contains(&f_kb)
-                && (1..=max_avatar_kb).contains(&a_kb)
-                && (1..=max_sticker_kb).contains(&s_kb)
-                && (1..=max_days).contains(&d) =>
-        {
-            Ok(FilePolicy {
-                max_bytes: f_kb * 1000,
-                retention_days: d,
-                max_avatar_bytes: a_kb * 1000,
-                max_sticker_bytes: s_kb * 1000,
-            })
-        }
-        _ => Err(crate::i18n::text(
-            "This server allows at most {0} KB for files, {1} KB for avatars, {2} KB for stickers and {3} days.",
-            &[
-                max_upload_kb.to_string(),
-                max_avatar_kb.to_string(),
-                max_sticker_kb.to_string(),
-                max_days.to_string(),
-            ],
-        )),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,14 +110,5 @@ mod tests {
             "The end date must follow the start date."
         );
         assert_eq!(date_ms("soon", false).unwrap_err(), "Invalid date");
-    }
-
-    #[test]
-    fn limits_hold_each_value_to_the_server() {
-        let limits = ServerLimits::default();
-        let ok = file_policy(Some(1), Some(1), Some(1), Some(1), &limits).unwrap();
-        assert_eq!((ok.max_bytes, ok.retention_days), (1000, 1));
-        assert!(file_policy(Some(0), Some(1), Some(1), Some(1), &limits).is_err());
-        assert!(file_policy(None, Some(1), Some(1), Some(1), &limits).is_err());
     }
 }

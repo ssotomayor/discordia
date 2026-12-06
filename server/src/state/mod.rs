@@ -796,14 +796,9 @@ impl AppState {
             .collect()
     }
 
-    /// The guild's file policy under the server's ceilings: what every upload is held to.
-    pub async fn file_policy(&self, guild_id: Id) -> Result<crate::protocol::FilePolicy, String> {
-        let policy = self
-            .store
-            .file_policy(guild_id)
-            .await
-            .map_err(|e| e.to_string())?;
-        Ok(crate::server_settings::limits(self).file_policy(policy))
+    /// What every upload is held to, in every guild.
+    pub fn file_policy(&self) -> crate::protocol::FilePolicy {
+        crate::server_settings::limits(self).file_policy()
     }
 
     pub fn deliver(&self, to: Vec<String>, msg: ServerMessage) {
@@ -2972,7 +2967,7 @@ impl AppState {
     ) -> Result<Guild, String> {
         let _write = self.durable_writes.lock().await;
         self.require_permission(guild_id, by_pubkey, Permission::ManageGuild)?;
-        let policy = self.file_policy(guild_id).await?;
+        let policy = self.file_policy();
         let limit = (policy.max_avatar_bytes as usize).min(crate::protocol::MAX_GUILD_UPLOAD_BYTES);
         let icon_image = icon_image
             .map(|i| self.image_reference_with_limit(by_pubkey, &i, limit))
@@ -3547,15 +3542,16 @@ impl AppState {
             reply_to,
         } = input;
         let author = self.attributed_author(channel_id, author);
-        let guild_id = self
+        if !self
             .channels
             .get(&channel_id)
-            .filter(|c| matches!(c.kind, crate::protocol::ChannelKind::Text))
-            .map(|c| c.guild_id)
-            .ok_or("can't post to this channel")?;
+            .is_some_and(|c| matches!(c.kind, crate::protocol::ChannelKind::Text))
+        {
+            return Err("can't post to this channel".into());
+        }
         let (image, image_metadata) = match image {
             Some(img) => {
-                let policy = self.file_policy(guild_id).await?;
+                let policy = self.file_policy();
                 let limit =
                     (policy.max_bytes as usize).min(crate::protocol::MAX_GUILD_UPLOAD_BYTES);
                 let error = || {
@@ -3758,12 +3754,10 @@ impl AppState {
         if pending.author.pubkey != by_pubkey {
             return Err("image upload belongs to another sender".into());
         }
-        let guild_id = self
-            .channels
-            .get(&pending.channel_id)
-            .map(|channel| channel.guild_id)
-            .ok_or("can't post to this channel")?;
-        let policy = self.file_policy(guild_id).await?;
+        if !self.channels.contains_key(&pending.channel_id) {
+            return Err("can't post to this channel".into());
+        }
+        let policy = self.file_policy();
         let limit = (policy.max_bytes as usize).min(crate::protocol::MAX_GUILD_UPLOAD_BYTES);
         if image.len() > limit.div_ceil(3) * 4 + 128 {
             return Err(format!(
