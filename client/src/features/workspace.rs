@@ -828,7 +828,7 @@ pub fn WorkspaceView(
             if edit_mode() {
                 div { class: "fixed bottom-3 right-3 z-40",
                     button {
-                        class: "dxf-cta rounded-lg px-3 py-1.5 text-[10px] uppercase tracking-wider",
+                        class: "dxf-cta dxf-btn-sm",
                         onclick: move |_| edit_mode.set(false),
                         {crate::i18n::text("Done rearranging", &[])}
                     }
@@ -1058,12 +1058,12 @@ fn StopHostingDialog(on_answer: EventHandler<bool>) -> Element {
                 }
                 div { class: "px-4 py-3 border-t border-[var(--border)] flex items-center justify-end gap-2",
                     button {
-                        class: "px-3 py-1 rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] transition-colors",
+                        class: "dxf-btn-quiet",
                         onclick: cancel,
                         {crate::i18n::text("Keep hosting", &[])}
                     }
                     button {
-                        class: "px-3 py-1 rounded text-[11px] uppercase tracking-wider text-[var(--danger)] border border-[var(--border)] hover:border-[var(--danger)] transition-colors",
+                        class: "dxf-btn-danger",
                         onclick: confirm,
                         {crate::i18n::text("Stop the server", &[])}
                     }

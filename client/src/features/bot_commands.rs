@@ -306,12 +306,12 @@ pub fn CommandView(form: CommandForm) -> Element {
             }
             div { class: "shrink-0 px-[18px] pt-3 pb-4 border-t border-[var(--border)] flex items-center gap-2",
                 button {
-                    class: "min-h-12 px-4 rounded-[13px] text-sm text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-white/[0.04]",
+                    class: "dxf-btn-quiet dxf-btn-lg",
                     onclick: back,
                     {crate::i18n::text("Cancel", &[])}
                 }
                 button {
-                    class: if blocked { "flex-1 min-h-12 px-3 rounded-[13px] flex items-center justify-center gap-2 text-[14.5px] font-semibold cursor-default [&>span>svg]:w-[18px] [&>span>svg]:h-[18px]" } else { "dxf-cta flex-1 min-h-12 px-3 rounded-[13px] flex items-center justify-center gap-2 text-[14.5px] font-semibold [&>span>svg]:w-[18px] [&>span>svg]:h-[18px]" },
+                    class: if blocked { "flex-1 min-h-11 px-5 rounded-xl flex items-center justify-center gap-2 text-[15px] font-semibold cursor-default [&>span>svg]:w-[18px] [&>span>svg]:h-[18px]" } else { "dxf-cta dxf-btn-lg flex-1 [&>span>svg]:w-[18px] [&>span>svg]:h-[18px]" },
                     style: if blocked { "background: var(--bg2); color: var(--text-dim);" } else { "" },
                     disabled: !runnable,
                     aria_disabled: if blocked { "true" } else { "false" },

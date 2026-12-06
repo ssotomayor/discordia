@@ -474,12 +474,12 @@ pub fn SwitchHost(on_go: EventHandler<Switch>) -> Element {
                 }
                 div { class: "px-4 py-3 border-t border-[var(--border)] flex items-center justify-end gap-2",
                     button {
-                        class: "px-3 py-1 rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] transition-colors",
+                        class: "dxf-btn-quiet",
                         onclick: cancel,
                         {crate::i18n::text("Stay", &[])}
                     }
                     button {
-                        class: "px-3 py-1 rounded text-[11px] uppercase tracking-wider text-[var(--warn)] border border-[var(--border)] hover:border-[var(--danger)] transition-colors",
+                        class: "dxf-cta",
                         onclick: go,
                         {crate::i18n::text("Switch", &[])}
                     }
@@ -573,12 +573,12 @@ pub fn AddServerDialog() -> Element {
                 }
                 div { class: "px-4 py-3 border-t border-[var(--border)] flex items-center justify-end gap-2",
                     button {
-                        class: "px-3 py-1 rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] transition-colors",
+                        class: "dxf-btn-quiet",
                         onclick: move |_| close(),
                         {crate::i18n::text("Cancel", &[])}
                     }
                     button {
-                        class: "px-3 py-1 rounded text-[11px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors disabled:opacity-50",
+                        class: "dxf-cta",
                         disabled: busy() || draft().trim().is_empty(),
                         onclick: move |_| submit(),
                         if busy() { {crate::i18n::text("Looking up…", &[])} } else { {crate::i18n::text("Add", &[])} }

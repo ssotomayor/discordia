@@ -2405,11 +2405,11 @@ fn ScreenShareDialog(result: crate::local_share::SourceList) -> Element {
                     span { class: "text-xs text-[var(--text-muted)] flex-1 truncate",
                         if let Some(source) = selected_source { "{source.title}" } else { {crate::i18n::text("Select a screen or window", &[])} }
                     }
-                    button { class: "px-3 py-2 rounded border border-[var(--border)] text-[var(--text-muted)] text-sm",
+                    button { class: "dxf-btn-quiet",
                         onclick: close, {crate::i18n::text("Cancel", &[])}
                     }
                     button {
-                        class: "px-3 py-2 rounded border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] text-sm disabled:opacity-40",
+                        class: "dxf-cta",
                         disabled: !can_share,
                         onclick: move |_| {
                             if let Some(chosen) = target() {

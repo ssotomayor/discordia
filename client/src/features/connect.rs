@@ -480,7 +480,7 @@ pub fn ConnectForm(
 
                 div { class: "mt-auto pt-2",
                     button {
-                        class: "dxf-cta w-full py-3.5 rounded-xl transition-all disabled:cursor-not-allowed text-[15px]",
+                        class: "dxf-cta dxf-btn-lg w-full",
                         r#type: "submit",
                         disabled,
                         {match mode() {
@@ -641,7 +641,7 @@ fn RendezvousList() -> Element {
                         }
                         button {
                             r#type: "button",
-                            class: "px-3 py-1.5 rounded-[10px] text-[12.5px] font-medium text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed",
+                            class: "dxf-cta",
                             disabled: addable.is_none(),
                             onclick: move |_| commit(),
                             {crate::i18n::text("Add", &[])}
@@ -748,7 +748,7 @@ pub(crate) fn BlobServerField() -> Element {
                 if let Some(url) = removable {
                     button {
                         r#type: "button",
-                        class: "text-[10px] uppercase tracking-wider text-[var(--text-dim)] border border-[var(--border)] rounded px-2 py-1 hover:text-[var(--danger)] transition-colors",
+                        class: "dxf-btn-quiet dxf-btn-sm",
                         title: crate::i18n::text("Remove this server from the list", &[]),
                         onclick: move |_| {
                             let mut next = settings.read().clone();
@@ -760,7 +760,7 @@ pub(crate) fn BlobServerField() -> Element {
                 }
                 button {
                     r#type: "button",
-                    class: "text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] rounded px-2 py-1 hover:border-[var(--accent)] transition-colors",
+                    class: "dxf-btn-quiet dxf-btn-sm",
                     onclick: move |_| { adding.toggle(); note.set(None); },
                     if adding() { {crate::i18n::text("Cancel", &[])} } else { {crate::i18n::text("+ Add", &[])} }
                 }
@@ -783,7 +783,7 @@ pub(crate) fn BlobServerField() -> Element {
                     }
                     button {
                         r#type: "button",
-                        class: "text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] rounded px-2 hover:border-[var(--accent)] transition-colors",
+                        class: "dxf-cta dxf-btn-sm",
                         onclick: move |_| add(),
                         {crate::i18n::text("Save", &[])}
                     }
@@ -964,7 +964,7 @@ pub fn IdentityCard(
                 if editing() {
                     button {
                         r#type: "button",
-                        class: "text-[10px] text-[var(--accent)] hover:text-[var(--accent-strong)] uppercase tracking-wider border border-[var(--edge)] rounded-md px-2.5 py-1 transition-colors",
+                        class: "dxf-cta dxf-btn-sm",
                         onclick: move |_| {
                             let n = draft().trim().to_string();
                             if !n.is_empty() {

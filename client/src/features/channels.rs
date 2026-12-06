@@ -605,7 +605,7 @@ fn CreateChannelForm(guild_id: Id, on_done: EventHandler<()>) -> Element {
                 }
                 button {
                     r#type: "submit",
-                    class: "rounded px-2 py-0.5 text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors",
+                    class: "dxf-cta dxf-btn-sm",
                     {crate::i18n::text("Add", &[])}
                 }
             }
@@ -856,7 +856,7 @@ fn ChannelMenuPopover(
                                 }
                                 button {
                                     r#type: "submit",
-                                    class: "rounded px-2 py-1 text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors",
+                                    class: "dxf-cta dxf-btn-sm",
                                     {crate::i18n::text("Save", &[])}
                                 }
                             }
@@ -875,7 +875,7 @@ fn ChannelMenuPopover(
                             }
                             div { class: "flex gap-1 px-1 pb-0.5",
                                 button {
-                                    class: "flex-1 px-2 py-1 rounded text-xs uppercase tracking-wider text-[var(--danger)] border border-[var(--danger)]/40 hover:bg-[var(--danger)]/10 transition-colors",
+                                    class: "dxf-btn-danger dxf-btn-sm flex-1",
                                     onclick: move |_| {
                                         gw.send(ClientMessage::DeleteChannel { channel_id: cid });
                                         on_close.call(());
@@ -883,7 +883,7 @@ fn ChannelMenuPopover(
                                     {crate::i18n::text("Delete", &[])}
                                 }
                                 button {
-                                    class: "flex-1 px-2 py-1 rounded text-xs uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--text-muted)] transition-colors",
+                                    class: "dxf-btn-quiet dxf-btn-sm flex-1",
                                     onclick: move |_| on_close.call(()),
                                     {crate::i18n::text("Cancel", &[])}
                                 }

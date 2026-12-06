@@ -148,7 +148,7 @@ pub(super) fn ChatTools(channel_id: Id) -> Element {
                                 label { class: "flex items-center gap-1.5 cursor-pointer",
                                     input { r#type: "checkbox", style: "accent-color: var(--accent);", checked: pins(), onchange: move |e| pins.set(e.checked()) }
                                     {crate::i18n::text("Pinned", &[])} }
-                                button { r#type: "submit", class: "dxf-cta ml-auto rounded-lg px-3 py-1 text-xs", {crate::i18n::text("Search", &[])} }
+                                button { r#type: "submit", class: "dxf-cta dxf-btn-sm ml-auto", {crate::i18n::text("Search", &[])} }
                             }
                         }
                     }
@@ -298,7 +298,7 @@ pub(super) fn StickerPicker(
                                 Err(message) => error.set(Some(message)),
                                 }
                             }); }, {crate::i18n::text("Image…", &[])} }
-                            button { r#type: "button", class: "dxf-cta shrink-0 rounded-lg px-3 py-1 text-xs disabled:opacity-50",
+                            button { r#type: "button", class: "dxf-cta dxf-btn-sm shrink-0",
                                 disabled: sticker_image().is_none() || sticker_name().trim().is_empty(),
                                 onclick: { let g = gateway.clone(); move |_| {
                                     if let Some(image) = sticker_image() {
@@ -431,7 +431,7 @@ fn FileLimits(guild_id: Id, policy: FilePolicy, limits: crate::protocol::ServerL
             }
             div { class: "flex items-center gap-2 mt-0.5",
                 if let Some(error) = error() { span { class: "text-[var(--danger)] text-xs", {crate::i18n::message(&(error).to_string())} } }
-                button { r#type: "submit", class: "dxf-cta ml-auto rounded-lg px-3 py-1 text-xs", {crate::i18n::text("Save", &[])} }
+                button { r#type: "submit", class: "dxf-cta dxf-btn-sm ml-auto", {crate::i18n::text("Save", &[])} }
             }
         }
     }

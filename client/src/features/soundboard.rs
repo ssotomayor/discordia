@@ -564,7 +564,7 @@ pub fn SoundSettings(guild_id: Id) -> Element {
                     }
                     div { class: "flex items-center gap-2 py-1",
                         button {
-                            class: "rounded px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors disabled:opacity-40",
+                            class: "dxf-cta dxf-btn-sm",
                             disabled: adding() || !names_ok || queued > room,
                             onclick: submit_all,
                             if adding() {
@@ -635,7 +635,7 @@ pub fn SoundSettings(guild_id: Id) -> Element {
                                     oninput: move |ev| rename_draft.set(ev.value()),
                                 }
                                 button {
-                                    class: "text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] rounded px-2 py-0.5 hover:border-[var(--accent)] transition-colors",
+                                    class: "dxf-cta dxf-btn-sm",
                                     onclick: move |_| {
                                         if sound_admin::rename(&gw_ren, &kept_sound, &rename_draft()) {
                                             renaming.set(None);

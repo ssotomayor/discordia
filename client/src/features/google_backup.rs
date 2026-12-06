@@ -7,8 +7,7 @@ use crate::identity::{Identity, IdentitySource};
 use crate::identity_backup::{self, Summary};
 
 const INPUT: &str = "w-full bg-transparent border border-[var(--edge)] rounded-lg px-3 py-2 text-sm text-[var(--text)] focus:outline-none focus:border-[var(--accent)] transition-colors";
-const SMALL_BUTTON: &str = "text-[10px] uppercase tracking-wider border border-[var(--edge)] rounded-md px-2.5 py-1 transition-colors disabled:opacity-30 disabled:cursor-not-allowed";
-const PRIMARY_BUTTON: &str = "dxf-cta w-full py-2.5 rounded-xl text-sm transition-all disabled:opacity-30 disabled:cursor-not-allowed";
+const PRIMARY_BUTTON: &str = "dxf-cta dxf-btn-lg w-full";
 
 fn waiting_text() -> String {
     crate::i18n::text("Finish signing in with Google in your browser…", &[])
@@ -138,7 +137,7 @@ pub fn GoogleBackup(identity: Identity) -> Element {
                         div { class: "flex justify-end gap-2 pt-1",
                             button {
                                 r#type: "button",
-                                class: "{SMALL_BUTTON} text-[var(--text-muted)] hover:text-[var(--text)]",
+                                class: "dxf-btn-quiet dxf-btn-sm",
                                 onclick: move |_| {
                                     password.set(String::new());
                                     confirm.set(String::new());
@@ -148,7 +147,7 @@ pub fn GoogleBackup(identity: Identity) -> Element {
                             }
                             button {
                                 r#type: "button",
-                                class: "{SMALL_BUTTON} text-[var(--accent)] hover:text-[var(--accent-strong)]",
+                                class: "dxf-cta dxf-btn-sm",
                                 disabled: !ready,
                                 onclick: move |_| {
                                     let chosen = protect().then(|| Zeroizing::new(password()));
@@ -177,7 +176,7 @@ pub fn GoogleBackup(identity: Identity) -> Element {
                         }
                         button {
                             r#type: "button",
-                            class: "{SMALL_BUTTON} text-[var(--text-muted)] hover:text-[var(--text)]",
+                            class: "dxf-btn-quiet dxf-btn-sm",
                             onclick: move |_| {
                                 if let Some(running) = task.take() {
                                     running.cancel();
@@ -198,7 +197,7 @@ pub fn GoogleBackup(identity: Identity) -> Element {
                         p { class: "flex-1 text-[10px] text-[var(--danger)]", {crate::i18n::message(&e)} }
                         button {
                             r#type: "button",
-                            class: "{SMALL_BUTTON} text-[var(--accent)] hover:text-[var(--accent-strong)]",
+                            class: "dxf-cta dxf-btn-sm",
                             onclick: move |_| phase.set(Backup::Form),
                             {crate::i18n::text("Try again", &[])}
                         }

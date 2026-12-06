@@ -86,7 +86,7 @@ pub fn AppearancePanel(mut open: Signal<bool>, at: Option<(f64, f64)>) -> Elemen
                     }
                 }
             }
-            button { class: "text-xs text-[var(--accent)] mb-4",
+            button { class: "dxf-btn-quiet dxf-btn-sm mb-4",
                 onclick: move |_| update(&|s| { s.text_size_percent = 100; s.emoji_size_percent = 100; s.reaction_size_percent = 100; }),
                 {crate::i18n::text("Reset sizes", &[])}
             }
@@ -199,7 +199,7 @@ pub fn AppearancePanel(mut open: Signal<bool>, at: Option<(f64, f64)>) -> Elemen
             }
             div { class: "flex items-center gap-2 mb-3",
                 label {
-                    class: "px-3 py-1 rounded text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors cursor-pointer",
+                    class: "dxf-btn-quiet dxf-btn-sm",
                     {crate::i18n::text("Choose image", &[])}
                     input {
                         r#type: "file",
@@ -275,7 +275,7 @@ pub fn AppearancePanel(mut open: Signal<bool>, at: Option<(f64, f64)>) -> Elemen
 
             div { class: "mt-3 flex justify-end",
                 button {
-                    class: "px-3 py-1.5 rounded-lg text-xs uppercase tracking-wider text-[var(--accent)] border border-[var(--edge)] hover:border-[var(--accent)] transition-colors",
+                    class: "dxf-cta",
                     onclick: move |_| open.set(false),
                     {crate::i18n::text("Done", &[])}
                 }

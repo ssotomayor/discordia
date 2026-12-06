@@ -3,7 +3,6 @@ use dioxus::prelude::*;
 use crate::nostr::service::{NostrCmd, NostrTx};
 use crate::state::{DmStanding, use_app_state};
 
-const ACTION: &str = "flex-1 py-1 rounded-md border text-[11px] font-semibold transition-colors";
 
 /// Conversations from keys we share nothing with (#311). Opening one marks it
 /// read but accepts nothing; replying, or Accept, does.
@@ -76,19 +75,19 @@ pub fn RequestList(#[props(default)] on_open: Option<EventHandler<()>>) -> Eleme
                         }
                         div { class: "mt-2 flex gap-1.5",
                             button {
-                                class: "{ACTION} border-[var(--accent)] text-[var(--accent)]",
+                                class: "dxf-cta dxf-btn-sm flex-1",
                                 title: crate::i18n::text("Move this conversation to your messages.", &[]),
                                 onclick: move |_| state.write().accept_dm(&accept),
                                 {crate::i18n::text("Accept", &[])}
                             }
                             button {
-                                class: "{ACTION} border-[var(--border-strong)] text-[var(--text-muted)] hover:text-[var(--text)]",
+                                class: "dxf-btn-quiet dxf-btn-sm flex-1",
                                 title: crate::i18n::text("Hide this request on this machine.", &[]),
                                 onclick: move |_| state.write().ignore_dm(&ignore),
                                 {crate::i18n::text("Ignore", &[])}
                             }
                             button {
-                                class: "{ACTION} border-[var(--danger)] text-[var(--danger)]",
+                                class: "dxf-btn-danger dxf-btn-sm flex-1",
                                 title: crate::i18n::text("Mute this key in your public Nostr mute list. Its messages are dropped.", &[]),
                                 onclick: move |_| nostr.send(NostrCmd::SetMute { peer: block.clone(), mute: true }),
                                 {crate::i18n::text("Block", &[])}

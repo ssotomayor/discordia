@@ -237,7 +237,7 @@ fn TierEditor(draft: Signal<Leveling>, guild_id: Id) -> Element {
             }
             if !full {
                 button {
-                    class: "mt-1.5 rounded px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors",
+                    class: "dxf-btn-quiet dxf-btn-sm mt-1.5",
                     onclick: move |_| {
                         let next = crate::guild_settings_form::next_tier(&draft.read().tiers);
                         draft.write().tiers.push(next);

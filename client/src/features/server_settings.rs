@@ -325,13 +325,13 @@ fn SettingsForm(section: Section, view: ServerSettingsView) -> Element {
                     div { class: "flex gap-2 justify-end",
                         button {
                             r#type: "button",
-                            class: "rounded px-2.5 py-1 text-[11px] text-[var(--text-dim)] border border-[var(--border)]",
+                            class: "dxf-btn-quiet",
                             onclick: move |_| confirm.set(None),
                             {crate::i18n::text("Cancel", &[])}
                         }
                         button {
                             r#type: "button",
-                            class: "rounded px-2.5 py-1 text-[11px] text-[var(--danger)] border border-[var(--danger)]",
+                            class: "dxf-btn-danger",
                             onclick: {
                                 let mut submit = submit.clone();
                                 move |_| submit(true)
@@ -348,7 +348,7 @@ fn SettingsForm(section: Section, view: ServerSettingsView) -> Element {
                     }
                     button {
                         r#type: "submit",
-                        class: "dxf-cta ml-auto rounded-lg px-3 py-1 text-xs",
+                        class: "dxf-cta ml-auto",
                         disabled: !dirty || confirm().is_some(),
                         {crate::i18n::text("Save", &[])}
                     }

@@ -413,7 +413,7 @@ fn MemberMenuPopover(
                             }
                             div { class: "flex gap-1 px-1 pb-0.5",
                                 button {
-                                    class: "flex-1 px-2 py-1 rounded text-xs uppercase tracking-wider text-[var(--danger)] border border-[var(--danger)]/40 hover:bg-[var(--danger)]/10 transition-colors",
+                                    class: "dxf-btn-danger dxf-btn-sm flex-1",
                                     onclick: move |_| {
                                         let msg = match action {
                                             ModAction::Kick => ClientMessage::KickMember { guild_id: gid, user_pubkey: pk.clone() },
@@ -425,7 +425,7 @@ fn MemberMenuPopover(
                                     "{verb}"
                                 }
                                 button {
-                                    class: "flex-1 px-2 py-1 rounded text-xs uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--text-muted)] transition-colors",
+                                    class: "dxf-btn-quiet dxf-btn-sm flex-1",
                                     onclick: move |_| on_close.call(()),
                                     {crate::i18n::text("Cancel", &[])}
                                 }
@@ -497,7 +497,7 @@ fn XpAdjust(guild_id: Id, pubkey: String, on_close: EventHandler<()>) -> Element
         }
         div { class: "flex gap-1 px-1 pb-0.5",
             button {
-                class: "flex-1 px-2 py-1 rounded text-xs uppercase tracking-wider text-[var(--accent)] border border-[var(--accent)]/40 hover:bg-[var(--accent-soft)] transition-colors disabled:opacity-40",
+                class: "dxf-cta dxf-btn-sm flex-1",
                 disabled: delta.is_none(),
                 onclick: move |_| {
                     if let Some(delta) = delta {
@@ -507,7 +507,7 @@ fn XpAdjust(guild_id: Id, pubkey: String, on_close: EventHandler<()>) -> Element
                 {crate::i18n::text("Add", &[])}
             }
             button {
-                class: "flex-1 px-2 py-1 rounded text-xs uppercase tracking-wider text-[var(--accent)] border border-[var(--accent)]/40 hover:bg-[var(--accent-soft)] transition-colors disabled:opacity-40",
+                class: "dxf-cta dxf-btn-sm flex-1",
                 disabled: set_to.is_none(),
                 onclick: move |_| {
                     if let Some(xp) = set_to {
@@ -517,7 +517,7 @@ fn XpAdjust(guild_id: Id, pubkey: String, on_close: EventHandler<()>) -> Element
                 {crate::i18n::text("Set", &[])}
             }
             button {
-                class: "flex-1 px-2 py-1 rounded text-xs uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--text-muted)] transition-colors",
+                class: "dxf-btn-quiet dxf-btn-sm flex-1",
                 onclick: move |_| on_close.call(()),
                 {crate::i18n::text("Cancel", &[])}
             }

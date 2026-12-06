@@ -418,7 +418,7 @@ pub fn GuildsSidebar() -> Element {
                                         }
                                         div { class: "flex gap-1 px-1 pb-0.5",
                                             button {
-                                                class: "flex-1 px-2 py-1 rounded text-xs uppercase tracking-wider text-[var(--danger)] border border-[var(--danger)]/40 hover:bg-[var(--danger)]/10 transition-colors",
+                                                class: "dxf-btn-danger dxf-btn-sm flex-1",
                                                 onclick: {
                                                     let gw = gateway.clone();
                                                     move |_| {
@@ -429,7 +429,7 @@ pub fn GuildsSidebar() -> Element {
                                                 {crate::i18n::text("Delete", &[])}
                                             }
                                             button {
-                                                class: "flex-1 px-2 py-1 rounded text-xs uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--text-muted)] transition-colors",
+                                                class: "dxf-btn-quiet dxf-btn-sm flex-1",
                                                 onclick: move |_| menu.set(None),
                                                 {crate::i18n::text("Cancel", &[])}
                                             }
@@ -441,7 +441,7 @@ pub fn GuildsSidebar() -> Element {
                                         }
                                         div { class: "flex gap-1 px-1 pb-0.5",
                                             button {
-                                                class: "flex-1 px-2 py-1 rounded text-xs uppercase tracking-wider text-[var(--danger)] border border-[var(--danger)]/40 hover:bg-[var(--danger)]/10 transition-colors",
+                                                class: "dxf-btn-danger dxf-btn-sm flex-1",
                                                 onclick: {
                                                     let gw = gateway.clone();
                                                     move |_| {
@@ -452,7 +452,7 @@ pub fn GuildsSidebar() -> Element {
                                                 {crate::i18n::text("Leave", &[])}
                                             }
                                             button {
-                                                class: "flex-1 px-2 py-1 rounded text-xs uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--text-muted)] transition-colors",
+                                                class: "dxf-btn-quiet dxf-btn-sm flex-1",
                                                 onclick: move |_| menu.set(None),
                                                 {crate::i18n::text("Cancel", &[])}
                                             }
@@ -659,7 +659,7 @@ fn TransferPicker(guild_id: Id, on_done: EventHandler<()>) -> Element {
         if let Some((pk, name)) = chosen() {
             div { class: "flex gap-1 px-1 py-1 border-t border-[var(--border)] mt-1",
                 button {
-                    class: "flex-1 px-2 py-1 rounded text-xs uppercase tracking-wider text-[var(--warn)] border border-[var(--warn)]/40 hover:bg-[var(--warn)]/10 transition-colors",
+                    class: "dxf-btn-danger dxf-btn-sm flex-1",
                     onclick: {
                         let gw = gateway.clone();
                         move |_| {
@@ -673,7 +673,7 @@ fn TransferPicker(guild_id: Id, on_done: EventHandler<()>) -> Element {
                     {crate::i18n::text("Transfer to {0}", std::slice::from_ref(&(name)))}
                 }
                 button {
-                    class: "px-2 py-1 rounded text-xs uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--text-muted)] transition-colors",
+                    class: "dxf-btn-quiet dxf-btn-sm",
                     onclick: move |_| on_done.call(()),
                     {crate::i18n::text("Cancel", &[])}
                 }
@@ -735,12 +735,12 @@ pub fn RulesPromptDialog() -> Element {
                 }
                 div { class: "px-4 py-3 border-t border-[var(--border)] flex items-center justify-end gap-2",
                     button {
-                        class: "px-3 py-1 rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] transition-colors",
+                        class: "dxf-btn-quiet",
                         onclick: decline,
                         {crate::i18n::text("Cancel", &[])}
                     }
                     button {
-                        class: "px-3 py-1 rounded text-[11px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors",
+                        class: "dxf-cta",
                         onclick: accept,
                         {crate::i18n::text("Accept and join", &[])}
                     }

@@ -94,7 +94,7 @@ pub fn VoiceInviteCardRow(invite: VoiceInviteInfo) -> Element {
             } else {
                 button {
                     r#type: "button",
-                    class: "px-3 py-1.5 rounded-lg bg-[var(--accent)] text-black font-semibold text-xs hover:brightness-110 active:scale-[0.98] transition-all shrink-0",
+                    class: "dxf-cta dxf-btn-sm",
                     onclick: on_join,
                     {crate::i18n::text("Join voice channel", &[])}
                 }

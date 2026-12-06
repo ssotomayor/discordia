@@ -142,13 +142,13 @@ fn PollForm(channel_id: Id, on_close: EventHandler<()>) -> Element {
                 div { class: "px-4 py-3 border-t border-[var(--border)] flex items-center justify-end gap-2",
                     button {
                         r#type: "button",
-                        class: "px-3 py-1 rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] transition-colors",
+                        class: "dxf-btn-quiet",
                         onclick: move |_| on_close.call(()),
                         {crate::i18n::text("Cancel", &[])}
                     }
                     button {
                         r#type: "button",
-                        class: "px-3 py-1 rounded border border-[var(--accent)] text-[11px] text-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors",
+                        class: "dxf-cta",
                         onclick: submit,
                         {crate::i18n::text("Post poll", &[])}
                     }

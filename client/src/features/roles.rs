@@ -125,7 +125,7 @@ pub fn RolesEditor(guild_id: Id) -> Element {
                                                 "{role.name}"
                                             }
                                             button {
-                                                class: "text-[10px] uppercase tracking-wider text-[var(--danger)] border border-[var(--danger)]/40 rounded px-2 py-0.5 hover:bg-[var(--danger)]/10 transition-colors",
+                                                class: "dxf-btn-danger dxf-btn-sm",
                                                 onclick: move |e| {
                                                     e.stop_propagation();
                                                     role_admin::delete(&gw_del, guild_id, rid);
@@ -216,7 +216,7 @@ pub fn RolesEditor(guild_id: Id) -> Element {
                                 }
                             }
                             button {
-                                class: "w-full mt-1 rounded px-2 py-1.5 text-[11px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors",
+                                class: "dxf-cta w-full mt-1",
                                 onclick: move |_| submit(),
                                 if editing().is_some() { {crate::i18n::text("Save role", &[])} } else { {crate::i18n::text("Create role", &[])} }
                             }

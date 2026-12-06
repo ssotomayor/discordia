@@ -900,13 +900,13 @@ fn InstanceCard(instance: ActivityInstance) -> Element {
             }
             if !full {
                 button {
-                    class: "rounded px-2 py-0.5 text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors",
+                    class: "dxf-cta dxf-btn-sm",
                     onclick: move |_| request_join(id, ActivityRole::Player),
                     {crate::i18n::text("Join", &[])}
                 }
             }
             button {
-                class: "rounded px-2 py-0.5 text-[10px] uppercase tracking-wider text-[var(--text-muted)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors",
+                class: "dxf-btn-quiet dxf-btn-sm",
                 onclick: move |_| request_join(id, ActivityRole::Spectator),
                 {crate::i18n::text("Watch", &[])}
             }
@@ -1083,20 +1083,20 @@ fn OpenActivityRow(
             }
             if let Some(role) = mine {
                 button {
-                    class: "shrink-0 rounded px-2 py-0.5 text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors",
+                    class: "dxf-btn-quiet dxf-btn-sm shrink-0",
                     onclick: move |_| pick(role),
                     {crate::i18n::text("Open", &[])}
                 }
             } else {
                 if !full {
                     button {
-                        class: "shrink-0 rounded px-2 py-0.5 text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors",
+                        class: "dxf-cta dxf-btn-sm shrink-0",
                         onclick: move |_| pick(ActivityRole::Player),
                         {crate::i18n::text("Join", &[])}
                     }
                 }
                 button {
-                    class: "shrink-0 rounded px-2 py-0.5 text-[10px] uppercase tracking-wider text-[var(--text-muted)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors",
+                    class: "dxf-btn-quiet dxf-btn-sm shrink-0",
                     onclick: move |_| pick(ActivityRole::Spectator),
                     {crate::i18n::text("Watch", &[])}
                 }
@@ -1167,12 +1167,12 @@ fn ConsentPanel(
             }
             div { class: "flex gap-2",
                 button {
-                    class: "flex-1 rounded px-2 py-1.5 text-[11px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors",
+                    class: "dxf-cta flex-1",
                     onclick: move |_| on_approve.call(()),
                     if joining { {crate::i18n::text("Join", &[])} } else { {crate::i18n::text("Launch", &[])} }
                 }
                 button {
-                    class: "rounded px-3 py-1.5 text-[11px] uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--text-muted)] transition-colors",
+                    class: "dxf-btn-quiet",
                     onclick: move |_| on_cancel.call(()),
                     {crate::i18n::text("Cancel", &[])}
                 }

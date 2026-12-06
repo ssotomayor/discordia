@@ -102,13 +102,13 @@ pub fn InviteDialog(guild_id: Id, on_close: EventHandler<()>) -> Element {
                 }
                 div { class: "px-4 py-3 border-t border-[var(--border)] flex items-center justify-end gap-2",
                     button {
-                        class: "px-3 py-1 rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] transition-colors",
+                        class: "dxf-btn-quiet",
                         onclick: move |_| on_close.call(()),
                         {crate::i18n::text("Close", &[])}
                     }
                     if let Some(message) = message {
                         button {
-                            class: "px-3 py-1 rounded text-[11px] uppercase tracking-wider text-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors",
+                            class: "dxf-cta",
                             title: crate::i18n::text("Copies both steps as one message to send", &[]),
                             onclick: move |_| copy("message", &message),
                             if copied() == Some("message") { {crate::i18n::text("Copied", &[])} } else { {crate::i18n::text("Copy invite message", &[])} }
