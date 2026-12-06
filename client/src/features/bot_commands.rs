@@ -11,7 +11,7 @@ use crate::protocol::{BotCommand, ClientMessage, CommandOption, Id, OptionKind};
 use crate::state::{CommandForm, use_app_state, use_gateway};
 
 const SECTION: &str = "font-mono text-[10.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]";
-const FIELD: &str = "w-full h-12 px-3 rounded-[13px] bg-[var(--panel-solid)] border border-[var(--border)] focus:border-[var(--accent)] text-sm text-[var(--text)] outline-none transition-colors";
+const FIELD: &str = "w-full h-10 px-3 rounded-[13px] bg-[var(--panel-solid)] border border-[var(--border)] focus:border-[var(--accent)] text-sm text-[var(--text)] outline-none transition-colors";
 /// How long a row says a command was sent before it reads as itself again.
 const SENT_FOR: std::time::Duration = std::time::Duration::from_secs(2);
 
@@ -43,6 +43,7 @@ pub fn BotCommandsSection(bot_pubkey: String) -> Element {
     let mut state = use_app_state();
     let gateway = use_gateway();
     let sent = use_context::<CommandSent>();
+    let mut filter = use_signal(String::new);
 
     let s = state.read();
     let Some(guild_id) = s.selected_guild else {
@@ -66,6 +67,12 @@ pub fn BotCommandsSection(bot_pubkey: String) -> Element {
         .unwrap_or_default();
     let just_sent = sent.0.read().clone();
     let count = commands.len();
+    let filterable = count > FILTER_FROM;
+    let needle = filter.read().trim().to_lowercase();
+    let commands: Vec<BotCommand> = commands
+        .into_iter()
+        .filter(|c| !filterable || needle.is_empty() || command_matches(c, &needle))
+        .collect();
 
     rsx! {
         div { class: "mt-4 flex flex-col gap-2",
@@ -78,6 +85,22 @@ pub fn BotCommandsSection(bot_pubkey: String) -> Element {
                     {notice(icons::CLOUD_OFF, "var(--text-dim)", crate::i18n::text("{0} is offline. Its commands come back when it does.", std::slice::from_ref(&bot_name)))}
                 } else if channel.is_none() {
                     {notice(icons::INFO, "var(--warn)", crate::i18n::text("Open a text channel to use them. Commands run in the channel you have open.", &[]))}
+                }
+                if filterable {
+                    label { class: "flex items-center gap-2 h-10 px-3 border-b border-[var(--border)] text-[var(--text-dim)]",
+                        span { class: "flex w-4 h-4 shrink-0 [&>svg]:w-full [&>svg]:h-full", dangerous_inner_html: icons::SEARCH }
+                        input {
+                            class: "flex-1 min-w-0 h-full bg-transparent outline-none text-[13px] text-[var(--text)] placeholder:text-[var(--text-dim)]",
+                            placeholder: crate::i18n::text("Find a command", &[]),
+                            value: "{filter}",
+                            oninput: move |e| filter.set(e.value()),
+                        }
+                    }
+                }
+                // Half a sixth row shows when there are more, so the list reads as scrollable.
+                div { class: "max-h-[18rem] overflow-y-auto overscroll-contain",
+                if commands.is_empty() {
+                    div { class: "px-3.5 py-3 text-xs text-[var(--text-dim)]", {crate::i18n::text("No command matches", &[])} }
                 }
                 for (i, cmd) in commands.into_iter().enumerate() {
                     {
@@ -140,9 +163,19 @@ pub fn BotCommandsSection(bot_pubkey: String) -> Element {
                         }
                     }
                 }
+                }
             }
         }
     }
+}
+
+/// A bot with more commands than this gets a box to find one.
+const FILTER_FROM: usize = 6;
+
+fn command_matches(c: &BotCommand, needle: &str) -> bool {
+    c.label.to_lowercase().contains(needle)
+        || c.id.to_lowercase().contains(needle)
+        || c.description.to_lowercase().contains(needle)
 }
 
 /// The channel commands run in, as a chip; offline and no-channel are chips of their own.
@@ -406,23 +439,31 @@ fn field(
             }
         },
         OptionKind::Integer { min, max } => stepper(id, &opt.label, min, max, current, values),
-        // Drawn by us, not the webview: WebKit's own select left its text off centre.
-        OptionKind::Choice { choices } => rsx! {
-            div { class: "relative",
-                select {
-                    class: "{FIELD} appearance-none py-0 pr-10 leading-normal cursor-pointer",
-                    value: "{current}",
-                    onchange: move |e| { values.write().insert(id.clone(), e.value()); },
-                    if !opt.required {
-                        option { value: "", "—" }
-                    }
-                    for c in choices.iter() {
-                        option { key: "{c.value}", value: "{c.value}", selected: c.value == current, "{c.label}" }
+        // The select is invisible over a box we draw: WebKit pins a select's text to its top.
+        OptionKind::Choice { choices } => {
+            let shown = choices
+                .iter()
+                .find(|c| c.value == current)
+                .map_or_else(|| "—".to_string(), |c| c.label.clone());
+            rsx! {
+                div { class: "relative flex items-center gap-2 h-10 px-3 rounded-[13px] bg-[var(--panel-solid)] border border-[var(--border)] focus-within:border-[var(--accent)] transition-colors",
+                    span { class: "flex-1 min-w-0 truncate text-sm text-[var(--text)]", "{shown}" }
+                    span { class: "pointer-events-none flex w-4 h-4 shrink-0 rotate-90 text-[var(--text-muted)] [&>svg]:w-full [&>svg]:h-full", dangerous_inner_html: icons::CHEVRON_RIGHT }
+                    select {
+                        class: "absolute inset-0 w-full h-full opacity-0 cursor-pointer",
+                        aria_label: "{opt.label}",
+                        value: "{current}",
+                        onchange: move |e| { values.write().insert(id.clone(), e.value()); },
+                        if !opt.required {
+                            option { value: "", "—" }
+                        }
+                        for c in choices.iter() {
+                            option { key: "{c.value}", value: "{c.value}", selected: c.value == current, "{c.label}" }
+                        }
                     }
                 }
-                span { class: "pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 flex w-4 h-4 rotate-90 text-[var(--text-muted)] [&>svg]:w-full [&>svg]:h-full", dangerous_inner_html: icons::CHEVRON_RIGHT }
             }
-        },
+        }
         OptionKind::Members { max, .. } => {
             member_picker(id, max, picked, searches, picker_open, people, missing)
         }
@@ -445,7 +486,7 @@ fn stepper(
     };
     let (id_down, id_up, id_typed) = (id.clone(), id.clone(), id);
     let negative = min < 0;
-    const STEP: &str = "w-12 h-12 shrink-0 flex items-center justify-center rounded-[13px] border border-[var(--border)] text-[var(--text-muted)] enabled:hover:text-[var(--text)] enabled:hover:border-[var(--accent)] disabled:opacity-40 [&>svg]:w-5 [&>svg]:h-5";
+    const STEP: &str = "w-10 h-10 shrink-0 flex items-center justify-center rounded-[13px] border border-[var(--border)] text-[var(--text-muted)] enabled:hover:text-[var(--text)] enabled:hover:border-[var(--accent)] disabled:opacity-40 [&>svg]:w-5 [&>svg]:h-5";
     rsx! {
         div { class: "flex items-center gap-1.5",
             button {
@@ -456,7 +497,7 @@ fn stepper(
                 dangerous_inner_html: icons::MINUS,
             }
             input {
-                class: "flex-1 min-w-0 h-12 rounded-[13px] bg-[var(--panel-solid)] border border-[var(--border)] focus:border-[var(--accent)] text-center font-mono text-[15px] text-[var(--text)] placeholder:text-[var(--text-dim)] outline-none",
+                class: "flex-1 min-w-0 h-10 rounded-[13px] bg-[var(--panel-solid)] border border-[var(--border)] focus:border-[var(--accent)] text-center font-mono text-[15px] text-[var(--text)] placeholder:text-[var(--text-dim)] outline-none",
                 inputmode: "numeric",
                 placeholder: "—",
                 value: "{current}",
@@ -516,17 +557,17 @@ fn member_picker(
     rsx! {
         div { class: "flex flex-col gap-2",
             onclick: move |e| e.stop_propagation(),
-            div { class: "flex flex-wrap items-center gap-1.5 min-h-12 px-2 py-[5px] rounded-[13px] bg-[var(--panel-solid)] border {border} transition-colors",
+            div { class: "flex flex-wrap items-center gap-1.5 min-h-10 px-2 py-[3px] rounded-[13px] bg-[var(--panel-solid)] border {border} transition-colors",
                 for p in chips {
                     {
                         let id = id.clone();
                         let pk = p.pubkey.clone();
                         rsx! {
                             span { key: "{p.pubkey}", class: "flex items-center gap-1.5 p-[3px] rounded-[10px]", style: "background: var(--bg2);",
-                                super::profiles::Avatar { pubkey: p.pubkey.clone(), name: p.name.clone(), size: "w-[26px] h-[26px] rounded-lg", text: "text-[10px]" }
+                                super::profiles::Avatar { pubkey: p.pubkey.clone(), name: p.name.clone(), size: "w-6 h-6 rounded-md", text: "text-[10px]" }
                                 span { class: "text-[13px] text-[var(--text)]", "{p.name}" }
                                 button {
-                                    class: "w-7 h-7 flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-white/[0.06] [&>svg]:w-4 [&>svg]:h-4",
+                                    class: "w-6 h-6 flex items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-white/[0.06] [&>svg]:w-3.5 [&>svg]:h-3.5",
                                     aria_label: crate::i18n::text("Remove {0}", std::slice::from_ref(&p.name)),
                                     onclick: move |_| {
                                         let mut picked = picked;
@@ -543,7 +584,7 @@ fn member_picker(
                 label { class: "flex-1 min-w-[110px] flex items-center gap-1.5 pl-1 text-[var(--text-dim)]",
                     span { class: "flex w-[18px] h-[18px] shrink-0 [&>svg]:w-full [&>svg]:h-full", dangerous_inner_html: icons::SEARCH }
                     input {
-                        class: "flex-1 min-w-0 h-9 bg-transparent outline-none text-[13px] text-[var(--text)] placeholder:text-[var(--text-dim)] disabled:opacity-50",
+                        class: "flex-1 min-w-0 h-8 bg-transparent outline-none text-[13px] text-[var(--text)] placeholder:text-[var(--text-dim)] disabled:opacity-50",
                         placeholder: crate::i18n::text("Search by name or npub", &[]),
                         disabled: full,
                         value: "{needle}",

@@ -2631,6 +2631,8 @@
   "Tap again to sign out": ["Toca otra vez para cerrar sesión", "Toque de novo para sair da conta", "再点一次以退出登录", "もう一度タップしてサインアウト"],
   "Show all {0}": ["Mostrar los {0}", "Mostrar todos os {0}", "显示全部 {0} 个", "{0} 件すべて表示"],
   "Nobody by that name.": ["Nadie con ese nombre.", "Ninguém com esse nome.", "没有叫这个名字的人。", "その名前の人はいません。"],
+  "Find a command": ["Buscar un comando", "Encontrar um comando", "查找命令", "コマンドを探す"],
+  "No command matches": ["Ningún comando coincide", "Nenhum comando corresponde", "没有匹配的命令", "一致するコマンドはありません"],
   "Add people": ["Añadir personas", "Adicionar pessoas", "添加成员", "メンバーを追加"],
   "Close list": ["Cerrar lista", "Fechar lista", "关闭列表", "リストを閉じる"],
   "Back to {0}": ["Volver a {0}", "Voltar para {0}", "返回 {0}", "{0} に戻る"],
