@@ -320,6 +320,8 @@ pub fn ProfileCard(
 ) -> Element {
     let mut state = use_app_state();
     let nostr = use_context::<crate::nostr::service::NostrTx>();
+    crate::features::bot_commands::use_command_sent();
+    let command_form = use_memo(move || state.read().command_form.clone());
 
     let profile = use_memo(move || {
         let snapshot = state.read();
@@ -373,19 +375,31 @@ pub fn ProfileCard(
         _ => crate::i18n::text("Highest rank", &[]),
     };
     let copy_pubkey = pubkey.clone();
+    // A bot's command form takes the card's place; back returns to it (#629's design).
+    let form = command_form().filter(|f| !embedded && f.bot_pubkey == pubkey);
 
     rsx! {
         div {
             class: if embedded { "panel-hover w-full h-full min-w-0 flex flex-col bg-[var(--panel)] border border-[var(--border)] rounded-xl overflow-hidden" } else { "dxf-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/50" },
-            onclick: move |_| { if !embedded { state.write().profile_card = None; } },
+            onclick: move |_| {
+                if !embedded {
+                    let mut s = state.write();
+                    s.profile_card = None;
+                    s.command_form = None;
+                }
+            },
             if embedded {
                 div { class: "h-12 px-3.5 shrink-0 flex items-center border-b border-[var(--border)] font-semibold text-sm",
                     {crate::i18n::text("Profile", &[])}
                 }
             }
             div {
-                class: if embedded { "dxf-dm-profile dxf-no-drag w-full min-w-0 flex-1 min-h-0 overflow-y-auto bg-[var(--panel2)]" } else { "dxf-modal-in w-[22rem] bg-[var(--panel2)] border border-[var(--edge)] rounded-2xl shadow-2xl overflow-hidden" },
+                class: if embedded { "dxf-dm-profile dxf-no-drag w-full min-w-0 flex-1 min-h-0 overflow-y-auto bg-[var(--panel2)]" } else if form.is_some() { "dxf-modal-in w-[24rem] max-w-full max-h-[88vh] flex flex-col bg-[var(--panel2)] border border-[var(--edge)] rounded-2xl shadow-2xl overflow-hidden" } else { "dxf-modal-in w-[24rem] max-w-full bg-[var(--panel2)] border border-[var(--edge)] rounded-2xl shadow-2xl overflow-hidden" },
                 onclick: move |e| e.stop_propagation(),
+                for f in form.clone().into_iter() {
+                    crate::features::bot_commands::CommandView { key: "{f.bot_pubkey}/{f.command}", form: f }
+                }
+                if form.is_none() {
                 ProfileBanner { pubkey: pubkey.clone(), accent: accent.clone() }
                 div { class: "px-5 pb-5 -mt-10", style: "min-width: 0; overflow-wrap: anywhere;",
                     div { class: "inline-block rounded-2xl p-1", style: "background: var(--panel2);",
@@ -410,6 +424,8 @@ pub fn ProfileCard(
                     if let Some(cs) = custom_status {
                         div { class: "mt-1 text-sm text-[var(--text-muted)] italic", "{cs}" }
                     }
+                    // For a bot, what it does comes first.
+                    if !embedded { crate::features::bot_commands::BotCommandsSection { bot_pubkey: pubkey.clone() } }
                     ProfileActivity { pubkey: pubkey.clone() }
                     div { class: "mt-3 rounded-xl border border-[var(--edge)] p-3", style: "background: var(--bg2);",
                         div { class: "flex items-center justify-between mb-1.5",
@@ -487,7 +503,6 @@ pub fn ProfileCard(
                             }
                         }
                     }
-                    if !embedded { crate::features::bot_commands::BotCommandsSection { bot_pubkey: pubkey.clone() } }
                     if !is_self {
                         button {
                             class: "mt-4 w-full py-2 rounded-xl text-xs border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] transition-all",
@@ -511,6 +526,7 @@ pub fn ProfileCard(
                             {crate::i18n::text("Message", &[])}
                         } }
                     }
+                }
                 }
             }
         }

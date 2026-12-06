@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use dioxus::prelude::*;
 
+use super::icons;
 pub(crate) use crate::bot_command_form::{
     PICKER_ROWS, Person, build_args, first_choices, person_matches, selected_text_channel,
     shown_options,
@@ -9,15 +10,39 @@ pub(crate) use crate::bot_command_form::{
 use crate::protocol::{BotCommand, ClientMessage, CommandOption, Id, OptionKind};
 use crate::state::{CommandForm, use_app_state, use_gateway};
 
-const HEADING: &str = "text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]";
-const FIELD: &str = "w-full bg-[var(--panel-solid)] border border-[var(--border)] focus:border-[var(--accent)] rounded px-2 py-1 text-xs text-[var(--text)] outline-none transition-colors";
-/// The buttons on a bot's profile card. Hidden where the viewer lacks a
-/// command's permission; the server refuses it regardless (trap 5). One with
-/// fields opens `CommandDialog` instead of running.
+const SECTION: &str = "font-mono text-[10.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]";
+const FIELD: &str = "w-full min-h-12 px-3 rounded-[13px] bg-[var(--panel-solid)] border border-[var(--border)] focus:border-[var(--accent)] text-sm text-[var(--text)] outline-none transition-colors";
+/// How long a row says a command was sent before it reads as itself again.
+const SENT_FOR: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// The command a row just sent, shared by the card's list and its form.
+#[derive(Clone, Copy)]
+pub struct CommandSent(pub Signal<Option<String>>);
+
+/// The card provides it, so a run from the form confirms on the list it returns to.
+pub fn use_command_sent() -> CommandSent {
+    use_context_provider(|| CommandSent(Signal::new(None)))
+}
+
+fn confirm_sent(sent: CommandSent, command: String) {
+    let CommandSent(mut signal) = sent;
+    signal.set(Some(command.clone()));
+    spawn(async move {
+        tokio::time::sleep(SENT_FOR).await;
+        if signal.peek().as_deref() == Some(command.as_str()) {
+            signal.set(None);
+        }
+    });
+}
+
+/// A bot's commands on its profile card, one row each with what it does. A press
+/// runs a command with no fields, or opens its form in the card. Hidden where the
+/// viewer lacks a command's permission; the server refuses it regardless (trap 5).
 #[component]
 pub fn BotCommandsSection(bot_pubkey: String) -> Element {
     let mut state = use_app_state();
     let gateway = use_gateway();
+    let sent = use_context::<CommandSent>();
 
     let s = state.read();
     let Some(guild_id) = s.selected_guild else {
@@ -32,31 +57,55 @@ pub fn BotCommandsSection(bot_pubkey: String) -> Element {
         return rsx! { Fragment {} };
     }
     let channel = selected_text_channel(&s, guild_id);
+    let bot_name = s.display_name(&bot_pubkey);
     drop(s);
     let usable = online && channel.is_some();
+    let channel_name = channel
+        .as_ref()
+        .map(|(_, name)| name.clone())
+        .unwrap_or_default();
+    let just_sent = sent.0.read().clone();
+    let count = commands.len();
 
     rsx! {
-        div { class: "mt-3",
-            div { class: "flex items-center justify-between mb-1.5",
-                span { class: HEADING, {crate::i18n::text("Commands", &[])} }
+        div { class: "mt-4 flex flex-col gap-2",
+            div { class: "flex items-center justify-between gap-2 flex-wrap",
+                span { class: SECTION, {crate::i18n::text("Commands · {0}", &[count.to_string()])} }
                 {where_it_runs(online, channel.as_ref().map(|(_, name)| name.as_str()))}
             }
-            div { class: "flex flex-wrap gap-1.5",
-                for cmd in commands {
+            div { class: "rounded-[14px] border border-[var(--border)] bg-[var(--panel-solid)] overflow-hidden",
+                if !online {
+                    {notice(icons::CLOUD_OFF, "var(--text-dim)", crate::i18n::text("{0} is offline. Its commands come back when it does.", std::slice::from_ref(&bot_name)))}
+                } else if channel.is_none() {
+                    {notice(icons::INFO, "var(--warn)", crate::i18n::text("Open a text channel to use them. Commands run in the channel you have open.", &[]))}
+                }
+                for (i, cmd) in commands.into_iter().enumerate() {
                     {
                         let channel_id = channel.as_ref().map(|(id, _)| *id);
                         let gateway = gateway.clone();
                         let bot_pubkey = bot_pubkey.clone();
+                        let opens_form = !cmd.options.is_empty();
+                        let done = just_sent.as_deref() == Some(cmd.id.as_str());
+                        let label = if opens_form {
+                            crate::i18n::text("{0}, opens options", std::slice::from_ref(&cmd.label))
+                        } else {
+                            crate::i18n::text("{0}, runs now in #{1}", &[cmd.label.clone(), channel_name.clone()])
+                        };
                         rsx! {
+                            Fragment { key: "{cmd.id}",
+                            if i > 0 { div { class: "h-px ml-3.5 bg-[var(--border)]" } }
                             button {
-                                key: "{cmd.id}",
-                                class: "px-2.5 py-1 rounded-lg text-xs border border-[var(--border)] text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors disabled:opacity-40",
+                                class: if done { "w-full flex items-center gap-3 min-h-[52px] pl-3.5 pr-2 py-2 text-left bg-[color-mix(in_srgb,var(--up)_8%,transparent)]" } else { "w-full flex items-center gap-3 min-h-[52px] pl-3.5 pr-2 py-2 text-left transition-colors enabled:hover:bg-white/[0.03] disabled:cursor-default" },
                                 disabled: !usable,
-                                title: "{cmd.description}",
+                                aria_label: "{label}",
                                 onclick: move |_| {
                                     let Some(channel_id) = channel_id else { return };
-                                    let mut s = state.write();
-                                    if cmd.options.is_empty() {
+                                    if opens_form {
+                                        state.write().command_form = Some(CommandForm {
+                                            bot_pubkey: bot_pubkey.clone(),
+                                            command: cmd.id.clone(),
+                                        });
+                                    } else {
                                         gateway.send(ClientMessage::InvokeCommand {
                                             guild_id,
                                             channel_id,
@@ -65,15 +114,28 @@ pub fn BotCommandsSection(bot_pubkey: String) -> Element {
                                             args: Vec::new(),
                                             parent: None,
                                         });
-                                    } else {
-                                        s.command_form = Some(CommandForm {
-                                            bot_pubkey: bot_pubkey.clone(),
-                                            command: cmd.id.clone(),
-                                        });
+                                        confirm_sent(sent, cmd.id.clone());
                                     }
-                                    s.profile_card = None;
                                 },
-                                if cmd.options.is_empty() { "{cmd.label}" } else { "{cmd.label} …" }
+                                div { class: "flex-1 min-w-0 flex flex-col gap-0.5",
+                                    span { class: "text-sm font-medium text-[var(--text)]", "{cmd.label}" }
+                                    if done {
+                                        span { class: "text-xs text-[var(--up)]", role: "status", {crate::i18n::text("Sent to #{0}", std::slice::from_ref(&channel_name))} }
+                                    } else if !cmd.description.is_empty() {
+                                        span { class: "text-xs text-[var(--text-dim)] truncate", "{cmd.description}" }
+                                    }
+                                }
+                                if opens_form {
+                                    span { class: "flex items-center gap-0.5 pl-1 font-mono text-[10.5px] text-[var(--text-dim)]",
+                                        if usable { "{cmd.options.len()}" }
+                                        span { class: "flex w-[22px] h-[22px] [&>svg]:w-full [&>svg]:h-full", style: if usable { "color: var(--text-muted);" } else { "color: var(--border);" }, dangerous_inner_html: icons::CHEVRON_RIGHT }
+                                    }
+                                } else if done {
+                                    span { class: "w-9 h-9 shrink-0 rounded-[11px] flex items-center justify-center [&>svg]:w-5 [&>svg]:h-5", style: "background: color-mix(in srgb, var(--up) 16%, transparent); color: var(--up);", dangerous_inner_html: icons::CHECK }
+                                } else {
+                                    span { class: "w-9 h-9 shrink-0 rounded-[11px] flex items-center justify-center [&>svg]:w-[18px] [&>svg]:h-[18px]", style: if usable { "background: var(--accent-soft); color: var(--accent);" } else { "background: var(--bg2); color: var(--border);" }, dangerous_inner_html: icons::PLAY }
+                                }
+                            }
                             }
                         }
                     }
@@ -83,32 +145,50 @@ pub fn BotCommandsSection(bot_pubkey: String) -> Element {
     }
 }
 
+/// The channel commands run in, as a chip; offline and no-channel are chips of their own.
 fn where_it_runs(online: bool, channel: Option<&str>) -> Element {
-    let text = match (channel, online) {
-        (_, false) => crate::i18n::text("offline", &[]),
-        (None, true) => crate::i18n::text("open a text channel to use them", &[]),
-        (Some(name), true) => crate::i18n::text("runs in #{0}", &[name.to_string()]),
-    };
-    rsx! { span { class: "text-[10px] text-[var(--text-dim)]", "{text}" } }
+    const CHIP: &str = "flex items-center gap-1.5 px-2 py-[3px] rounded-lg font-mono text-[11.5px]";
+    match (online, channel) {
+        (false, _) => rsx! {
+            span { class: "{CHIP} border border-[var(--border)] text-[var(--text-muted)]", style: "background: var(--bg2);",
+                span { class: "w-1.5 h-1.5 rounded-full", style: "background: var(--text-dim);" }
+                {crate::i18n::text("Offline", &[])}
+            }
+        },
+        (true, None) => rsx! {
+            span { class: "{CHIP} text-[var(--warn)]", style: "background: color-mix(in srgb, var(--warn) 12%, transparent);",
+                span { class: "flex w-3.5 h-3.5 [&>svg]:w-full [&>svg]:h-full", dangerous_inner_html: icons::HASH }
+                {crate::i18n::text("No channel", &[])}
+            }
+        },
+        (true, Some(name)) => rsx! {
+            span { class: "flex items-center gap-1.5 text-xs text-[var(--text-muted)]",
+                {crate::i18n::text("Runs in", &[])}
+                span { class: "{CHIP} border border-[var(--border)] text-[var(--text)]", style: "background: var(--bg2);",
+                    span { class: "w-1.5 h-1.5 rounded-full", style: "background: var(--up);" }
+                    "#{name}"
+                }
+            }
+        },
+    }
 }
 
-/// The open command form, if any. Mounted at the workspace root (trap 22);
-/// keyed in a one-element list so a second form starts empty (trap 6).
-#[component]
-pub fn CommandDialogHost() -> Element {
-    let state = use_app_state();
-    let form = state.read().command_form.clone();
+fn notice(icon: &'static str, tint: &'static str, text: String) -> Element {
     rsx! {
-        for f in form.into_iter() {
-            CommandDialog { key: "{f.bot_pubkey}/{f.command}", form: f }
+        div { class: "flex items-start gap-2.5 px-3.5 py-3 border-b border-[var(--border)] text-[13px] leading-snug text-[var(--text-muted)]",
+            span { class: "flex shrink-0 w-[18px] h-[18px] mt-px [&>svg]:w-full [&>svg]:h-full", style: "color: {tint};", dangerous_inner_html: icon }
+            span { class: "flex-1 min-w-0", "{text}" }
         }
     }
 }
 
+/// A command's form, in place of the profile card's body: back returns to the card.
+/// Keyed by the card in a one-element list, so a second form starts empty (trap 6).
 #[component]
-fn CommandDialog(form: CommandForm) -> Element {
+pub fn CommandView(form: CommandForm) -> Element {
     let mut state = use_app_state();
     let gateway = use_gateway();
+    let sent = use_context::<CommandSent>();
 
     let s = state.read();
     let guild_id = s.selected_guild;
@@ -128,8 +208,9 @@ fn CommandDialog(form: CommandForm) -> Element {
     let searches = use_signal(HashMap::<String, String>::new);
     let mut picker_open = use_signal(|| None::<String>);
     let mut form_error = use_signal(|| None::<String>);
+    let mut attempted = use_signal(|| false);
 
-    let close = move |_| state.write().command_form = None;
+    let back = move |_| state.write().command_form = None;
     let (Some(cmd), Some(guild_id)) = (cmd, guild_id) else {
         return rsx! { Fragment {} };
     };
@@ -137,78 +218,167 @@ fn CommandDialog(form: CommandForm) -> Element {
         .into_iter()
         .cloned()
         .collect();
+    let missing: Vec<String> = shown
+        .iter()
+        .filter(|o| o.required && is_empty(o, &values.read(), &picked.read()))
+        .map(|o| o.id.clone())
+        .collect();
+    let (required, optional): (Vec<CommandOption>, Vec<CommandOption>) =
+        shown.into_iter().partition(|o| o.required);
     let run_cmd = cmd.clone();
     let runnable = online && channel.is_some();
+    let blocked = !runnable || (attempted() && !missing.is_empty());
+    let channel_name = channel
+        .as_ref()
+        .map(|(_, name)| name.clone())
+        .unwrap_or_default();
+    let flagged = missing.clone();
+    let fields = move |list: Vec<CommandOption>| {
+        rsx! {
+            for opt in list {
+                {field_block(&opt, values, picked, searches, picker_open, &people, attempted() && flagged.contains(&opt.id))}
+            }
+        }
+    };
 
     rsx! {
-        div {
-            class: "dxf-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/50",
-            onclick: close,
-            div {
-                class: "dxf-modal-in w-[34rem] max-w-full max-h-[88vh] flex flex-col bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl",
-                onclick: move |e| {
-                    e.stop_propagation();
-                    picker_open.set(None);
-                },
-                div { class: "px-4 py-3 border-b border-[var(--border)] flex items-center gap-2",
-                    div { class: "flex-1 min-w-0",
-                        h3 { class: "text-sm font-medium text-[var(--accent)] truncate", "{cmd.label}" }
-                        div { class: "text-[11px] text-[var(--text-dim)] truncate", "{bot_name}" }
-                    }
-                    {where_it_runs(online, channel.as_ref().map(|(_, name)| name.as_str()))}
-                    button {
-                        class: "text-[var(--text-dim)] hover:text-[var(--text)] text-lg leading-none",
-                        onclick: close,
-                        "×"
-                    }
+        div { class: "flex flex-col min-h-0 h-full",
+            onclick: move |_| picker_open.set(None),
+            div { class: "flex items-center gap-1.5 pl-1.5 pr-3 py-2.5 border-b border-[var(--border)] shrink-0",
+                button {
+                    class: "w-11 h-11 shrink-0 flex items-center justify-center rounded-xl text-[var(--text)] hover:bg-white/[0.04] [&>svg]:w-[22px] [&>svg]:h-[22px]",
+                    aria_label: crate::i18n::text("Back to {0}", std::slice::from_ref(&bot_name)),
+                    onclick: back,
+                    dangerous_inner_html: icons::ARROW_LEFT,
                 }
-                div { class: "flex-1 overflow-y-auto p-4 flex flex-col gap-3",
+                div { class: "flex-1 min-w-0 flex flex-col",
+                    span { class: "dxf-display text-lg font-bold text-[var(--text)] truncate", "{cmd.label}" }
                     if !cmd.description.is_empty() {
-                        div { class: "text-xs text-[var(--text-muted)]", "{cmd.description}" }
-                    }
-                    for opt in shown {
-                        div { key: "{opt.id}", class: "flex flex-col gap-1",
-                            span { class: HEADING,
-                                if opt.required { "{opt.label}" } else { "{opt.label} " span { class: "normal-case font-normal", {crate::i18n::text("(optional)", &[])} } }
-                            }
-                            if !opt.description.is_empty() {
-                                span { class: "text-[11px] text-[var(--text-dim)]", "{opt.description}" }
-                            }
-                            {field(&opt, values, picked, searches, picker_open, &people)}
-                        }
-                    }
-                    if let Some(err) = form_error() {
-                        div { class: "text-xs text-[var(--danger)]", {crate::i18n::message(&err)} }
+                        span { class: "text-[12.5px] text-[var(--text-muted)] truncate", "{cmd.description}" }
                     }
                 }
-                div { class: "px-4 py-3 border-t border-[var(--border)] flex gap-2 justify-end",
-                    button {
-                        class: "px-3 py-1 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--text)]",
-                        onclick: close,
-                        {crate::i18n::text("Cancel", &[])}
-                    }
-                    button {
-                        class: "dxf-cta px-3 py-1 rounded-lg text-xs disabled:opacity-40",
-                        disabled: !runnable,
-                        onclick: move |_| {
-                            let Some((channel_id, _)) = channel.clone() else { return };
-                            match build_args(&run_cmd, &values.read(), &picked.read()) {
-                                Ok(args) => {
-                                    gateway.send(ClientMessage::InvokeCommand {
-                                        guild_id,
-                                        channel_id,
-                                        bot_pubkey: form.bot_pubkey.clone(),
-                                        command: run_cmd.id.clone(),
-                                        args,
-                                        parent: None,
-                                    });
-                                    state.write().command_form = None;
-                                }
-                                Err(e) => form_error.set(Some(e)),
+            }
+            div { class: "flex-1 min-h-0 overflow-y-auto px-[18px] pt-4 pb-[18px] flex flex-col gap-4",
+                if !required.is_empty() {
+                    {group_heading(crate::i18n::text("Required · {0}", &[required.len().to_string()]))}
+                    {fields(required)}
+                }
+                if !optional.is_empty() {
+                    {group_heading(crate::i18n::text("Optional · {0}", &[optional.len().to_string()]))}
+                    {fields(optional)}
+                }
+                if let Some(err) = form_error() {
+                    div { class: "text-xs text-[var(--danger)]", {crate::i18n::message(&err)} }
+                }
+            }
+            div { class: "shrink-0 px-[18px] pt-3 pb-4 border-t border-[var(--border)] flex items-center gap-2",
+                button {
+                    class: "min-h-12 px-4 rounded-[13px] text-sm text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-white/[0.04]",
+                    onclick: back,
+                    {crate::i18n::text("Cancel", &[])}
+                }
+                button {
+                    class: if blocked { "flex-1 min-h-12 px-3 rounded-[13px] flex items-center justify-center gap-2 text-[14.5px] font-semibold cursor-default [&>span>svg]:w-[18px] [&>span>svg]:h-[18px]" } else { "dxf-cta flex-1 min-h-12 px-3 rounded-[13px] flex items-center justify-center gap-2 text-[14.5px] font-semibold [&>span>svg]:w-[18px] [&>span>svg]:h-[18px]" },
+                    style: if blocked { "background: var(--bg2); color: var(--text-dim);" } else { "" },
+                    disabled: !runnable,
+                    aria_disabled: if blocked { "true" } else { "false" },
+                    onclick: move |_| {
+                        let Some((channel_id, _)) = channel.clone() else { return };
+                        if !missing.is_empty() {
+                            attempted.set(true);
+                            return;
+                        }
+                        match build_args(&run_cmd, &values.read(), &picked.read()) {
+                            Ok(args) => {
+                                gateway.send(ClientMessage::InvokeCommand {
+                                    guild_id,
+                                    channel_id,
+                                    bot_pubkey: form.bot_pubkey.clone(),
+                                    command: run_cmd.id.clone(),
+                                    args,
+                                    parent: None,
+                                });
+                                confirm_sent(sent, run_cmd.id.clone());
+                                state.write().command_form = None;
                             }
-                        },
-                        {crate::i18n::text("Run", &[])}
+                            Err(e) => form_error.set(Some(e)),
+                        }
+                    },
+                    span { class: "flex", dangerous_inner_html: icons::PLAY }
+                    if runnable { {crate::i18n::text("Run in #{0}", std::slice::from_ref(&channel_name))} } else { {crate::i18n::text("Run", &[])} }
+                }
+            }
+        }
+    }
+}
+
+fn is_empty(
+    opt: &CommandOption,
+    values: &HashMap<String, String>,
+    picked: &HashMap<String, Vec<String>>,
+) -> bool {
+    match opt.kind {
+        OptionKind::Members { .. } => picked.get(&opt.id).is_none_or(Vec::is_empty),
+        _ => values.get(&opt.id).is_none_or(|v| v.trim().is_empty()),
+    }
+}
+
+fn group_heading(text: String) -> Element {
+    rsx! {
+        div { class: "{SECTION} flex items-center gap-2.5",
+            "{text}"
+            span { class: "flex-1 h-px bg-[var(--border)]" }
+        }
+    }
+}
+
+/// How many people a members field takes, said next to its label.
+fn members_hint(min: u8, max: u8) -> String {
+    if min == max {
+        crate::i18n::text("pick {0}", &[max.to_string()])
+    } else if min <= 1 {
+        crate::i18n::text("up to {0}", &[max.to_string()])
+    } else {
+        crate::i18n::text("{0}–{1} people", &[min.to_string(), max.to_string()])
+    }
+}
+
+fn field_block(
+    opt: &CommandOption,
+    values: Signal<HashMap<String, String>>,
+    picked: Signal<HashMap<String, Vec<String>>>,
+    searches: Signal<HashMap<String, String>>,
+    picker_open: Signal<Option<String>>,
+    people: &[Person],
+    missing: bool,
+) -> Element {
+    let hint = match opt.kind {
+        OptionKind::Members { min, max } => Some(members_hint(min, max)),
+        OptionKind::Integer { min, max } => Some(format!("{min}–{max}")),
+        _ => None,
+    };
+    let error = match opt.kind {
+        OptionKind::Members { .. } => crate::i18n::text("Pick someone to run this", &[]),
+        _ => crate::i18n::text("Fill this in to run it", &[]),
+    };
+    rsx! {
+        div { key: "{opt.id}", class: "flex flex-col gap-2",
+            div { class: "flex flex-col gap-[3px]",
+                div { class: "flex items-baseline justify-between gap-2",
+                    span { class: "text-[13.5px] font-semibold text-[var(--text)]", "{opt.label}" }
+                    if let Some(hint) = hint {
+                        span { class: "font-mono text-[10.5px] text-[var(--text-dim)] whitespace-nowrap", "{hint}" }
                     }
+                }
+                if !opt.description.is_empty() {
+                    span { class: "text-[12.5px] leading-snug text-[var(--text-muted)]", "{opt.description}" }
+                }
+            }
+            {field(opt, values, picked, searches, picker_open, people, missing)}
+            if missing {
+                span { class: "flex items-center gap-1.5 text-xs text-[var(--danger)]",
+                    span { class: "flex w-[15px] h-[15px] [&>svg]:w-full [&>svg]:h-full", dangerous_inner_html: icons::ALERT }
+                    "{error}"
                 }
             }
         }
@@ -222,6 +392,7 @@ fn field(
     searches: Signal<HashMap<String, String>>,
     picker_open: Signal<Option<String>>,
     people: &[Person],
+    missing: bool,
 ) -> Element {
     let id = opt.id.clone();
     let current = values.read().get(&id).cloned().unwrap_or_default();
@@ -234,17 +405,7 @@ fn field(
                 oninput: move |e| { values.write().insert(id.clone(), e.value()); },
             }
         },
-        OptionKind::Integer { min, max } => rsx! {
-            input {
-                class: FIELD,
-                r#type: "number",
-                min: min,
-                max: max,
-                placeholder: "{min} – {max}",
-                value: "{current}",
-                oninput: move |e| { values.write().insert(id.clone(), e.value()); },
-            }
-        },
+        OptionKind::Integer { min, max } => stepper(id, &opt.label, min, max, current, values),
         OptionKind::Choice { choices } => rsx! {
             select {
                 class: FIELD,
@@ -259,20 +420,64 @@ fn field(
             }
         },
         OptionKind::Members { max, .. } => {
-            member_picker(id, max, picked, searches, picker_open, people)
+            member_picker(id, max, picked, searches, picker_open, people, missing)
         }
     }
 }
 
-/// Several people from one search box: chips for who is picked, and a list
-/// that narrows by name or key as you type.
+/// − and + around the number, which can still be typed; an empty field reads "—".
+fn stepper(
+    id: String,
+    label: &str,
+    min: i64,
+    max: i64,
+    current: String,
+    mut values: Signal<HashMap<String, String>>,
+) -> Element {
+    let now = current.trim().parse::<i64>().ok();
+    let next = move |delta: i64| match now {
+        Some(n) => (n + delta).clamp(min, max),
+        None => min,
+    };
+    let (id_down, id_up, id_typed) = (id.clone(), id.clone(), id);
+    const STEP: &str = "w-12 h-12 shrink-0 flex items-center justify-center rounded-[13px] border border-[var(--border)] text-[var(--text-muted)] enabled:hover:text-[var(--text)] enabled:hover:border-[var(--accent)] disabled:opacity-40 [&>svg]:w-5 [&>svg]:h-5";
+    rsx! {
+        div { class: "flex items-center gap-1.5",
+            button {
+                class: STEP,
+                aria_label: crate::i18n::text("Decrease {0}", &[label.to_string()]),
+                disabled: now.is_none_or(|n| n <= min),
+                onclick: move |_| { values.write().insert(id_down.clone(), next(-1).to_string()); },
+                dangerous_inner_html: icons::MINUS,
+            }
+            input {
+                class: "flex-1 min-w-0 h-12 rounded-[13px] bg-[var(--panel-solid)] border border-[var(--border)] focus:border-[var(--accent)] text-center font-mono text-[15px] text-[var(--text)] placeholder:text-[var(--text-dim)] outline-none",
+                inputmode: "numeric",
+                placeholder: "—",
+                value: "{current}",
+                oninput: move |e| { values.write().insert(id_typed.clone(), e.value()); },
+            }
+            button {
+                class: STEP,
+                aria_label: crate::i18n::text("Increase {0}", &[label.to_string()]),
+                disabled: now.is_some_and(|n| n >= max),
+                onclick: move |_| { values.write().insert(id_up.clone(), next(1).to_string()); },
+                dangerous_inner_html: icons::PLUS,
+            }
+        }
+    }
+}
+
+/// Picked people as chips in the field with a search beside them, and online
+/// members under it to add in one press; the same people list feeds both.
 fn member_picker(
     id: String,
     max: u8,
-    mut picked: Signal<HashMap<String, Vec<String>>>,
+    picked: Signal<HashMap<String, Vec<String>>>,
     mut searches: Signal<HashMap<String, String>>,
     mut picker_open: Signal<Option<String>>,
     people: &[Person],
+    missing: bool,
 ) -> Element {
     let chosen = picked.read().get(&id).cloned().unwrap_or_default();
     let needle = searches.read().get(&id).cloned().unwrap_or_default();
@@ -288,69 +493,84 @@ fn member_picker(
         .take(PICKER_ROWS)
         .cloned()
         .collect();
-    let id_input = id.clone();
-    let id_focus = id.clone();
-    let id_click = id.clone();
-    let id_enter = id.clone();
+    let suggestions: Vec<Person> = if full || open {
+        Vec::new()
+    } else {
+        people
+            .iter()
+            .filter(|p| p.online && !chosen.contains(&p.pubkey))
+            .take(SUGGESTED)
+            .cloned()
+            .collect()
+    };
+    let border = if missing {
+        "border-[var(--danger)]"
+    } else if open {
+        "border-[var(--accent)]"
+    } else {
+        "border-[var(--border)]"
+    };
     let first = matches.first().map(|p| p.pubkey.clone());
+    let (id_input, id_focus, id_click, id_enter) = (id.clone(), id.clone(), id.clone(), id.clone());
     rsx! {
-        div { class: "relative flex flex-col gap-1",
+        div { class: "flex flex-col gap-2",
             onclick: move |e| e.stop_propagation(),
-            if !chips.is_empty() {
-                div { class: "flex flex-wrap gap-1",
-                    for p in chips {
-                        {
-                            let id = id.clone();
-                            let pk = p.pubkey.clone();
-                            rsx! {
-                                span {
-                                    key: "{p.pubkey}",
-                                    class: "inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md text-xs border border-[var(--accent)] text-[var(--accent)] bg-[var(--accent-soft)]",
-                                    "{p.name}"
-                                    button {
-                                        class: "px-1 leading-none hover:text-[var(--text)]",
-                                        title: crate::i18n::text("Remove", &[]),
-                                        onclick: move |_| {
-                                            if let Some(list) = picked.write().get_mut(&id) {
-                                                list.retain(|k| k != &pk);
-                                            }
-                                        },
-                                        "×"
-                                    }
+            div { class: "flex flex-wrap items-center gap-1.5 min-h-12 px-2 py-[5px] rounded-[13px] bg-[var(--panel-solid)] border {border} transition-colors",
+                for p in chips {
+                    {
+                        let id = id.clone();
+                        let pk = p.pubkey.clone();
+                        rsx! {
+                            span { key: "{p.pubkey}", class: "flex items-center gap-1.5 p-[3px] rounded-[10px]", style: "background: var(--bg2);",
+                                super::profiles::Avatar { pubkey: p.pubkey.clone(), name: p.name.clone(), size: "w-[26px] h-[26px] rounded-lg", text: "text-[10px]" }
+                                span { class: "text-[13px] text-[var(--text)]", "{p.name}" }
+                                button {
+                                    class: "w-7 h-7 flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-white/[0.06] [&>svg]:w-4 [&>svg]:h-4",
+                                    aria_label: crate::i18n::text("Remove {0}", std::slice::from_ref(&p.name)),
+                                    onclick: move |_| {
+                                        let mut picked = picked;
+                                        if let Some(list) = picked.write().get_mut(&id) {
+                                            list.retain(|k| k != &pk);
+                                        }
+                                    },
+                                    dangerous_inner_html: icons::CLOSE,
                                 }
                             }
                         }
                     }
                 }
-            }
-            input {
-                class: FIELD,
-                placeholder: crate::i18n::text("Search by name or npub", &[]),
-                disabled: full,
-                value: "{needle}",
-                onfocus: move |_| picker_open.set(Some(id_focus.clone())),
-                // Focus stays here after a pick, so a click is how the list comes back.
-                onclick: move |_| picker_open.set(Some(id_click.clone())),
-                oninput: move |e| {
-                    searches.write().insert(id_input.clone(), e.value());
-                    picker_open.set(Some(id_input.clone()));
-                },
-                onkeydown: move |e| match e.key() {
-                    Key::Escape => picker_open.set(None),
-                    Key::Enter if open => {
-                        e.prevent_default();
-                        if let Some(pk) = first.clone() {
-                            pick_member(&id_enter, &pk, max, picked, searches, picker_open);
-                        }
+                label { class: "flex-1 min-w-[110px] flex items-center gap-1.5 pl-1 text-[var(--text-dim)]",
+                    span { class: "flex w-[18px] h-[18px] shrink-0 [&>svg]:w-full [&>svg]:h-full", dangerous_inner_html: icons::SEARCH }
+                    input {
+                        class: "flex-1 min-w-0 h-9 bg-transparent outline-none text-[13px] text-[var(--text)] placeholder:text-[var(--text-dim)] disabled:opacity-50",
+                        placeholder: crate::i18n::text("Search by name or npub", &[]),
+                        disabled: full,
+                        value: "{needle}",
+                        onfocus: move |_| picker_open.set(Some(id_focus.clone())),
+                        // Focus stays here after a pick, so a click is how the list comes back.
+                        onclick: move |_| picker_open.set(Some(id_click.clone())),
+                        oninput: move |e| {
+                            searches.write().insert(id_input.clone(), e.value());
+                            picker_open.set(Some(id_input.clone()));
+                        },
+                        onkeydown: move |e| match e.key() {
+                            Key::Escape => picker_open.set(None),
+                            Key::Enter if open => {
+                                e.prevent_default();
+                                if let Some(pk) = first.clone() {
+                                    pick_member(&id_enter, &pk, max, picked, searches, picker_open);
+                                }
+                            }
+                            _ => {}
+                        },
                     }
-                    _ => {}
-                },
+                }
             }
             // In the form's flow, not over it: an open list pushes the fields below down.
             if open {
-                div { class: "max-h-48 overflow-y-auto rounded border border-[var(--border)] bg-[var(--panel-solid)] py-1",
+                div { class: "max-h-48 overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--panel-solid)] py-1",
                     if matches.is_empty() {
-                        div { class: "px-2 py-1.5 text-xs text-[var(--text-dim)]", {crate::i18n::text("No one matches", &[])} }
+                        div { class: "px-3 py-2 text-xs text-[var(--text-dim)]", {crate::i18n::text("No one matches", &[])} }
                     }
                     for p in matches {
                         {
@@ -360,12 +580,33 @@ fn member_picker(
                             rsx! {
                                 button {
                                     key: "{p.pubkey}",
-                                    class: "w-full text-left px-2 py-1 flex items-center gap-2 text-xs text-[var(--text)] hover:bg-white/[0.04]",
+                                    class: "w-full text-left px-3 py-1.5 flex items-center gap-2 text-[13px] text-[var(--text)] hover:bg-white/[0.04]",
                                     // The search keeps focus, so the next name can be typed straight away.
                                     onmousedown: move |e| e.prevent_default(),
                                     onclick: move |_| pick_member(&id, &pk, max, picked, searches, picker_open),
+                                    super::profiles::Avatar { pubkey: p.pubkey.clone(), name: p.name.clone(), size: "w-6 h-6 rounded-md", text: "text-[10px]" }
                                     span { class: "flex-1 truncate", "{p.name}" }
                                     span { class: "font-mono text-[10px] text-[var(--text-dim)]", "{short}" }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if !suggestions.is_empty() {
+                div { class: "flex flex-wrap gap-1.5",
+                    for p in suggestions {
+                        {
+                            let id = id.clone();
+                            let pk = p.pubkey.clone();
+                            rsx! {
+                                button {
+                                    key: "{p.pubkey}",
+                                    class: "flex items-center gap-1.5 min-h-[34px] pl-1 pr-2.5 rounded-[10px] border border-dashed border-[var(--border)] text-[12.5px] text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--text)] transition-colors",
+                                    title: crate::i18n::text("Add {0}", std::slice::from_ref(&p.name)),
+                                    onclick: move |_| pick_member(&id, &pk, max, picked, searches, picker_open),
+                                    super::profiles::Avatar { pubkey: p.pubkey.clone(), name: p.name.clone(), size: "w-6 h-6 rounded-md", text: "text-[10px]" }
+                                    "{p.name}"
                                 }
                             }
                         }
@@ -375,6 +616,9 @@ fn member_picker(
         }
     }
 }
+
+/// How many online members a members field offers as one-press picks.
+const SUGGESTED: usize = 6;
 
 /// Adds `pk` to the field (or replaces it when the field takes one), clears the search and
 /// closes the list: an open list after a pick hid the fields below it.
@@ -434,5 +678,19 @@ pub fn CommandNotes(channel_id: Id) -> Element {
                 div { class: "mt-1 text-sm text-[var(--text)] whitespace-pre-wrap break-words", "{content}" }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::members_hint;
+
+    #[test]
+    fn a_members_field_says_how_many_people_it_takes() {
+        assert_eq!(members_hint(1, 1), "pick 1");
+        assert_eq!(members_hint(2, 2), "pick 2");
+        assert_eq!(members_hint(1, 7), "up to 7");
+        assert_eq!(members_hint(0, 5), "up to 5");
+        assert_eq!(members_hint(2, 5), "2–5 people");
     }
 }
