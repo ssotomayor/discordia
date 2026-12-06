@@ -108,7 +108,10 @@ pub fn AgentsDialog() -> Element {
                                 }
                             }
                             if operator() {
-                                div { class: "{LABEL} px-2 pt-3", {crate::i18n::text("On this server", &[])} }
+                                div { class: "{LABEL} dxf-only px-2 pt-3",
+                                    {crate::i18n::text("On this server", &[])}
+                                    super::owner_badge::OnlyBadge { only: super::owner_badge::Only::ServerOwner }
+                                }
                                 for v in on_server.iter() {
                                     button {
                                         key: "s-{v.pubkey}",
@@ -137,9 +140,10 @@ pub fn AgentsDialog() -> Element {
                             }
                             if operator() {
                                 button {
-                                    class: "dxf-btn-quiet w-full",
+                                    class: "dxf-btn-quiet dxf-only w-full",
                                     onclick: move |_| selected.set(Some(Pick::Server(String::new()))),
                                     {crate::i18n::text("New server agent", &[])}
+                                    super::owner_badge::OnlyBadge { only: super::owner_badge::Only::ServerOwner }
                                 }
                             }
                         }

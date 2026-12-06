@@ -543,6 +543,21 @@ button:active:not(:disabled) { transform: scale(0.985); }
 }
 [data-tip]:hover::after, [data-tip]:focus-visible::after { opacity: 1; transition-delay: 0.35s; }
 [data-tip-side=top]::after { top: auto; bottom: calc(100% + 6px); }
+/* A control only the operator or the guild owner is shown. The badge's own tip is the only
+   way to learn why, so a click on it stays on the badge. */
+.dxf-only { position: relative; }
+.dxf-only-badge {
+  position: absolute; top: 3px; right: 3px; z-index: 1; width: 12px; height: 12px;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--amber); opacity: .75; cursor: help; transition: opacity .15s var(--ease);
+}
+.dxf-only-badge:hover { opacity: 1; }
+.dxf-only-badge svg { width: 10px; height: 10px; }
+.dxf-only-badge::after { font-size: 10px; padding: 3px 6px; }
+.dxf-only-corner {
+  top: -5px; right: -5px; width: 14px; height: 14px; border-radius: 50%; opacity: 1;
+  background-color: var(--panel-solid); border: 1px solid var(--border-strong);
+}
 /* A list of names, not a label: anchored at the left edge, wrapping instead of cut short. */
 [data-tip-wrap]::after { left: 0; right: auto; white-space: normal; width: max-content; }
 /* Sized up front, like the emoji picker: results arriving must not resize it. */

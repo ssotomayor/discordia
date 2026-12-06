@@ -115,6 +115,7 @@ pub fn AddGuildDialog(on_close: EventHandler<()>) -> Element {
     let locked = import_locked() || pending().is_some();
     let ready = state.read().server_session() == ServerSession::Live;
     let may_create = flow::may_create(&state.read());
+    let operator_only = flow::creates_as_operator(&state.read());
     let available = flow::available(&state.read(), &filter());
     let catalog_len = state.read().catalog.len();
     let catalog_total = state.read().catalog_total as usize;
@@ -187,7 +188,10 @@ pub fn AddGuildDialog(on_close: EventHandler<()>) -> Element {
                             },
                             label { r#for: "guild-hub-name", {crate::i18n::text("Guild name", &[])} }
                             input { id: "guild-hub-name", autofocus: true, maxlength: 64, placeholder: crate::i18n::text("Give your guild a name", &[]), value: "{name}", disabled: locked, oninput: move |e| name.set(e.value()) }
-                            div { class: "guild-hub-actions", button { class: "guild-hub-primary", r#type: "submit", disabled: locked || !ready || name().trim().is_empty(), if pending().is_some() { {crate::i18n::text("Creating…", &[])} } else { {crate::i18n::text("Create guild", &[])} } } }
+                            div { class: "guild-hub-actions", button { class: if operator_only { "guild-hub-primary dxf-only" } else { "guild-hub-primary" }, r#type: "submit", disabled: locked || !ready || name().trim().is_empty(),
+                                if pending().is_some() { {crate::i18n::text("Creating…", &[])} } else { {crate::i18n::text("Create guild", &[])} }
+                                if operator_only { super::owner_badge::OnlyBadge { only: super::owner_badge::Only::ServerOwner, corner: true } }
+                            } }
                         }
                     }
                     div { id: "guild-panel-explore", role: "tabpanel", aria_labelledby: "guild-tab-explore", hidden: tab() != Tab::Explore,

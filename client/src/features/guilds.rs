@@ -358,7 +358,7 @@ pub fn GuildsSidebar() -> Element {
                                         }
                                         if can_be_default {
                                             button {
-                                                class: "w-full text-left px-3 py-1.5 rounded text-[var(--text)] hover:bg-white/[0.04] transition-colors",
+                                                class: "dxf-only w-full text-left px-3 py-1.5 pr-6 rounded text-[var(--text)] hover:bg-white/[0.04] transition-colors",
                                                 title: crate::i18n::text("Newcomers to this server join this guild and open it first", &[]),
                                                 onclick: move |_| {
                                                     let next = (!is_default).then_some(gid);
@@ -366,6 +366,7 @@ pub fn GuildsSidebar() -> Element {
                                                     menu.set(None);
                                                 },
                                                 if is_default { {crate::i18n::text("Unset server default", &[])} } else { {crate::i18n::text("Make server default", &[])} }
+                                                super::owner_badge::OnlyBadge { only: super::owner_badge::Only::ServerOwner }
                                             }
                                         }
                                         if can_roles {
@@ -381,24 +382,26 @@ pub fn GuildsSidebar() -> Element {
                                         }
                                         if is_owner && !is_system {
                                             button {
-                                                class: "w-full text-left px-3 py-1.5 rounded text-[var(--warn)] hover:bg-[var(--warn)]/10 transition-colors",
+                                                class: "dxf-only w-full text-left px-3 py-1.5 pr-6 rounded text-[var(--warn)] hover:bg-[var(--warn)]/10 transition-colors",
                                                 onclick: move |_| {
                                                     if let Some(cur) = menu.write().as_mut() {
                                                         cur.confirming = Some(ConfirmAction::Transfer);
                                                     }
                                                 },
                                                 {crate::i18n::text("Transfer ownership", &[])}
+                                                super::owner_badge::OnlyBadge { only: super::owner_badge::Only::GuildOwner }
                                             }
                                         }
                                         if can_delete {
                                             button {
-                                                class: "w-full text-left px-3 py-1.5 rounded text-[var(--danger)] hover:bg-[var(--danger)]/10 transition-colors",
+                                                class: "dxf-only w-full text-left px-3 py-1.5 pr-6 rounded text-[var(--danger)] hover:bg-[var(--danger)]/10 transition-colors",
                                                 onclick: move |_| {
                                                     if let Some(cur) = menu.write().as_mut() {
                                                         cur.confirming = Some(ConfirmAction::Delete);
                                                     }
                                                 },
                                                 {crate::i18n::text("Delete guild", &[])}
+                                                super::owner_badge::OnlyBadge { only: super::owner_badge::Only::GuildOwner }
                                             }
                                         } else if !is_owner && !is_system {
                                             button {

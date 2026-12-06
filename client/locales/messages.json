@@ -1504,6 +1504,8 @@
   "Saves your microphone before and after processing, every voice you hear, and network figures to a folder on this computer, until you turn it off or quit. Tell the people in the call.": ["Guarda tu micrófono antes y después del procesamiento, cada voz que escuchas y datos de red en una carpeta de este equipo, hasta que lo desactives o cierres la aplicación. Avisa a las personas de la llamada.", "Salva seu microfone antes e depois do processamento, cada voz que você ouve e dados de rede em uma pasta deste computador, até você desativar ou fechar o aplicativo. Avise as pessoas da chamada.", "将处理前后的麦克风、您听到的每个声音以及网络数据保存到此计算机上的文件夹中，直到您将其关闭或退出。告诉通话中的人。", "電源をオフにするか終了するまで、処理前後のマイク、聞こえるすべての音声、およびネットワーク図をこのコンピュータ上のフォルダに保存します。通話中の人たちに伝えてください。"],
   "Open folder": ["Abrir carpeta", "Abrir pasta", "打开文件夹", "フォルダーを開く"],
   "Remove": ["Quitar", "Remover", "移除", "削除"],
+  "Server owner only": ["Solo quien administra el servidor", "Só quem administra o servidor", "仅服务器所有者", "サーバー所有者のみ"],
+  "Guild owner only": ["Solo el dueño de la comunidad", "Só o dono da comunidade", "仅社区所有者", "コミュニティ所有者のみ"],
   "Remove from my emoji": ["Quitar de mis emojis", "Remover dos meus emojis", "从我的表情符号中删除", "絵文字から削除"],
   "Remove {0} from my emoji": ["Quitar {0} de mis emojis", "Remover {0} dos meus emojis", "从我的表情符号中删除 {0}", "{0} を絵文字から削除"],
   "Remove from this list": ["Quitar de esta lista", "Remover desta lista", "从此列表中删除", "このリストから削除"],
