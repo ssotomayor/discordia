@@ -394,7 +394,7 @@ pub fn ProfileCard(
                 }
             }
             div {
-                class: if embedded { "dxf-dm-profile dxf-no-drag w-full min-w-0 flex-1 min-h-0 overflow-y-auto bg-[var(--panel2)]" } else if form.is_some() { "dxf-modal-in w-[24rem] max-w-full max-h-[88vh] flex flex-col bg-[var(--panel2)] border border-[var(--edge)] rounded-2xl shadow-2xl overflow-hidden" } else { "dxf-modal-in w-[24rem] max-w-full bg-[var(--panel2)] border border-[var(--edge)] rounded-2xl shadow-2xl overflow-hidden" },
+                class: if embedded { "dxf-dm-profile dxf-no-drag w-full min-w-0 flex-1 min-h-0 overflow-y-auto bg-[var(--panel2)]" } else if form.is_some() { "dxf-modal-in w-[24rem] max-w-full h-[min(40rem,88vh)] flex flex-col bg-[var(--panel2)] border border-[var(--edge)] rounded-2xl shadow-2xl overflow-hidden" } else { "dxf-modal-in w-[24rem] max-w-full bg-[var(--panel2)] border border-[var(--edge)] rounded-2xl shadow-2xl overflow-hidden" },
                 onclick: move |e| e.stop_propagation(),
                 for f in form.clone().into_iter() {
                     crate::features::bot_commands::CommandView { key: "{f.bot_pubkey}/{f.command}", form: f }

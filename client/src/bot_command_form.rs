@@ -98,8 +98,6 @@ pub(crate) struct Person {
     pub(crate) pubkey: String,
     pub(crate) name: String,
     pub(crate) npub: String,
-    /// Online people are offered as one-press picks under a members field.
-    pub(crate) online: bool,
 }
 
 /// A name anywhere in it, or the start of a key in either spelling.
@@ -164,7 +162,6 @@ pub(crate) fn people(s: &AppState, guild_id: Id) -> Vec<Person> {
             pubkey: m.user.pubkey.clone(),
             name: s.display_name(&m.user.pubkey),
             npub: crate::identity::npub_of(&m.user.pubkey),
-            online: m.online,
         })
         .collect()
 }
@@ -251,7 +248,6 @@ mod tests {
             pubkey: "ab12".repeat(16),
             name: "Pepe Argento".into(),
             npub: "npub1xyz".into(),
-            online: true,
         };
         for needle in ["", "pepe", " ARGENTO ", "ab12ab", "npub1x"] {
             assert!(person_matches(&p, needle), "{needle:?}");
