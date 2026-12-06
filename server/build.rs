@@ -218,25 +218,21 @@ fn build_from_source(shared: &Path, version: &str, bin_path: &Path) -> Result<()
     let go = find_executable("go").ok_or_else(|| {
         "go not found in PATH or common install dirs. `brew install go`, or set LIVEKIT_BUNDLE_SKIP=1 to skip voice bundling.".to_string()
     })?;
-    let git = find_executable("git").ok_or_else(|| {
-        "git not found. Install Xcode CLT (`xcode-select --install`) or `brew install git`."
-            .to_string()
-    })?;
-
-    // Keyed by version: an existing clone is reused as-is, so a bump must not find the old one.
+    // Keyed by version: an existing tree is reused as-is, so a bump must not find the old one.
     let src_dir = shared.join(format!("livekit-src-{version}"));
     // A cache that keeps `target/` can keep this directory and prune what is in it.
     let complete = src_dir.join("go.mod").is_file() && src_dir.join("cmd/server").is_dir();
     if !complete {
         let _ = fs::remove_dir_all(&src_dir);
-        println!("cargo:warning=cloning livekit v{version} source (~50MB, one-time)");
-        clone_with_retries(&git, version, &src_dir)?;
+        println!("cargo:warning=downloading livekit v{version} source (one-time)");
+        download_source(version, &src_dir)?;
     }
 
     println!("cargo:warning=building livekit-server from source (~2-3 min one-time)");
     let status = Command::new(&go)
         .current_dir(&src_dir)
-        .args(["build", "-ldflags", "-s -w", "-o"])
+        // The tree has no .git of its own; stamping would read the enclosing repository's.
+        .args(["build", "-buildvcs=false", "-ldflags", "-s -w", "-o"])
         .arg(bin_path)
         .arg("./cmd/server")
         .status()
@@ -250,39 +246,74 @@ fn build_from_source(shared: &Path, version: &str, bin_path: &Path) -> Result<()
     Ok(())
 }
 
-/// GitHub turns down an anonymous clone now and then. Without a terminal, git asks for a
-/// username it cannot get, so prompts are off and the clone is tried again after a pause.
-fn clone_with_retries(git: &Path, version: &str, src_dir: &Path) -> Result<(), String> {
+/// The tag's source tarball over HTTPS, as the other platforms download a release: a macOS
+/// runner's anonymous `git clone` was refused again and again, while downloads never were.
+fn download_source(version: &str, src_dir: &Path) -> Result<(), String> {
+    let url = format!("https://github.com/livekit/livekit/archive/refs/tags/v{version}.tar.gz");
     let mut name = src_dir
         .file_name()
-        .ok_or("clone has no name")?
+        .ok_or("source has no name")?
         .to_os_string();
     name.push(format!(".partial-{}", std::process::id()));
     let partial = src_dir.with_file_name(name);
+    let mut last = String::new();
     for pause in [0u64, 10, 30] {
         if pause > 0 {
-            println!("cargo:warning=livekit clone refused; retrying in {pause}s");
+            println!("cargo:warning=livekit source download failed ({last}); retrying in {pause}s");
             std::thread::sleep(std::time::Duration::from_secs(pause));
         }
         let _ = fs::remove_dir_all(&partial);
-        let status = Command::new(git)
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .args(["clone", "--depth", "1", "--branch"])
-            .arg(format!("v{version}"))
-            .arg("https://github.com/livekit/livekit")
-            .arg(&partial)
-            .status()
-            .map_err(|e| format!("git clone: {e}"))?;
-        if status.success() {
-            if fs::rename(&partial, src_dir).is_err() && !src_dir.exists() {
-                return Err("could not keep the livekit clone".into());
+        match download_bytes(&url).and_then(|bytes| unpack_tree(&bytes, &partial)) {
+            Ok(()) => {
+                if fs::rename(&partial, src_dir).is_err() && !src_dir.exists() {
+                    return Err("could not keep the livekit source".into());
+                }
+                let _ = fs::remove_dir_all(&partial);
+                return Ok(());
             }
-            let _ = fs::remove_dir_all(&partial);
-            return Ok(());
+            Err(e) => last = e,
         }
     }
     let _ = fs::remove_dir_all(&partial);
-    Err(format!("git clone of v{version} failed after 3 attempts"))
+    Err(format!(
+        "livekit v{version} source download failed after 3 attempts: {last}"
+    ))
+}
+
+/// Every entry under the archive's one top directory, which is dropped; nothing may climb out.
+fn unpack_tree(bytes: &[u8], dest: &Path) -> Result<(), String> {
+    use std::path::Component;
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(Cursor::new(bytes)));
+    for entry in archive.entries().map_err(|e| e.to_string())? {
+        let mut entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path().map_err(|e| e.to_string())?.into_owned();
+        let mut parts = path.components();
+        parts.next();
+        let inner: PathBuf = parts.collect();
+        if inner.as_os_str().is_empty() {
+            continue;
+        }
+        if inner
+            .components()
+            .any(|c| !matches!(c, Component::Normal(_)))
+        {
+            return Err(format!(
+                "unsafe path in the source archive: {}",
+                path.display()
+            ));
+        }
+        let target = dest.join(&inner);
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
+        }
+        entry
+            .unpack(&target)
+            .map_err(|e| format!("unpack {}: {e}", inner.display()))?;
+    }
+    if !dest.join("go.mod").is_file() {
+        return Err("the source archive has no go.mod".into());
+    }
+    Ok(())
 }
 
 fn find_executable(name: &str) -> Option<PathBuf> {
