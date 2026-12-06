@@ -130,7 +130,7 @@ fun CommandDialogView(
     val i18n = LocalI18n.current
     val command = dialog.command
     val runnable = dialog.runnable && !running
-    ModalCard(onDismiss = actions.onClose, maxWidth = 416.dp) {
+    ModalCard(onDismiss = actions.onClose, maxWidth = 560.dp) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(command.label, color = colors.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -249,6 +249,7 @@ private fun MemberPicker(field: CommandField, max: Int, chosen: List<String>, ac
                 t("Search by name or npub"),
                 label = field.label,
                 onFocused = { if (!full) open = true },
+                onPressed = { if (!full) open = true },
             )
         }
         if (open && !full) {
@@ -274,7 +275,8 @@ private fun MemberPicker(field: CommandField, max: Int, chosen: List<String>, ac
                                 known[person.pubkey] = person.name
                                 actions.onMembers(field.id, next)
                                 needle = ""
-                                if (next.size >= max) open = false
+                                // An open list after a pick pushed the fields below out of reach; typing reopens it.
+                                open = false
                             }
                             .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,

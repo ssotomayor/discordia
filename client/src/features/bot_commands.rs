@@ -145,7 +145,7 @@ fn CommandDialog(form: CommandForm) -> Element {
             class: "dxf-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/50",
             onclick: close,
             div {
-                class: "dxf-modal-in w-[26rem] max-w-full max-h-[80vh] flex flex-col bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl",
+                class: "dxf-modal-in w-[34rem] max-w-full max-h-[88vh] flex flex-col bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl",
                 onclick: move |e| {
                     e.stop_propagation();
                     picker_open.set(None);
@@ -290,6 +290,9 @@ fn member_picker(
         .collect();
     let id_input = id.clone();
     let id_focus = id.clone();
+    let id_click = id.clone();
+    let id_enter = id.clone();
+    let first = matches.first().map(|p| p.pubkey.clone());
     rsx! {
         div { class: "relative flex flex-col gap-1",
             onclick: move |e| e.stop_propagation(),
@@ -326,18 +329,26 @@ fn member_picker(
                 disabled: full,
                 value: "{needle}",
                 onfocus: move |_| picker_open.set(Some(id_focus.clone())),
+                // Focus stays here after a pick, so a click is how the list comes back.
+                onclick: move |_| picker_open.set(Some(id_click.clone())),
                 oninput: move |e| {
                     searches.write().insert(id_input.clone(), e.value());
                     picker_open.set(Some(id_input.clone()));
                 },
-                onkeydown: move |e| {
-                    if e.key() == Key::Escape {
-                        picker_open.set(None);
+                onkeydown: move |e| match e.key() {
+                    Key::Escape => picker_open.set(None),
+                    Key::Enter if open => {
+                        e.prevent_default();
+                        if let Some(pk) = first.clone() {
+                            pick_member(&id_enter, &pk, max, picked, searches, picker_open);
+                        }
                     }
+                    _ => {}
                 },
             }
+            // In the form's flow, not over it: an open list pushes the fields below down.
             if open {
-                div { class: "absolute z-10 left-0 right-0 top-full mt-1 max-h-48 overflow-y-auto rounded border border-[var(--border)] bg-[var(--panel-solid)] shadow-lg py-1",
+                div { class: "max-h-48 overflow-y-auto rounded border border-[var(--border)] bg-[var(--panel-solid)] py-1",
                     if matches.is_empty() {
                         div { class: "px-2 py-1.5 text-xs text-[var(--text-dim)]", {crate::i18n::text("No one matches", &[])} }
                     }
@@ -350,21 +361,9 @@ fn member_picker(
                                 button {
                                     key: "{p.pubkey}",
                                     class: "w-full text-left px-2 py-1 flex items-center gap-2 text-xs text-[var(--text)] hover:bg-white/[0.04]",
-                                    onclick: move |_| {
-                                        let mut all = picked.write();
-                                        let list = all.entry(id.clone()).or_default();
-                                        if max == 1 {
-                                            *list = vec![pk.clone()];
-                                        } else if list.len() < max as usize {
-                                            list.push(pk.clone());
-                                        }
-                                        let now_full = list.len() >= max as usize;
-                                        drop(all);
-                                        searches.write().remove(&id);
-                                        if now_full {
-                                            picker_open.set(None);
-                                        }
-                                    },
+                                    // The search keeps focus, so the next name can be typed straight away.
+                                    onmousedown: move |e| e.prevent_default(),
+                                    onclick: move |_| pick_member(&id, &pk, max, picked, searches, picker_open),
                                     span { class: "flex-1 truncate", "{p.name}" }
                                     span { class: "font-mono text-[10px] text-[var(--text-dim)]", "{short}" }
                                 }
@@ -375,6 +374,28 @@ fn member_picker(
             }
         }
     }
+}
+
+/// Adds `pk` to the field (or replaces it when the field takes one), clears the search and
+/// closes the list: an open list after a pick hid the fields below it.
+fn pick_member(
+    id: &str,
+    pk: &str,
+    max: u8,
+    mut picked: Signal<HashMap<String, Vec<String>>>,
+    mut searches: Signal<HashMap<String, String>>,
+    mut picker_open: Signal<Option<String>>,
+) {
+    let mut all = picked.write();
+    let list = all.entry(id.to_string()).or_default();
+    if max == 1 {
+        *list = vec![pk.to_string()];
+    } else if list.len() < max as usize && !list.iter().any(|k| k == pk) {
+        list.push(pk.to_string());
+    }
+    drop(all);
+    searches.write().remove(id);
+    picker_open.set(None);
 }
 
 /// A bot's private answers in this channel, below the messages. Only this
