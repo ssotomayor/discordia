@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,12 +49,18 @@ fun ToolField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     onFocused: () -> Unit = {},
+    /** A tap on the field, focused or not: what brings back a list it already had focus for. */
+    onPressed: () -> Unit = {},
 ) {
     val colors = Ember.colors
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val focus by rememberUpdatedState(onFocused)
+    val press by rememberUpdatedState(onPressed)
     LaunchedEffect(focused) { if (focused) focus() }
+    LaunchedEffect(interaction) {
+        interaction.interactions.collect { if (it is PressInteraction.Release) press() }
+    }
     val shape = RoundedCornerShape(10.dp)
     BasicTextField(
         value = value,

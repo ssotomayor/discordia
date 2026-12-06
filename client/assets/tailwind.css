@@ -424,9 +424,6 @@
   .mt-5 {
     margin-top: calc(var(--spacing) * 5);
   }
-  .mt-6 {
-    margin-top: calc(var(--spacing) * 6);
-  }
   .mt-7 {
     margin-top: calc(var(--spacing) * 7);
   }
@@ -471,9 +468,6 @@
   }
   .ml-5 {
     margin-left: calc(var(--spacing) * 5);
-  }
-  .ml-6 {
-    margin-left: calc(var(--spacing) * 6);
   }
   .ml-auto {
     margin-left: auto;
@@ -631,6 +625,9 @@
   .max-h-\[80vh\] {
     max-height: 80vh;
   }
+  .max-h-\[88vh\] {
+    max-height: 88vh;
+  }
   .max-h-\[90vh\] {
     max-height: 90vh;
   }
@@ -651,9 +648,6 @@
   }
   .min-h-\[4\.5rem\] {
     min-height: 4.5rem;
-  }
-  .min-h-\[44px\] {
-    min-height: 44px;
   }
   .w-1\.5 {
     width: calc(var(--spacing) * 1.5);
@@ -1688,9 +1682,6 @@
   .text-black {
     color: var(--color-black);
   }
-  .text-white {
-    color: var(--color-white);
-  }
   .lowercase {
     text-transform: lowercase;
   }
@@ -2151,11 +2142,6 @@
           border-color: var(--border);
         }
       }
-    }
-  }
-  .min-\[900px\]\:inline {
-    @media (width >= 900px) {
-      display: inline;
     }
   }
   .min-\[1060px\]\:block {
