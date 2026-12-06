@@ -226,7 +226,7 @@ private fun CameraGrid(vm: VoiceViewModel, tiles: List<VideoTile>, height: Dp) {
 private fun CameraTile(tile: VideoTile, modifier: Modifier) {
     Box(modifier.clip(RoundedCornerShape(4.dp)).background(Color.Black)) {
         if (tile.hasTrack && !tile.stalled) {
-            VideoSurface(tile.pubkey, VideoKind.Camera, Modifier.fillMaxSize())
+            VideoSurface(tile.pubkey, VideoKind.Camera, Modifier.fillMaxSize(), width = tile.width, height = tile.height)
         } else {
             Text(t("Connecting…"), color = Ember.colors.textDim, fontSize = 10.sp, modifier = Modifier.align(Alignment.Center))
         }

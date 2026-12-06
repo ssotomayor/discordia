@@ -225,7 +225,10 @@ fn build_from_source(shared: &Path, version: &str, bin_path: &Path) -> Result<()
 
     // Keyed by version: an existing clone is reused as-is, so a bump must not find the old one.
     let src_dir = shared.join(format!("livekit-src-{version}"));
-    if !src_dir.exists() {
+    // A cache that keeps `target/` can keep this directory and prune what is in it.
+    let complete = src_dir.join("go.mod").is_file() && src_dir.join("cmd/server").is_dir();
+    if !complete {
+        let _ = fs::remove_dir_all(&src_dir);
         println!("cargo:warning=cloning livekit v{version} source (~50MB, one-time)");
         clone_with_retries(&git, version, &src_dir)?;
     }

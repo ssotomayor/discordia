@@ -90,7 +90,7 @@ fun StreamTile(vm: VoiceViewModel, tile: VideoTile, multiple: Boolean, fullscree
                 if (shown) hide() else reveal()
             },
     ) {
-        VideoSurface(tile.pubkey, VideoKind.Screen, Modifier.fillMaxSize())
+        VideoSurface(tile.pubkey, VideoKind.Screen, Modifier.fillMaxSize(), width = tile.width, height = tile.height)
         if (!tile.hasTrack || tile.stalled) {
             Box(Modifier.fillMaxSize().background(Color.Black).padding(16.dp), contentAlignment = Alignment.Center) {
                 Text(t("Connecting to stream…"), color = Ember.colors.textDim, fontSize = 14.sp, textAlign = TextAlign.Center)
