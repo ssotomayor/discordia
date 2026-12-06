@@ -11,7 +11,7 @@ use crate::protocol::{BotCommand, ClientMessage, CommandOption, Id, OptionKind};
 use crate::state::{CommandForm, use_app_state, use_gateway};
 
 const SECTION: &str = "font-mono text-[10.5px] uppercase tracking-[0.1em] text-[var(--text-dim)]";
-const FIELD: &str = "w-full min-h-12 px-3 rounded-[13px] bg-[var(--panel-solid)] border border-[var(--border)] focus:border-[var(--accent)] text-sm text-[var(--text)] outline-none transition-colors";
+const FIELD: &str = "w-full h-12 px-3 rounded-[13px] bg-[var(--panel-solid)] border border-[var(--border)] focus:border-[var(--accent)] text-sm text-[var(--text)] outline-none transition-colors";
 /// How long a row says a command was sent before it reads as itself again.
 const SENT_FOR: std::time::Duration = std::time::Duration::from_secs(2);
 
@@ -406,17 +406,21 @@ fn field(
             }
         },
         OptionKind::Integer { min, max } => stepper(id, &opt.label, min, max, current, values),
+        // Drawn by us, not the webview: WebKit's own select left its text off centre.
         OptionKind::Choice { choices } => rsx! {
-            select {
-                class: FIELD,
-                value: "{current}",
-                onchange: move |e| { values.write().insert(id.clone(), e.value()); },
-                if !opt.required {
-                    option { value: "", "—" }
+            div { class: "relative",
+                select {
+                    class: "{FIELD} appearance-none py-0 pr-10 leading-normal cursor-pointer",
+                    value: "{current}",
+                    onchange: move |e| { values.write().insert(id.clone(), e.value()); },
+                    if !opt.required {
+                        option { value: "", "—" }
+                    }
+                    for c in choices.iter() {
+                        option { key: "{c.value}", value: "{c.value}", selected: c.value == current, "{c.label}" }
+                    }
                 }
-                for c in choices.iter() {
-                    option { key: "{c.value}", value: "{c.value}", selected: c.value == current, "{c.label}" }
-                }
+                span { class: "pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 flex w-4 h-4 rotate-90 text-[var(--text-muted)] [&>svg]:w-full [&>svg]:h-full", dangerous_inner_html: icons::CHEVRON_RIGHT }
             }
         },
         OptionKind::Members { max, .. } => {
@@ -440,6 +444,7 @@ fn stepper(
         None => min,
     };
     let (id_down, id_up, id_typed) = (id.clone(), id.clone(), id);
+    let negative = min < 0;
     const STEP: &str = "w-12 h-12 shrink-0 flex items-center justify-center rounded-[13px] border border-[var(--border)] text-[var(--text-muted)] enabled:hover:text-[var(--text)] enabled:hover:border-[var(--accent)] disabled:opacity-40 [&>svg]:w-5 [&>svg]:h-5";
     rsx! {
         div { class: "flex items-center gap-1.5",
@@ -455,7 +460,13 @@ fn stepper(
                 inputmode: "numeric",
                 placeholder: "—",
                 value: "{current}",
-                oninput: move |e| { values.write().insert(id_typed.clone(), e.value()); },
+                onkeydown: move |e| {
+                    if !number_key(&e.key(), e.modifiers(), negative) {
+                        e.prevent_default();
+                    }
+                },
+                // A paste or a drop skips the key filter.
+                oninput: move |e| { values.write().insert(id_typed.clone(), digits_only(&e.value(), negative)); },
             }
             button {
                 class: STEP,
@@ -468,8 +479,8 @@ fn stepper(
     }
 }
 
-/// Picked people as chips in the field with a search beside them, and online
-/// members under it to add in one press; the same people list feeds both.
+/// Picked people as chips in the field with a search beside them; the list under it
+/// stays open while people are added, until the ✕, Escape, a click outside or a full field.
 fn member_picker(
     id: String,
     max: u8,
@@ -493,16 +504,6 @@ fn member_picker(
         .take(PICKER_ROWS)
         .cloned()
         .collect();
-    let suggestions: Vec<Person> = if full || open {
-        Vec::new()
-    } else {
-        people
-            .iter()
-            .filter(|p| p.online && !chosen.contains(&p.pubkey))
-            .take(SUGGESTED)
-            .cloned()
-            .collect()
-    };
     let border = if missing {
         "border-[var(--danger)]"
     } else if open {
@@ -568,10 +569,21 @@ fn member_picker(
             }
             // In the form's flow, not over it: an open list pushes the fields below down.
             if open {
-                div { class: "max-h-48 overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--panel-solid)] py-1",
-                    if matches.is_empty() {
-                        div { class: "px-3 py-2 text-xs text-[var(--text-dim)]", {crate::i18n::text("No one matches", &[])} }
+                div { class: "flex flex-col rounded-xl border border-[var(--border)] bg-[var(--panel-solid)]",
+                    div { class: "flex items-center justify-between pl-3 pr-1 pt-1",
+                        span { class: "text-[11px] text-[var(--text-dim)]",
+                            if matches.is_empty() { {crate::i18n::text("No one matches", &[])} } else { {crate::i18n::text("Add people", &[])} }
+                        }
+                        button {
+                            class: "w-7 h-7 flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-white/[0.06] [&>svg]:w-4 [&>svg]:h-4",
+                            aria_label: crate::i18n::text("Close list", &[]),
+                            title: crate::i18n::text("Close list", &[]),
+                            onmousedown: move |e| e.prevent_default(),
+                            onclick: move |_| picker_open.set(None),
+                            dangerous_inner_html: icons::CLOSE,
+                        }
                     }
+                    div { class: "max-h-48 overflow-y-auto pb-1",
                     for p in matches {
                         {
                             let id = id.clone();
@@ -591,25 +603,6 @@ fn member_picker(
                             }
                         }
                     }
-                }
-            }
-            if !suggestions.is_empty() {
-                div { class: "flex flex-wrap gap-1.5",
-                    for p in suggestions {
-                        {
-                            let id = id.clone();
-                            let pk = p.pubkey.clone();
-                            rsx! {
-                                button {
-                                    key: "{p.pubkey}",
-                                    class: "flex items-center gap-1.5 min-h-[34px] pl-1 pr-2.5 rounded-[10px] border border-dashed border-[var(--border)] text-[12.5px] text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--text)] transition-colors",
-                                    title: crate::i18n::text("Add {0}", std::slice::from_ref(&p.name)),
-                                    onclick: move |_| pick_member(&id, &pk, max, picked, searches, picker_open),
-                                    super::profiles::Avatar { pubkey: p.pubkey.clone(), name: p.name.clone(), size: "w-6 h-6 rounded-md", text: "text-[10px]" }
-                                    "{p.name}"
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -617,11 +610,8 @@ fn member_picker(
     }
 }
 
-/// How many online members a members field offers as one-press picks.
-const SUGGESTED: usize = 6;
-
-/// Adds `pk` to the field (or replaces it when the field takes one), clears the search and
-/// closes the list: an open list after a pick hid the fields below it.
+/// Adds `pk` to the field (or replaces it when the field takes one) and clears the search;
+/// the list stays open for the next person until the field is full.
 fn pick_member(
     id: &str,
     pk: &str,
@@ -637,9 +627,36 @@ fn pick_member(
     } else if list.len() < max as usize && !list.iter().any(|k| k == pk) {
         list.push(pk.to_string());
     }
+    let done = max == 1 || list.len() >= max as usize;
     drop(all);
     searches.write().remove(id);
-    picker_open.set(None);
+    if done {
+        picker_open.set(None);
+    }
+}
+
+/// Whether a key may reach a number field: digits, editing and moving, and shortcuts.
+fn number_key(key: &Key, mods: Modifiers, negative: bool) -> bool {
+    if mods.ctrl() || mods.meta() {
+        return true;
+    }
+    match key {
+        Key::Character(c) => c
+            .chars()
+            .all(|ch| ch.is_ascii_digit() || (negative && ch == '-')),
+        _ => true,
+    }
+}
+
+fn digits_only(typed: &str, negative: bool) -> String {
+    let typed = typed.trim();
+    let sign = if negative && typed.starts_with('-') {
+        "-"
+    } else {
+        ""
+    };
+    let digits: String = typed.chars().filter(char::is_ascii_digit).collect();
+    format!("{sign}{digits}")
 }
 
 /// A bot's private answers in this channel, below the messages. Only this
@@ -683,7 +700,23 @@ pub fn CommandNotes(channel_id: Id) -> Element {
 
 #[cfg(test)]
 mod tests {
-    use super::members_hint;
+    use super::{digits_only, members_hint, number_key};
+    use dioxus::prelude::{Key, Modifiers};
+
+    #[test]
+    fn a_number_field_takes_digits_and_a_sign_only_where_the_range_goes_below_zero() {
+        let key = |c: &str| Key::Character(c.into());
+        assert!(number_key(&key("7"), Modifiers::empty(), false));
+        assert!(!number_key(&key("a"), Modifiers::empty(), false));
+        assert!(!number_key(&key("-"), Modifiers::empty(), false));
+        assert!(number_key(&key("-"), Modifiers::empty(), true));
+        assert!(number_key(&Key::Backspace, Modifiers::empty(), false));
+        assert!(number_key(&key("v"), Modifiers::META, false), "paste");
+        assert_eq!(digits_only(" 1a2b3 ", false), "123");
+        assert_eq!(digits_only("-4x", false), "4");
+        assert_eq!(digits_only("-4x", true), "-4");
+        assert_eq!(digits_only("abc", true), "");
+    }
 
     #[test]
     fn a_members_field_says_how_many_people_it_takes() {
