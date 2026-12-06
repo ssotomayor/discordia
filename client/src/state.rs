@@ -154,7 +154,7 @@ pub struct ScreenShareStats {
     pub error: Option<String>,
 }
 
-/// A bot command whose fields are being filled in (`bot_commands::CommandDialog`).
+/// A bot command whose fields are being filled in, in its bot's profile card (`bot_commands::CommandView`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandForm {
     pub bot_pubkey: String,

@@ -1,7 +1,7 @@
 //! A guild's apps (`IntegrationsDialog`: installs, look up by key, consent, the
 //! manual install, update approval, removal) and bot commands as the phone has
 //! them: on the bot's profile card, a dialog for fields, private answers below
-//! the messages (`BotCommandsSection`, `CommandDialog`, `CommandNotes`).
+//! the messages (desktop's `BotCommandsSection`, `CommandView`, `CommandNotes`).
 
 use std::collections::HashMap;
 
