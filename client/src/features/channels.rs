@@ -1639,7 +1639,7 @@ fn VoiceOccupant(
         .get(&pubkey)
         .copied()
         .filter(|_| same_channel);
-    let ring = crate::state::talk_ring(same_channel && speaking && !locally_muted);
+    let ring = crate::state::talk_ring(crate::state::rings(same_channel, speaking, locally_muted));
     // Volume, local mute and disconnect live in the right-click menu, mounted
     // at the workspace root (trap 22); the row only shows what is set.
     let open_menu = {

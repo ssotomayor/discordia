@@ -500,11 +500,12 @@ async fn a_non_viewer_hears_nothing_from_inside_a_hidden_room() {
         .unwrap();
     while !next_state_of(&mut owner, &staffer_key).await.muted {}
     join_voice(&mut staffer, voice).await;
+    while next_state_of(&mut owner, &staffer_key).await.channel_id != Some(voice) {}
     staffer
         .send(&ClientMessage::SetSpeaking { speaking: true })
         .await
         .unwrap();
-    while !next_state_of(&mut owner, &staffer_key).await.speaking {}
+    while !next_state_of(&mut staffer, &staffer_key).await.speaking {}
     let seen: Vec<_> = voice_states_so_far(&mut guest)
         .await
         .into_iter()
@@ -519,6 +520,59 @@ async fn a_non_viewer_hears_nothing_from_inside_a_hidden_room() {
             (None, true, true, false)
         ],
         "leaving a room they could see is one frame, saying only what they saw there"
+    );
+    handle.abort();
+}
+
+#[tokio::test]
+async fn only_the_call_learns_who_is_talking() {
+    let (url, handle) = spawn_gateway().await;
+    let (mut owner, _) = connect_user(&url, &BotIdentity::generate(), "Owner").await;
+    let (guild_id, _, _) = setup(&mut owner).await;
+    let lounge = voice_channel(&mut owner, guild_id, "Lounge").await;
+    let talker_id = BotIdentity::generate();
+    let talker_key = talker_id.pubkey().to_string();
+    let (mut talker, _) = connect_user(&url, &talker_id, "Talker").await;
+    join_guild(&mut talker, guild_id).await;
+    let (mut listener, _) = connect_user(&url, &BotIdentity::generate(), "Listener").await;
+    join_guild(&mut listener, guild_id).await;
+    let (mut outsider, _) = connect_user(&url, &BotIdentity::generate(), "Outsider").await;
+    join_guild(&mut outsider, guild_id).await;
+
+    join_voice(&mut listener, lounge).await;
+    join_voice(&mut talker, lounge).await;
+    talker
+        .send(&ClientMessage::SetSpeaking { speaking: true })
+        .await
+        .unwrap();
+    while !next_state_of(&mut listener, &talker_key).await.speaking {}
+    let seen: Vec<_> = voice_states_so_far(&mut outsider)
+        .await
+        .into_iter()
+        .filter(|v| v.user_pubkey == talker_key)
+        .collect();
+    assert!(
+        seen.iter().any(|v| v.channel_id == Some(lounge)),
+        "who is in the call is still shown"
+    );
+    assert!(seen.iter().all(|v| !v.speaking), "who talks is not");
+
+    talker
+        .send(&ClientMessage::SetVoiceMute {
+            muted: true,
+            deafened: false,
+        })
+        .await
+        .unwrap();
+    while !next_state_of(&mut listener, &talker_key).await.muted {}
+    let seen: Vec<_> = voice_states_so_far(&mut outsider)
+        .await
+        .into_iter()
+        .filter(|v| v.user_pubkey == talker_key)
+        .collect();
+    assert!(
+        !seen.is_empty() && seen.iter().all(|v| !v.speaking),
+        "a later change goes out quiet too"
     );
     handle.abort();
 }

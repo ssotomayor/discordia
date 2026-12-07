@@ -2180,7 +2180,11 @@ pub(crate) async fn handle_connection_with_route<S>(
                             continue;
                         }
                         if let Some(state) = ctx.state.update_owned_voice(&u.pubkey, conn_id, |state| state.update_speaking(&u.pubkey, speaking)) {
-                            let targets = ctx.state.guild_member_pubkeys(state.guild_id);
+                            // Outside the call nothing changed: they are always shown it quiet.
+                            let targets = match state.channel_id {
+                                Some(channel) => ctx.state.voice_members_in(channel),
+                                None => vec![u.pubkey.clone()],
+                            };
                             send_voice_state(&ctx.state, targets, state.channel_id, state);
                         }
                     }
@@ -3683,7 +3687,7 @@ fn send_voice_state(
     let (now, before) = (room(vs.channel_id), room(from));
     let hidden = |r: &Option<Option<crate::protocol::Channel>>| matches!(r, Some(Some(c)) if c.access.is_some());
     if !hidden(&now) && !hidden(&before) {
-        state.deliver(targets, ServerMessage::VoiceStateUpdate(vs));
+        deliver_voice_state(state, targets, vs);
         return;
     }
     let sees = |who: &str, r: &Option<Option<crate::protocol::Channel>>| match r {
@@ -3702,10 +3706,35 @@ fn send_voice_state(
     }
     if !masked.is_empty() {
         let shown = crate::state::masked_voice_state(vs.clone());
-        state.deliver(masked, ServerMessage::VoiceStateUpdate(shown));
+        deliver_voice_state(state, masked, shown);
     }
     if !told.is_empty() {
-        state.deliver(told, ServerMessage::VoiceStateUpdate(vs));
+        deliver_voice_state(state, told, vs);
+    }
+}
+
+/// Everyone outside the call is told the state not speaking (`hears_speaking`).
+fn deliver_voice_state(
+    state: &crate::state::AppState,
+    targets: Vec<String>,
+    vs: crate::protocol::VoiceState,
+) {
+    if !vs.speaking {
+        state.deliver(targets, ServerMessage::VoiceStateUpdate(vs));
+        return;
+    }
+    let (inside, outside): (Vec<_>, Vec<_>) = targets
+        .into_iter()
+        .partition(|t| state.hears_speaking(t, &vs));
+    if !outside.is_empty() {
+        let quiet = crate::protocol::VoiceState {
+            speaking: false,
+            ..vs.clone()
+        };
+        state.deliver(outside, ServerMessage::VoiceStateUpdate(quiet));
+    }
+    if !inside.is_empty() {
+        state.deliver(inside, ServerMessage::VoiceStateUpdate(vs));
     }
 }
 

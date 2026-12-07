@@ -1778,7 +1778,11 @@ pub(crate) fn voice_occupants(
             pubkey: v.user_pubkey.clone(),
             name: s.display_name(&v.user_pubkey),
             is_self: me == Some(v.user_pubkey.as_str()),
-            speaking: v.speaking,
+            speaking: crate::state::rings(
+                same_channel,
+                v.speaking,
+                s.user_muted.contains(&v.user_pubkey),
+            ),
             muted: v.muted,
             deafened: v.deafened,
             camera: v.camera_on,
@@ -2185,7 +2189,11 @@ mod tests {
         let peer = list.iter().find(|o| o.pubkey == "peer").unwrap();
         assert_eq!(peer.name, "Pat");
         assert!(!peer.is_self && peer.streaming && peer.mobile && peer.camera);
-        assert!(peer.muted && peer.speaking && !peer.deafened);
+        assert!(peer.muted && !peer.deafened);
+        assert!(
+            !peer.speaking,
+            "talking in a call I am not in lights nothing"
+        );
         assert_eq!((peer.volume, peer.health), (150, None));
         assert!(peer.stats.is_none() && !peer.can_disconnect);
         s.voice_stats
@@ -2205,6 +2213,12 @@ mod tests {
         let list = voice_occupants(&s, channel, std::time::Instant::now());
         let peer = list.iter().find(|o| o.pubkey == "peer").unwrap();
         assert_eq!(peer.health, Some(Health::Good));
+        assert!(peer.speaking, "in my call, talking lights the ring");
+
+        s.user_muted.insert("peer".into());
+        let list = voice_occupants(&s, channel, std::time::Instant::now());
+        let peer = list.iter().find(|o| o.pubkey == "peer").unwrap();
+        assert!(!peer.speaking, "nor for someone I muted");
     }
 
     #[test]

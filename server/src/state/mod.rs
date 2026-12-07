@@ -4189,7 +4189,21 @@ impl AppState {
             .channel_id
             .and_then(|c| self.channel(c))
             .is_some_and(|c| !self.can_see_channel(viewer, &c));
-        (!hidden).then_some(vs)
+        (!hidden).then(|| self.speaking_seen_by(viewer, vs))
+    }
+
+    /// Who is talking, and when, is the call's alone: the audio is encrypted,
+    /// and the flag would otherwise tell the whole guild the shape of the talk.
+    pub fn hears_speaking(&self, viewer: &str, vs: &VoiceState) -> bool {
+        viewer == vs.user_pubkey
+            || (vs.channel_id.is_some() && self.voice_channel_of(viewer) == vs.channel_id)
+    }
+
+    pub fn speaking_seen_by(&self, viewer: &str, mut vs: VoiceState) -> VoiceState {
+        if vs.speaking && !self.hears_speaking(viewer, &vs) {
+            vs.speaking = false;
+        }
+        vs
     }
 
     pub async fn set_channel_access(
