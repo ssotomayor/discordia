@@ -78,6 +78,11 @@ pub enum ConnectionHealth {
 }
 
 /// The ring round a person's avatar: green while they talk.
+/// A talking ring shows only for someone in my own call whom I have not muted.
+pub fn rings(same_channel: bool, speaking: bool, locally_muted: bool) -> bool {
+    same_channel && speaking && !locally_muted
+}
+
 pub fn talk_ring(speaking: bool) -> &'static str {
     if speaking {
         "ring-2 ring-[var(--success)]"
