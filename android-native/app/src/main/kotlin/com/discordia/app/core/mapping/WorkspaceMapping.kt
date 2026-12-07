@@ -75,6 +75,7 @@ fun guild(g: FfiGuild) = Guild(
         canDelete = g.can.canDelete,
     ),
     iconImage = g.iconImage,
+    banner = g.banner,
 )
 
 fun channelKind(kind: FfiChannelKind) = when (kind) {

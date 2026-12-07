@@ -124,6 +124,8 @@ pub struct Guild {
     pub name: String,
     pub icon: Option<String>,
     pub icon_image: Option<String>,
+    /// A `media:` sentinel, drawn above the channel list as `channels.rs` does.
+    pub banner: Option<String>,
     pub owner_pubkey: String,
     /// The guild's own accent, ARGB; whether it applies is `workspace_accent`'s (trap 21).
     pub accent: Option<i64>,
@@ -929,6 +931,7 @@ pub(crate) fn guilds(s: &AppState, order: &[Id], now: chrono::DateTime<chrono::U
                 name: g.name.clone(),
                 icon: g.icon.clone(),
                 icon_image: g.icon_image.clone(),
+                banner: g.banner.clone(),
                 owner_pubkey: g.owner_pubkey.clone(),
                 accent: g.accent.as_deref().and_then(argb),
                 unread: s.guild_has_unread(g.id),

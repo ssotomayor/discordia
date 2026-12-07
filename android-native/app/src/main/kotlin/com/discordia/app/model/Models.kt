@@ -67,6 +67,8 @@ data class Guild(
     val can: GuildAbilities = GuildAbilities(),
     /** `icon_image`: a picture drawn over [icon], which is then only the fallback mark. */
     val iconImage: String? = null,
+    /** A `media:` sentinel drawn above the channel list. */
+    val banner: String? = null,
 )
 
 /** Hides dead-end UI only: the server re-checks every one (trap 5). */
