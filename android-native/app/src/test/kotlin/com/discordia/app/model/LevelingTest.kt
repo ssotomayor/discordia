@@ -11,6 +11,14 @@ class LevelingTest {
     )
 
     @Test
+    fun aRankedNameWearsTheRanksColour() {
+        val rules = Leveling(tiers = listOf(LevelTier(0, "Novato"), LevelTier(50, "Soldado", color = 0xFFFF5500L)))
+        assertEquals(0xFFFF5500L, rankColor(rules, 60))
+        assertNull("a rank without a colour", rankColor(rules, 10))
+        assertNull("leveling off", rankColor(rules.copy(enabled = false), 60))
+    }
+
+    @Test
     fun levelsStartAtFiveTimesLTimesLMinusOne() {
         assertEquals(LevelStep(1, 0, 10), levelProgress(0))
         assertEquals(LevelStep(1, 9, 10), levelProgress(9))

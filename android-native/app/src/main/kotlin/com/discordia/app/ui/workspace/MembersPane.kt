@@ -54,6 +54,7 @@ import com.discordia.app.model.Leveling
 import com.discordia.app.model.Member
 import com.discordia.app.model.Presence
 import com.discordia.app.model.memberLevelBadge
+import com.discordia.app.model.rankColor
 import com.discordia.app.theme.Ember
 import com.discordia.app.theme.MonoFamily
 import com.discordia.app.ui.components.Avatar
@@ -220,7 +221,8 @@ private fun MemberRow(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     member.name,
-                    color = if (member.online) colors.text else colors.textDim,
+                    color = rankColor(rules, member.xp)?.let { Color(it).copy(alpha = if (member.online) 1f else 0.6f) }
+                        ?: if (member.online) colors.text else colors.textDim,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,

@@ -619,6 +619,9 @@ fn MemberRow(member: Member, on_context: EventHandler<(Member, f64, f64)>) -> El
             crate::member_list::level_badge(&state.peek().leveling_of(member.guild_id), member.xp)
                 .map(|lv| format!("Lv{lv}"));
         let (crown, operator) = crate::member_list::crown_and_operator(&state.peek(), &member);
+        let rank_color =
+            crate::chat_view::rank_of(&state.peek(), member.guild_id, &member.user.pubkey)
+                .and_then(|t| t.color);
 
         (
             is_self,
@@ -630,10 +633,21 @@ fn MemberRow(member: Member, on_context: EventHandler<(Member, f64, f64)>) -> El
             level,
             crown,
             operator,
+            rank_color,
         )
     }));
-    let (is_self, name_class, dim, dot_color, pulse, mobile_online, level, crown, operator) =
-        metadata();
+    let (
+        is_self,
+        name_class,
+        dim,
+        dot_color,
+        pulse,
+        mobile_online,
+        level,
+        crown,
+        operator,
+        rank_color,
+    ) = metadata();
     let subtitle_pk = member.user.pubkey.clone();
     let subtitle = use_memo(move || sources.subtitles.read().get(&subtitle_pk).cloned());
     let voice_pk = member.user.pubkey.clone();
@@ -684,7 +698,11 @@ fn MemberRow(member: Member, on_context: EventHandler<(Member, f64, f64)>) -> El
                 span {
                     class: "text-sm truncate flex items-center gap-1.5 {name_class}",
                     title: "{member.user.pubkey}",
-                    span { class: "truncate", "{name}" }
+                    if let Some(color) = rank_color {
+                        span { class: "truncate {dim}", style: "color: {color};", "{name}" }
+                    } else {
+                        span { class: "truncate", "{name}" }
+                    }
                     if crown {
                         span {
                             class: "dxf-badge block w-3 h-3 shrink-0",
@@ -1262,6 +1280,42 @@ mod tests {
                 (None, vec!["d"]),
             ]
         );
+    }
+
+    #[test]
+    fn a_ranked_name_wears_its_ranks_colour() {
+        use dioxus::core::{AttributeValue, Mutation};
+        let mut dom = VirtualDom::new(|| {
+            let state = use_signal(|| {
+                let mut s = AppState::empty();
+                s.selected_guild = Some(Id::nil());
+                s.guilds = vec![serde_json::from_value(serde_json::json!({
+                    "id": Id::nil(), "name": "g", "owner_pubkey": "owner",
+                    "leveling": {"tiers": [{"xp": 10, "name": "Sargento", "color": "#ff5500", "emoji": "⭐"}]},
+                }))
+                .unwrap()];
+                s.members = vec![
+                    Member {
+                        xp: 50,
+                        ..member("ranked", Id::nil(), true)
+                    },
+                    member("unranked", Id::nil(), true),
+                ];
+                s
+            });
+            provide_context(state);
+            rsx! { MembersPanel {} }
+        });
+        let edits = dom.rebuild_to_vec().edits;
+        let coloured = edits
+            .iter()
+            .filter(|edit| {
+                matches!(edit,
+                Mutation::SetAttribute { name: "style", value: AttributeValue::Text(value), .. }
+                    if value == "color: #ff5500;")
+            })
+            .count();
+        assert_eq!(coloured, 1, "only the ranked member's name");
     }
 
     #[test]
