@@ -89,6 +89,12 @@ fun imageFrame(width: Int?, height: Int?): Pair<Int, Float>? {
     return (width * scale).roundToInt().coerceAtLeast(1) to width.toFloat() / height
 }
 
+/** [ScaleDownDp]'s factor: a [density] per image pixel at most, less if the box is smaller. */
+fun scaleDown(srcWidth: Float, srcHeight: Float, boxWidth: Float, boxHeight: Float, density: Float): Float {
+    if (srcWidth <= 0f || srcHeight <= 0f) return 1f
+    return minOf(boxWidth / srcWidth, boxHeight / srcHeight, density)
+}
+
 /** `FileAttachment`'s size line. */
 fun fileSize(bytes: Long): String = when {
     bytes < 1_000 -> "$bytes B"
