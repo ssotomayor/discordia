@@ -1,5 +1,6 @@
 package com.discordia.app.ui.shell
 
+import com.discordia.app.ui.workspace.npubOf
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -221,7 +222,7 @@ fun AppShell(vm: AppViewModel, identity: Identity, session: Session?, onOpenSett
                 card?.let { shown ->
                     ProfileCardDialog(
                         shown,
-                        onCopy = { home.copy(shown.pubkey) },
+                        onCopy = { home.copy(npubOf(shown.pubkey)) },
                         onContact = { core.setContact(shown.pubkey, !shown.isContact) },
                         onMessage = {
                             core.closeProfile()

@@ -216,7 +216,7 @@ private fun CardColumn(
                 AcrossServers(global)
             }
             if (!embedded) commands()
-            KeyBox(card.pubkey, signature, onCopy)
+            KeyBox(npubOf(card.pubkey), signature, onCopy)
         }
     }
 }
@@ -300,10 +300,10 @@ private fun Banner(picture: String?, accent: Color) {
 
 /** The key as what a person recognises, its colours and its ends; the whole of it is a tap away. */
 @Composable
-private fun KeyBox(pubkey: String, signature: List<Color>, onCopy: () -> Unit) {
+private fun KeyBox(npub: String, signature: List<Color>, onCopy: () -> Unit) {
     val colors = Ember.colors
     val shape = RoundedCornerShape(14.dp)
-    var expanded by rememberSaveable(pubkey) { mutableStateOf(false) }
+    var expanded by rememberSaveable(npub) { mutableStateOf(false) }
     Column(
         Modifier
             .fillMaxWidth()
@@ -339,7 +339,7 @@ private fun KeyBox(pubkey: String, signature: List<Color>, onCopy: () -> Unit) {
             }
         }
         Text(
-            if (expanded) pubkey else Fingerprint.shortNpub(pubkey, head = 8, tail = 8),
+            if (expanded) npub else Fingerprint.shortNpub(npub, head = 12, tail = 8),
             color = colors.textMuted,
             fontFamily = MonoFamily,
             fontSize = 11.5.sp,

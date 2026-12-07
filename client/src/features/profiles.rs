@@ -374,7 +374,8 @@ pub fn ProfileCard(
         }
         _ => crate::i18n::text("Highest rank", &[]),
     };
-    let copy_pubkey = pubkey.clone();
+    let npub = crate::identity::npub_of(&pubkey);
+    let copy_npub = npub.clone();
     // A bot's command form takes the card's place; back returns to it (#629's design).
     let form = command_form().filter(|f| !embedded && f.bot_pubkey == pubkey);
 
@@ -433,12 +434,12 @@ pub fn ProfileCard(
                             button {
                                 class: "text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--edge)] rounded-md px-2 py-0.5 hover:border-[var(--accent)] transition-colors",
                                 onclick: move |_| {
-                                    crate::clipboard::copy_text(&copy_pubkey);
+                                    crate::clipboard::copy_text(&copy_npub);
                                 },
                                 {crate::i18n::text("Copy", &[])}
                             }
                         }
-                        div { class: "font-mono text-xs text-[var(--text-muted)] break-all leading-relaxed", "{pubkey}" }
+                        div { class: "font-mono text-xs text-[var(--text-muted)] break-all leading-relaxed", "{npub}" }
                         div { class: "flex gap-1 mt-2.5",
                             for c in signature.iter() {
                                 div { class: "h-2 flex-1 rounded-full", style: "background-color: {c};" }
