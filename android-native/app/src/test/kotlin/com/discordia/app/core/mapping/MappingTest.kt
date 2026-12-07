@@ -225,13 +225,14 @@ class MappingTest {
     @Test
     fun aGuildCarriesItsLevelingAndPowers() {
         val record = FfiGuild(
-            id = "g1", name = "Makers", icon = "M", iconImage = null, ownerPubkey = "ab", accent = 0xFF00FF00L,
+            id = "g1", name = "Makers", icon = "M", iconImage = null, banner = "media:wide.jpg", ownerPubkey = "ab", accent = 0xFF00FF00L,
             unread = true, mentions = 2u, muted = false, liveEvent = null,
             leveling = FfiLeveling(true, listOf(FfiLevelTier(100uL, "Regular", null, "⭐", null)), FfiMemberSort.RANK),
             can = FfiGuildAbilities(true, true, false, false, true, false, false, true, false),
         )
         val mapped = guild(record)
         assertEquals(2, mapped.mentions)
+        assertEquals("media:wide.jpg", mapped.banner)
         assertEquals(MemberSort.Rank, mapped.leveling.memberSort)
         assertEquals(100L, mapped.leveling.tiers.single().xp)
         assertTrue(mapped.can.manageChannels && mapped.can.owner && mapped.can.canDelete)

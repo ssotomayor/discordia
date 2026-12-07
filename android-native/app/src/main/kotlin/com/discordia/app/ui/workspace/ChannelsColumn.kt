@@ -1,6 +1,10 @@
 package com.discordia.app.ui.workspace
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import com.discordia.app.ui.components.Picture
+import com.discordia.app.media.PictureSource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,6 +91,7 @@ fun ChannelsColumn(
     val canManage = guild?.can?.manageChannels == true
 
     Column(modifier.fillMaxSize().background(colors.panelSolid)) {
+        guild?.banner?.let { GuildBanner(it) }
         Heading(
             guild = guild,
             hasMenu = guild != null && hasGuildMenu(guild, operator),
@@ -117,6 +122,17 @@ fun ChannelsColumn(
             }
         }
         UserPanel(vm, myVoice)
+    }
+}
+
+/** `channels.rs`' banner: 112 dp, cropped to fill, fading into the panel below. */
+@Composable
+private fun GuildBanner(banner: String) {
+    val colors = Ember.colors
+    val source = remember(banner) { PictureSource.of(banner) }
+    Box(Modifier.fillMaxWidth().height(112.dp).background(colors.bg2)) {
+        Picture(source, t("guild banner"), Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to colors.panelSolid)))
     }
 }
 
