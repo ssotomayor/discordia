@@ -96,6 +96,9 @@ fun progress(rules: Leveling, xp: Long): LevelProgress {
  * `MemberRow`'s `Lv{n}`: Lv1 is where everyone starts, so it is drawn only when it separates
  * someone; a ranked member wears no number.
  */
+/** `chat_view::rank_of`'s colour: a ranked member's name wears it, as in chat. */
+fun rankColor(rules: Leveling, xp: Long): Long? = rules.takeIf { it.enabled }?.tierAt(xp)?.color
+
 fun memberLevelBadge(rules: Leveling, xp: Long): Int? {
     val level = levelProgress(xp).level
     val ranked = rules.tierAt(xp) != null
