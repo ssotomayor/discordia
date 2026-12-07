@@ -1,5 +1,6 @@
 package com.discordia.app.ui.social
 
+import com.discordia.app.ui.workspace.npubOf
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -147,7 +148,7 @@ fun MessagesScreen(home: HomeViewModel, relays: RelayCount, onConversation: (Boo
         if (peerSheet && inChat && card != null) {
             ProfileCardDialog(
                 card,
-                onCopy = { home.copy(card.pubkey) },
+                onCopy = { home.copy(npubOf(card.pubkey)) },
                 onContact = { core.setContact(card.pubkey, !card.isContact) },
                 onMessage = {},
                 onClose = { peerSheet = false },

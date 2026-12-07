@@ -582,7 +582,7 @@ private fun WorkspaceOverlays(
         profile?.let { card ->
             ProfileCardDialog(
                 card,
-                onCopy = { vm.copy(card.pubkey) },
+                onCopy = { vm.copy(npubOf(card.pubkey)) },
                 onContact = { core.setContact(card.pubkey, !card.isContact) },
                 // `open_conversation` turns no page, so the person stays where the card was opened.
                 onMessage = {
