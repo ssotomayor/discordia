@@ -43,6 +43,8 @@
   "View-once picture · press to open": ["Imagen de un solo uso · pulsa para abrir", "Imagem de visualização única · pressione para abrir", "仅看一次的图片 · 按下打开", "一度だけ表示の画像 · 押して開く"],
   "View-once picture — accept this conversation to open it.": ["Imagen de un solo uso: acepta esta conversación para abrirla.", "Imagem de visualização única — aceite esta conversa para abrir.", "仅看一次的图片 — 接受此对话后才能打开。", "一度だけ表示の画像 — 開くにはこの会話を承認してください。"],
   "Opening…": ["Abriendo…", "Abrindo…", "正在打开…", "開いています…"],
+  "Sending {0} of {1}…": ["Enviando {0} de {1}…", "Enviando {0} de {1}…", "正在发送第 {0} 个，共 {1} 个…", "{1} 件中 {0} 件目を送信中…"],
+  "Up to 10 attachments at a time.": ["Hasta 10 adjuntos a la vez.", "Até 10 anexos de uma vez.", "一次最多 10 个附件。", "添付は一度に 10 件までです。"],
   "Reading the picture…": ["Leyendo la imagen…", "Lendo a imagem…", "正在读取图片…", "画像を読み込んでいます…"],
   "Preparing the picture…": ["Preparando la imagen…", "Preparando a imagem…", "正在准备图片…", "画像を準備しています…"],
   "Still reading the last picture.": ["Aún se está leyendo la imagen anterior.", "Ainda lendo a imagem anterior.", "仍在读取上一张图片。", "前の画像をまだ読み込んでいます。"],
