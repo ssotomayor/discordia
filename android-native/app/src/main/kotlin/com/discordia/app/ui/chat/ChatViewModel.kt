@@ -146,8 +146,8 @@ class ChatViewModel(
     // One send at a time: a second tap while the core answers would send the draft twice.
     fun submit(channelId: String) {
         val text = draft.text.trim()
-        attach.draft?.let { pending ->
-            sendAttachment(channelId, text, pending)
+        if (attach.drafts.isNotEmpty()) {
+            sendAttachments(channelId, text, attach.drafts)
             return
         }
         if (text.isEmpty() || sending) return
@@ -347,13 +347,14 @@ class ChatViewModel(
         showPanel(null)
         if (!attach.canRead) return
         viewModelScope.launch {
-            val path = runCatching { platform.pickDocument(if (image) IMAGE_EXTENSIONS else emptyList()) }
+            val picks = runCatching { platform.pickDocuments(if (image) IMAGE_EXTENSIONS else emptyList(), attach.room) }
                 .getOrElse { error ->
                     if (error is CancellationException) throw error
                     storeAttach(attach.copy(error = error.message))
                     return@launch
-                } ?: return@launch
-            read(channelId, path, File(path).name, image)
+                }
+            if (picks.paths.isEmpty()) return@launch
+            read(channelId, picks.paths.map { it to File(it).name }, image, picks.leftOut)
         }
     }
 
@@ -372,41 +373,63 @@ class ChatViewModel(
                 storeAttach(attach.copy(error = error.message))
                 return@launch
             }
-            read(channelId, path, null, image = true)
+            read(channelId, listOf(path to null), image = true)
         }
     }
 
-    private suspend fun read(channelId: String, path: String, name: String?, image: Boolean) {
+    private suspend fun read(channelId: String, picks: List<Pair<String, String?>>, image: Boolean, leftOut: Boolean = false) {
         val reading = attach.startReading()
         storeAttach(reading)
-        val result = core.prepareAttachment(channelId, path, name, image)
-        if (result.isFailure) discardCopy(path)
-        storeAttach(attach.read(reading.generation, result))
+        val results = picks.map { (path, name) ->
+            core.prepareAttachment(channelId, path, name, image).also { if (it.isFailure) discardCopy(path) }
+        }
+        // Read but past the limit: never held, so nothing else would delete its copy.
+        val kept = results.mapNotNull { it.getOrNull() }.take(attach.room).map { it.path }.toSet()
+        results.mapNotNull { it.getOrNull() }.filter { it.path !in kept }.forEach { discardCopy(it.path) }
+        storeAttach(attach.read(reading.generation, results, leftOut))
     }
 
-    /** Removing a picture while it is prepared abandons the send, as a bumped `generation` does. */
-    fun removeAttachment() {
+    fun removeAttachment(path: String) {
         if (!attach.canRemove) return
-        if (attach.sending) attachJob?.cancel()
-        storeAttach(attach.remove())
+        storeAttach(attach.remove(path))
     }
 
     fun toggleViewOnce() = storeAttach(attach.toggleViewOnce())
 
-    private fun sendAttachment(channelId: String, text: String, pending: AttachmentDraft) {
-        if (attach.sending) return
+    /**
+     * Each attachment is its own message, in order, the text and the reply with the first; one taken
+     * leaves the composer, and the first refusal stops the rest, which stay with the reason.
+     */
+    private fun sendAttachments(channelId: String, text: String, items: List<AttachmentDraft>) {
+        if (attach.sending != null) return
         val replyTo = reply?.takeIf { it.channelId == channelId }
-        val sending = attach.startSending()
-        storeAttach(sending)
+        val started = attach.startSending()
+        storeAttach(started)
         attachJob = viewModelScope.launch {
-            val result = core.sendAttachment(channelId, text, replyTo?.messageId, pending, sending.viewOnce)
-            val current = sending.generation == attach.generation
-            storeAttach(attach.sent(sending.generation, result))
-            if (current && result.isSuccess) {
-                if (draft.text.trim() == text) storeDraft(TextFieldValue())
-                if (replyTo != null) storeReply(null)
-                followRequests++
+            for ((index, item) in items.withIndex()) {
+                storeAttach(attach.progress(index))
+                val first = index == 0
+                val result = core.sendAttachment(
+                    channelId,
+                    if (first) text else "",
+                    replyTo?.messageId.takeIf { first },
+                    item,
+                    started.viewOnce,
+                )
+                if (started.generation != attach.generation) return@launch
+                val error = result.exceptionOrNull()
+                if (error != null) {
+                    storeAttach(attach.failed(error.message ?: error.toString()))
+                    return@launch
+                }
+                storeAttach(attach.sentOne(item.path))
+                if (first) {
+                    if (draft.text.trim() == text) storeDraft(TextFieldValue())
+                    if (replyTo != null) storeReply(null)
+                    followRequests++
+                }
             }
+            storeAttach(attach.finished())
         }
     }
 
@@ -543,19 +566,14 @@ class ChatViewModel(
 
     /** A copy this app made for a pick or a paste, gone once nothing holds it (`pickDocument`: the caller deletes its folder). */
     private fun storeAttach(next: AttachState) {
-        val old = attach.draft?.path
+        val old = attach.drafts.map { it.path }
         attach = next
-        val held = next.draft
-        saved[ATTACH] = held?.let { arrayListOf(it.path, it.name.orEmpty(), it.bytes.toString(), it.image.toString(), next.viewOnce.toString()) }
-        if (old != null && old != held?.path) discardCopy(old)
+        saved[ATTACH] = packAttachments(next)
+        val held = next.drafts.mapTo(HashSet()) { it.path }
+        old.filter { it !in held }.forEach(::discardCopy)
     }
 
-    private fun restoreAttach(): AttachState {
-        val held = saved.get<ArrayList<String>>(ATTACH)?.takeIf { it.size == 5 } ?: return AttachState()
-        val bytes = held[2].toLongOrNull() ?: return AttachState()
-        val draft = AttachmentDraft(held[0], held[1].ifEmpty { null }, bytes, held[3].toBoolean())
-        return AttachState(draft = draft, viewOnce = held[4].toBoolean())
-    }
+    private fun restoreAttach(): AttachState = unpackAttachments(saved.get<ArrayList<String>>(ATTACH))
 
     private fun discardCopy(path: String) {
         val folder = File(path).parentFile ?: return

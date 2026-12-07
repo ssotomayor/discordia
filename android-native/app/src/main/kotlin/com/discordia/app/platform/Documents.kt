@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
+import com.discordia.app.core.DocumentPicks
 import com.discordia.app.core.PlatformError
 import com.discordia.app.core.PlatformException
 import java.io.File
@@ -98,15 +99,42 @@ class Documents(private val context: Context, private val bridge: ActivityBridge
     }
 
     suspend fun pick(extensions: List<String>): String? = exclusive {
+        val answer = bridge.startForResult(openIntent(extensions, many = false))
+        val uri = answer.data?.data
+        if (answer.resultCode != Activity.RESULT_OK || uri == null) return@exclusive null
+        copy(uri)
+    }
+
+    /** Copies the first [max] picked, in the order the picker gives them. */
+    suspend fun pickMany(extensions: List<String>, max: Int): DocumentPicks = exclusive {
+        val answer = bridge.startForResult(openIntent(extensions, many = true))
+        val data = answer.data
+        if (answer.resultCode != Activity.RESULT_OK || data == null) return@exclusive DocumentPicks(emptyList(), leftOut = false)
+        val clip = data.clipData
+        val uris = if (clip != null) List(clip.itemCount) { clip.getItemAt(it).uri } else listOfNotNull(data.data)
+        val copies = mutableListOf<String>()
+        try {
+            for (uri in uris.take(max.coerceAtLeast(0))) copies += copy(uri)
+        } catch (error: Throwable) {
+            copies.forEach { File(it).parentFile?.deleteRecursively() }
+            throw error
+        }
+        DocumentPicks(copies, leftOut = uris.size > copies.size)
+    }
+
+    private fun openIntent(extensions: List<String>, many: Boolean): Intent {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
         val types = extensions.mapNotNull { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.lowercase()) }.distinct()
         if (types.isNotEmpty()) intent.putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
-        val answer = bridge.startForResult(intent)
-        val uri = answer.data?.data
-        if (answer.resultCode != Activity.RESULT_OK || uri == null) return@exclusive null
+        if (many) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        return intent
+    }
+
+    /** A private copy in its own cache folder, which is gone again if the copy fails. */
+    private suspend fun copy(uri: android.net.Uri): String {
         var directory: File? = null
         try {
-            withContext(Dispatchers.IO) {
+            return withContext(Dispatchers.IO) {
                 require(uri.scheme == "content") { "Unsupported document provider" }
                 val resolver = context.contentResolver
                 val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
