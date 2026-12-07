@@ -4,7 +4,8 @@
 .dxf-settings-content h3 { font-size: 26px; font-weight: 700; color: var(--text); }
 .dxf-settings-content [class*="text-[9px]"] { font-size: 10px; }
 .dxf-settings-content [class*="text-[10px]"], .dxf-settings-content [class*="text-[11px]"] { font-size: 12px; line-height: 1.5; }
-.dxf-settings-content select { min-height: 38px; border-radius: 8px; max-width: 100%; }
+/* WebKit keeps a select's text at the top of a box taller than the text: height comes from padding, never min-height. */
+.dxf-settings-content select { min-height: 0; padding-top: 9px; padding-bottom: 9px; border-radius: 8px; max-width: 100%; }
 .dxf-settings-content button { min-height: 32px; }
 .dxf-settings-content button[aria-pressed="true"] { border-color: var(--accent); }
 .dxf-settings-content progress { accent-color: var(--accent); }
