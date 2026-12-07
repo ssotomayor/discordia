@@ -292,7 +292,6 @@ async fn a_hostile_archive_is_filtered_on_import() {
         stickers: Vec::new(),
         polls: Vec::new(),
         events: Vec::new(),
-        file_policy: Default::default(),
         version: ARCHIVE_VERSION,
         guild: Guild {
             id: gid,

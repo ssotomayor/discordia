@@ -1,7 +1,7 @@
 use base64::Engine as _;
 use discordia_server::media::{DEFAULT_MAX_BYTES, MediaStore};
 use discordia_server::protocol::{
-    ClientMessage, FilePolicy, Id, MessageSearch, Permission, ServerMessage, User,
+    ClientMessage, Id, MessageSearch, Permission, ServerLimits, ServerMessage, User,
 };
 use discordia_server::state::{AppState, ImageMessageInput};
 use discordia_server::store::Store;
@@ -25,6 +25,19 @@ async fn fixture() -> (AppState, User, Id, Id) {
         .unwrap()
         .id;
     (state, owner, guild.id, channel)
+}
+
+async fn set_limits(state: &AppState, edit: impl FnOnce(&mut ServerLimits)) {
+    let mut settings = discordia_server::server_settings::effective(state);
+    edit(&mut settings.limits);
+    state
+        .store
+        .set_server_settings(&serde_json::to_string(&settings).unwrap())
+        .await
+        .unwrap();
+    discordia_server::server_settings::load(state, Default::default())
+        .await
+        .unwrap();
 }
 
 fn upload(channel_id: Id, name: &str, bytes: &[u8]) -> ClientMessage {
@@ -133,7 +146,7 @@ async fn ordinary_members_can_upload_and_download_files_without_a_special_role()
 
 #[tokio::test]
 async fn file_expiry_keeps_the_message_but_revokes_download_and_reclaims_disk() {
-    let (state, owner, guild_id, channel_id) = fixture().await;
+    let (state, owner, _, channel_id) = fixture().await;
     state
         .handle_chat_tool(
             &owner,
@@ -153,15 +166,7 @@ async fn file_expiry_keeps_the_message_but_revokes_download_and_reclaims_disk() 
     assert!(
         attachment.expires_ms.unwrap() > chrono::Utc::now().timestamp_millis() + 6 * 86_400_000
     );
-    assert_eq!(
-        state
-            .store
-            .file_policy(guild_id)
-            .await
-            .unwrap()
-            .retention_days,
-        7
-    );
+    assert_eq!(state.file_policy().retention_days, 7);
     assert!(state.file_available(&owner.pubkey, &attachment.media).await);
     let stranger = "22".repeat(32);
     assert!(!state.file_available(&stranger, &attachment.media).await);
@@ -225,22 +230,8 @@ async fn shared_file_is_kept_until_its_last_live_attachment_expires() {
 
 #[tokio::test]
 async fn invalid_and_oversized_files_cannot_create_messages_or_blobs() {
-    let (state, owner, guild_id, channel_id) = fixture().await;
-    state
-        .handle_chat_tool(
-            &owner,
-            ClientMessage::SetGuildFilePolicy {
-                guild_id,
-                policy: FilePolicy {
-                    max_bytes: 10,
-                    retention_days: 7,
-                    max_avatar_bytes: 2_097_152,
-                    max_sticker_bytes: 2_097_152,
-                },
-            },
-        )
-        .await
-        .unwrap();
+    let (state, owner, _, channel_id) = fixture().await;
+    set_limits(&state, |l| l.max_upload_bytes = 10).await;
     for command in [
         upload(channel_id, "big.txt", b"elevenbytes"),
         upload(channel_id, "../bad.exe", b"a"),
@@ -258,23 +249,6 @@ async fn invalid_and_oversized_files_cannot_create_messages_or_blobs() {
             .is_empty()
     );
     assert_eq!(state.media.used_bytes(), 0);
-    let member = User {
-        pubkey: "22".repeat(32),
-        username: "member".into(),
-    };
-    state.add_member(guild_id, &member).await.unwrap();
-    assert!(
-        state
-            .handle_chat_tool(
-                &member,
-                ClientMessage::SetGuildFilePolicy {
-                    guild_id,
-                    policy: Default::default()
-                }
-            )
-            .await
-            .is_err()
-    );
 }
 
 #[tokio::test]
@@ -467,7 +441,7 @@ async fn stickers_require_management_and_can_only_be_sent_in_their_community() {
             .unwrap()
             .contains(sticker.image.strip_prefix("media:").unwrap())
     );
-    let (other, channels, _, _) = state.create_guild("other", None, &owner).await.unwrap();
+    let (_, channels, _, _) = state.create_guild("other", None, &owner).await.unwrap();
     assert!(
         state
             .handle_chat_tool(
@@ -480,19 +454,7 @@ async fn stickers_require_management_and_can_only_be_sent_in_their_community() {
             .await
             .is_err()
     );
-    state
-        .handle_chat_tool(
-            &owner,
-            ClientMessage::SetGuildFilePolicy {
-                guild_id,
-                policy: FilePolicy {
-                    max_bytes: 1,
-                    ..FilePolicy::default()
-                },
-            },
-        )
-        .await
-        .unwrap();
+    set_limits(&state, |l| l.max_upload_bytes = 1).await;
     state
         .handle_chat_tool(
             &member,
@@ -529,92 +491,38 @@ async fn stickers_require_management_and_can_only_be_sent_in_their_community() {
         .unwrap()[0];
     assert!(sent.image.is_some());
     assert!(sent.image_metadata.as_ref().is_some_and(|m| m.sticker));
-    let response = state
-        .handle_chat_tool(
-            &owner,
-            ClientMessage::FetchGuildFilePolicy { guild_id: other.id },
-        )
-        .await
-        .unwrap();
-    assert!(matches!(
-        response,
-        Some(ServerMessage::GuildFilePolicy { .. })
-    ));
 }
 
 #[tokio::test]
-async fn community_uploads_default_to_two_mb_and_can_be_raised_to_ten() {
+async fn every_guild_uploads_up_to_the_server_limits() {
     let (state, owner, guild_id, channel_id) = fixture().await;
-    let policy = state.store.file_policy(guild_id).await.unwrap();
-    assert_eq!(policy.max_bytes, 10_000_000);
-    assert_eq!(policy.max_avatar_bytes, 2_097_152);
-    assert_eq!(policy.max_sticker_bytes, 2_097_152);
-    assert_eq!(policy.retention_days, 7);
+    let defaults = ServerLimits::default();
+    let policy = state.file_policy();
+    assert_eq!(policy.max_bytes, defaults.max_upload_bytes);
+    assert_eq!(policy.max_avatar_bytes, defaults.max_avatar_bytes);
+    assert_eq!(policy.max_sticker_bytes, defaults.max_sticker_bytes);
+    assert_eq!(policy.retention_days, defaults.max_file_retention_days);
     let mut image = vec![0; 10_000_000];
     image[..10].copy_from_slice(b"GIF89a\x01\x00\x01\x00");
     let url = format!(
         "data:image/gif;base64,{}",
         base64::engine::general_purpose::STANDARD.encode(&image)
     );
-    // Lower policy to 2 MB: 10 MB image should be rejected
-    state
-        .handle_chat_tool(
-            &owner,
-            ClientMessage::SetGuildFilePolicy {
-                guild_id,
-                policy: FilePolicy {
-                    max_bytes: 2_000_000,
-                    retention_days: 7,
-                    max_avatar_bytes: 2_097_152,
-                    max_sticker_bytes: 2_097_152,
-                },
-            },
-        )
-        .await
-        .unwrap();
-    assert!(
-        state
-            .push_image_message(ImageMessageInput {
-                channel_id,
-                author: owner.clone(),
-                content: String::new(),
-                image: Some(url.clone()),
-                image_preview: None,
-                image_name: None,
-                reply_to: None,
-            })
-            .await
-            .is_err()
-    );
+    let post = |image: String| ImageMessageInput {
+        channel_id,
+        author: owner.clone(),
+        content: String::new(),
+        image: Some(image),
+        image_preview: None,
+        image_name: None,
+        reply_to: None,
+    };
+    set_limits(&state, |l| l.max_upload_bytes = 2_000_000).await;
+    assert!(state.push_image_message(post(url.clone())).await.is_err());
     assert_eq!(state.media.used_bytes(), 0);
-    // Restore policy to 10 MB: 10 MB image should succeed
-    state
-        .handle_chat_tool(
-            &owner,
-            ClientMessage::SetGuildFilePolicy {
-                guild_id,
-                policy: FilePolicy {
-                    max_bytes: 10_000_000,
-                    retention_days: 7,
-                    max_avatar_bytes: 2_097_152,
-                    max_sticker_bytes: 2_097_152,
-                },
-            },
-        )
-        .await
-        .unwrap();
-    let message = state
-        .push_image_message(ImageMessageInput {
-            channel_id,
-            author: owner.clone(),
-            content: String::new(),
-            image: Some(url),
-            image_preview: None,
-            image_name: None,
-            reply_to: None,
-        })
-        .await
-        .unwrap();
+
+    set_limits(&state, |l| l.max_upload_bytes = 10_000_000).await;
+    let message = state.push_image_message(post(url)).await.unwrap();
     let address = message.image.unwrap();
     assert!(address.starts_with("media:"));
     assert!(message.image_metadata.is_some());
@@ -631,131 +539,33 @@ async fn community_uploads_default_to_two_mb_and_can_be_raised_to_ten() {
         "data:image/gif;base64,{}",
         base64::engine::general_purpose::STANDARD.encode(&image)
     );
-    assert!(
-        state
-            .push_image_message(ImageMessageInput {
-                channel_id,
-                author: owner.clone(),
-                content: String::new(),
-                image: Some(too_large),
-                image_preview: None,
-                image_name: None,
-                reply_to: None,
-            })
-            .await
-            .is_err()
-    );
+    assert!(state.push_image_message(post(too_large)).await.is_err());
     assert!(
         state
             .handle_chat_tool(&owner, upload(channel_id, "too-large.bin", &image))
             .await
             .is_err()
     );
-    assert!(
-        state
-            .handle_chat_tool(
-                &owner,
-                ClientMessage::SetGuildFilePolicy {
-                    guild_id,
-                    policy: FilePolicy {
-                        max_bytes: 10_000_001,
-                        retention_days: 7,
-                        max_avatar_bytes: 2_097_152,
-                        max_sticker_bytes: 2_097_152,
-                    }
-                }
-            )
-            .await
-            .is_err()
-    );
-    let stranger = User {
-        pubkey: "33".repeat(32),
-        username: "stranger".into(),
-    };
-    assert!(
-        state
-            .handle_chat_tool(
-                &stranger,
-                ClientMessage::SetGuildFilePolicy {
-                    guild_id,
-                    policy: FilePolicy {
-                        max_bytes: 10_000_000,
-                        retention_days: 7,
-                        max_avatar_bytes: 2_097_152,
-                        max_sticker_bytes: 2_097_152,
-                    }
-                }
-            )
-            .await
-            .is_err()
-    );
-    state
-        .handle_chat_tool(
-            &owner,
-            ClientMessage::SetGuildFilePolicy {
-                guild_id,
-                policy: FilePolicy::default(),
-            },
-        )
-        .await
-        .unwrap();
-    assert!(
-        state
-            .handle_chat_tool(
-                &owner,
-                upload(channel_id, "default-ok.bin", &image[..2_000_001])
-            )
-            .await
-            .is_ok()
-    );
 
     let mut sticker_data = vec![0; 3_000_000];
     sticker_data[..10].copy_from_slice(b"GIF89a\x01\x00\x01\x00");
-    let sticker_url = format!(
-        "data:image/gif;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(&sticker_data)
-    );
+    let sticker = ClientMessage::CreateGuildSticker {
+        guild_id,
+        name: "big_sticker".into(),
+        image: format!(
+            "data:image/gif;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(&sticker_data)
+        ),
+    };
+    set_limits(&state, |l| l.max_sticker_bytes = 2_097_152).await;
     assert!(
         state
-            .handle_chat_tool(
-                &owner,
-                ClientMessage::CreateGuildSticker {
-                    guild_id,
-                    name: "big_sticker".into(),
-                    image: sticker_url.clone(),
-                }
-            )
+            .handle_chat_tool(&owner, sticker.clone())
             .await
             .is_err()
     );
-    state
-        .handle_chat_tool(
-            &owner,
-            ClientMessage::SetGuildFilePolicy {
-                guild_id,
-                policy: FilePolicy {
-                    max_bytes: 10_000_000,
-                    retention_days: 7,
-                    max_avatar_bytes: 2_097_152,
-                    max_sticker_bytes: 5_000_000,
-                },
-            },
-        )
-        .await
-        .unwrap();
-    assert!(
-        state
-            .handle_chat_tool(
-                &owner,
-                ClientMessage::CreateGuildSticker {
-                    guild_id,
-                    name: "big_sticker".into(),
-                    image: sticker_url,
-                }
-            )
-            .await
-            .is_ok()
-    );
+    set_limits(&state, |l| l.max_sticker_bytes = 5_000_000).await;
+    assert!(state.handle_chat_tool(&owner, sticker).await.is_ok());
 }
 
 #[tokio::test]

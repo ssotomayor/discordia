@@ -76,7 +76,7 @@ fn every_file_of_the_surface_answers_a_caller_without_a_runtime() {
         answers("workspace", block_on(core.rail()));
         let nil = Id::nil().to_string();
         answers("bookmarks", block_on(core.bookmarks()));
-        answers("chat_tools", block_on(core.file_limits(nil.clone())));
+        answers("chat_tools", block_on(core.file_limits()));
         answers("diagnostics", block_on(core.media_stats()));
         answers("discord_import", block_on(core.discord_import()));
         answers("events", block_on(core.guild_events(nil.clone())));

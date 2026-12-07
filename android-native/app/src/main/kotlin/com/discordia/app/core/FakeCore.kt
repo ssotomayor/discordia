@@ -1071,7 +1071,6 @@ class FakeCore private constructor(
     }
 
     override fun jumpDone() = fakeChat.jumpDone()
-    override fun openChatTools(channelId: String) = tools.publish()
 
     override suspend fun searchMessages(channelId: String, query: SearchQuery, offset: Int): Result<SearchResults> =
         fakeChat.search(channelId, query, offset)
@@ -1079,10 +1078,7 @@ class FakeCore private constructor(
     override suspend fun pinnedMessages(channelId: String, offset: Int): Result<SearchResults> =
         fakeChat.search(channelId, SearchQuery(pinnedOnly = true), offset)
 
-    override fun fileLimits(guildId: String): StateFlow<FileLimits?> = tools.fileLimits(guildId)
-
-    override suspend fun setFileLimits(guildId: String, filesKb: Long, avatarsKb: Long, stickersKb: Long, days: Int): Result<Unit> =
-        tools.setFileLimits(guildId, filesKb, avatarsKb, stickersKb, days)
+    override fun fileLimits(): StateFlow<FileLimits?> = tools.fileLimits()
 
     override fun pollRules(): PollRules = FakeChat.POLL_RULES
 

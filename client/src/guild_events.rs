@@ -178,13 +178,9 @@ pub(crate) fn hosts(s: &AppState, guild_id: Id) -> Vec<(Id, String)> {
         .collect()
 }
 
-/// A cover picked for an event may be as large as the guild's avatars.
-pub(crate) fn cover_limit(s: &AppState, guild_id: Id) -> usize {
-    s.guild_file_policies
-        .get(&guild_id)
-        .map_or(crate::protocol::DEFAULT_GUILD_AVATAR_BYTES, |p| {
-            p.max_avatar_bytes
-        }) as usize
+/// A cover picked for an event may be as large as an avatar.
+pub(crate) fn cover_limit(s: &AppState) -> usize {
+    s.file_policy().max_avatar_bytes as usize
 }
 
 /// The form's default run: the next full hour, for an hour.

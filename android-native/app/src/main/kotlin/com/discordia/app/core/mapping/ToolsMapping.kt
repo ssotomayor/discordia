@@ -60,11 +60,6 @@ fun fileLimits(l: FfiFileLimits) = FileLimits(
     avatarsKb = l.avatarsKb.toLong(),
     stickersKb = l.stickersKb.toLong(),
     days = l.days.toInt(),
-    maxFilesKb = l.maxFilesKb.toLong(),
-    maxAvatarsKb = l.maxAvatarsKb.toLong(),
-    maxStickersKb = l.maxStickersKb.toLong(),
-    maxDays = l.maxDays.toInt(),
-    canEdit = l.canEdit,
 )
 
 fun poll(p: FfiPollCard) = Poll(

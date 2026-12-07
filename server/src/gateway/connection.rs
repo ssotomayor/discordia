@@ -206,13 +206,13 @@ pub(crate) async fn handle_connection_with_route<S>(
                 }
 
                 match client_msg {
-                    command @ (ClientMessage::SendFile { .. } | ClientMessage::PinMessage { .. } | ClientMessage::SearchMessages { .. } | ClientMessage::FetchGuildStickers { .. } | ClientMessage::CreateGuildSticker { .. } | ClientMessage::DeleteGuildSticker { .. } | ClientMessage::SendSticker { .. } | ClientMessage::FetchGuildFilePolicy { .. } | ClientMessage::SetGuildFilePolicy { .. }) => {
+                    command @ (ClientMessage::SendFile { .. } | ClientMessage::PinMessage { .. } | ClientMessage::SearchMessages { .. } | ClientMessage::FetchGuildStickers { .. } | ClientMessage::CreateGuildSticker { .. } | ClientMessage::DeleteGuildSticker { .. } | ClientMessage::SendSticker { .. }) => {
                         let Some(u) = phase.user() else {
                             let _ = send(&mut ws_tx, &ServerMessage::Error { message: "identify first".into() }).await;
                             continue;
                         };
                         let file_request = match &command { ClientMessage::SendFile { request_id, .. } => Some(*request_id), _ => None };
-                        let reading = matches!(command, ClientMessage::SearchMessages { .. } | ClientMessage::FetchGuildStickers { .. } | ClientMessage::FetchGuildFilePolicy { .. });
+                        let reading = matches!(command, ClientMessage::SearchMessages { .. } | ClientMessage::FetchGuildStickers { .. });
                         if !(if reading { reads.allow() } else { limiter.allow() }) {
                             if let Some(request_id) = file_request {
                                 let _ = send(&mut ws_tx, &ServerMessage::FileUploadResult {

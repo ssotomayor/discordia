@@ -876,7 +876,6 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
         keyed("jump:$channelId", null) { core -> core.messageJump(channelId)?.let(::messageJumpOf) }
 
     override fun jumpDone() = command { it.jumpDone() }
-    override fun openChatTools(channelId: String) = command { it.openChatTools(channelId) }
 
     override suspend fun searchMessages(channelId: String, query: SearchQuery, offset: Int): Result<SearchResults> =
         call { searchResultsOf(it.searchMessages(channelId, ffiSearchQuery(query), offset.coerceAtLeast(0).toUInt())) }
@@ -884,18 +883,8 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
     override suspend fun pinnedMessages(channelId: String, offset: Int): Result<SearchResults> =
         call { searchResultsOf(it.pinnedMessages(channelId, offset.coerceAtLeast(0).toUInt())) }
 
-    override fun fileLimits(guildId: String): StateFlow<FileLimits?> =
-        keyed("file-limits:$guildId", null) { core -> fileLimitsOf(core.fileLimits(guildId)) }
-
-    override suspend fun setFileLimits(guildId: String, filesKb: Long, avatarsKb: Long, stickersKb: Long, days: Int): Result<Unit> = call {
-        it.setFileLimits(
-            guildId,
-            filesKb.coerceAtLeast(0).toULong(),
-            avatarsKb.coerceAtLeast(0).toULong(),
-            stickersKb.coerceAtLeast(0).toULong(),
-            days.coerceAtLeast(0).toUInt(),
-        )
-    }
+    override fun fileLimits(): StateFlow<FileLimits?> =
+        keyed("file-limits", null) { core -> fileLimitsOf(core.fileLimits()) }
 
     // Before the core starts no chat is open, so nothing reads these.
     override fun pollRules(): PollRules = now { pollRulesOf(it.pollRules()) }.getOrDefault(PollRules(0, 0, 0, 0, emptyList()))

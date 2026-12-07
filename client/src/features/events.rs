@@ -271,7 +271,7 @@ fn EventForm(guild_id: Id, event: Option<GuildEvent>, on_done: EventHandler<()>)
 
     let s = state.read();
     let hosts: Vec<(Id, String)> = crate::guild_events::hosts(&s, guild_id);
-    let cover_limit = crate::guild_events::cover_limit(&s, guild_id);
+    let cover_limit = crate::guild_events::cover_limit(&s);
     let cover_src = cover().and_then(|c| {
         if c.starts_with("data:") {
             Some(c)

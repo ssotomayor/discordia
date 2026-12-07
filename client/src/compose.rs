@@ -487,11 +487,7 @@ pub(crate) fn upload_limit(state: &AppState, channel_id: Id) -> usize {
         return crate::chat_image::MAX_DM_BYTES;
     }
     state
-        .channels
-        .iter()
-        .find(|c| c.id == channel_id)
-        .map(|c| state.file_policy(c.guild_id))
-        .unwrap_or_default()
+        .file_policy()
         .max_bytes
         .min(crate::protocol::MAX_GUILD_UPLOAD_BYTES as u64) as usize
 }

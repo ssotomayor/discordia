@@ -1761,9 +1761,6 @@ pub(crate) fn apply(
             s.merge_history(channel_id, messages);
             resolve_media(&mut s, tx);
         }
-        ServerMessage::GuildFilePolicy { guild_id, policy } => {
-            s.guild_file_policies.insert(guild_id, policy);
-        }
         ServerMessage::FileUploadResult { request_id, error } => {
             s.file_upload_result = Some((request_id, error));
         }

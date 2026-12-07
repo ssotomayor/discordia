@@ -22,22 +22,8 @@ fn search_pins_polls_events_and_bookmarks_go_through_the_exported_core() {
     let channel = front
         .call(front.core.select_guild(gid.clone()))
         .expect("a channel");
-    front.call(front.core.open_chat_tools(channel.clone()));
-    let limits = front.call(front.core.file_limits(gid.clone()));
-    assert!(limits.can_edit && limits.files_kb <= limits.max_files_kb);
-    front.call(front.core.set_file_limits(gid.clone(), 1, 1, 1, 1));
-    front.until(
-        "the new file limits",
-        |core| {
-            let gid = gid.clone();
-            async move { core.file_limits(gid).await }
-        },
-        |l| (l.files_kb == 1 && l.days == 1).then_some(()),
-    );
-    let refused = front.ask(front.core.set_file_limits(gid.clone(), 0, 1, 1, 1));
-    assert!(
-        matches!(refused, Err(CoreError::Failed { detail }) if detail.starts_with("This server allows"))
-    );
+    let limits = front.call(front.core.file_limits());
+    assert!(limits.files_kb > 0 && limits.days > 0);
 
     front.call(
         front

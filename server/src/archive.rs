@@ -22,8 +22,6 @@ pub struct GuildArchive {
     pub sounds: Vec<GuildSound>,
     #[serde(default)]
     pub stickers: Vec<GuildEmoji>,
-    #[serde(default)]
-    pub file_policy: crate::protocol::FilePolicy,
     pub members: Vec<Member>,
     pub bans: Vec<String>,
     pub invite: Option<String>,
@@ -132,7 +130,6 @@ impl Store {
             emojis,
             sounds,
             stickers: self.stickers(guild_id).await?,
-            file_policy: self.file_policy(guild_id).await?,
             members,
             bans,
             invite,
@@ -179,8 +176,6 @@ impl Store {
         let mut guild = archive.guild.clone();
         guild.id = new_guild_id;
         self.upsert_guild(&guild).await?;
-        self.set_file_policy(new_guild_id, &archive.file_policy)
-            .await?;
         for sticker in &archive.stickers {
             let mut sticker = sticker.clone();
             sticker.id = Uuid::new_v4();

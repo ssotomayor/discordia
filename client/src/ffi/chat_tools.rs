@@ -26,38 +26,17 @@ pub struct SearchResults {
     pub has_older: bool,
 }
 
-/// A guild's file limits in KB and days, with this server's ceilings.
+/// This server's file limits in KB and days, the same in every guild.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
 pub struct FileLimits {
     pub files_kb: u64,
     pub avatars_kb: u64,
     pub stickers_kb: u64,
     pub days: u32,
-    pub max_files_kb: u64,
-    pub max_avatars_kb: u64,
-    pub max_stickers_kb: u64,
-    pub max_days: u32,
-    /// Manage Guild: the form is shown.
-    pub can_edit: bool,
 }
 
 #[uniffi::export]
 impl Core {
-    /// As the chat header mounting its tools: asks for the guild's file policy.
-    pub async fn open_chat_tools(&self, channel_id: String) -> Answer<()> {
-        let channel = id(&channel_id)?;
-        self.run(move |inner| async move {
-            let guild = crate::chat_view::guild_of(&inner.state()?.peek(), channel);
-            if let Some(guild_id) = guild {
-                inner
-                    .gateway()?
-                    .send(ClientMessage::FetchGuildFilePolicy { guild_id });
-            }
-            Ok(())
-        })
-        .await
-    }
-
     /// One page of a channel's matches; answers once the server does, or fails after 30 s.
     pub async fn search_messages(
         &self,
@@ -74,38 +53,9 @@ impl Core {
             .await
     }
 
-    pub async fn file_limits(&self, guild_id: String) -> Answer<FileLimits> {
-        let guild = id(&guild_id)?;
-        self.read(file_limits(&AppState::empty(), guild), move |s, _| {
-            file_limits(s, guild)
-        })
-        .await
-    }
-
-    pub async fn set_file_limits(
-        &self,
-        guild_id: String,
-        files_kb: u64,
-        avatars_kb: u64,
-        stickers_kb: u64,
-        days: u32,
-    ) -> Answer<()> {
-        let guild_id = id(&guild_id)?;
-        self.run(move |inner| async move {
-            let limits = inner.state()?.peek().server_info.limits.clone();
-            let policy = crate::message_search::file_policy(
-                Some(files_kb),
-                Some(avatars_kb),
-                Some(stickers_kb),
-                Some(days),
-                &limits,
-            )?;
-            inner
-                .gateway()?
-                .send(ClientMessage::SetGuildFilePolicy { guild_id, policy });
-            Ok(())
-        })
-        .await
+    pub async fn file_limits(&self) -> Answer<FileLimits> {
+        self.read(file_limits(&AppState::empty()), |s, _| file_limits(s))
+            .await
     }
 }
 
@@ -166,19 +116,13 @@ impl Core {
     }
 }
 
-pub(crate) fn file_limits(s: &AppState, guild: Id) -> FileLimits {
-    let policy = s.file_policy(guild);
-    let limits = &s.server_info.limits;
+pub(crate) fn file_limits(s: &AppState) -> FileLimits {
+    let policy = s.file_policy();
     FileLimits {
         files_kb: policy.max_bytes / 1000,
         avatars_kb: policy.max_avatar_bytes / 1000,
         stickers_kb: policy.max_sticker_bytes / 1000,
         days: policy.retention_days,
-        max_files_kb: limits.max_upload_bytes / 1000,
-        max_avatars_kb: limits.max_avatar_bytes / 1000,
-        max_stickers_kb: limits.max_sticker_bytes / 1000,
-        max_days: limits.max_file_retention_days,
-        can_edit: s.can(guild, Permission::ManageGuild),
     }
 }
 
@@ -187,11 +131,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_file_form_shows_the_guilds_values_under_the_servers_ceilings() {
+    fn file_limits_are_the_servers() {
         let s = AppState::empty();
-        let limits = file_limits(&s, Id::nil());
-        assert!(limits.files_kb <= limits.max_files_kb);
-        assert!(limits.days <= limits.max_days);
-        assert!(!limits.can_edit);
+        let limits = file_limits(&s);
+        assert_eq!(
+            limits.files_kb,
+            s.server_info.limits.max_upload_bytes / 1000
+        );
+        assert_eq!(limits.days, s.server_info.limits.max_file_retention_days);
     }
 }

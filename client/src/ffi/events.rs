@@ -142,7 +142,7 @@ impl Core {
                         label: label.to_string(),
                     })
                     .collect(),
-                cover_limit_bytes: crate::guild_events::cover_limit(&s, guild) as u64,
+                cover_limit_bytes: crate::guild_events::cover_limit(&s) as u64,
                 name_chars: crate::protocol::EVENT_NAME_CHARS as u32,
                 description_chars: crate::protocol::EVENT_DESCRIPTION_CHARS as u32,
             })
@@ -176,13 +176,13 @@ impl Core {
         .await
     }
 
-    /// "Cover image…": the picked file as a data URL, within the guild's avatar limit.
+    /// "Cover image…": the picked file as a data URL, within the server's avatar limit.
     pub async fn event_cover(&self, guild_id: String, path: String) -> Answer<String> {
-        let guild = id(&guild_id)?;
+        id(&guild_id)?;
         let limit = self
             .read(
-                crate::protocol::DEFAULT_GUILD_AVATAR_BYTES as usize,
-                move |s, _| crate::guild_events::cover_limit(s, guild),
+                crate::protocol::ServerLimits::default().max_avatar_bytes as usize,
+                |s, _| crate::guild_events::cover_limit(s),
             )
             .await?;
         self.blocking(move || {

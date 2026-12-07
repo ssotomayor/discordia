@@ -451,18 +451,12 @@ interface Core : SettingsCore, AppsCore {
     fun jumpDone()
 
     // Chat tools (`chat_tools.rs`), where [ChatWindow.stickers] (`server_chat_tools`).
-    /** As the header mounts its tools: asks for the guild's file limits. */
-    fun openChatTools(channelId: String)
-
     /** One page from [offset]; the server's answer, or the failure after 30 s. */
     suspend fun searchMessages(channelId: String, query: SearchQuery, offset: Int): Result<SearchResults>
     suspend fun pinnedMessages(channelId: String, offset: Int): Result<SearchResults>
 
-    /** Null until a session holds the guild. */
-    fun fileLimits(guildId: String): StateFlow<FileLimits?>
-
-    /** Checked against the server's ceilings; the refusal is the form's English. */
-    suspend fun setFileLimits(guildId: String, filesKb: Long, avatarsKb: Long, stickersKb: Long, days: Int): Result<Unit>
+    /** The server's file limits; only its operator changes them, in Server Settings. */
+    fun fileLimits(): StateFlow<FileLimits?>
 
     // Polls (`polls.rs`), where [ChatWindow.polls]. The core shows my vote before the server confirms it.
     /** The form's limits and durations; the same for every poll. */

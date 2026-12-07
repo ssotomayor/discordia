@@ -1582,12 +1582,30 @@ async fn transfer_ownership_swaps_powers() {
 
 #[tokio::test]
 async fn guild_branding() {
-    let (url, handle) = spawn_gateway().await;
-
     let owner_id = BotIdentity::generate();
     let member_id = BotIdentity::generate();
+    let preferred: SocketAddr = "127.0.0.1:19200".parse().unwrap();
+    let operators = std::collections::HashSet::from([owner_id.pubkey().to_string()]);
+    let handle = discordia_server::spawn(preferred, 100, test_config(operators))
+        .await
+        .expect("spawn server");
+    let url = format!("ws://{}", handle.addr);
     let (mut owner, _) = connect_user(&url, &owner_id, "Owner").await;
     let (guild_id, _) = create_guild(&mut owner, "Pretty").await;
+    // A guild's pictures are held to the operator's avatar limit, not one of its own.
+    let mut settings = discordia_server::protocol::ServerSettings::default();
+    settings.limits.max_avatar_bytes = discordia_server::protocol::MAX_IMAGE_BYTES as u64;
+    owner
+        .send(&ClientMessage::SetServerSettings { settings })
+        .await
+        .unwrap();
+    loop {
+        match next_timeout(&mut owner).await {
+            ServerMessage::ServerSettings { .. } => break,
+            ServerMessage::Error { message } => panic!("{message}"),
+            _ => continue,
+        }
+    }
 
     let (mut member, _) = connect_user(&url, &member_id, "Member").await;
     member
