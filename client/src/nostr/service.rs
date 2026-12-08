@@ -41,6 +41,8 @@ pub enum NostrCmd {
         data_url: String,
         file_name: Option<String>,
         text: String,
+        /// The NIP-30 tags for the custom emoji in `text`.
+        emoji: Vec<(String, String)>,
         reply_to: Option<String>,
         view_once: bool,
         queued: tokio::sync::oneshot::Sender<Result<(), String>>,
@@ -387,7 +389,7 @@ pub fn spawn_nostr(
                     }
                 }
                 cmd = rx.recv() => match cmd {
-                    Some(NostrCmd::Image { peer, server, data_url, file_name, text, reply_to, view_once, queued, permit }) => {
+                    Some(NostrCmd::Image { peer, server, data_url, file_name, text, emoji, reply_to, view_once, queued, permit }) => {
                         let _permit = permit;
                         if images.jobs.len() >= super::dm_image::MAX_JOBS || !outbox.fits(2, 0) || state.peek().mutes.contains(&peer) {
                             let _ = queued.send(Err("Image queue is full or this contact is blocked. Your draft was kept.".into()));
@@ -407,6 +409,7 @@ pub fn spawn_nostr(
                                     file_name,
                                     preview_data_url,
                                     text,
+                                    emoji,
                                     reply_to,
                                     view_once,
                                 },
@@ -1544,6 +1547,9 @@ fn show_image_job(
     insert_message(&message, owner, state, Source::Ours, false);
     let id = message_id(&job.id);
     let channel_id = conversation_id(&job.peer);
+    if !job.emoji.is_empty() {
+        state.write().dm_emoji.insert(id, job.emoji.clone());
+    }
     state.write().dm_images.insert(
         id,
         super::dm_image::Image::uploading(channel_id, job.image.clone(), &job.text),
@@ -1571,14 +1577,8 @@ fn note_image(rumor: &event::Rumor, message: &nip17::ChatMessage, state: &mut St
     }
 }
 
-async fn queue_image_message(
-    job: &super::dm_image::Job,
-    secret: &secp256k1::SecretKey,
-    owner: &str,
-    routes: &super::delivery::Routes,
-    outbox: &mut Outbox,
-    state: &mut Store<AppState>,
-) -> Result<(), String> {
+/// The picture, then its caption answering it.
+fn image_rumors(job: &super::dm_image::Job, owner: &str) -> Vec<event::Rumor> {
     let rumor = job
         .image
         .rumor(owner, &job.peer, job.reply_to.as_deref(), job.created_at);
@@ -1589,10 +1589,22 @@ async fn queue_image_message(
             &job.peer,
             &job.text,
             Some(&rumors[0].id),
-            &[],
+            &job.emoji,
             job.created_at,
         ));
     }
+    rumors
+}
+
+async fn queue_image_message(
+    job: &super::dm_image::Job,
+    secret: &secp256k1::SecretKey,
+    owner: &str,
+    routes: &super::delivery::Routes,
+    outbox: &mut Outbox,
+    state: &mut Store<AppState>,
+) -> Result<(), String> {
+    let rumors = image_rumors(job, owner);
     // The upload's own two places are already counted.
     if !outbox.fits(rumors.len(), 2) {
         return Err("Too many messages await delivery.".into());
@@ -2809,6 +2821,33 @@ mod tests {
         image.url = format!("https://example.com/{}.bin", image.hash);
         image.view_once = view_once;
         image.rumor(author, to, None, 100)
+    }
+
+    #[test]
+    fn a_pictures_caption_carries_its_custom_emoji() {
+        let sender = event::xonly_hex(&secp256k1::SecretKey::from_slice(&[3; 32]).unwrap());
+        let peer = event::xonly_hex(&secp256k1::SecretKey::from_slice(&[4; 32]).unwrap());
+        let emoji = vec![(
+            "blob".to_string(),
+            "https://example.com/blob.png".to_string(),
+        )];
+        let image =
+            super::super::dm_image::Descriptor::parse(&picture(&sender, &peer, false)).unwrap();
+        let job = super::super::dm_image::Job {
+            id: uuid::Uuid::new_v4().to_string(),
+            peer: peer.clone(),
+            text: "look :blob:".into(),
+            emoji: emoji.clone(),
+            reply_to: None,
+            server: "https://example.com".into(),
+            created_at: 100,
+            image,
+        };
+        let rumors = image_rumors(&job, &sender);
+        assert_eq!(rumors.len(), 2);
+        assert!(nip17::emoji_tags(&rumors[0]).is_empty());
+        assert_eq!(nip17::emoji_tags(&rumors[1]), emoji);
+        assert_eq!(nip17::open_rumor(&peer, &rumors[1]).unwrap().emoji, emoji);
     }
 
     #[test]

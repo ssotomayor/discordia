@@ -483,6 +483,7 @@ struct DmTarget {
     state: Signal<crate::state::AppState>,
     settings: Signal<crate::settings::ClientSettings>,
     nostr: crate::nostr::service::NostrTx,
+    channel_id: Id,
     peer: String,
 }
 
@@ -498,6 +499,7 @@ async fn send_dm_attachment(
         state,
         settings,
         nostr,
+        channel_id,
         peer,
     } = to;
     let (name, data, image) = match item {
@@ -508,6 +510,7 @@ async fn send_dm_attachment(
     if !crate::compose::dm_has_room(&state.peek()) {
         return Err(crate::compose::DM_OUTBOX_FULL.into());
     }
+    let emoji = crate::compose::dm_send_emoji(state, channel_id, &text);
     let completion = crate::compose::queue_dm_image(
         &settings.peek(),
         &nostr,
@@ -515,6 +518,7 @@ async fn send_dm_attachment(
         data,
         name,
         text,
+        emoji,
         reply_event,
         image && view_once,
     )?;
@@ -3486,6 +3490,7 @@ fn Composer(
                                 state,
                                 settings,
                                 nostr: nostr.clone(),
+                                channel_id,
                                 peer: peer.clone(),
                             },
                             entry.item.clone(),

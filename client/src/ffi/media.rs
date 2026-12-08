@@ -300,6 +300,7 @@ impl Core {
                 }
                 let reply_event =
                     reply_to.and_then(|id| state.peek().nostr_event_ids.get(&id).cloned());
+                let emoji = crate::compose::dm_send_emoji(state, channel, &content);
                 let completion = {
                     let account = inner.account()?;
                     crate::compose::queue_dm_image(
@@ -309,6 +310,7 @@ impl Core {
                         data,
                         name,
                         content,
+                        emoji,
                         reply_event,
                         image && view_once,
                     )?

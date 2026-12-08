@@ -211,6 +211,23 @@ pub(crate) fn dm_emoji_tags(
     })
 }
 
+/// `dm_emoji_tags`, telling the person which codes go as text.
+pub(crate) fn dm_send_emoji(
+    mut state: Store<AppState>,
+    channel_id: Id,
+    text: &str,
+) -> Vec<(String, String)> {
+    let (emoji, skipped) = dm_emoji_tags(&state.peek(), channel_id, text);
+    if !skipped.is_empty() {
+        let names: Vec<String> = skipped.iter().map(|c| format!(":{c}:")).collect();
+        state.write().error_toast = Some(format!(
+            "{} too large to send in a DM — sent as text.",
+            names.join(", ")
+        ));
+    }
+    emoji
+}
+
 /// Builds the tags and hands the message to the Nostr service. True when it
 /// went; the caller clears the composer.
 pub(crate) fn send_dm(
@@ -222,14 +239,7 @@ pub(crate) fn send_dm(
     reply_event: Option<String>,
     replaces: Option<String>,
 ) -> bool {
-    let (emoji, skipped) = dm_emoji_tags(&state.read(), channel_id, &content);
-    if !skipped.is_empty() {
-        let names: Vec<String> = skipped.iter().map(|c| format!(":{c}:")).collect();
-        state.write().error_toast = Some(format!(
-            "{} too large to send in a DM — sent as text.",
-            names.join(", ")
-        ));
-    }
+    let emoji = dm_send_emoji(state, channel_id, &content);
     if !nostr.try_send(NostrCmd::Send {
         peer,
         text: content,
@@ -557,6 +567,7 @@ pub(crate) fn queue_dm_image(
     data_url: String,
     file_name: Option<String>,
     text: String,
+    emoji: Vec<(String, String)>,
     reply_to: Option<String>,
     view_once: bool,
 ) -> Result<tokio::sync::oneshot::Receiver<Result<(), String>>, String> {
@@ -573,6 +584,7 @@ pub(crate) fn queue_dm_image(
         data_url,
         file_name,
         text,
+        emoji,
         reply_to,
         view_once,
         queued,
