@@ -29,6 +29,23 @@ pub async fn pick_file(filters: &[(&str, &[&str])]) -> Result<Option<PickedFile>
     }
 }
 
+/// Several at once, in the order the dialog gives them; none when it is closed.
+pub async fn pick_files(filters: &[(&str, &[&str])]) -> Result<Vec<PickedFile>, String> {
+    let mut dialog = rfd::AsyncFileDialog::new();
+    for (name, extensions) in filters {
+        dialog = dialog.add_filter(*name, &either_case(extensions));
+    }
+    Ok(dialog
+        .pick_files()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|file| PickedFile {
+            path: file.path().to_owned(),
+        })
+        .collect())
+}
+
 /// GTK matches a filter's patterns case-sensitively, so `PHOTO.JPG` would be greyed
 /// out on Linux; macOS and Windows ignore case already.
 fn either_case(extensions: &[&str]) -> Vec<String> {

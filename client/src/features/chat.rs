@@ -291,6 +291,36 @@ struct PendingImage {
     name: Option<String>,
 }
 
+#[derive(Clone)]
+enum Attachment {
+    Image(PendingImage),
+    File { name: String, data: String },
+}
+
+/// One attachment waiting in the composer; `key` outlives its place in the list.
+#[derive(Clone)]
+struct Pending {
+    key: uuid::Uuid,
+    item: Attachment,
+}
+
+fn push_attachments(
+    mut pending: Signal<Vec<Pending>>,
+    mut error: Signal<Option<String>>,
+    items: Vec<Attachment>,
+) {
+    let (fits, left_out) = crate::compose::room_for(pending.peek().len(), items.len());
+    pending
+        .write()
+        .extend(items.into_iter().take(fits).map(|item| Pending {
+            key: uuid::Uuid::new_v4(),
+            item,
+        }));
+    if left_out {
+        error.set(Some(crate::compose::TOO_MANY_ATTACHMENTS.into()));
+    }
+}
+
 /// Who reacted, for the pill's hover label: names resolved now (trap 8), you first.
 fn reactors(state: &crate::state::AppState, users: &[String], me: Option<&str>) -> String {
     let (you, others) = crate::chat_view::reactor_names(state, users, me);
@@ -314,11 +344,11 @@ use crate::compose::upload_limit;
 type Dropped = (std::path::PathBuf, Option<std::sync::Arc<Vec<u8>>>);
 
 fn load_attachment(
-    dropped: Option<Dropped>,
+    dropped: Option<Vec<Dropped>>,
     max_bytes: usize,
-    mut pending: Signal<Option<PendingImage>>,
+    pending: Signal<Vec<Pending>>,
     mut error: Signal<Option<String>>,
-    mut generation: Signal<u64>,
+    generation: Signal<u64>,
     mut loading: Signal<bool>,
 ) {
     // A held Ctrl+V asks thirty times a second, and each read holds the picture twice over.
@@ -326,110 +356,219 @@ fn load_attachment(
         return;
     }
     loading.set(true);
-    let request = generation.peek().wrapping_add(1);
-    generation.set(request);
+    let request = *generation.peek();
     spawn(async move {
-        let name = dropped
-            .as_ref()
-            .and_then(|(p, _)| p.file_name())
-            .map(|name| name.to_string_lossy().into_owned());
-        let result = tokio::task::spawn_blocking(move || match dropped {
-            Some((_, Some(bytes))) => crate::chat_image::attach_dropped(&bytes, max_bytes),
-            Some((path, None)) => crate::chat_image::attach_file(&path, max_bytes),
-            None => crate::chat_image::read_clipboard(max_bytes),
-        })
-        .await;
+        let mut items = Vec::new();
+        let mut failed = None;
+        let sources: Vec<Option<Dropped>> = match dropped {
+            Some(dropped) => dropped.into_iter().map(Some).collect(),
+            None => vec![None],
+        };
+        for source in sources {
+            let name = source
+                .as_ref()
+                .and_then(|(p, _)| p.file_name())
+                .map(|name| name.to_string_lossy().into_owned());
+            let result = tokio::task::spawn_blocking(move || match source {
+                Some((_, Some(bytes))) => crate::chat_image::attach_dropped(&bytes, max_bytes),
+                Some((path, None)) => crate::chat_image::attach_file(&path, max_bytes),
+                None => crate::chat_image::read_clipboard(max_bytes),
+            })
+            .await;
+            match result.unwrap_or_else(|e| Err(format!("Couldn't load that image: {e}"))) {
+                Ok(url) => items.push(Attachment::Image(PendingImage { url, name })),
+                Err(message) => {
+                    failed.get_or_insert(message);
+                }
+            }
+        }
         loading.set(false);
         if *generation.peek() != request {
             return;
         }
-        match result.unwrap_or_else(|e| Err(format!("Couldn't load that image: {e}"))) {
-            Ok(url) => {
-                error.set(None);
-                pending.set(Some(PendingImage { url, name }));
-            }
-            Err(message) => error.set(Some(message)),
-        }
+        error.set(failed);
+        push_attachments(pending, error, items);
     });
 }
 
-fn pick_image(
+fn pick_images(
     max_bytes: usize,
-    mut pending: Signal<Option<PendingImage>>,
-    mut pending_file: Signal<Option<(String, String)>>,
+    pending: Signal<Vec<Pending>>,
     mut error: Signal<Option<String>>,
-    mut generation: Signal<u64>,
+    generation: Signal<u64>,
     mut loading: Signal<bool>,
 ) {
-    let request = generation.peek().wrapping_add(1);
-    generation.set(request);
+    let request = *generation.peek();
     spawn(async move {
-        let file = match crate::file_dialog::pick_file(&[(
+        let files = match crate::file_dialog::pick_files(&[(
             crate::i18n::label("Image"),
             crate::file_dialog::IMAGE_EXTENSIONS,
         )])
         .await
         {
-            Ok(Some(file)) => file,
-            Ok(None) => return,
-            Err(message) => {
-                if *generation.peek() == request {
-                    error.set(Some(message));
-                }
-                return;
-            }
-        };
-        let name = file
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned());
-        loading.set(true);
-        let result =
-            tokio::task::spawn_blocking(move || crate::chat_image::attach_file(&file, max_bytes))
-                .await;
-        loading.set(false);
-        if *generation.peek() != request {
-            return;
-        }
-        match result.unwrap_or_else(|error| Err(error.to_string())) {
-            Ok(url) => {
-                error.set(None);
-                pending_file.set(None);
-                pending.set(Some(PendingImage { url, name }));
-            }
-            Err(message) => error.set(Some(message)),
-        }
-    });
-}
-
-fn pick_file(
-    max_bytes: usize,
-    mut pending: Signal<Option<(String, String)>>,
-    mut image: Signal<Option<PendingImage>>,
-    mut error: Signal<Option<String>>,
-    mut generation: Signal<u64>,
-) {
-    spawn(async move {
-        let path = match crate::file_dialog::pick_file(&[]).await {
-            Ok(Some(path)) => path,
-            Ok(None) => return,
+            Ok(files) if !files.is_empty() => files,
+            Ok(_) => return,
             Err(message) => {
                 error.set(Some(message));
                 return;
             }
         };
-        let read =
-            tokio::task::spawn_blocking(move || super::chat_tools::read_file(&path, max_bytes))
-                .await;
-        match read.unwrap_or_else(|e| Err(e.to_string())) {
-            Ok(file) => {
-                generation.with_mut(|n| *n = n.wrapping_add(1));
-                image.set(None);
-                error.set(None);
-                pending.set(Some(file));
+        loading.set(true);
+        let mut items = Vec::new();
+        let mut failed = None;
+        for file in files {
+            let name = file
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned());
+            let result = tokio::task::spawn_blocking(move || {
+                crate::chat_image::attach_file(&file, max_bytes)
+            })
+            .await;
+            match result.unwrap_or_else(|error| Err(error.to_string())) {
+                Ok(url) => items.push(Attachment::Image(PendingImage { url, name })),
+                Err(message) => {
+                    failed.get_or_insert(message);
+                }
             }
-            Err(message) => error.set(Some(message)),
         }
+        loading.set(false);
+        if *generation.peek() != request {
+            return;
+        }
+        error.set(failed);
+        push_attachments(pending, error, items);
     });
+}
+
+fn pick_files(
+    max_bytes: usize,
+    pending: Signal<Vec<Pending>>,
+    mut error: Signal<Option<String>>,
+    generation: Signal<u64>,
+) {
+    let request = *generation.peek();
+    spawn(async move {
+        let paths = match crate::file_dialog::pick_files(&[]).await {
+            Ok(paths) if !paths.is_empty() => paths,
+            Ok(_) => return,
+            Err(message) => {
+                error.set(Some(message));
+                return;
+            }
+        };
+        let mut items = Vec::new();
+        let mut failed = None;
+        for path in paths {
+            let read =
+                tokio::task::spawn_blocking(move || super::chat_tools::read_file(&path, max_bytes))
+                    .await;
+            match read.unwrap_or_else(|e| Err(e.to_string())) {
+                Ok((name, data)) => items.push(Attachment::File { name, data }),
+                Err(message) => {
+                    failed.get_or_insert(message);
+                }
+            }
+        }
+        if *generation.peek() != request {
+            return;
+        }
+        error.set(failed);
+        push_attachments(pending, error, items);
+    });
+}
+
+/// Where a DM batch goes.
+#[derive(Clone)]
+struct DmTarget {
+    state: Signal<crate::state::AppState>,
+    settings: Signal<crate::settings::ClientSettings>,
+    nostr: crate::nostr::service::NostrTx,
+    peer: String,
+}
+
+/// One attachment of a DM batch: queued once a job slot is free, done once the outbox has it.
+async fn send_dm_attachment(
+    to: DmTarget,
+    item: Attachment,
+    text: String,
+    reply_event: Option<String>,
+    view_once: bool,
+) -> Result<(), String> {
+    let DmTarget {
+        state,
+        settings,
+        nostr,
+        peer,
+    } = to;
+    let (name, data, image) = match item {
+        Attachment::Image(image) => (image.name, image.url, true),
+        Attachment::File { name, data } => (Some(name), data, false),
+    };
+    crate::compose::dm_upload_room(state).await;
+    if !crate::compose::dm_has_room(&state.peek()) {
+        return Err(crate::compose::DM_OUTBOX_FULL.into());
+    }
+    let completion = crate::compose::queue_dm_image(
+        &settings.peek(),
+        &nostr,
+        peer,
+        data,
+        name,
+        text,
+        reply_event,
+        image && view_once,
+    )?;
+    completion
+        .await
+        .unwrap_or_else(|_| Err(crate::compose::IMAGE_NOT_QUEUED.into()))
+}
+
+/// One attachment of a guild batch: a file waits for the server's word, a picture for its preview.
+async fn send_guild_attachment(
+    state: Signal<crate::state::AppState>,
+    gateway: crate::state::GatewayTx,
+    channel_id: Id,
+    item: Attachment,
+    text: String,
+    reply_to: Option<Id>,
+) -> Result<(), String> {
+    if !crate::chat_view::server_takes_messages(&state.peek()) {
+        return Err(crate::chat_view::RECONNECTING.into());
+    }
+    match item {
+        Attachment::File { name, data } => {
+            let request_id = uuid::Uuid::new_v4();
+            gateway.send(ClientMessage::SendFile {
+                request_id,
+                channel_id,
+                name,
+                data_url: data,
+                content: text,
+                reply_to,
+            });
+            crate::compose::file_confirmed(state, request_id).await
+        }
+        Attachment::Image(image) => {
+            // The preview is made before sending, so a later message cannot overtake the picture.
+            let preview = crate::compose::image_preview(image.url.clone()).await;
+            if state.peek().status != crate::state::ConnectionStatus::Ready {
+                return Err(crate::chat_view::RECONNECTING.into());
+            }
+            let progressive = state.peek().server_progressive_image_uploads;
+            for message in crate::compose::guild_image(
+                progressive,
+                channel_id,
+                text,
+                image.url,
+                preview,
+                image.name,
+                reply_to,
+            ) {
+                gateway.send(message);
+            }
+            Ok(())
+        }
+    }
 }
 
 fn file_kb(data_url: &str) -> usize {
@@ -442,7 +581,7 @@ pub fn ChatView() -> Element {
     let mut state = use_app_state();
     let gateway = use_gateway();
     let mut drag_over = use_signal(|| false);
-    let mut dropped_file = use_signal::<Option<Dropped>>(|| None);
+    let mut dropped_file = use_signal::<Vec<Dropped>>(Vec::new);
 
     let snapshot = state.read();
     let selected_channel = snapshot.selected_channel;
@@ -638,11 +777,19 @@ pub fn ChatView() -> Element {
             ondrop: move |event: DragEvent| {
                 event.prevent_default();
                 drag_over.set(false);
-                if drop_id == "dxf-chat-drop"
-                    && let Some(file) = event.files().into_iter().next() {
-                    let path = file.path();
-                    let bytes = crate::chat_image::read_dropped(&path);
-                    dropped_file.set(Some((path, bytes)));
+                if drop_id == "dxf-chat-drop" {
+                    let dropped: Vec<Dropped> = event
+                        .files()
+                        .into_iter()
+                        .map(|file| {
+                            let path = file.path();
+                            let bytes = crate::chat_image::read_dropped(&path);
+                            (path, bytes)
+                        })
+                        .collect();
+                    if !dropped.is_empty() {
+                        dropped_file.set(dropped);
+                    }
                 }
             },
 
@@ -3081,7 +3228,7 @@ fn composer_focus_key(state: &crate::state::AppState, channel_id: Id) -> (bool, 
 fn Composer(
     channel_id: Id,
     composer_label: String,
-    mut dropped_file: Signal<Option<Dropped>>,
+    mut dropped_file: Signal<Vec<Dropped>>,
 ) -> Element {
     let mut state = use_app_state();
     let replying_to = use_memo(move || {
@@ -3092,7 +3239,7 @@ fn Composer(
             .filter(|r| r.channel_id == channel_id)
     });
     let mut draft = use_signal(String::new);
-    let mut pending_image = use_signal::<Option<PendingImage>>(|| None);
+    let mut pending = use_signal::<Vec<Pending>>(Vec::new);
     let mut attach_err = use_signal::<Option<String>>(|| None);
     let mut show_emoji = use_signal(|| false);
     let mut show_stickers = use_signal(|| false);
@@ -3101,8 +3248,8 @@ fn Composer(
     let poll_target = try_use_context::<super::polls::PollTarget>();
     let emoji_dismiss = super::dismiss::use_dismiss(show_emoji);
     let attach_dismiss = super::dismiss::use_dismiss(show_attach);
-    let mut pending_file = use_signal::<Option<(String, String)>>(|| None);
-    let mut file_request = use_signal(|| None::<Id>);
+    // Which attachment of how many is going out; while set, nothing else is sent.
+    let mut sending = use_signal(|| None::<(usize, usize)>);
     let mut caret_token = use_signal(|| None::<String>);
     let mut selected = use_signal(|| 0_usize);
     let mut last_typing = use_signal::<Option<std::time::Instant>>(|| None);
@@ -3148,12 +3295,13 @@ fn Composer(
     let mut view_once = use_signal(|| false);
     let format_bar = show_format();
     use_effect(move || {
-        if let Some(dropped) = dropped_file() {
-            dropped_file.set(None);
+        let dropped = dropped_file();
+        if !dropped.is_empty() {
+            dropped_file.set(Vec::new());
             load_attachment(
                 Some(dropped),
                 upload_limit(&state.peek(), channel_id),
-                pending_image,
+                pending,
                 attach_err,
                 generation,
                 loading_image,
@@ -3167,7 +3315,7 @@ fn Composer(
                 load_attachment(
                     None,
                     upload_limit(&state.peek(), channel_id),
-                    pending_image,
+                    pending,
                     attach_err,
                     generation,
                     loading_image,
@@ -3245,213 +3393,144 @@ fn Composer(
         };
     }
 
-    use_effect(move || {
-        if pending_image().is_some() {
-            pending_file.set(None);
-        }
-    });
-
-    let finish_id = composer_id.clone();
-    let mut finish = move || -> bool {
-        let reply_to = replying_to.peek().as_ref().map(|r| r.message_id);
+    let clear_id = composer_id.clone();
+    // The text and the reply go out with the first message: what is typed and what it answers.
+    let clear_text = move || {
         follow_bottom();
         draft.set(String::new());
         caret_token.set(None);
-        composer_call(&finish_id, "clear", &[]);
-        generation.with_mut(|n| *n = n.wrapping_add(1));
-        pending_image.set(None);
-        pending_file.set(None);
-        view_once.set(false);
+        composer_call(&clear_id, "clear", &[]);
         show_emoji.set(false);
         show_stickers.set(false);
         show_gif.set(false);
-        if reply_to.is_some() {
+        if replying_to.peek().is_some() {
             state.write().replying_to = None;
         }
-        true
     };
-    {
-        let mut finish = finish.clone();
-        use_effect(move || {
-            let result = state.read().file_upload_result.clone();
-            if let Some((id, why)) = result
-                && Some(id) == *file_request.peek()
-            {
-                file_request.set(None);
-                match why {
-                    Some(why) => attach_err.set(Some(why)),
-                    None => {
-                        finish();
-                    }
-                }
-            }
-        });
-    }
+    let mut finish = {
+        let mut clear_text = clear_text.clone();
+        move || -> bool {
+            clear_text();
+            generation.with_mut(|n| *n = n.wrapping_add(1));
+            pending.set(Vec::new());
+            view_once.set(false);
+            true
+        }
+    };
     let mut submit = move || -> bool {
         let content = draft().trim().to_string();
-        let image_name = pending_image
-            .peek()
-            .as_ref()
-            .and_then(|image| image.name.clone());
-        let image = pending_image.peek().as_ref().map(|image| image.url.clone());
-        let file = pending_file();
-        if content.is_empty() && image.is_none() && file.is_none() {
+        let items = pending.peek().clone();
+        if content.is_empty() && items.is_empty() {
             return false;
         }
-        if file_request.peek().is_some() {
+        if sending.peek().is_some() {
             return false;
         }
-        tracing::debug!(%channel_id, chars = content.len(), "composer submit");
+        tracing::debug!(%channel_id, chars = content.len(), attachments = items.len(), "composer submit");
         let reply_to = replying_to().map(|r| r.message_id);
         let dm_peer = state
             .read()
             .dm_of(channel_id)
             .map(|d| d.other_pubkey.clone());
-        if let Some(peer) = dm_peer {
-            if !crate::compose::dm_has_room(&state.peek()) {
-                state.write().error_toast = Some(crate::compose::DM_OUTBOX_FULL.into());
-                return false;
-            }
-            let is_file = file.is_some();
-            if let Some((name, data_url)) = file
-                .map(|(name, data)| (Some(name), data))
-                .or_else(|| image.map(|data| (image_name, data)))
-            {
-                let request = uuid::Uuid::new_v4();
-                let current_generation = *generation.peek();
-                let sent_text = content.clone();
-                let reply_to =
-                    reply_to.and_then(|id| state.peek().nostr_event_ids.get(&id).cloned());
-                let completion = match crate::compose::queue_dm_image(
-                    &settings.peek(),
+        if dm_peer.is_some() && !crate::compose::dm_has_room(&state.peek()) {
+            state.write().error_toast = Some(crate::compose::DM_OUTBOX_FULL.into());
+            return false;
+        }
+        if dm_peer.is_none() && !crate::chat_view::server_takes_messages(&state.peek()) {
+            state.write().error_toast = Some(crate::chat_view::RECONNECTING.into());
+            return false;
+        }
+        let reply_event = reply_to.and_then(|id| state.peek().nostr_event_ids.get(&id).cloned());
+        if items.is_empty() {
+            if let Some(peer) = dm_peer {
+                return crate::compose::send_text_dm(
+                    state,
+                    settings,
                     &nostr_submit,
-                    peer,
-                    data_url,
-                    name,
-                    content,
-                    reply_to,
-                    !is_file && *view_once.peek(),
-                ) {
-                    Ok(completion) => completion,
-                    Err(error) => {
-                        attach_err.set(Some(error));
-                        return false;
-                    }
-                };
-                file_request.set(Some(request));
-                let mut finish_image = finish.clone();
-                spawn(async move {
-                    let result = completion
-                        .await
-                        .unwrap_or_else(|_| Err(crate::compose::IMAGE_NOT_QUEUED.into()));
-                    if *file_request.peek() != Some(request) {
-                        return;
-                    }
-                    file_request.set(None);
-                    match result {
-                        Ok(()) if *generation.peek() == current_generation => {
-                            if *draft.peek() == sent_text {
-                                finish_image();
-                            } else if is_file {
-                                pending_file.set(None);
-                            } else {
-                                pending_image.set(None);
-                            }
-                        }
-                        Ok(()) => {}
-                        Err(error) => attach_err.set(Some(error)),
-                    }
-                });
-                return false;
-            }
-            let reply_event =
-                reply_to.and_then(|id| state.read().nostr_event_ids.get(&id).cloned());
-            return crate::compose::send_text_dm(
-                state,
-                settings,
-                &nostr_submit,
-                identity.secret_key(),
-                channel_id,
-                peer,
-                content,
-                reply_event,
-            ) && finish();
-        } else {
-            if !crate::chat_view::server_takes_messages(&state.peek()) {
-                state.write().error_toast = Some(crate::chat_view::RECONNECTING.into());
-                return false;
-            }
-            // The draft stays until the server takes the file: a refusal
-            // (too large, a lost frame) must not cost the person their message.
-            if let Some((name, data_url)) = file {
-                let request_id = uuid::Uuid::new_v4();
-                file_request.set(Some(request_id));
-                attach_err.set(None);
-                gateway_submit.send(ClientMessage::SendFile {
-                    request_id,
+                    identity.secret_key(),
                     channel_id,
-                    name,
-                    data_url,
+                    peer,
                     content,
-                    reply_to,
-                });
-                spawn(async move {
-                    tokio::time::sleep(crate::compose::FILE_PATIENCE).await;
-                    if *file_request.peek() == Some(request_id) {
-                        file_request.set(None);
-                        attach_err.set(Some(crate::compose::NO_UPLOAD_CONFIRMATION.into()));
-                    }
-                });
-                return false;
-            }
-            // The preview is made here rather than on attach, holding the draft
-            // meanwhile, so a later message cannot overtake the picture.
-            if let Some(image) = image {
-                let request = Id::new_v4();
-                file_request.set(Some(request));
-                attach_err.set(None);
-                let current_generation = *generation.peek();
-                let sent_text = content.clone();
-                let gateway = gateway_submit.clone();
-                let mut finish_image = finish.clone();
-                spawn(async move {
-                    let preview = crate::compose::image_preview(image.clone()).await;
-                    if *file_request.peek() != Some(request) {
-                        return;
-                    }
-                    file_request.set(None);
-                    if *generation.peek() != current_generation {
-                        return;
-                    }
-                    if state.peek().status != crate::state::ConnectionStatus::Ready {
-                        state.write().error_toast = Some(crate::chat_view::RECONNECTING.into());
-                        return;
-                    }
-                    let progressive = state.peek().server_progressive_image_uploads;
-                    for message in crate::compose::guild_image(
-                        progressive,
-                        channel_id,
-                        content,
-                        image,
-                        preview,
-                        image_name,
-                        reply_to,
-                    ) {
-                        gateway.send(message);
-                    }
-                    if *draft.peek() == sent_text {
-                        finish_image();
-                    } else {
-                        pending_image.set(None);
-                    }
-                });
-                return false;
+                    reply_event,
+                ) && finish();
             }
             gateway_submit.send(crate::chat_view::text_message(
                 channel_id, content, reply_to,
             ));
+            return finish();
         }
-        finish()
+        // Each attachment is its own message, in order; one that is refused stops the rest,
+        // which stay in the composer with the reason. The draft stays until the first is taken.
+        attach_err.set(None);
+        sending.set(Some((0, items.len())));
+        let started = *generation.peek();
+        let sent_text = content.clone();
+        let view_once_now = *view_once.peek();
+        let nostr = nostr_submit.clone();
+        let gateway = gateway_submit.clone();
+        let mut clear_text = clear_text.clone();
+        spawn(async move {
+            let total = items.len();
+            for (index, entry) in items.into_iter().enumerate() {
+                sending.set(Some((index, total)));
+                let first = index == 0;
+                let text = if first {
+                    content.clone()
+                } else {
+                    String::new()
+                };
+                let result = match &dm_peer {
+                    Some(peer) => {
+                        send_dm_attachment(
+                            DmTarget {
+                                state,
+                                settings,
+                                nostr: nostr.clone(),
+                                peer: peer.clone(),
+                            },
+                            entry.item.clone(),
+                            text,
+                            reply_event.clone().filter(|_| first),
+                            view_once_now,
+                        )
+                        .await
+                    }
+                    None => {
+                        send_guild_attachment(
+                            state,
+                            gateway.clone(),
+                            channel_id,
+                            entry.item.clone(),
+                            text,
+                            reply_to.filter(|_| first),
+                        )
+                        .await
+                    }
+                };
+                if *generation.peek() != started {
+                    sending.set(None);
+                    return;
+                }
+                match result {
+                    Ok(()) => {
+                        pending.write().retain(|p| p.key != entry.key);
+                        if first && *draft.peek() == sent_text {
+                            clear_text();
+                        }
+                    }
+                    Err(error) => {
+                        attach_err.set(Some(error));
+                        sending.set(None);
+                        return;
+                    }
+                }
+            }
+            sending.set(None);
+            if pending.peek().is_empty() {
+                view_once.set(false);
+            }
+        });
+        false
     };
 
     // Sent on its own, so a half-written draft stays where it is.
@@ -3659,38 +3738,81 @@ fn Composer(
                     span { class: "dx-spinner" }
                     {crate::i18n::text("Reading the picture…", &[])}
                 }
-            } else if file_request().is_some() && pending_image().is_some() {
+            } else if let Some((index, total)) = sending() {
                 div { class: "mb-2 flex items-center text-[11px] text-[var(--text-dim)]", role: "status",
                     span { class: "dx-spinner" }
-                    {crate::i18n::text("Preparing the picture…", &[])}
+                    if total > 1 {
+                        {crate::i18n::text("Sending {0} of {1}…", &[(index + 1).to_string(), total.to_string()])}
+                    } else {
+                        {crate::i18n::text("Sending…", &[])}
+                    }
                 }
             }
-            if let Some(img) = pending_image() {
-                div { class: "mb-2 flex items-center gap-2",
-                    button {
-                        r#type: "button",
-                        title: crate::i18n::text("Enlarge image preview", &[]),
-                        aria_label: crate::i18n::text("Enlarge image preview", &[]),
-                        style: "cursor:zoom-in;",
-                        onclick: { let full = img.url.clone(); move |_| state.write().image_viewer = Some(full.clone().into()) },
-                        img {
-                            class: "h-16 w-16 object-cover rounded border border-[var(--border-strong)] bg-[var(--panel2)]",
-                            src: "{img.url}",
-                            alt: crate::i18n::text("pending attachment", &[]),
+            if !pending().is_empty() {
+                div { class: "mb-2 flex flex-wrap items-center gap-2",
+                    for entry in pending() {
+                        {
+                            let key = entry.key;
+                            let busy = sending().is_some();
+                            let remove = move |_| {
+                                pending.write().retain(|p| p.key != key);
+                                let images_left = pending.peek().iter().any(|p| matches!(p.item, Attachment::Image(_)));
+                                if !images_left {
+                                    view_once.set(false);
+                                }
+                            };
+                            match entry.item {
+                                Attachment::Image(img) => rsx! {
+                                    div { key: "{key}", class: "relative",
+                                        button {
+                                            r#type: "button",
+                                            title: crate::i18n::text("Enlarge image preview", &[]),
+                                            aria_label: crate::i18n::text("Enlarge image preview", &[]),
+                                            style: "cursor:zoom-in;",
+                                            onclick: { let full = img.url.clone(); move |_| state.write().image_viewer = Some(full.clone().into()) },
+                                            img {
+                                                class: "h-16 w-16 object-cover rounded border border-[var(--border-strong)] bg-[var(--panel2)]",
+                                                src: "{img.url}",
+                                                alt: crate::i18n::text("pending attachment", &[]),
+                                            }
+                                        }
+                                        button {
+                                            r#type: "button",
+                                            class: "absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full flex items-center justify-center text-[10px] bg-[var(--panel-solid)] border border-[var(--border-strong)] text-[var(--text-dim)] hover:text-[var(--danger)]",
+                                            title: crate::i18n::text("Remove", &[]),
+                                            aria_label: crate::i18n::text("Remove", &[]),
+                                            disabled: busy,
+                                            onclick: remove,
+                                            "✕"
+                                        }
+                                    }
+                                },
+                                Attachment::File { name, data } => rsx! {
+                                    div { key: "{key}", class: "h-10 max-w-xs min-w-0 flex items-center gap-2 pl-3 pr-1 rounded border border-[var(--border-strong)] bg-[var(--panel2)] text-xs text-[var(--text)]",
+                                        span { class: "block w-4 h-4 shrink-0 text-[var(--text-dim)]", dangerous_inner_html: super::icons::FILE }
+                                        span { class: "truncate", "{name}" }
+                                        span { class: "shrink-0 text-[var(--text-dim)]", {crate::i18n::text("{0} KB", &[(file_kb (& data)).to_string()])} }
+                                        button {
+                                            r#type: "button",
+                                            class: "shrink-0 w-6 h-6 rounded flex items-center justify-center text-[var(--text-dim)] hover:text-[var(--danger)]",
+                                            title: crate::i18n::text("Remove", &[]),
+                                            aria_label: crate::i18n::text("Remove", &[]),
+                                            disabled: busy,
+                                            onclick: remove,
+                                            "✕"
+                                        }
+                                    }
+                                },
+                            }
                         }
                     }
-                    button {
-                        r#type: "button",
-                        class: "text-[10px] uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--danger)] transition-colors",
-                        onclick: move |_| { generation.with_mut(|n| *n = n.wrapping_add(1)); pending_image.set(None); view_once.set(false); },
-                        {crate::i18n::text("Remove", &[])}
-                    }
-                    if is_dm {
+                    if is_dm && pending().iter().any(|p| matches!(p.item, Attachment::Image(_))) {
                         button {
                             r#type: "button",
                             class: if view_once() { "dxf-view-once-toggle dxf-view-once-on" } else { "dxf-view-once-toggle" },
                             title: crate::i18n::text("They can open it one time, then it is deleted for both of you", &[]),
                             aria_pressed: view_once(),
+                            disabled: sending().is_some(),
                             onclick: move |_| view_once.toggle(),
                             {crate::i18n::text("View once", &[])}
                         }
@@ -3701,23 +3823,6 @@ fn Composer(
                 div { class: "mb-2 text-[10px] text-[var(--danger)]", {crate::i18n::message(&(err).to_string())} }
             }
             if let Some(status) = direct_status { {status} }
-
-            if let Some((name, data_url)) = pending_file() {
-                div { class: "mb-2 flex items-center gap-2",
-                    div { class: "h-10 max-w-xs min-w-0 flex items-center gap-2 px-3 rounded border border-[var(--border-strong)] bg-[var(--panel2)] text-xs text-[var(--text)]",
-                        span { class: "block w-4 h-4 shrink-0 text-[var(--text-dim)]", dangerous_inner_html: super::icons::FILE }
-                        span { class: "truncate", "{name}" }
-                        span { class: "shrink-0 text-[var(--text-dim)]", {crate::i18n::text("{0} KB", &[(file_kb (& data_url)).to_string()])} }
-                    }
-                    button {
-                        r#type: "button",
-                        class: "text-[10px] uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--danger)] transition-colors",
-                        disabled: file_request().is_some(),
-                        onclick: move |_| pending_file.set(None),
-                        {crate::i18n::text("Remove", &[])}
-                    }
-                }
-            }
 
             form {
                 onsubmit: move |e| { e.prevent_default(); submit(); },
@@ -3749,7 +3854,7 @@ fn Composer(
                                     class: "w-full flex items-center gap-2 px-2 h-8 rounded text-left text-[var(--text-muted)] hover:bg-white/[0.04] hover:text-[var(--text)] cursor-pointer",
                                     onclick: move |_| {
                                         show_attach.set(false);
-                                        pick_image(upload_limit(&state.peek(), channel_id), pending_image, pending_file, attach_err, generation, loading_image);
+                                        pick_images(upload_limit(&state.peek(), channel_id), pending, attach_err, generation, loading_image);
                                     },
                                     span { class: "block w-4 h-4 shrink-0", dangerous_inner_html: super::icons::IMAGE }
                                     {crate::i18n::text("Image", &[])}
@@ -3760,7 +3865,7 @@ fn Composer(
                                         class: "w-full flex items-center gap-2 px-2 h-8 rounded text-left text-[var(--text-muted)] hover:bg-white/[0.04] hover:text-[var(--text)]",
                                         onclick: move |_| {
                                             show_attach.set(false);
-                                            pick_file(upload_limit(&state.peek(), channel_id), pending_file, pending_image, attach_err, generation);
+                                            pick_files(upload_limit(&state.peek(), channel_id), pending, attach_err, generation);
                                         },
                                         span { class: "block w-4 h-4 shrink-0", dangerous_inner_html: super::icons::PAPERCLIP }
                                         {crate::i18n::text("File", &[])}
@@ -3854,7 +3959,7 @@ fn Composer(
                     // Enter already sends; the button is for the pointer, and a
                     // permanently greyed one is a control that never does anything.
                     // Neither button takes focus: that would blur the field.
-                    if !draft().trim().is_empty() || pending_image().is_some() || pending_file().is_some() {
+                    if !draft().trim().is_empty() || !pending().is_empty() {
                         button {
                             class: "dxf-cta shrink-0",
                             r#type: "submit",
@@ -3882,9 +3987,6 @@ fn Composer(
                             title: crate::i18n::text("Headings, lists, quotes, code and links render here", &[]),
                             {crate::i18n::text("Markdown on", &[])}
                         }
-                    }
-                    if file_request().is_some() {
-                        span { class: "text-[var(--accent)]", {crate::i18n::text("Uploading file…", &[])} }
                     }
                 }
             }

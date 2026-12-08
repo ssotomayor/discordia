@@ -498,6 +498,55 @@ pub(crate) const NO_UPLOAD_CONFIRMATION: &str =
 /// How long a file send waits for the server's word before saying so.
 pub(crate) const FILE_PATIENCE: std::time::Duration = std::time::Duration::from_secs(30);
 
+/// Most attachments one send takes. Each goes as its own message, the text with the first:
+/// a guild message and a NIP-17 file event both carry one.
+pub(crate) const MAX_ATTACHMENTS: usize = 10;
+pub(crate) const TOO_MANY_ATTACHMENTS: &str = "Up to 10 attachments at a time.";
+
+/// How many of `picked` fit beside the `held` ones, and whether some were left out.
+pub(crate) fn room_for(held: usize, picked: usize) -> (usize, bool) {
+    let room = MAX_ATTACHMENTS.saturating_sub(held);
+    (picked.min(room), picked > room)
+}
+
+fn dm_uploads(s: &AppState) -> usize {
+    s.dm_images
+        .values()
+        .filter(|image| matches!(image.status(), crate::nostr::dm_image::Status::Uploading))
+        .count()
+}
+
+/// A batch's next DM picture waits, two minutes at most, while uploads already going take
+/// every job slot: the service refuses a picture past `MAX_JOBS` rather than queueing it.
+pub(crate) async fn dm_upload_room(state: Store<AppState>) {
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(120);
+    while dm_uploads(&state.peek()) >= crate::nostr::dm_image::MAX_JOBS
+        && tokio::time::Instant::now() < deadline
+    {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+}
+
+/// The server's word on the file sent as `request_id`, or `NO_UPLOAD_CONFIRMATION` after
+/// `FILE_PATIENCE`.
+pub(crate) async fn file_confirmed(state: Store<AppState>, request_id: Id) -> Result<(), String> {
+    let deadline = tokio::time::Instant::now() + FILE_PATIENCE;
+    loop {
+        let answer = state
+            .peek()
+            .file_upload_result
+            .clone()
+            .filter(|(id, _)| *id == request_id);
+        if let Some((_, why)) = answer {
+            return why.map_or(Ok(()), Err);
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return Err(NO_UPLOAD_CONFIRMATION.into());
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+}
+
 /// A DM picture goes to the person's file server, encrypted, through the Nostr
 /// service; the receiver says whether it reached the outbox.
 #[allow(clippy::too_many_arguments)]
@@ -614,6 +663,14 @@ pub(crate) fn send_gif(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_send_takes_ten_attachments_and_says_when_some_were_left_out() {
+        assert_eq!(room_for(0, 3), (3, false));
+        assert_eq!(room_for(8, 3), (2, true));
+        assert_eq!(room_for(10, 1), (0, true));
+        assert_eq!(room_for(0, 10), (10, false));
+    }
 
     fn custom(code: &str) -> GuildEmoji {
         GuildEmoji {

@@ -294,6 +294,7 @@ impl Core {
             let state = inner.state()?;
             let peer = state.peek().dm_of(channel).map(|d| d.other_pubkey.clone());
             if let Some(peer) = peer {
+                crate::compose::dm_upload_room(state).await;
                 if !crate::compose::dm_has_room(&state.peek()) {
                     return Err(crate::compose::DM_OUTBOX_FULL.into());
                 }
