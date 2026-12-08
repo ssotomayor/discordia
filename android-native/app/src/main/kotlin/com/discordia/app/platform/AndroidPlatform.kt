@@ -22,6 +22,7 @@ import com.discordia.app.core.ClipboardContent
 import com.discordia.app.core.DmAlert
 import com.discordia.app.core.NotificationLabels
 import com.discordia.app.core.NotificationState
+import com.discordia.app.core.DocumentPicks
 import com.discordia.app.core.Platform
 import com.discordia.app.core.PlatformError
 import com.discordia.app.core.PlatformEvents
@@ -298,6 +299,7 @@ class AndroidPlatform(
     }
 
     override suspend fun pickDocument(extensions: List<String>): String? = documents.pick(extensions)
+    override suspend fun pickDocuments(extensions: List<String>, max: Int): DocumentPicks = documents.pickMany(extensions, max)
     override suspend fun withDirectDocument(send: suspend (UInt, String) -> Unit): Boolean =
         documents.withDirectDocument(send)
     override suspend fun saveDirectDocument(name: String, path: String): Boolean =

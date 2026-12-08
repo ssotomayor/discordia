@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -24,6 +25,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -378,66 +380,101 @@ private fun SquareButton(icon: ImageVector, label: String, onClick: () -> Unit) 
 }
 
 /**
- * Above the field: the picture being read or prepared, the pending picture or file with its Remove,
- * View once in a DM, and why the last attempt failed.
+ * Above the field: what is being read or sent, the pending pictures and files in a row, each with its
+ * Remove, View once in a DM, and why the last attempt failed.
  */
 @Composable
-fun PendingAttachment(state: AttachState, isDm: Boolean, onRemove: () -> Unit, onViewOnce: () -> Unit, onEnlarge: (AttachmentDraft) -> Unit) {
+fun PendingAttachment(state: AttachState, isDm: Boolean, onRemove: (String) -> Unit, onViewOnce: () -> Unit, onEnlarge: (AttachmentDraft) -> Unit) {
     val colors = Ember.colors
     val i18n = LocalI18n.current
-    val draft = state.draft
+    val sending = state.sending
     when {
         state.reading -> Busy(t("Reading the picture…"))
-        state.sending && draft?.image == true -> Busy(t("Preparing the picture…"))
+        sending != null && sending.total > 1 -> Busy(t("Sending {0} of {1}…", (sending.index + 1).toString(), sending.total.toString()))
+        sending != null -> Busy(t("Sending…"))
     }
-    if (draft != null && draft.image) {
-        Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val enlarge = t("Enlarge image preview")
-            val shape = RoundedCornerShape(4.dp)
-            Box(
-                Modifier
-                    .size(64.dp)
-                    .clip(shape)
-                    .background(colors.panel2)
-                    .border(1.dp, colors.borderStrong, shape)
-                    .clickable(role = Role.Button, onClickLabel = enlarge) { onEnlarge(draft) }
-                    .semantics { contentDescription = enlarge },
-            ) {
-                Picture(PictureSource.Local(draft.path), t("pending attachment"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    if (state.drafts.isNotEmpty()) {
+        Row(
+            Modifier.padding(bottom = 8.dp).horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (draft in state.drafts) {
+                key(draft.path) {
+                    if (draft.image) PictureTile(draft, state.canRemove, onRemove, onEnlarge) else FileTile(draft, state.canRemove, onRemove)
+                }
             }
-            ChipAction(t("Remove"), enabled = state.canRemove, onClick = onRemove)
-            if (isDm) ViewOnceToggle(state.viewOnce, onViewOnce)
+            if (isDm && state.hasPicture) ViewOnceToggle(state.viewOnce, onViewOnce)
         }
     }
     state.error?.let { Text(i18n.message(it), color = colors.danger, fontSize = 10.sp, modifier = Modifier.padding(bottom = 8.dp)) }
-    if (draft != null && !draft.image) {
-        Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val shape = RoundedCornerShape(4.dp)
-            Row(
-                Modifier
-                    .height(40.dp)
-                    .widthIn(max = 320.dp)
-                    .weight(1f, fill = false)
-                    .clip(shape)
-                    .background(colors.panel2)
-                    .border(1.dp, colors.borderStrong, shape)
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(DxIcons.File, contentDescription = null, tint = colors.textDim, modifier = Modifier.size(16.dp))
-                Text(
-                    draft.name.orEmpty(),
-                    color = colors.text,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Text(t("{0} KB", kilobytes(draft.bytes).toString()), color = colors.textDim, fontSize = 12.sp)
-            }
-            ChipAction(t("Remove"), enabled = state.canRemove, onClick = onRemove)
+}
+
+@Composable
+private fun PictureTile(draft: AttachmentDraft, removable: Boolean, onRemove: (String) -> Unit, onEnlarge: (AttachmentDraft) -> Unit) {
+    val colors = Ember.colors
+    val enlarge = t("Enlarge image preview")
+    val shape = RoundedCornerShape(4.dp)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(64.dp)
+                .clip(shape)
+                .background(colors.panel2)
+                .border(1.dp, colors.borderStrong, shape)
+                .clickable(role = Role.Button, onClickLabel = enlarge) { onEnlarge(draft) }
+                .semantics { contentDescription = enlarge },
+        ) {
+            Picture(PictureSource.Local(draft.path), t("pending attachment"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
+        RemoveAction(removable) { onRemove(draft.path) }
+    }
+}
+
+@Composable
+private fun FileTile(draft: AttachmentDraft, removable: Boolean, onRemove: (String) -> Unit) {
+    val colors = Ember.colors
+    val shape = RoundedCornerShape(4.dp)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .height(40.dp)
+                .widthIn(max = 240.dp)
+                .clip(shape)
+                .background(colors.panel2)
+                .border(1.dp, colors.borderStrong, shape)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(DxIcons.File, contentDescription = null, tint = colors.textDim, modifier = Modifier.size(16.dp))
+            Text(
+                draft.name.orEmpty(),
+                color = colors.text,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Text(t("{0} KB", kilobytes(draft.bytes).toString()), color = colors.textDim, fontSize = 12.sp)
+        }
+        RemoveAction(removable) { onRemove(draft.path) }
+    }
+}
+
+/** The ✕ beside one attachment, a whole touch target. */
+@Composable
+private fun RemoveAction(enabled: Boolean, onClick: () -> Unit) {
+    val colors = Ember.colors
+    val label = t("Remove")
+    Box(
+        Modifier
+            .size(TouchTarget)
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("✕", color = if (enabled) colors.textDim else colors.textDim.copy(alpha = 0.5f), fontSize = 14.sp)
     }
 }
 
@@ -451,19 +488,6 @@ private fun Busy(text: String) {
     ) {
         CircularProgressIndicator(Modifier.size(12.dp), color = colors.textDim, strokeWidth = 1.5.dp)
         Text(text, color = colors.textDim, fontSize = 11.sp)
-    }
-}
-
-@Composable
-private fun ChipAction(label: String, enabled: Boolean, onClick: () -> Unit) {
-    val colors = Ember.colors
-    Box(
-        Modifier
-            .sizeIn(minWidth = TouchTarget, minHeight = TouchTarget)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label.uppercase(), color = if (enabled) colors.textDim else colors.textDim.copy(alpha = 0.5f), fontSize = 10.sp, letterSpacing = 0.05.em)
     }
 }
 

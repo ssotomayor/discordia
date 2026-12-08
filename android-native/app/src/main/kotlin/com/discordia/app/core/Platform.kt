@@ -44,6 +44,10 @@ interface Platform {
 
     /** A private copy of the picked file, or null when the person cancelled. The caller deletes its folder. */
     suspend fun pickDocument(extensions: List<String>): String?
+
+    /** Private copies of at most [max] picked files; the caller deletes their folders. */
+    suspend fun pickDocuments(extensions: List<String>, max: Int): DocumentPicks =
+        DocumentPicks(listOfNotNull(pickDocument(extensions)), leftOut = false)
     suspend fun withDirectDocument(send: suspend (UInt, String) -> Unit): Boolean =
         throw UnsupportedOperationException("Direct file transfer")
     suspend fun saveDirectDocument(name: String, path: String): Boolean =
@@ -110,3 +114,6 @@ data class DmAlert(
 )
 
 data class ClipboardContent(val text: String?, val image: Boolean)
+
+/** [leftOut]: more were picked than were copied. */
+data class DocumentPicks(val paths: List<String>, val leftOut: Boolean)

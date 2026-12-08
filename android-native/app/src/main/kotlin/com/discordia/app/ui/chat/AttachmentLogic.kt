@@ -8,50 +8,94 @@ val IMAGE_EXTENSIONS = listOf("png", "jpg", "jpeg", "gif", "webp", "avif", "bmp"
 /** `file_dialog::STORED_IMAGE_EXTENSIONS`: what a new sticker may be. */
 val STORED_IMAGE_EXTENSIONS = listOf("png", "jpg", "jpeg", "gif", "webp")
 
+/** `compose::MAX_ATTACHMENTS`: most attachments one send takes. */
+const val MAX_ATTACHMENTS = 10
+
+/** `compose::TOO_MANY_ATTACHMENTS`, in the catalog's English. */
+const val TOO_MANY_ATTACHMENTS = "Up to 10 attachments at a time."
+
+/** Which attachment of how many is going out. */
+data class Sending(val index: Int, val total: Int)
+
 /**
- * The composer's one pending picture or file (`pending_image`/`pending_file`). As `generation` in
- * `chat.rs`, a read or a picture's send finishing after a remove or newer pick is dropped.
+ * The composer's pending pictures and files (`Pending` in `chat.rs`). Each is sent as its own message,
+ * the text with the first; the first refusal stops the rest, which stay with the reason. As
+ * `generation` there, a read finishing after the composer was cleared is dropped.
  */
 data class AttachState(
-    val draft: AttachmentDraft? = null,
+    val drafts: List<AttachmentDraft> = emptyList(),
     val reading: Boolean = false,
-    val sending: Boolean = false,
+    val sending: Sending? = null,
     val error: String? = null,
     val viewOnce: Boolean = false,
     val generation: Long = 0,
 ) {
     /** `load_attachment` refuses while a read is under way: a held paste asks many times. */
-    val canRead: Boolean get() = !reading
+    val canRead: Boolean get() = !reading && sending == null && drafts.size < MAX_ATTACHMENTS
 
-    /** A file stays until the server takes it (its Remove is disabled); a picture's send can be abandoned. */
-    val canRemove: Boolean get() = draft != null && !(sending && !draft.image)
+    /** How many more a pick may add. */
+    val room: Int get() = (MAX_ATTACHMENTS - drafts.size).coerceAtLeast(0)
 
-    fun startReading(): AttachState = copy(reading = true, generation = generation + 1)
+    /** Nothing leaves while a batch goes out: what is left of it stays, with the reason, when one is refused. */
+    val canRemove: Boolean get() = sending == null
 
-    fun read(generation: Long, result: Result<AttachmentDraft>): AttachState {
+    val hasPicture: Boolean get() = drafts.any { it.image }
+
+    fun startReading(): AttachState = copy(reading = true)
+
+    /**
+     * What the core accepted joins the list, up to the limit; the first refusal is the reason shown,
+     * else the limit when a pick held more than fit ([leftOut]: the picker already stopped at [room]).
+     */
+    fun read(generation: Long, results: List<Result<AttachmentDraft>>, leftOut: Boolean = false): AttachState {
         if (generation != this.generation) return copy(reading = false)
-        return result.fold(
-            onSuccess = { copy(draft = it, reading = false, error = null, viewOnce = viewOnce && it.image) },
-            onFailure = { copy(reading = false, error = it.message ?: it.toString()) },
+        val accepted = results.mapNotNull { it.getOrNull() }
+        val fits = accepted.take(room)
+        val refused = results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { it.message ?: it.toString() }
+        val tooMany = leftOut || fits.size < accepted.size
+        val next = drafts + fits
+        return copy(
+            drafts = next,
+            reading = false,
+            error = refused ?: TOO_MANY_ATTACHMENTS.takeIf { tooMany },
+            viewOnce = viewOnce && next.any { it.image },
         )
     }
 
-    fun remove(): AttachState = copy(draft = null, sending = false, viewOnce = false, generation = generation + 1)
+    fun remove(path: String): AttachState {
+        val next = drafts.filterNot { it.path == path }
+        return copy(drafts = next, viewOnce = viewOnce && next.any { it.image })
+    }
 
     fun toggleViewOnce(): AttachState = copy(viewOnce = !viewOnce)
 
-    fun startSending(): AttachState = copy(sending = true, error = null)
+    fun startSending(): AttachState = copy(sending = Sending(0, drafts.size), error = null)
 
-    /** Success clears it; a failure keeps it with the reason, as the draft is kept. */
-    fun sent(generation: Long, result: Result<Unit>): AttachState {
-        if (generation != this.generation) return this
-        return result.fold(
-            onSuccess = { copy(draft = null, sending = false, viewOnce = false, generation = this.generation + 1) },
-            onFailure = { copy(sending = false, error = it.message ?: it.toString()) },
-        )
-    }
+    fun progress(index: Int): AttachState = copy(sending = sending?.copy(index = index))
+
+    /** One taken leaves the composer. */
+    fun sentOne(path: String): AttachState = remove(path)
+
+    fun failed(message: String): AttachState = copy(sending = null, error = message)
+
+    fun finished(): AttachState = copy(sending = null)
 
     fun clearError(): AttachState = copy(error = null)
+}
+
+/** Saved state: four fields per attachment, then whether view once is on. One saved before this read as one. */
+fun packAttachments(state: AttachState): ArrayList<String>? {
+    if (state.drafts.isEmpty()) return null
+    val fields = state.drafts.flatMap { listOf(it.path, it.name.orEmpty(), it.bytes.toString(), it.image.toString()) }
+    return ArrayList(fields + state.viewOnce.toString())
+}
+
+fun unpackAttachments(packed: List<String>?): AttachState {
+    val fields = packed?.takeIf { it.size > 1 && (it.size - 1) % 4 == 0 } ?: return AttachState()
+    val drafts = fields.dropLast(1).chunked(4).mapNotNull { (path, name, bytes, image) ->
+        bytes.toLongOrNull()?.let { AttachmentDraft(path, name.ifEmpty { null }, it, image.toBoolean()) }
+    }.take(MAX_ATTACHMENTS)
+    return AttachState(drafts = drafts, viewOnce = fields.last().toBoolean() && drafts.any { it.image })
 }
 
 /** `file_kb`: a size the way the pending file's chip writes it. */

@@ -90,7 +90,7 @@ private val FIELD_MAX = 160.dp
 /** What the composer's attach flow and pickers ask of the page. */
 class AttachActions(
     val onPanel: (ComposerPanel) -> Unit,
-    val onRemove: () -> Unit,
+    val onRemove: (String) -> Unit,
     val onViewOnce: () -> Unit,
     val onEnlarge: (AttachmentDraft) -> Unit,
     val onPasteImage: () -> Unit,
@@ -207,7 +207,7 @@ fun Composer(
                 ToolButton(DxIcons.Sticker, t("Stickers"), active = panel == ComposerPanel.Stickers) { attachActions.onPanel(ComposerPanel.Stickers) }
             }
             // Shown only with something to send; Enter already sends, and it never takes focus from the field.
-            if (draft.text.isNotBlank() || attach.draft != null) SendButton(onSend)
+            if (draft.text.isNotBlank() || attach.drafts.isNotEmpty()) SendButton(onSend)
         }
     }
 }
