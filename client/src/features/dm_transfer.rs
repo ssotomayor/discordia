@@ -103,13 +103,29 @@ impl Transfers {
         Ok(())
     }
 
-    fn cancel(self, id: Id) {
-        self.update(id, |entry| {
-            if let Some(task) = entry.task.take() {
-                task.cancel();
-                entry.status = "Transfer canceled";
-            }
-        });
+    /// A canceled transfer has nothing left to say, so it leaves at once.
+    fn cancel(mut self, id: Id) {
+        let task = self
+            .current
+            .write()
+            .as_mut()
+            .filter(|entry| entry.id == id)
+            .and_then(|entry| entry.task.take());
+        if let Some(task) = task {
+            task.cancel();
+        }
+        self.dismiss(id);
+    }
+
+    fn dismiss(mut self, id: Id) {
+        let finished = self
+            .current
+            .peek()
+            .as_ref()
+            .is_some_and(|entry| entry.id == id && entry.task.is_none());
+        if finished {
+            self.current.set(None);
+        }
     }
 
     fn progress(self, id: Id, bytes: u64) {
@@ -148,13 +164,7 @@ fn safe_name(name: &std::ffi::OsStr) -> String {
     }
 }
 
-pub(super) fn pick(
-    transfers: Transfers,
-    channel: Id,
-    nostr: NostrTx,
-    mut state: Signal<AppState>,
-    legacy: bool,
-) {
+pub(super) fn pick(transfers: Transfers, channel: Id, nostr: NostrTx, mut state: Signal<AppState>) {
     let peer = state
         .peek()
         .dm_of(channel)
@@ -188,18 +198,10 @@ pub(super) fn pick(
             "Preparing transfer…",
             async move {
                 let mut source = File::open(&*path).await.map_err(|e| e.to_string())?;
-                let mut offer = Offer::from_file(id, &source)
+                let offer = Offer::from_file(id, &source)
                     .await
                     .map_err(|e| e.to_string())?;
-                if legacy {
-                    offer = offer
-                        .for_legacy_client(&mut source)
-                        .await
-                        .map_err(|e| e.to_string())?;
-                }
-                let endpoint = dm_transfer::endpoint(offer.alpn())
-                    .await
-                    .map_err(|e| e.to_string())?;
+                let endpoint = dm_transfer::endpoint().await.map_err(|e| e.to_string())?;
                 if tokio::time::timeout(Duration::from_secs(3), endpoint.online())
                     .await
                     .is_err()
@@ -271,6 +273,8 @@ pub(super) fn TransferStatus(channel: Id) -> Element {
             }
             if entry.task.is_some() {
                 button { r#type: "button", onclick: move |_| transfers.cancel(entry.id), {crate::i18n::text("Cancel", &[])} }
+            } else {
+                button { r#type: "button", onclick: move |_| transfers.dismiss(entry.id), {crate::i18n::text("Dismiss", &[])} }
             }
         }
     }

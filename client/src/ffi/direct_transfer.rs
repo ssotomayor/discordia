@@ -41,9 +41,7 @@ impl Core {
             let offer = Offer::from_file(Id::new_v4(), &file)
                 .await
                 .map_err(file_error)?;
-            let endpoint = dm_transfer::endpoint(offer.alpn())
-                .await
-                .map_err(file_error)?;
+            let endpoint = dm_transfer::endpoint().await.map_err(file_error)?;
             if tokio::time::timeout(std::time::Duration::from_secs(3), endpoint.online())
                 .await
                 .is_err()
