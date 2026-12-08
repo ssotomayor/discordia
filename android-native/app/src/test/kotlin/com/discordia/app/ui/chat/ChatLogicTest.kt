@@ -101,6 +101,19 @@ class ChatLogicTest {
     }
 
     @Test
+    fun aPictureIsDrawnAtADpPerPixelAndShrunkOnlyToFit() {
+        // A 160 px sticker in its 160 dp frame on a 2.625× screen fills the frame, as on the desktop.
+        assertEquals(2.625f, scaleDown(160f, 160f, 420f, 420f, density = 2.625f), 1e-4f)
+        // A tiny picture with no stored size is a dp per pixel, not stretched to the box.
+        assertEquals(2.625f, scaleDown(20f, 20f, 735f, 630f, density = 2.625f), 1e-4f)
+        // A 640 px preview in a 400 dp frame (1050 px) grows to the frame and no further.
+        assertEquals(1050f / 640f, scaleDown(640f, 480f, 1050f, 788f, density = 2.625f), 1e-4f)
+        // Larger than the frame: shrunk to fit.
+        assertEquals(0.5f, scaleDown(2000f, 1000f, 1000f, 1000f, density = 3f), 1e-4f)
+        assertEquals(1f, scaleDown(0f, 10f, 100f, 100f, density = 3f), 1e-4f)
+    }
+
+    @Test
     fun fileSizesAndTypes() {
         assertEquals("999 B", fileSize(999))
         assertEquals("245.0 KB", fileSize(245_000))

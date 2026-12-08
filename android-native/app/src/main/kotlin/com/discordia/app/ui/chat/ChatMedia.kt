@@ -35,7 +35,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.ScaleFactor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -119,11 +122,12 @@ fun ChatImage(image: ImageRef, onOpen: (ImageRef) -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         // `scale-down`: previews are bounded (640×480), so one with no stored size is decoded whole to learn its own.
+        val density = LocalDensity.current.density
         Picture(
             source,
             t("attachment"),
             Modifier.fillMaxSize(),
-            contentScale = ContentScale.Inside,
+            contentScale = remember(density) { ScaleDownDp(density) },
             fullSize = frame == null,
             attempt = attempt,
         ) { state = it }
@@ -267,5 +271,16 @@ private fun DownloadButton(file: FileRef, expired: Boolean, busy: Boolean, onDow
     ) {
         Icon(DxIcons.Download, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(16.dp))
         Text(if (busy) t("Downloading…") else t("Download"), color = colors.textMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/**
+ * CSS `scale-down` with the desktop's pixel: an image pixel is drawn as a dp, as the desktop draws it as a
+ * CSS pixel, and shrunk only to fit. `Inside` drew it as a device pixel, a third of its box on a 3× screen.
+ */
+private class ScaleDownDp(private val density: Float) : ContentScale {
+    override fun computeScaleFactor(srcSize: Size, dstSize: Size): ScaleFactor {
+        val scale = scaleDown(srcSize.width, srcSize.height, dstSize.width, dstSize.height, density)
+        return ScaleFactor(scale, scale)
     }
 }
