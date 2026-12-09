@@ -157,6 +157,94 @@ impl History {
     }
 }
 
+/// Rounds of `PAGE` per relay before the start stops catching up: a store that
+/// deep in two backdates is a flood, and Load earlier still reaches the rest.
+const CATCH_UP_ROUNDS: usize = 25;
+
+/// The start's newest-wraps window is by stamp, and a stamp is up to
+/// `MAX_BACKDATE` early, so a message sent minutes ago can sit below it.
+#[derive(Default)]
+pub struct CatchUp {
+    begun: bool,
+    waiting: HashSet<String>,
+    gained: bool,
+    rounds: usize,
+    due: Option<Instant>,
+}
+
+impl CatchUp {
+    pub fn begun(&self) -> bool {
+        self.begun
+    }
+
+    /// The first round, once; false when no relay could answer.
+    pub fn begin(&mut self, up: &HashSet<String>, now: Instant) -> bool {
+        if self.begun {
+            return false;
+        }
+        self.begun = true;
+        self.round(up, now)
+    }
+
+    fn round(&mut self, up: &HashSet<String>, now: Instant) -> bool {
+        if up.is_empty() || self.rounds >= CATCH_UP_ROUNDS {
+            self.due = None;
+            return false;
+        }
+        self.rounds += 1;
+        self.waiting = up.clone();
+        self.gained = false;
+        self.due = Some(now + PATIENCE);
+        true
+    }
+
+    /// True when another round goes out: every relay answered and one still had some.
+    pub fn finished(
+        &mut self,
+        relay: &str,
+        count: usize,
+        up: &HashSet<String>,
+        now: Instant,
+    ) -> bool {
+        self.gained |= count > 0;
+        self.settle(relay, up, now)
+    }
+
+    pub fn disconnected(&mut self, relay: &str, up: &HashSet<String>, now: Instant) -> bool {
+        self.settle(relay, up, now)
+    }
+
+    fn settle(&mut self, relay: &str, up: &HashSet<String>, now: Instant) -> bool {
+        if self.due.is_none() || !self.waiting.remove(relay) || !self.waiting.is_empty() {
+            return false;
+        }
+        if self.gained {
+            self.round(up, now)
+        } else {
+            self.due = None;
+            false
+        }
+    }
+
+    pub fn due(&self) -> Option<Instant> {
+        self.due
+    }
+
+    /// A relay that never answered is not waited on; what the others had decides.
+    pub fn overdue(&mut self, up: &HashSet<String>, now: Instant) -> bool {
+        if self.due.is_none_or(|due| due > now) {
+            return false;
+        }
+        self.waiting.clear();
+        if self.gained {
+            self.round(up, now)
+        } else {
+            self.due = None;
+            false
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -212,6 +300,45 @@ mod tests {
             history.disconnected("b").is_some(),
             "a relay that dropped is not waited for"
         );
+    }
+
+    #[test]
+    fn catching_up_runs_rounds_while_any_relay_still_has_some() {
+        let now = Instant::now();
+        let relays = up(&["a", "b"]);
+        let mut catch_up = CatchUp::default();
+        assert!(catch_up.begin(&relays, now));
+        assert!(!catch_up.begin(&relays, now), "once per start");
+        assert!(!catch_up.finished("a", 0, &relays, now));
+        assert!(catch_up.finished("b", 3, &relays, now), "b had some");
+        assert!(!catch_up.finished("a", 0, &relays, now));
+        assert!(!catch_up.disconnected("b", &relays, now));
+        assert_eq!(catch_up.due(), None, "a round where none had any ends it");
+        assert!(
+            !catch_up.finished("a", 9, &relays, now),
+            "nothing is running"
+        );
+    }
+
+    #[test]
+    fn catching_up_stops_after_its_rounds_and_does_not_wait_on_a_silent_relay() {
+        let now = Instant::now();
+        let relays = up(&["a", "b"]);
+        let mut catch_up = CatchUp::default();
+        assert!(catch_up.begin(&relays, now));
+        assert!(!catch_up.finished("a", 1, &relays, now));
+        assert!(!catch_up.overdue(&relays, now + PATIENCE / 2));
+        assert!(
+            catch_up.overdue(&relays, now + PATIENCE),
+            "b never answered"
+        );
+        let mut rounds = 2;
+        while catch_up.finished("a", 1, &relays, now) || catch_up.finished("b", 1, &relays, now) {
+            rounds += 1;
+        }
+        assert_eq!(rounds, CATCH_UP_ROUNDS);
+        assert_eq!(catch_up.due(), None);
+        assert!(!CatchUp::default().begin(&up(&[]), now), "nobody to ask");
     }
 
     #[test]
