@@ -133,7 +133,9 @@ fn dm(
     let message = nip17::open_rumor(&account, &rumor).ok()?;
     let settings = settings_in(dir);
     let peers = peers::read(dir, &account);
-    decide_dm(&settings, &peers, &account, &message, system_language, now)
+    let alert = decide_dm(&settings, &peers, &account, &message, system_language, now)?;
+    super::inbox::keep_in(dir, &account, &gift);
+    Some(alert)
 }
 
 /// Parsed, matched to the id asked for, and signed by its own key.

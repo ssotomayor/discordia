@@ -39,6 +39,8 @@ data class ChatWindow(
     val dmPeer: String? = null,
     /** `!is_dm && server_polls`: the attach menu's Poll item. */
     val polls: Boolean = false,
+    /** A DM while its relays replay: the thin bar over the messages shows. */
+    val syncing: Boolean = false,
 ) {
     val files: Boolean get() = isDm || stickers
 }

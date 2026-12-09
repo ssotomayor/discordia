@@ -14,6 +14,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -214,6 +217,15 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, nav: ChatNav, mo
                             Text(if (window.isDm) t("No messages yet. Say hi 👋") else t("No messages yet."), color = colors.textDim, fontSize = 12.sp)
                         }
                         else -> MessageList(window, vm, overlay?.row?.id ?: reactingRow?.id, actions)
+                    }
+                    if (window.syncing && !window.loading) {
+                        val label = t("Loading messages…")
+                        LinearProgressIndicator(
+                            color = colors.accent,
+                            trackColor = Color.Transparent,
+                            modifier = Modifier.fillMaxWidth().height(2.dp).align(Alignment.TopCenter)
+                                .semantics { contentDescription = label },
+                        )
                     }
                     if (token != null && suggestions.isNotEmpty()) {
                         SuggestionList(

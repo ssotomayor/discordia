@@ -161,6 +161,7 @@ fun chatWindow(w: FfiChatWindow) = ChatWindow(
     topic = w.topic,
     isDm = w.isDm,
     loading = w.loading,
+    syncing = w.syncing,
     rows = w.rows.map(::messageRow),
     hasOlder = w.hasOlder,
     loadingOlder = w.loadingOlder,

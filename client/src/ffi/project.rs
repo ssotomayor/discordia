@@ -502,6 +502,8 @@ pub struct ChatWindow {
     /// A DM's other person, whom the header's call button rings.
     pub dm_peer: Option<String>,
     pub loading: bool,
+    /// A DM while its relays replay: messages may still arrive above or below.
+    pub syncing: bool,
     /// Oldest first.
     pub rows: Vec<MessageRow>,
     pub has_older: bool,
@@ -1628,6 +1630,7 @@ pub(crate) fn chat_window(
         is_dm: dm.is_some(),
         dm_peer: dm.map(|d| d.other_pubkey.clone()),
         loading: crate::chat_view::history_loading(s, channel_id, dm.is_some(), false),
+        syncing: dm.is_some() && s.dm_syncing,
         rows: held.iter().map(|m| message_row(s, m, cx)).collect(),
         has_older: if dm.is_some() {
             !s.dm_older.exhausted

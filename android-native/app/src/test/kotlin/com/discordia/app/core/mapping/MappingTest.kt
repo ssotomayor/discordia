@@ -148,13 +148,13 @@ class MappingTest {
     fun aDmWindowNamesThePeerItsCallButtonRings() {
         val window = FfiChatWindow(
             channelId = "c1", name = "Ben", topic = null, isDm = true, dmPeer = "cd".repeat(32), loading = false,
-            rows = listOf(row()), hasOlder = false, loadingOlder = true, firstUnreadId = "m1", unread = true,
+            syncing = true, rows = listOf(row()), hasOlder = false, loadingOlder = true, firstUnreadId = "m1", unread = true,
             typing = listOf("Ben"), canSend = true, quickReactions = listOf("👍"), customEmoji = emptyList(),
             gifs = true, stickers = false, polls = true,
         )
         val mapped = chatWindow(window)
         assertEquals("cd".repeat(32), mapped.dmPeer)
-        assertTrue(mapped.isDm && mapped.loadingOlder && mapped.unread)
+        assertTrue(mapped.isDm && mapped.loadingOlder && mapped.unread && mapped.syncing)
         assertEquals("m1", mapped.firstUnreadId)
         assertTrue(mapped.rows.single().dmImage == null)
     }

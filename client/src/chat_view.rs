@@ -93,12 +93,15 @@ pub(crate) fn first_unread(
         .map(|m| m.id)
 }
 
-/// A DM's history is the relays', never the gateway's (trap 7).
+/// A DM's history is the relays', never the gateway's (trap 7): it loads while they replay.
 pub(crate) fn history_loading(s: &AppState, channel_id: Id, is_dm: bool, stalled: bool) -> bool {
-    !is_dm
-        && s.messages.get(&channel_id).is_none_or(Vec::is_empty)
-        && !s.history_loaded.contains(&channel_id)
+    s.messages.get(&channel_id).is_none_or(Vec::is_empty)
         && !stalled
+        && if is_dm {
+            s.dm_syncing
+        } else {
+            !s.history_loaded.contains(&channel_id)
+        }
 }
 
 pub(crate) fn has_older_page(is_dm: bool, held: usize) -> bool {

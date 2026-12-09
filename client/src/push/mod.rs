@@ -8,6 +8,7 @@ pub mod desk;
 pub mod device;
 pub mod gateway;
 pub mod headless;
+pub mod inbox;
 pub mod peers;
 pub mod registration;
 pub mod tap;

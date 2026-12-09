@@ -156,8 +156,14 @@ fn none_before_unlock(f: &Fixture, data: &str) {
 fn a_clean_dm_from_an_inbox_peer_alerts_with_its_text_and_a_public_line_without_it() {
     let f = fixture();
     let rumor = f.chat_from(&f.peer, NOW - 10);
-    let (alert, unlocked) = f.run(&f.inline(&f.wrap(&f.peer, &rumor)));
+    let wrap = f.wrap(&f.peer, &rumor);
+    let (alert, unlocked) = f.run(&f.inline(&wrap));
     assert!(unlocked);
+    assert_eq!(
+        crate::push::inbox::take_in(&f.dir, &f.me.pubkey),
+        vec![wrap],
+        "the app opens the tapped conversation with it"
+    );
     assert_eq!(
         alert.expect("a clean DM alerts"),
         Alert::Dm {
@@ -291,6 +297,7 @@ fn blocked_ignored_and_unknown_senders_are_quiet() {
 
     f.settings(|_| {});
     none_after_unlock(&f, &f.clean_dm());
+    assert!(crate::push::inbox::take_in(&f.dir, &f.me.pubkey).is_empty());
 }
 
 #[test]
