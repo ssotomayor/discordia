@@ -130,20 +130,23 @@ struct Standing {
 struct Delivered {
     /// Oldest and newest `created_at` per standing id, the newest never past our clock.
     span: HashMap<String, (i64, i64)>,
-    /// One-shot id → the standing id whose span its events extend.
-    once: HashMap<String, String>,
+    /// One-shot id → the standing id whose span its events extend, and its `until`.
+    once: HashMap<String, (String, i64)>,
     /// Events per id since its `REQ` on this connection.
     counts: HashMap<String, usize>,
 }
 
 impl Delivered {
     fn note(&mut self, subscription: &str, created_at: i64, now: i64) {
-        *self.counts.entry(subscription.to_string()).or_default() += 1;
-        let key = self
-            .once
-            .get(subscription)
-            .cloned()
-            .unwrap_or_else(|| subscription.to_string());
+        // `until` is inclusive, so every page repeats the one it started from:
+        // counted, the last page of a store never read as empty.
+        let (key, counted) = match self.once.get(subscription) {
+            Some((base, until)) => (base.clone(), created_at < *until),
+            None => (subscription.to_string(), true),
+        };
+        if counted {
+            *self.counts.entry(subscription.to_string()).or_default() += 1;
+        }
         // A far-future stamp, which anyone can put on a gift wrap to us, must not
         // push the next `since` past what is still unread.
         let newest = created_at.min(now);
@@ -173,7 +176,11 @@ impl Delivered {
     fn older(&mut self, id: &str, filters: &[Filter], base: &str) -> Option<String> {
         let (oldest, _) = *self.span.get(base)?;
         self.counts.remove(id);
-        self.once.insert(id.to_string(), base.to_string());
+        let until = filters
+            .iter()
+            .filter_map(|f| f.until)
+            .fold(oldest, i64::min);
+        self.once.insert(id.to_string(), (base.to_string(), until));
         let filters: Vec<Filter> = filters
             .iter()
             .map(|f| Filter {
@@ -1109,6 +1116,18 @@ mod tests {
             frame_filter(&delivered.older("old", &filters, "dm").unwrap())["until"],
             1_500
         );
+    }
+
+    /// A store's last page holds only the wrap it started from: that is empty.
+    #[test]
+    fn an_older_page_counts_only_what_is_older_than_where_it_started() {
+        let mut delivered = Delivered::default();
+        delivered.note("dm", 2_000, 5_000);
+        delivered.older("old", &[Filter::default()], "dm").unwrap();
+        delivered.note("old", 2_000, 5_000);
+        assert_eq!(delivered.counts.get("old"), None);
+        delivered.note("old", 1_999, 5_000);
+        assert_eq!(delivered.counts.get("old"), Some(&1));
     }
 
     /// The relay is told to close a one-shot at its end, and the count says how

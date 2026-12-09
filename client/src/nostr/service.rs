@@ -362,6 +362,8 @@ pub fn spawn_nostr(
         delivery_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
         let mut replay = Replay::default();
+        let mut catch_up = super::older::CatchUp::default();
+        let catch_up_since = now() - CATCH_UP_SPAN;
         let started = std::time::Instant::now();
         let mut first_wait = Box::pin(tokio::time::sleep(REPLAY_PATIENCE));
 
@@ -372,6 +374,16 @@ pub fn spawn_nostr(
             );
             if state.peek().dm_syncing != syncing {
                 state.write().dm_syncing = syncing;
+            }
+            if !catch_up.begun() {
+                let up = state.peek().nostr_relays_up.clone();
+                if replay.settled(&up) && catch_up.begin(&up, std::time::Instant::now()) {
+                    pool.fetch_older(
+                        SUB_DM_CATCH_UP,
+                        catch_up_filters(&our_pubkey, catch_up_since),
+                        SUB_DM,
+                    );
+                }
             }
             if (!marks_checked || !profile_checked) && replay.settled(&state.peek().nostr_relays_up)
             {
@@ -831,6 +843,14 @@ pub fn spawn_nostr(
                     }
                 }
                 _ = tokio::time::sleep_until(
+                    tokio::time::Instant::from_std(catch_up.due().unwrap_or_else(std::time::Instant::now))
+                ), if catch_up.due().is_some() => {
+                    pool.unsubscribe(SUB_DM_CATCH_UP);
+                    if catch_up.overdue(&state.peek().nostr_relays_up, std::time::Instant::now()) {
+                        pool.fetch_older(SUB_DM_CATCH_UP, catch_up_filters(&our_pubkey, catch_up_since), SUB_DM);
+                    }
+                }
+                _ = tokio::time::sleep_until(
                     tokio::time::Instant::from_std(history.due().unwrap_or_else(std::time::Instant::now))
                 ), if history.due().is_some() => {
                     if let Some(done) = history.overdue(std::time::Instant::now()) {
@@ -954,7 +974,7 @@ pub fn spawn_nostr(
                         }
                         nip59::KIND_GIFT_WRAP => {
                             let Ok(rumor) = nip59::unwrap(&secret, &event) else { continue; };
-                            let older = subscription == SUB_DM_OLDER;
+                            let older = subscription == SUB_DM_OLDER || subscription == SUB_DM_CATCH_UP;
                             if rumor.kind == super::calls::KIND_CALL && older {
                                 continue;
                             }
@@ -1025,6 +1045,9 @@ pub fn spawn_nostr(
                         if let Some(done) = history.disconnected(&relay) {
                             page_back(done, &mut history, &pool, &our_pubkey, &mut state);
                         }
+                        if catch_up.disconnected(&relay, &state.peek().nostr_relays_up, std::time::Instant::now()) {
+                            pool.fetch_older(SUB_DM_CATCH_UP, catch_up_filters(&our_pubkey, catch_up_since), SUB_DM);
+                        }
                     }
                     Some(RelayEvent::Published { relay, id, accepted, message }) => {
                         if accepted {
@@ -1045,6 +1068,12 @@ pub fn spawn_nostr(
                         }
                     }
                     Some(RelayEvent::EndOfStored { relay, subscription, count }) => {
+                        if subscription == SUB_DM_CATCH_UP {
+                            if catch_up.finished(&relay, count, &state.peek().nostr_relays_up, std::time::Instant::now()) {
+                                pool.fetch_older(SUB_DM_CATCH_UP, catch_up_filters(&our_pubkey, catch_up_since), SUB_DM);
+                            }
+                            continue;
+                        }
                         if subscription == SUB_DM_OLDER {
                             if let Some(done) = history.finished(&relay, count) {
                                 page_back(done, &mut history, &pool, &our_pubkey, &mut state);
@@ -1117,6 +1146,21 @@ const DM_WINDOW: u32 = 500;
 /// A wrap's stamp is up to `MAX_BACKDATE` before it was sent, so a reconnect asks
 /// that far behind the newest it holds, and an hour more for clocks.
 const RESUME_SLACK: i64 = nip59::MAX_BACKDATE + 3600;
+
+/// Pages back from the start window to here: every message sent in the last
+/// `MAX_BACKDATE` then holds, whatever its stamp (`older::CatchUp`).
+const SUB_DM_CATCH_UP: &str = "dxf-dm-catch-up";
+const CATCH_UP_SPAN: i64 = 2 * nip59::MAX_BACKDATE + 3600;
+
+fn catch_up_filters(our_pubkey: &str, since: i64) -> Vec<Filter> {
+    vec![Filter {
+        kinds: Some(vec![nip59::KIND_GIFT_WRAP]),
+        p: Some(vec![our_pubkey.to_string()]),
+        since: Some(since),
+        limit: Some(super::older::PAGE),
+        ..Default::default()
+    }]
+}
 
 fn older_filters(our_pubkey: &str) -> Vec<Filter> {
     vec![Filter {
