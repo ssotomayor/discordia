@@ -335,12 +335,44 @@ pub fn spawn_nostr(
             show_image_job(&job, &our_pubkey, &mut state, &mut outbox);
             images.jobs.insert(job.id.clone(), job);
         }
+        let account = our_pubkey.clone();
+        let pushed = tokio::task::spawn_blocking(move || {
+            crate::push::inbox::take_in(&crate::identity::config_dir(), &account)
+        })
+        .await
+        .unwrap_or_default();
+        for wrap in pushed {
+            if let Ok(rumor) = nip59::unwrap(&secret, &wrap)
+                && (rumor.kind == nip17::KIND_CHAT || rumor.kind == super::dm_image::KIND)
+                && nip17::edit_target(&rumor).is_none()
+                && let Ok(msg) = nip17::open_rumor(&our_pubkey, &rumor)
+            {
+                insert_message_with_settings(
+                    &msg,
+                    &our_pubkey,
+                    &mut state,
+                    Some(&mut settings),
+                    Source::Relay,
+                    false,
+                );
+                note_image(&rumor, &msg, &mut state);
+            }
+        }
         let mut delivery_tick = tokio::time::interval(std::time::Duration::from_millis(100));
         delivery_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
         let mut replay = Replay::default();
+        let started = std::time::Instant::now();
+        let mut first_wait = Box::pin(tokio::time::sleep(REPLAY_PATIENCE));
 
         loop {
+            let syncing = replay.syncing(
+                &state.peek().nostr_relays_up,
+                started.elapsed() < REPLAY_PATIENCE,
+            );
+            if state.peek().dm_syncing != syncing {
+                state.write().dm_syncing = syncing;
+            }
             if (!marks_checked || !profile_checked) && replay.settled(&state.peek().nostr_relays_up)
             {
                 if !marks_checked {
@@ -790,6 +822,7 @@ pub fn spawn_nostr(
                         }
                     }
                 }
+                _ = &mut first_wait, if started.elapsed() < REPLAY_PATIENCE => {}
                 _ = tokio::time::sleep_until(
                     tokio::time::Instant::from_std(replay.next_due().unwrap_or_else(std::time::Instant::now))
                 ), if replay.next_due().is_some() => {
@@ -1444,6 +1477,14 @@ impl Replay {
                 .all(|relay| self.done.contains(relay) || self.given_up.contains(relay))
     }
 
+    /// Before any relay connects, only while `waiting` for the first.
+    fn syncing(&self, up: &std::collections::HashSet<String>, waiting: bool) -> bool {
+        if up.is_empty() {
+            return waiting;
+        }
+        up.iter().any(|relay| self.due.contains_key(relay))
+    }
+
     /// Only an event sent moments ago says anything about its sender's clock (trap 18).
     /// A relay given up on is still replaying: what it brings is backlog.
     fn live(&self, up: &std::collections::HashSet<String>, from: &str) -> bool {
@@ -1967,6 +2008,28 @@ mod tests {
         replay.connected("a", t0 + super::REPLAY_PATIENCE);
         assert!(!replay.live(&up, "a"));
         assert!(replay.next_due().is_some());
+    }
+
+    #[test]
+    fn a_dm_syncs_while_a_connected_relay_replays_and_waits_only_so_long_for_the_first() {
+        let t0 = std::time::Instant::now();
+        let mut replay = super::Replay::default();
+        assert!(replay.syncing(&relays(&[]), true));
+        assert!(
+            !replay.syncing(&relays(&[]), false),
+            "offline is not loading"
+        );
+
+        let up = relays(&["a", "b"]);
+        replay.connected("a", t0);
+        replay.connected("b", t0);
+        replay.finished("a");
+        assert!(replay.syncing(&up, false));
+        replay.give_up_on_overdue(t0 + super::REPLAY_PATIENCE);
+        assert!(
+            !replay.syncing(&up, false),
+            "a silent relay is not waited on forever"
+        );
     }
 
     #[test]
