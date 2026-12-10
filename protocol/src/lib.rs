@@ -496,6 +496,30 @@ pub struct Leveling {
     pub tiers: Vec<LevelTier>,
     #[serde(default)]
     pub member_sort: MemberSort,
+    #[serde(default)]
+    pub level_up_post: LevelUpPost,
+    /// `{user}`, `{level}` and `{rank}` are filled in by `level_up_text`.
+    #[serde(default = "default_level_up_message")]
+    pub level_up_message: String,
+}
+
+/// Where a guild announces that someone reached a new level.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "type", content = "value", rename_all = "snake_case")]
+pub enum LevelUpPost {
+    #[default]
+    Off,
+    /// The text channel the point was earned in. A voice minute has none, so
+    /// it goes to the guild's first text channel, as a gone `Channel` does.
+    Earned,
+    Channel(Id),
+}
+
+pub const DEFAULT_LEVEL_UP_MESSAGE: &str = "Congratulations {user}, you've reached level {level}!";
+pub const MAX_LEVEL_UP_MESSAGE: usize = 200;
+
+fn default_level_up_message() -> String {
+    DEFAULT_LEVEL_UP_MESSAGE.to_string()
 }
 
 fn yes() -> bool {
@@ -519,6 +543,8 @@ impl Default for Leveling {
             channels: Vec::new(),
             tiers: Vec::new(),
             member_sort: MemberSort::Name,
+            level_up_post: LevelUpPost::Off,
+            level_up_message: default_level_up_message(),
         }
     }
 }
@@ -577,6 +603,36 @@ impl Leveling {
             None => format!("Lv{}", level_progress(xp).0),
         }
     }
+
+    /// One pass, so a name that spells `{level}` stays a name. `{user}` is an
+    /// `@` mention, which is what pings the person.
+    pub fn level_up_text(&self, username: &str, xp: u64) -> String {
+        let mut out = String::with_capacity(self.level_up_message.len() + username.len());
+        let mut rest = self.level_up_message.as_str();
+        while let Some(open) = rest.find('{') {
+            out.push_str(&rest[..open]);
+            rest = &rest[open..];
+            let Some(word) = ["{user}", "{level}", "{rank}"]
+                .into_iter()
+                .find(|w| rest.starts_with(w))
+            else {
+                out.push('{');
+                rest = &rest[1..];
+                continue;
+            };
+            match word {
+                "{user}" => {
+                    out.push('@');
+                    out.push_str(username);
+                }
+                "{level}" => out.push_str(&level_progress(xp).0.to_string()),
+                _ => out.push_str(&self.label_at(xp)),
+            }
+            rest = &rest[word.len()..];
+        }
+        out.push_str(rest);
+        out
+    }
 }
 
 /// The gateway's filter, and the same one a row coming back from disk gets.
@@ -611,6 +667,9 @@ pub fn sanitize_leveling(mut raw: Leveling) -> Leveling {
     tiers.dedup_by_key(|t| t.xp);
     tiers.truncate(MAX_TIERS);
     raw.tiers = tiers;
+    raw.level_up_message = Some(sanitize_line(&raw.level_up_message, MAX_LEVEL_UP_MESSAGE))
+        .filter(|m| !m.is_empty())
+        .unwrap_or_else(default_level_up_message);
     raw
 }
 
@@ -1145,6 +1204,17 @@ pub struct Message {
     /// Posted by the server as an event starts; `content` is the event's name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_notice: Option<EventNotice>,
+    /// Posted by the server, whose `author` has no key, so nobody can edit it
+    /// and the person it congratulates is pinged like anyone else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level_up: Option<LevelUpNotice>,
+}
+
+/// Who reached which level; `content` is the guild's template, filled in.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LevelUpNotice {
+    pub pubkey: String,
+    pub level: u32,
 }
 
 /// Enough to draw the notice after the event itself is edited or gone.
@@ -4569,6 +4639,38 @@ mod leveling_tests {
         });
         assert_eq!(l.tiers[0].color.as_deref(), Some("#abc"));
         assert_eq!(l.tiers[1].color, None);
+    }
+
+    #[test]
+    fn a_level_up_fills_each_word_once_and_pings_the_person() {
+        let l = Leveling {
+            level_up_message: "{user} is {level} ({rank}) {nope} {".into(),
+            tiers: vec![tier(10, "Regular")],
+            ..Default::default()
+        };
+        let text = l.level_up_text("{level}", 10);
+        assert_eq!(text, "@{level} is 2 (Regular) {nope} {");
+        assert!(mentions_name(
+            &Leveling::default().level_up_text("bob", 0),
+            "bob"
+        ));
+    }
+
+    #[test]
+    fn a_blank_level_up_message_is_the_default_and_a_long_one_is_cut() {
+        let blank = sanitize_leveling(Leveling {
+            level_up_message: "  \n ".into(),
+            ..Default::default()
+        });
+        assert_eq!(blank.level_up_message, DEFAULT_LEVEL_UP_MESSAGE);
+        let long = sanitize_leveling(Leveling {
+            level_up_message: "x".repeat(MAX_LEVEL_UP_MESSAGE * 2),
+            ..Default::default()
+        });
+        assert_eq!(long.level_up_message.chars().count(), MAX_LEVEL_UP_MESSAGE);
+        let old: Leveling = serde_json::from_str("{}").unwrap();
+        assert_eq!(old.level_up_post, LevelUpPost::Off);
+        assert_eq!(old.level_up_message, DEFAULT_LEVEL_UP_MESSAGE);
     }
 }
 

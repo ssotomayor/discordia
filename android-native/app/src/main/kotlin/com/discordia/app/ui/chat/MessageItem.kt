@@ -163,6 +163,10 @@ fun MessageItem(
             CallHistoryRow(row, zone, actions)
             return@Column
         }
+        if (row.card == MessageCard.LevelUp) {
+            LevelUpRow(row, customEmoji, zone, actions)
+            return@Column
+        }
         row.reply?.let { ReplyQuote(it) { actions.onJump(row) } }
         MessageBody(row, place.grouped, customEmoji, editText, highlighted, flash, zone, actions)
     }
@@ -365,6 +369,28 @@ private fun ReplyGlyph(swipe: SwipeState, modifier: Modifier) {
     }
 }
 
+/** `LevelUpRow`: the server's, so no author to draw; the mention inside is what rang. */
+@Composable
+private fun LevelUpRow(row: MessageRow, customEmoji: Set<String>, zone: ZoneId, actions: RowActions) {
+    val colors = Ember.colors
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        Modifier
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.bg2)
+            .border(1.dp, if (row.mentionsMe) colors.accent else colors.border, shape)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("🎉", fontSize = 16.sp)
+        Box(Modifier.weight(1f)) { MessageContent(row, customEmoji, null, actions.onLink) }
+        Text(clockTime(row.createdAtMillis, zone), color = colors.textDim, fontFamily = MonoFamily, fontSize = 11.sp)
+    }
+}
+
 /** Who and when, once per run of a sender's messages; the key's discriminator is on their profile. */
 @Composable
 private fun Header(row: MessageRow, zone: ZoneId) {
@@ -446,7 +472,7 @@ private fun Body(row: MessageRow, customEmoji: Set<String>, zone: ZoneId, action
     when (row.card) {
         MessageCard.Poll -> row.poll?.let { poll -> PollCard(row.content, poll, onVote = { actions.onVote(row, it) }, onEnd = { actions.onEndPoll(row) }) }
         MessageCard.EventNotice -> EventNoticeCard(row.content, row.eventHost)
-        null -> Unit
+        MessageCard.LevelUp, null -> Unit
     }
     if (row.pinned) Text(t("📌 Pinned"), color = colors.textDim, fontSize = 12.sp)
     row.attachment?.let { FileCard(it, zone, actions.downloadOf(it.media), actions.onDownload) }

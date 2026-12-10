@@ -1943,6 +1943,7 @@ fn insert_message_with_settings(
         cid,
         Message {
             event_notice: None,
+            level_up: None,
             poll: None,
             author_bot: false,
             edited_at: None,
@@ -3026,6 +3027,7 @@ mod tests {
             cid,
             vec![Message {
                 event_notice: None,
+                level_up: None,
                 poll: None,
                 id: mid,
                 channel_id: cid,

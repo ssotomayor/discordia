@@ -86,7 +86,20 @@ data class LevelingDraft(
     val channels: List<String>,
     val tiers: List<TierDraft>,
     val memberSort: MemberSort,
+    val levelUpPost: LevelUpPost = LevelUpPost.Off,
+    /** `{user}`, `{level}` and `{rank}` are filled in by the server. */
+    val levelUpMessage: String = DEFAULT_LEVEL_UP_MESSAGE,
 )
+
+/** `protocol::LevelUpPost`: [Earned] is the text channel the point came from; a voice minute, the first one. */
+@Immutable
+sealed interface LevelUpPost {
+    data object Off : LevelUpPost
+    data object Earned : LevelUpPost
+    data class Channel(val channelId: String) : LevelUpPost
+}
+
+const val DEFAULT_LEVEL_UP_MESSAGE = "Congratulations {user}, you've reached level {level}!"
 
 /** Everything the one Save covers; `GuildSettings.draft` is it as saved. */
 @Immutable
@@ -195,6 +208,7 @@ data class SettingsLimits(
     val maxCooldownSecs: Int,
     val maxTiers: Int,
     val tierNameChars: Int,
+    val levelUpMessageChars: Int,
     val roleNameChars: Int,
     val maxEmojis: Int,
     val emojiBytes: Long,
@@ -229,6 +243,8 @@ data class GuildSettings(
     val earningChannels: List<EarningChannel>,
     /** "Hidden channels never earn." is shown. */
     val hiddenChannels: Boolean,
+    /** The text channels a level-up may be posted in. */
+    val levelUpChannels: List<EarningChannel>,
     /** Top first. */
     val roles: List<RoleRow>,
     val permissions: List<PermissionChoice>,

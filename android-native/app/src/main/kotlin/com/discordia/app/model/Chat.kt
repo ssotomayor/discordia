@@ -144,7 +144,7 @@ data class ImageRef(
 data class FileRef(val name: String, val media: String, val bytes: Long, val expiresAtMillis: Long?)
 
 /** What a row draws in place of its text: the question or event name is the row's content. */
-enum class MessageCard { Poll, EventNotice }
+enum class MessageCard { Poll, EventNotice, LevelUp }
 
 /** `nostr::delivery::Delivery`. */
 enum class Delivery { Pending, Accepted, Failed }

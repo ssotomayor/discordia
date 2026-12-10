@@ -47,8 +47,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.discordia.app.i18n.t
+import com.discordia.app.model.DEFAULT_LEVEL_UP_MESSAGE
 import com.discordia.app.model.GuildSettings
 import com.discordia.app.model.GuildSettingsDraft
+import com.discordia.app.model.LevelUpPost
 import com.discordia.app.model.LevelingDraft
 import com.discordia.app.model.TabInfo
 import com.discordia.app.model.TierDraft
@@ -66,6 +68,8 @@ import com.discordia.app.ui.components.DxTextField
 import com.discordia.app.ui.components.FieldShape
 import com.discordia.app.ui.components.GroupedList
 import com.discordia.app.ui.components.PrimaryButton
+import com.discordia.app.ui.components.RadioList
+import com.discordia.app.ui.components.RadioOption
 import com.discordia.app.ui.components.SectionLabel
 import com.discordia.app.ui.components.SwitchRow
 import com.discordia.app.ui.components.ToneButton
@@ -81,6 +85,7 @@ internal fun LevelingPage(vm: GuildSettingsViewModel, settings: GuildSettings, d
     val update: ((LevelingDraft) -> LevelingDraft) -> Unit = { change -> vm.edit { it.copy(leveling = change(it.leveling)) } }
     var choosing by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
+    var announcing by rememberSaveable { mutableStateOf(false) }
     val chosen = settings.earningChannels.filter { it.channelId in leveling.channels }
     val which = if (leveling.channels.isEmpty()) t("With none chosen, every channel earns.") else t("Only the chosen channels earn.")
     SectionPage(
@@ -108,6 +113,14 @@ internal fun LevelingPage(vm: GuildSettingsViewModel, settings: GuildSettings, d
                         }
                         PageNote(which)
                         PrimaryButton(t("Done"), onClick = { choosing = false })
+                    }
+                }
+            }
+            if (announcing && leveling.enabled) {
+                BottomSheet(onDismiss = { announcing = false }, title = t("Level-up announcement"), backPriority = BackPriority.SETTINGS) {
+                    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        RadioList(levelUpChoices(settings), leveling.levelUpPost, { post -> update { it.copy(levelUpPost = post) } })
+                        PrimaryButton(t("Done"), onClick = { announcing = false })
                     }
                 }
             }
@@ -178,6 +191,41 @@ internal fun LevelingPage(vm: GuildSettingsViewModel, settings: GuildSettings, d
                 editing = leveling.tiers.size
                 update { it.copy(tiers = it.tiers + nextTier(it.tiers)) }
             }, onEdit = { editing = it })
+            LevelUpSection(settings, leveling, onChoose = { announcing = true }, update = update)
+        }
+    }
+}
+
+@Composable
+private fun levelUpChoices(settings: GuildSettings): List<RadioOption<LevelUpPost>> =
+    listOf(
+        RadioOption<LevelUpPost>(LevelUpPost.Off, t("Don't announce")),
+        RadioOption<LevelUpPost>(LevelUpPost.Earned, t("Where it was earned"), t("A minute in voice posts in the first text channel.")),
+    ) + settings.levelUpChannels.map { RadioOption<LevelUpPost>(LevelUpPost.Channel(it.channelId), it.label) }
+
+/** `LevelUpEditor`: where a new level is announced, and in what words. */
+@Composable
+private fun LevelUpSection(
+    settings: GuildSettings,
+    leveling: LevelingDraft,
+    onChoose: () -> Unit,
+    update: ((LevelingDraft) -> LevelingDraft) -> Unit,
+) {
+    val post = leveling.levelUpPost
+    val where = levelUpChoices(settings).firstOrNull { it.value == post }?.title ?: t("Don't announce")
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel(t("Level-up announcement") + " · " + where, Modifier.weight(1f).padding(vertical = 14.dp))
+            LabelAction(t("Choose"), onChoose)
+        }
+        if (post != LevelUpPost.Off) {
+            DxTextField(
+                value = leveling.levelUpMessage,
+                onValueChange = { typed -> if (typed.length <= settings.limits.levelUpMessageChars) update { it.copy(levelUpMessage = typed) } },
+                placeholder = DEFAULT_LEVEL_UP_MESSAGE,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            PageNote(t("{0} mentions the person, {1} is their new level and {2} their rank.", "{user}", "{level}", "{rank}"))
         }
     }
 }

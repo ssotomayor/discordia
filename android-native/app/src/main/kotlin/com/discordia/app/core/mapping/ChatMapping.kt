@@ -120,6 +120,7 @@ fun messageRow(r: FfiMessageRow): MessageRow = MessageRow(
     card = when (r.card) {
         FfiMessageCard.POLL -> MessageCard.Poll
         FfiMessageCard.EVENT_NOTICE -> MessageCard.EventNotice
+        FfiMessageCard.LEVEL_UP -> MessageCard.LevelUp
         null -> null
     },
     pinned = r.pinned,

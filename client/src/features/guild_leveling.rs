@@ -7,7 +7,7 @@
 
 use dioxus::prelude::*;
 
-use crate::protocol::{Channel, ChannelKind, Id, Leveling};
+use crate::protocol::{Channel, ChannelKind, Id, LevelUpPost, Leveling};
 use crate::state::use_app_state;
 
 const FIELD: &str = "w-16 bg-transparent border border-[var(--edge)] focus:border-[var(--accent)] rounded px-2 py-1 text-xs text-[var(--text)] outline-none transition-colors";
@@ -124,6 +124,8 @@ pub fn LevelingEditor(guild_id: Id, draft: Signal<Leveling>) -> Element {
                 }
 
                 TierEditor { draft, guild_id }
+
+                LevelUpEditor { draft, channels: channels.clone() }
 
             }
         }
@@ -247,6 +249,56 @@ fn TierEditor(draft: Signal<Leveling>, guild_id: Id) -> Element {
             }
             div { class: HINT,
                 {crate::i18n::text("A member wears the highest rank they have reached. Rows are sorted by threshold when you save, and one without a name is dropped.", &[])}
+            }
+        }
+    }
+}
+
+/// `channels` is the earning list; only its text channels can take a post.
+#[component]
+fn LevelUpEditor(draft: Signal<Leveling>, channels: Vec<Channel>) -> Element {
+    let post = draft.read().level_up_post;
+    let chosen = match post {
+        LevelUpPost::Off => "off".to_string(),
+        LevelUpPost::Earned => "earned".to_string(),
+        LevelUpPost::Channel(id) => id.to_string(),
+    };
+    let words = ["{user}", "{level}", "{rank}"].map(String::from);
+
+    rsx! {
+        div { class: "mt-3",
+            div { class: HEADING, {crate::i18n::text("Level-up announcement", &[])} }
+            select {
+                class: "w-full bg-[var(--panel-solid)] text-[var(--text)] border border-[var(--border)] rounded px-2 py-1 text-sm",
+                value: chosen,
+                onchange: move |e| {
+                    draft.write().level_up_post = match e.value().as_str() {
+                        "off" => LevelUpPost::Off,
+                        "earned" => LevelUpPost::Earned,
+                        id => id.parse().map(LevelUpPost::Channel).unwrap_or_default(),
+                    };
+                },
+                option { value: "off", {crate::i18n::text("Don't announce", &[])} }
+                option { value: "earned", {crate::i18n::text("Where it was earned", &[])} }
+                for c in channels.iter().filter(|c| c.kind == ChannelKind::Text) {
+                    option { key: "{c.id}", value: "{c.id}", "# {c.name}" }
+                }
+            }
+            if post != LevelUpPost::Off {
+                input {
+                    class: "w-full mt-1.5 bg-transparent border border-[var(--edge)] focus:border-[var(--accent)] rounded px-2 py-1 text-xs text-[var(--text)] outline-none transition-colors",
+                    placeholder: crate::protocol::DEFAULT_LEVEL_UP_MESSAGE,
+                    maxlength: crate::protocol::MAX_LEVEL_UP_MESSAGE as i64,
+                    value: "{draft.read().level_up_message}",
+                    oninput: move |e| draft.write().level_up_message = e.value(),
+                }
+                div { class: HINT,
+                    {crate::i18n::text("{0} mentions the person, {1} is their new level and {2} their rank.", &words)}
+                    if post == LevelUpPost::Earned {
+                        " "
+                        {crate::i18n::text("A minute in voice posts in the first text channel.", &[])}
+                    }
+                }
             }
         }
     }

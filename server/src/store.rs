@@ -325,6 +325,7 @@ impl Store {
             "ALTER TABLE messages ADD COLUMN edited_at_ms INTEGER",
             "ALTER TABLE messages ADD COLUMN poll TEXT",
             "ALTER TABLE messages ADD COLUMN event_notice TEXT",
+            "ALTER TABLE messages ADD COLUMN level_up TEXT",
             "ALTER TABLE invites ADD COLUMN expires_at_ms INTEGER",
             "ALTER TABLE invites ADD COLUMN max_uses INTEGER",
             "ALTER TABLE invites ADD COLUMN uses INTEGER NOT NULL DEFAULT 0",
@@ -1399,8 +1400,8 @@ impl Store {
                                    content, image, reactions, reply_id,
                                    reply_author_pubkey, reply_author_username,
                                    reply_excerpt, created_at, attachment, pinned, image_metadata,
-                                   edited_at_ms, poll, event_notice)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                   edited_at_ms, poll, event_notice, level_up)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(m.id.to_string())
         .bind(m.channel_id.to_string())
@@ -1431,6 +1432,11 @@ impl Store {
             m.event_notice
                 .as_ref()
                 .map(|n| serde_json::to_string(n).expect("event notice serializes")),
+        )
+        .bind(
+            m.level_up
+                .as_ref()
+                .map(|n| serde_json::to_string(n).expect("level-up notice serializes")),
         )
         .execute(&self.pool)
         .await?;
@@ -1553,7 +1559,7 @@ impl Store {
         offset: u32,
         viewer: Option<&str>,
     ) -> Result<Vec<Message>> {
-        let rows = sqlx::query("SELECT id, channel_id, author_pubkey, author_username, content, image, reactions, reply_id, reply_author_pubkey, reply_author_username, reply_excerpt, created_at, attachment, pinned, image_metadata, edited_at_ms, poll, event_notice FROM messages WHERE channel_id = ? AND instr(lower(content), lower(?)) > 0 AND (? IS NULL OR author_pubkey = ?) AND (? IS NULL OR created_at >= ?) AND (? IS NULL OR created_at < ?) AND (? = 0 OR image IS NOT NULL OR attachment IS NOT NULL) AND (? = 0 OR pinned = 1) ORDER BY created_at DESC, id DESC LIMIT 100 OFFSET ?")
+        let rows = sqlx::query("SELECT id, channel_id, author_pubkey, author_username, content, image, reactions, reply_id, reply_author_pubkey, reply_author_username, reply_excerpt, created_at, attachment, pinned, image_metadata, edited_at_ms, poll, event_notice, level_up FROM messages WHERE channel_id = ? AND instr(lower(content), lower(?)) > 0 AND (? IS NULL OR author_pubkey = ?) AND (? IS NULL OR created_at >= ?) AND (? IS NULL OR created_at < ?) AND (? = 0 OR image IS NOT NULL OR attachment IS NOT NULL) AND (? = 0 OR pinned = 1) ORDER BY created_at DESC, id DESC LIMIT 100 OFFSET ?")
             .bind(channel_id.to_string()).bind(&query.text)
             .bind(&query.author).bind(&query.author)
             .bind(query.after_ms).bind(query.after_ms)
@@ -1785,7 +1791,7 @@ impl Store {
                     "SELECT id, channel_id, author_pubkey, author_username, content,
                             image, reactions, reply_id, reply_author_pubkey,
                             reply_author_username, reply_excerpt, created_at, attachment, pinned, image_metadata,
-                            edited_at_ms, poll, event_notice
+                            edited_at_ms, poll, event_notice, level_up
                      FROM messages WHERE channel_id = ? AND created_at < ?
                      ORDER BY created_at DESC, rowid DESC LIMIT ?",
                 )
@@ -1800,7 +1806,7 @@ impl Store {
                     "SELECT id, channel_id, author_pubkey, author_username, content,
                             image, reactions, reply_id, reply_author_pubkey,
                             reply_author_username, reply_excerpt, created_at, attachment, pinned, image_metadata,
-                            edited_at_ms, poll, event_notice
+                            edited_at_ms, poll, event_notice, level_up
                      FROM messages WHERE channel_id = ?
                      ORDER BY created_at DESC, rowid DESC LIMIT ?",
                 )
@@ -1976,6 +1982,9 @@ fn row_to_message(r: sqlx::sqlite::SqliteRow, viewer: Option<&str>) -> Message {
     Message {
         event_notice: r
             .get::<Option<String>, _>("event_notice")
+            .and_then(|raw| serde_json::from_str(&raw).ok()),
+        level_up: r
+            .get::<Option<String>, _>("level_up")
             .and_then(|raw| serde_json::from_str(&raw).ok()),
         poll: r
             .get::<Option<String>, _>("poll")

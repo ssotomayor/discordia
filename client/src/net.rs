@@ -3260,6 +3260,7 @@ mod tests {
                         channel,
                         vec![crate::protocol::Message {
                             event_notice: None,
+                            level_up: None,
                             poll: None,
                             author_bot: false,
                             edited_at: None,
@@ -3523,6 +3524,7 @@ mod tests {
             channel,
             vec![crate::protocol::Message {
                 event_notice: None,
+                level_up: None,
                 poll: None,
                 author_bot: false,
                 edited_at: None,

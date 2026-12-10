@@ -14,6 +14,7 @@ import com.discordia.app.model.GuildSettingsDraft
 import com.discordia.app.model.GuildTab
 import com.discordia.app.model.HubFinish
 import com.discordia.app.model.JoinGate
+import com.discordia.app.model.LevelUpPost
 import com.discordia.app.model.LevelingDraft
 import com.discordia.app.model.MemberSort
 import com.discordia.app.model.Permission
@@ -36,6 +37,7 @@ import com.discordia.app.ffi.GuildSettingsDraft as FfiGuildSettingsDraft
 import com.discordia.app.ffi.GuildTab as FfiGuildTab
 import com.discordia.app.ffi.HubFinish as FfiHubFinish
 import com.discordia.app.ffi.JoinGate as FfiJoinGate
+import com.discordia.app.ffi.LevelUpPost as FfiLevelUpPost
 import com.discordia.app.ffi.LevelingDraft as FfiLevelingDraft
 import com.discordia.app.ffi.MemberSort as FfiMemberSort
 import com.discordia.app.ffi.Permission as FfiPermission
@@ -163,6 +165,12 @@ fun levelingDraft(l: FfiLevelingDraft) = LevelingDraft(
     channels = l.channels,
     tiers = l.tiers.map(::tierDraft),
     memberSort = memberSort(l.memberSort),
+    levelUpPost = when (val post = l.levelUpPost) {
+        is FfiLevelUpPost.Off -> LevelUpPost.Off
+        is FfiLevelUpPost.Earned -> LevelUpPost.Earned
+        is FfiLevelUpPost.Channel -> LevelUpPost.Channel(post.channelId)
+    },
+    levelUpMessage = l.levelUpMessage,
 )
 
 fun ffiLevelingDraft(l: LevelingDraft) = FfiLevelingDraft(
@@ -174,6 +182,12 @@ fun ffiLevelingDraft(l: LevelingDraft) = FfiLevelingDraft(
     channels = l.channels,
     tiers = l.tiers.map(::ffiTierDraft),
     memberSort = ffiMemberSort(l.memberSort),
+    levelUpPost = when (val post = l.levelUpPost) {
+        LevelUpPost.Off -> FfiLevelUpPost.Off
+        LevelUpPost.Earned -> FfiLevelUpPost.Earned
+        is LevelUpPost.Channel -> FfiLevelUpPost.Channel(post.channelId)
+    },
+    levelUpMessage = l.levelUpMessage,
 )
 
 fun guildSettingsDraft(d: FfiGuildSettingsDraft) = GuildSettingsDraft(
@@ -215,6 +229,7 @@ fun settingsLimits(l: FfiSettingsLimits) = SettingsLimits(
     maxCooldownSecs = l.maxCooldownSecs.toInt(),
     maxTiers = l.maxTiers.toInt(),
     tierNameChars = l.tierNameChars.toInt(),
+    levelUpMessageChars = l.levelUpMessageChars.toInt(),
     roleNameChars = l.roleNameChars.toInt(),
     maxEmojis = l.maxEmojis.toInt(),
     emojiBytes = l.emojiBytes.toLong(),
@@ -241,6 +256,7 @@ fun guildSettings(g: FfiGuildSettings) = GuildSettings(
     audit = g.audit.map(::auditRow),
     earningChannels = g.earningChannels.map { EarningChannel(it.channelId, it.label) },
     hiddenChannels = g.hiddenChannels,
+    levelUpChannels = g.levelUpChannels.map { EarningChannel(it.channelId, it.label) },
     roles = g.roles.map { RoleRow(it.id, it.name, it.color, it.position.toInt(), it.permissions.map(::permission)) },
     permissions = g.permissions.map { PermissionChoice(permission(it.permission), it.label, it.description, it.ownerOnly, it.locked) },
     memberSort = memberSort(g.memberSort),

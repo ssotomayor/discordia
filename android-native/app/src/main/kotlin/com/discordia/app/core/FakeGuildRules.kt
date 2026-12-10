@@ -1,5 +1,6 @@
 package com.discordia.app.core
 
+import com.discordia.app.model.DEFAULT_LEVEL_UP_MESSAGE
 import com.discordia.app.model.DEFAULT_TIER_EMOJI
 import com.discordia.app.model.GuildSettingsDraft
 import com.discordia.app.model.GuildTab
@@ -13,6 +14,7 @@ internal const val MAX_XP_PER_ACTION = 100
 internal const val MAX_XP_COOLDOWN = 3600
 internal const val MAX_TIERS = 20
 internal const val MAX_TIER_NAME = 24
+internal const val MAX_LEVEL_UP_MESSAGE = 200
 internal const val MAX_TIER_EMOJI = 40
 internal const val MAX_SHORTCODE = 32
 internal const val BAD_SHORTCODE = "Name must be 2-32 characters of a-z, 0-9 or _."
@@ -98,6 +100,7 @@ internal fun sanitizeLeveling(raw: LevelingDraft): LevelingDraft {
         cooldownSecs = raw.cooldownSecs.coerceAtMost(MAX_XP_COOLDOWN),
         channels = raw.channels.distinct().sorted(),
         tiers = tiers,
+        levelUpMessage = sanitizeLine(raw.levelUpMessage, MAX_LEVEL_UP_MESSAGE).ifEmpty { DEFAULT_LEVEL_UP_MESSAGE },
     )
 }
 

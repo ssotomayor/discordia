@@ -205,6 +205,7 @@ impl AppState {
                 event_id: event.id,
                 channel_id: event.channel_id,
             }),
+            level_up: None,
             image_metadata: None,
             attachment: None,
             pinned: false,
@@ -228,7 +229,7 @@ impl AppState {
         Ok(())
     }
 
-    fn first_text_channel(&self, guild_id: Id) -> Option<crate::protocol::Channel> {
+    pub(super) fn first_text_channel(&self, guild_id: Id) -> Option<crate::protocol::Channel> {
         self.channels
             .iter()
             .filter(|c| c.guild_id == guild_id && c.kind == ChannelKind::Text)

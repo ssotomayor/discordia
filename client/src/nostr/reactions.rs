@@ -217,6 +217,7 @@ mod tests {
     fn message(channel: Id, target: Id, author: &str) -> Message {
         Message {
             event_notice: None,
+            level_up: None,
             poll: None,
             id: target,
             channel_id: channel,
