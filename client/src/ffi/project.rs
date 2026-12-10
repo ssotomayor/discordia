@@ -386,6 +386,9 @@ pub enum MessageCard {
     Poll,
     /// Posted by the server as an event starts; the content is the event's name.
     EventNotice,
+    /// Posted by the server, not a person: no author to draw, and the
+    /// content's mention is what rings.
+    LevelUp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -1563,6 +1566,8 @@ pub(crate) fn message_row(
         call: super::social::row_call(s, m, chrono::Utc::now().timestamp()),
         card: if m.event_notice.is_some() {
             Some(MessageCard::EventNotice)
+        } else if m.level_up.is_some() {
+            Some(MessageCard::LevelUp)
         } else if m.poll.is_some() {
             Some(MessageCard::Poll)
         } else {

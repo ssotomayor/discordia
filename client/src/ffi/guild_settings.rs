@@ -110,6 +110,19 @@ pub struct LevelingDraft {
     /// As typed: the server sorts them, and Save compares them sorted.
     pub tiers: Vec<TierDraft>,
     pub member_sort: MemberSort,
+    pub level_up_post: LevelUpPost,
+    /// `{user}`, `{level}` and `{rank}` are filled in by the server.
+    pub level_up_message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum LevelUpPost {
+    Off,
+    /// The text channel it was earned in; a voice minute, the first one.
+    Earned,
+    Channel {
+        channel_id: String,
+    },
 }
 
 /// Every field the one Save covers; `guild_settings` gives it as saved.
@@ -247,6 +260,7 @@ pub struct SettingsLimits {
     pub max_cooldown_secs: u32,
     pub max_tiers: u32,
     pub tier_name_chars: u32,
+    pub level_up_message_chars: u32,
     pub role_name_chars: u32,
     pub max_emojis: u32,
     pub emoji_bytes: u64,
@@ -284,6 +298,8 @@ pub struct GuildSettings {
     pub earning_channels: Vec<EarningChannel>,
     /// "Hidden channels never earn." is shown.
     pub hidden_channels: bool,
+    /// The text channels a level-up may be posted in, in list order.
+    pub level_up_channels: Vec<EarningChannel>,
     /// Roles: top first.
     pub roles: Vec<RoleRow>,
     pub permissions: Vec<PermissionChoice>,
@@ -840,6 +856,14 @@ fn leveling_record(l: &crate::protocol::Leveling) -> LevelingDraft {
             })
             .collect(),
         member_sort: sort_record(l.member_sort),
+        level_up_post: match l.level_up_post {
+            crate::protocol::LevelUpPost::Off => LevelUpPost::Off,
+            crate::protocol::LevelUpPost::Earned => LevelUpPost::Earned,
+            crate::protocol::LevelUpPost::Channel(c) => LevelUpPost::Channel {
+                channel_id: c.to_string(),
+            },
+        },
+        level_up_message: l.level_up_message.clone(),
     }
 }
 
@@ -862,6 +886,14 @@ fn leveling_of(l: LevelingDraft) -> Answer<crate::protocol::Leveling> {
             })
             .collect(),
         member_sort: sort_of(l.member_sort),
+        level_up_post: match l.level_up_post {
+            LevelUpPost::Off => crate::protocol::LevelUpPost::Off,
+            LevelUpPost::Earned => crate::protocol::LevelUpPost::Earned,
+            LevelUpPost::Channel { channel_id } => {
+                crate::protocol::LevelUpPost::Channel(id(&channel_id)?)
+            }
+        },
+        level_up_message: l.level_up_message,
     })
 }
 
@@ -943,6 +975,7 @@ pub(crate) fn guild_settings(
             max_cooldown_secs: crate::protocol::MAX_XP_COOLDOWN,
             max_tiers: crate::protocol::MAX_TIERS as u32,
             tier_name_chars: crate::protocol::MAX_TIER_NAME as u32,
+            level_up_message_chars: crate::protocol::MAX_LEVEL_UP_MESSAGE as u32,
             role_name_chars: 32,
             max_emojis: crate::protocol::MAX_EMOJIS_PER_GUILD as u32,
             emoji_bytes: form::MAX_EMOJI_BYTES as u64,
@@ -1018,6 +1051,14 @@ pub(crate) fn guild_settings(
             })
             .collect(),
         hidden_channels: hidden,
+        level_up_channels: channels
+            .iter()
+            .filter(|c| c.kind == crate::protocol::ChannelKind::Text)
+            .map(|c| EarningChannel {
+                channel_id: c.id.to_string(),
+                label: format!("# {}", c.name),
+            })
+            .collect(),
         roles: s
             .roles_of(guild)
             .iter()

@@ -3342,6 +3342,7 @@ mod tests {
     fn at(id: Id, channel_id: Id, secs: i64) -> Message {
         Message {
             event_notice: None,
+            level_up: None,
             poll: None,
             author_bot: false,
             edited_at: None,
@@ -3977,6 +3978,7 @@ mod tests {
         for at in ats {
             entry.push(Message {
                 event_notice: None,
+                level_up: None,
                 poll: None,
                 author_bot: false,
                 edited_at: None,
@@ -4576,6 +4578,7 @@ mod tests {
 
         let dummy_msg = |cid| Message {
             event_notice: None,
+            level_up: None,
             poll: None,
             id: Id::new_v4(),
             channel_id: cid,

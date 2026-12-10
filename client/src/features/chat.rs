@@ -1130,12 +1130,49 @@ fn typing_label(typers: &[String]) -> Option<String> {
     }
 }
 
+/// The server's, not a person's: its author has no key, so there is no name,
+/// avatar or menu to draw, and the mention inside is what rings.
+#[component]
+fn LevelUpRow(message: Message) -> Element {
+    let state = use_app_state();
+    let accent = if crate::chat_view::mentions_me(&state.read(), &message.content) {
+        "var(--accent)"
+    } else {
+        "var(--border)"
+    };
+    let time = message
+        .created_at
+        .with_timezone(&chrono::Local)
+        .format("%H:%M")
+        .to_string();
+    rsx! {
+        div { style: "display: flex; align-items: center; gap: 10px; padding: 8px 12px; margin: 6px 0; border: 1px solid {accent}; border-radius: 10px; background-color: var(--bg2);",
+            span { aria_hidden: "true", "🎉" }
+            div { style: "flex: 1; min-width: 0; font-size: 13px; color: var(--text); overflow-wrap: anywhere;",
+                MessageContent { content: message.content.clone(), channel_id: message.channel_id, message_id: message.id }
+            }
+            time { style: "font-size: 11px; color: var(--text-dim);", "{time}" }
+        }
+    }
+}
+
+/// Two components, not an early return: the jump view hands one row another
+/// message, and a hook list that grows or shrinks between renders is unsound.
 #[component]
 pub(super) fn MessageRow(
     message: Message,
     grouped: bool,
     #[props(default)] on_jump: Option<EventHandler<()>>,
 ) -> Element {
+    if message.level_up.is_some() {
+        rsx! { LevelUpRow { message } }
+    } else {
+        rsx! { PersonRow { message, grouped, on_jump } }
+    }
+}
+
+#[component]
+fn PersonRow(message: Message, grouped: bool, on_jump: Option<EventHandler<()>>) -> Element {
     let mut state = use_app_state();
     let gateway = use_gateway();
     let nostr = use_context::<crate::nostr::service::NostrTx>();
@@ -2133,6 +2170,7 @@ mod author_name_tests {
     fn historical_message() -> Message {
         Message {
             event_notice: None,
+            level_up: None,
             poll: None,
             id: Id::nil(),
             channel_id: Id::nil(),

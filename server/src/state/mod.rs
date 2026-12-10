@@ -948,10 +948,8 @@ impl AppState {
         if !self.xp_off_cooldown(guild_id, pubkey, cooldown) {
             return None;
         }
-        let new_xp = self
-            .xp_of(guild_id, pubkey)
-            .saturating_add(amount as u64)
-            .min(i64::MAX as u64);
+        let old_xp = self.xp_of(guild_id, pubkey);
+        let new_xp = old_xp.saturating_add(amount as u64).min(i64::MAX as u64);
         durable(
             self.store.upsert_guild_xp(guild_id, pubkey, new_xp).await,
             "xp",
@@ -965,7 +963,72 @@ impl AppState {
             .members
             .get(&guild_id)
             .and_then(|gm| gm.get(pubkey).map(|m| m.clone()))?;
+        if crate::protocol::level_progress(new_xp).0 > crate::protocol::level_progress(old_xp).0 {
+            self.post_level_up(guild_id, channel_id, &member.user, new_xp, &rules)
+                .await;
+        }
         Some(self.stamp_xp(member))
+    }
+
+    /// Runs under `award_xp`'s write lock, so the row is committed before
+    /// anyone hears of it (trap 2). A lost notice costs nothing the XP needs.
+    async fn post_level_up(
+        &self,
+        guild_id: Id,
+        earned_in: Option<Id>,
+        user: &User,
+        xp: u64,
+        rules: &crate::protocol::Leveling,
+    ) {
+        let wanted = match rules.level_up_post {
+            crate::protocol::LevelUpPost::Off => return,
+            crate::protocol::LevelUpPost::Earned => earned_in,
+            crate::protocol::LevelUpPost::Channel(id) => Some(id),
+        };
+        let Some(channel) = wanted
+            .and_then(|c| self.channel(c))
+            .filter(|c| c.guild_id == guild_id && c.kind == crate::protocol::ChannelKind::Text)
+            .or_else(|| self.first_text_channel(guild_id))
+        else {
+            return;
+        };
+        let guild_name = self
+            .guilds
+            .get(&guild_id)
+            .map(|g| g.name.clone())
+            .unwrap_or_default();
+        let message = Message {
+            poll: None,
+            event_notice: None,
+            level_up: Some(crate::protocol::LevelUpNotice {
+                pubkey: user.pubkey.clone(),
+                level: crate::protocol::level_progress(xp).0,
+            }),
+            image_metadata: None,
+            attachment: None,
+            pinned: false,
+            id: Uuid::new_v4(),
+            channel_id: channel.id,
+            author_bot: false,
+            author: User {
+                pubkey: String::new(),
+                username: guild_name,
+            },
+            content: rules.level_up_text(&user.username, xp),
+            image: None,
+            reactions: Vec::new(),
+            reply_to: None,
+            created_at: chrono::Utc::now(),
+            edited_at: None,
+        };
+        if durable(self.store.insert_message(&message).await, "level-up notice").is_err() {
+            return;
+        }
+        self.deliver(
+            self.guild_member_pubkeys(guild_id),
+            ServerMessage::MessageCreate(message.clone()),
+        );
+        self.notify_offline_mentions(guild_id, &message);
     }
 
     /// The one way XP moves other than `award_xp`, and like it never for a bot.
@@ -1017,6 +1080,13 @@ impl AppState {
         leveling
             .channels
             .retain(|c| self.channel_guild(*c) == Some(guild_id));
+        if let crate::protocol::LevelUpPost::Channel(id) = leveling.level_up_post
+            && !self.channel(id).is_some_and(|c| {
+                c.guild_id == guild_id && c.kind == crate::protocol::ChannelKind::Text
+            })
+        {
+            leveling.level_up_post = crate::protocol::LevelUpPost::Off;
+        }
         let leveling = crate::protocol::sanitize_leveling(leveling);
         let updated = {
             let mut guild = self
@@ -3689,6 +3759,7 @@ impl AppState {
         metadata.upload_pending = true;
         let message = Message {
             event_notice: None,
+            level_up: None,
             poll: None,
             image_metadata: Some(metadata),
             attachment: None,
@@ -4053,6 +4124,7 @@ impl AppState {
         } = input;
         let message = Message {
             event_notice: None,
+            level_up: None,
             poll: None,
             image_metadata,
             attachment: None,

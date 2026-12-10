@@ -213,6 +213,7 @@ impl<H: Harness> Agent<H> {
                 }
                 let trigger = Message {
                     event_notice: None,
+                    level_up: None,
                     poll: None,
                     image_metadata: None,
                     attachment: None,

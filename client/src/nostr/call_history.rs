@@ -243,6 +243,7 @@ pub fn merge(
             cid,
             crate::protocol::Message {
                 event_notice: None,
+                level_up: None,
                 poll: None,
                 id,
                 channel_id: cid,

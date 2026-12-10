@@ -529,6 +529,9 @@ internal class FakeGuildAdmin(
                 .sortedWith(compareBy({ it.position }, { it.name }))
                 .map { EarningChannel(it.id, (if (it.kind == ChannelKind.Voice) "🔊 " else "# ") + it.name) },
             hiddenChannels = here.any { it.access != null && !it.kind.isDivider },
+            levelUpChannels = here.filter { it.kind == ChannelKind.Text }
+                .sortedWith(compareBy({ it.position }, { it.name }))
+                .map { EarningChannel(it.id, "# " + it.name) },
             roles = workspace.rolesOf(guildId).map { role ->
                 RoleRow(role.id, role.name, role.color?.let(::argbHex), role.position, admin.grants[role.id].orEmpty())
             },
@@ -644,6 +647,7 @@ internal class FakeGuildAdmin(
             maxCooldownSecs = MAX_XP_COOLDOWN,
             maxTiers = MAX_TIERS,
             tierNameChars = MAX_TIER_NAME,
+            levelUpMessageChars = MAX_LEVEL_UP_MESSAGE,
             roleNameChars = 32,
             maxEmojis = 100,
             emojiBytes = EMOJI_BYTES.toLong(),

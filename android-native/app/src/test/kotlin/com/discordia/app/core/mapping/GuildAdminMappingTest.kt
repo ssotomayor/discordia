@@ -3,6 +3,7 @@ package com.discordia.app.core.mapping
 import com.discordia.app.model.GuildTab
 import com.discordia.app.model.HubFinish
 import com.discordia.app.model.JoinGate
+import com.discordia.app.model.LevelUpPost
 import com.discordia.app.model.MemberSort
 import com.discordia.app.model.Permission
 import com.discordia.app.model.SoundUpload
@@ -25,6 +26,7 @@ import com.discordia.app.ffi.GuildSettingsDraft as FfiGuildSettingsDraft
 import com.discordia.app.ffi.GuildTab as FfiGuildTab
 import com.discordia.app.ffi.HubFinish as FfiHubFinish
 import com.discordia.app.ffi.JoinGate as FfiJoinGate
+import com.discordia.app.ffi.LevelUpPost as FfiLevelUpPost
 import com.discordia.app.ffi.LevelingDraft as FfiLevelingDraft
 import com.discordia.app.ffi.MemberSort as FfiMemberSort
 import com.discordia.app.ffi.Permission as FfiPermission
@@ -56,6 +58,8 @@ class GuildAdminMappingTest {
             channels = listOf("c1"),
             tiers = listOf(FfiTierDraft(100uL, "Regular", "#ffcc00", "⭐")),
             memberSort = FfiMemberSort.LEVEL,
+            levelUpPost = FfiLevelUpPost.Channel("c1"),
+            levelUpMessage = "GG {user}",
         ),
         panicMode = false,
     )
@@ -85,6 +89,7 @@ class GuildAdminMappingTest {
         assertEquals(JoinGate.Rules, mapped.gate)
         assertEquals(MemberSort.Level, mapped.leveling.memberSort)
         assertEquals(100L, mapped.leveling.tiers.single().xp)
+        assertEquals(LevelUpPost.Channel("c1"), mapped.leveling.levelUpPost)
         assertTrue(mapped.`private`)
         assertEquals(draft, ffiGuildSettingsDraft(mapped))
     }
@@ -102,7 +107,7 @@ class GuildAdminMappingTest {
     fun theSnapshotCarriesEveryTabAndTheSoundLimitAsTheHintWritesIt() {
         val limits = FfiSettingsLimits(
             nameChars = 100u, descriptionChars = 1000u, rulesChars = 2000u, retentionCap = null, maxXpPerAction = 50u,
-            maxCooldownSecs = 3600u, maxTiers = 20u, tierNameChars = 32u, roleNameChars = 32u, maxEmojis = 100u,
+            maxCooldownSecs = 3600u, maxTiers = 20u, tierNameChars = 32u, levelUpMessageChars = 200u, roleNameChars = 32u, maxEmojis = 100u,
             emojiBytes = 262_144uL, shortcodeChars = 32u, maxSounds = 48u, soundBytes = 524_288uL, soundMillis = 5_500u,
             soundSecsText = "5.5", soundNameChars = 32u,
         )
@@ -122,6 +127,7 @@ class GuildAdminMappingTest {
                 audit = listOf(FfiAuditRow(1_000L, "cd", "Ana", "Kicked", "Bo", "")),
                 earningChannels = listOf(FfiEarningChannel("c1", "# general")),
                 hiddenChannels = true,
+                levelUpChannels = listOf(FfiEarningChannel("c1", "# general")),
                 roles = listOf(FfiRoleRow("r1", "Mods", "#ff0000", 2u, listOf(FfiPermission.KICK_MEMBERS))),
                 permissions = listOf(FfiPermissionChoice(FfiPermission.MANAGE_GUILD, "Manage guild", "", ownerOnly = true, locked = true)),
                 memberSort = FfiMemberSort.RANK,

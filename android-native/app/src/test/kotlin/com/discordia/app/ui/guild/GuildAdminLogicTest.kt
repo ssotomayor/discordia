@@ -4,6 +4,7 @@ import com.discordia.app.model.DEFAULT_TIER_EMOJI
 import com.discordia.app.model.GuildSettingsDraft
 import com.discordia.app.model.GuildTab
 import com.discordia.app.model.JoinGate
+import com.discordia.app.model.LevelUpPost
 import com.discordia.app.model.LevelingDraft
 import com.discordia.app.model.MemberSort
 import com.discordia.app.model.TierDraft
@@ -99,11 +100,13 @@ class GuildAdminLogicTest {
                 channels = listOf("c1", "c2"),
                 tiers = listOf(TierDraft(50, "Reader", "#8fb0ff", "📖"), TierDraft(0, "", null, DEFAULT_TIER_EMOJI)),
                 memberSort = MemberSort.Rank,
+                levelUpPost = LevelUpPost.Channel("c2"),
+                levelUpMessage = "GG {user}, level {level}",
             ),
             panicMode = false,
         )
         assertEquals(draft, DraftCodec.decode(DraftCodec.encode(draft)))
-        val bare = draft.copy(leveling = draft.leveling.copy(channels = emptyList(), tiers = emptyList()))
+        val bare = draft.copy(leveling = draft.leveling.copy(channels = emptyList(), tiers = emptyList(), levelUpPost = LevelUpPost.Earned, levelUpMessage = ""))
         assertEquals(bare, DraftCodec.decode(DraftCodec.encode(bare)))
         assertNull(DraftCodec.decode(DraftCodec.encode(draft).dropLast(1)))
     }
@@ -132,6 +135,7 @@ class GuildAdminLogicTest {
             leveling = stored.leveling.copy(perMessage = 2, tiers = listOf(TierDraft(0, "New", null, DEFAULT_TIER_EMOJI))),
         )
         assertEquals(5, countChanges(stored, moved))
+        assertEquals(1, countChanges(stored, stored.copy(leveling = stored.leveling.copy(levelUpPost = LevelUpPost.Earned))))
     }
 
     @Test

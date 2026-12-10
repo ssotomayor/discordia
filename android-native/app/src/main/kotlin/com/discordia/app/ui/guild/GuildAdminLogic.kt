@@ -4,6 +4,7 @@ import com.discordia.app.model.DEFAULT_TIER_EMOJI
 import com.discordia.app.model.GuildSettingsDraft
 import com.discordia.app.model.GuildTab
 import com.discordia.app.model.JoinGate
+import com.discordia.app.model.LevelUpPost
 import com.discordia.app.model.LevelingDraft
 import com.discordia.app.model.MemberSort
 import com.discordia.app.model.TierDraft
@@ -33,6 +34,8 @@ fun countChanges(stored: GuildSettingsDraft, draft: GuildSettingsDraft): Int {
         a.cooldownSecs != b.cooldownSecs,
         a.channels.toSet() != b.channels.toSet(),
         a.tiers != b.tiers,
+        a.levelUpPost != b.levelUpPost,
+        a.levelUpMessage != b.levelUpMessage,
     ).count { it }
 }
 
@@ -108,6 +111,12 @@ object DraftCodec {
         out += l.channels
         out += l.tiers.size.toString()
         for (t in l.tiers) out += listOf(t.xp.toString(), t.name, t.color.orEmpty(), t.emoji)
+        out += when (val post = l.levelUpPost) {
+            LevelUpPost.Off -> listOf("off", "")
+            LevelUpPost.Earned -> listOf("earned", "")
+            is LevelUpPost.Channel -> listOf("channel", post.channelId)
+        }
+        out += l.levelUpMessage
         return out
     }
 
@@ -116,7 +125,14 @@ object DraftCodec {
         val channelCount = parts[15].toIntOrNull() ?: return null
         val tierAt = FIELDS + channelCount
         val tierCount = parts.getOrNull(tierAt)?.toIntOrNull() ?: return null
-        if (parts.size != tierAt + 1 + tierCount * 4) return null
+        val postAt = tierAt + 1 + tierCount * 4
+        if (parts.size != postAt + 3) return null
+        val post = when (parts[postAt]) {
+            "off" -> LevelUpPost.Off
+            "earned" -> LevelUpPost.Earned
+            "channel" -> LevelUpPost.Channel(parts[postAt + 1])
+            else -> return null
+        }
         val tiers = (0 until tierCount).map { i ->
             val at = tierAt + 1 + i * 4
             TierDraft(parts[at].toLongOrNull() ?: 0L, parts[at + 1], parts[at + 2].ifEmpty { null }, parts[at + 3])
@@ -139,6 +155,8 @@ object DraftCodec {
                 channels = parts.subList(FIELDS, tierAt).toList(),
                 tiers = tiers,
                 memberSort = MemberSort.entries.firstOrNull { it.name == parts[14] } ?: return null,
+                levelUpPost = post,
+                levelUpMessage = parts[postAt + 2],
             ),
             panicMode = parts[8].toBoolean(),
         )

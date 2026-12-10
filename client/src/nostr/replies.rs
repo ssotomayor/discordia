@@ -106,6 +106,7 @@ mod tests {
     ) -> Message {
         Message {
             event_notice: None,
+            level_up: None,
             poll: None,
             id: message_id(rumor),
             channel_id: Id::nil(),
