@@ -298,6 +298,17 @@ impl Core {
         .await
     }
 
+    pub async fn signed_in_identity(&self) -> Answer<Option<Identity>> {
+        self.run(|inner| async move {
+            Ok(inner.account.borrow().as_ref().map(|account| {
+                let state = account.state();
+                let snapshot = state.read();
+                project::identity(account.identity(), Some(&snapshot))
+            }))
+        })
+        .await
+    }
+
     pub async fn draft_identity(&self) -> Answer<IdentityDraft> {
         self.run(|inner| async move {
             let key = crate::identity_flow::draft()?;

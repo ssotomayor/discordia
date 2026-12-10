@@ -129,7 +129,13 @@ pub fn use_updates() -> Updates {
         cancellation,
     };
     use_context_provider(|| updates);
-    use_effect(move || updates.check());
+    use_future(move || async move {
+        updates.check();
+        loop {
+            tokio::time::sleep(super::state::RECHECK_AFTER).await;
+            updates.check();
+        }
+    });
     updates
 }
 

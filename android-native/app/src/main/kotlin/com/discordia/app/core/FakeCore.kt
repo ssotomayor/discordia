@@ -133,6 +133,7 @@ class FakeCore private constructor(
 
     private val activeFlow = MutableStateFlow<Identity?>(null)
     override val activeIdentity: StateFlow<Identity?> = activeFlow.asStateFlow()
+    override val identityRestored: StateFlow<Boolean> = MutableStateFlow(true).asStateFlow()
 
     override suspend fun draftIdentity(): Result<IdentityDraft> {
         delay(SHORT)

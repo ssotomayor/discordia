@@ -77,6 +77,7 @@ interface Core : SettingsCore, AppsCore {
     /** Keys on this device, sorted as `identity::detected` sorts them. */
     val identities: StateFlow<List<FoundIdentity>>
     val activeIdentity: StateFlow<Identity?>
+    val identityRestored: StateFlow<Boolean>
 
     /** A fresh keypair with its phrase, saved only by [confirmIdentity]. */
     suspend fun draftIdentity(): Result<IdentityDraft>

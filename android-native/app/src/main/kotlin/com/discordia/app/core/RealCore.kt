@@ -302,7 +302,9 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
 
     override val language: StateFlow<Language> = slice(Language.System, always = true) { core, _ -> Language.fromValue(core.language()) }
     override val identities: StateFlow<List<FoundIdentity>> = slice(emptyList()) { core, _ -> core.foundIdentities().map(::foundIdentity) }
-    override val activeIdentity: StateFlow<Identity?> = slice(null, always = true) { core, _ -> core.activeIdentity()?.let(::identity) }
+    override val activeIdentity: StateFlow<Identity?> = slice(null, always = true) { core, _ -> core.signedInIdentity()?.let(::identity) }
+    private val restoringIdentity = MutableStateFlow(false)
+    override val identityRestored: StateFlow<Boolean> = restoringIdentity.asStateFlow()
     override val relays: StateFlow<RelayCount> = slice(RelayCount(0, 0)) { core, _ -> relayCount(core.relays()) }
     override val knownServers: StateFlow<List<KnownServer>> = slice(emptyList()) { core, _ -> core.knownServers().map(::knownServer) }
     override val connection: StateFlow<ConnectionStatus> =
@@ -401,6 +403,7 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
                 Log.e(TAG, "The core did not start", error)
                 commandError = described(error)
                 toastSlice.flow.value = commandError
+                restoringIdentity.value = true
                 return@launch
             }
             runCatching { emoji = core.unicodeEmoji().map(::unicodeEmojiOf) }
@@ -422,7 +425,8 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
                 Log.w(TAG, "Could not sign the last account in: ${described(error)}")
                 commandError = described(error)
             }
-            pulls.trySend(Unit)
+            pull(core)
+            restoringIdentity.value = true
             while (true) {
                 pulls.receive()
                 pull(core)

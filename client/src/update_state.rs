@@ -5,8 +5,7 @@ use std::time::SystemTime;
 
 use crate::version::{CheckResult, Update};
 
-/// A phone's process outlives its start-up check by days: past this, coming back looks again.
-#[cfg(any(feature = "ffi", test))]
+#[cfg(any(feature = "ui", feature = "ffi", test))]
 pub(crate) const RECHECK_AFTER: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
 #[derive(Clone, Debug, PartialEq, Default)]

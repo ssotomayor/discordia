@@ -245,6 +245,8 @@ async fn pump(
     mut stopped: oneshot::Receiver<()>,
 ) {
     let mut pixels = Vec::new();
+    #[cfg(target_os = "android")]
+    let mut last_screen_draw = None::<std::time::Instant>;
     loop {
         let frame = tokio::select! {
             _ = &mut stopped => break,
@@ -253,12 +255,28 @@ async fn pump(
                 None => break,
             },
         };
-        if !sinks.wanted(&pubkey, kind) {
-            continue;
-        }
         let (width, height) = (frame.buffer.width(), frame.buffer.height());
         if width == 0 || height == 0 {
             continue;
+        }
+        let rotation = Rotation::from(frame.rotation);
+        let (w, h) = match rotation {
+            Rotation::Deg90 | Rotation::Deg270 => (height, width),
+            _ => (width, height),
+        };
+        shown
+            .size
+            .store((u64::from(w) << 32) | u64::from(h), Ordering::Relaxed);
+        if !sinks.wanted(&pubkey, kind) {
+            continue;
+        }
+        #[cfg(target_os = "android")]
+        if kind == VideoKind::Screen {
+            let now = std::time::Instant::now();
+            if last_screen_draw.is_some_and(|last| now.duration_since(last).as_millis() < 32) {
+                continue;
+            }
+            last_screen_draw = Some(now);
         }
         let stride = width * 4;
         pixels.resize((stride * height) as usize, 0);
@@ -269,7 +287,6 @@ async fn pump(
             width as i32,
             height as i32,
         );
-        let rotation = Rotation::from(frame.rotation);
         let rgba = Rgba {
             width,
             height,
@@ -280,13 +297,6 @@ async fn pump(
         };
         if sinks.deliver(&pubkey, kind, &rgba) > 0 {
             shown.frames.fetch_add(1, Ordering::Relaxed);
-            let (w, h) = match rotation {
-                Rotation::Deg90 | Rotation::Deg270 => (height, width),
-                _ => (width, height),
-            };
-            shown
-                .size
-                .store((u64::from(w) << 32) | u64::from(h), Ordering::Relaxed);
         }
     }
     stream.close();
