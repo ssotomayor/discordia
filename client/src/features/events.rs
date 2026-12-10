@@ -187,7 +187,7 @@ fn EventsPanel(guild_id: Id, on_close: EventHandler<()>) -> Element {
                                     let editing = event.clone();
                                     let gateway = gateway.clone();
                                     rsx! {
-                                        div { key: "{id}", class: "flex flex-col overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--panel2)]",
+                                        div { key: "{id}", class: "shrink-0 flex flex-col overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--panel2)]",
                                             if let Some(src) = cover {
                                                 img { class: "w-full h-24 object-cover block", src: "{src}", alt: "" }
                                             }
@@ -268,6 +268,7 @@ fn EventForm(guild_id: Id, event: Option<GuildEvent>, on_done: EventHandler<()>)
     let mut host = use_signal(|| opened.host);
     let mut cover = use_signal(|| opened.cover.clone());
     let mut error = use_signal(|| None::<String>);
+    let starts_label = crate::i18n::text(if all_day() { "Date" } else { "Starts" }, &[]);
 
     let s = state.read();
     let hosts: Vec<(Id, String)> = crate::guild_events::hosts(&s, guild_id);
@@ -353,11 +354,11 @@ fn EventForm(guild_id: Id, event: Option<GuildEvent>, on_done: EventHandler<()>)
                 {crate::i18n::text("All day", &[])}
             }
             div { class: "flex flex-col gap-1",
-                span { class: "text-[11px] text-[var(--text-muted)]", {crate::i18n::text("Starts", &[])} }
+                span { class: "text-[11px] text-[var(--text-muted)]", {starts_label.clone()} }
                 div { class: if all_day() { "grid grid-cols-1" } else { "grid grid-cols-[1fr_6.5rem] gap-2 items-start" },
                     super::date_picker::DatePicker {
                         value: start_date(),
-                        label: crate::i18n::text("Starts", &[]),
+                        label: starts_label.clone(),
                         on_change: move |date: NaiveDate| {
                             start_date.set(date);
                             if end_date() < date {
@@ -376,16 +377,16 @@ fn EventForm(guild_id: Id, event: Option<GuildEvent>, on_done: EventHandler<()>)
                     }
                 }
             }
-            div { class: "flex flex-col gap-1",
-                span { class: "text-[11px] text-[var(--text-muted)]", {crate::i18n::text("Ends", &[])} }
-                div { class: if all_day() { "grid grid-cols-1" } else { "grid grid-cols-[1fr_6.5rem] gap-2 items-start" },
-                    super::date_picker::DatePicker {
-                        value: end_date(),
-                        min: Some(start_date()),
-                        label: crate::i18n::text("Ends", &[]),
-                        on_change: move |date: NaiveDate| { end_date.set(date); error.set(None); },
-                    }
-                    if !all_day() {
+            if !all_day() {
+                div { class: "flex flex-col gap-1",
+                    span { class: "text-[11px] text-[var(--text-muted)]", {crate::i18n::text("Ends", &[])} }
+                    div { class: "grid grid-cols-[1fr_6.5rem] gap-2 items-start",
+                        super::date_picker::DatePicker {
+                            value: end_date(),
+                            min: Some(start_date()),
+                            label: crate::i18n::text("Ends", &[]),
+                            on_change: move |date: NaiveDate| { end_date.set(date); error.set(None); },
+                        }
                         super::date_picker::TimePicker {
                             hour: end_time().0,
                             minute: end_time().1,

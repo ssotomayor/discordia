@@ -2663,5 +2663,6 @@
   "Don't announce": ["No anunciar", "Não anunciar", "不发布公告", "お知らせしない"],
   "Where it was earned": ["Donde se ganó", "Onde foi ganho", "在获得经验的频道", "獲得したチャンネル"],
   "{0} mentions the person, {1} is their new level and {2} their rank.": ["{0} menciona a la persona, {1} es su nuevo nivel y {2} su rango.", "{0} menciona a pessoa, {1} é o novo nível dela e {2} a classificação.", "{0} 会提及该成员，{1} 是其新等级，{2} 是其等级名称。", "{0} はその人へのメンション、{1} は新しいレベル、{2} はランクです。"],
-  "A minute in voice posts in the first text channel.": ["Un minuto en voz se anuncia en el primer canal de texto.", "Um minuto em voz é anunciado no primeiro canal de texto.", "语音中获得的经验会在第一个文字频道公告。", "ボイスで獲得した分は最初のテキストチャンネルでお知らせされます。"]
+  "A minute in voice posts in the first text channel.": ["Un minuto en voz se anuncia en el primer canal de texto.", "Um minuto em voz é anunciado no primeiro canal de texto.", "语音中获得的经验会在第一个文字频道公告。", "ボイスで獲得した分は最初のテキストチャンネルでお知らせされます。"],
+  "Date": ["Fecha", "Data", "日期", "日付"]
 }

@@ -308,21 +308,23 @@ private fun ColumnScope.EventFormPane(eventId: String?, actions: EventActions) {
             )
             HintlessCheck(f.allDay, t("All day")) { update(f.copy(allDay = it)) }
             When(
-                t("Starts"),
+                if (f.allDay) t("Date") else t("Starts"),
                 f.allDay,
                 startDate,
                 TimeOfDay(f.startHour, f.startMinute),
                 min = null,
                 onDate = { update(withStartDate(f, it)) },
             ) { update(f.copy(startHour = it.hour, startMinute = it.minute)) }
-            When(
-                t("Ends"),
-                f.allDay,
-                endDate,
-                TimeOfDay(f.endHour, f.endMinute),
-                min = startDate,
-                onDate = { update(f.copy(endDate = isoDate(it))) },
-            ) { update(f.copy(endHour = it.hour, endMinute = it.minute)) }
+            if (!f.allDay) {
+                When(
+                    t("Ends"),
+                    false,
+                    endDate,
+                    TimeOfDay(f.endHour, f.endMinute),
+                    min = startDate,
+                    onDate = { update(f.copy(endDate = isoDate(it))) },
+                ) { update(f.copy(endHour = it.hour, endMinute = it.minute)) }
+            }
             LabelledSelect(
                 t("Repeats"),
                 c.repeats.firstOrNull { it.repeat == f.repeat }?.label.orEmpty(),

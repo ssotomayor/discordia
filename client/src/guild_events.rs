@@ -246,8 +246,9 @@ pub(crate) fn save(
     editing: Option<Id>,
     form: &Form,
 ) -> Result<(), String> {
+    // All day is one day: the form shows no end, so a stale `end_date` must not widen it.
     let span = if form.all_day {
-        day_span(form.start_date, form.end_date)
+        day_span(form.start_date, form.start_date)
     } else {
         local_instant(form.start_date, form.start_time)
             .zip(local_instant(form.end_date, form.end_time))
@@ -303,6 +304,27 @@ mod tests {
         );
         let last = NaiveDate::from_ymd_opt(2026, 11, 22).unwrap();
         assert_eq!(last_day(day_span(first, last).unwrap().1), last);
+    }
+
+    #[test]
+    fn an_all_day_event_is_saved_as_its_one_day_whatever_end_was_left_behind() {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let day = NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
+        let form = Form {
+            name: "Birthday".into(),
+            all_day: true,
+            start_date: day,
+            end_date: NaiveDate::from_ymd_opt(2026, 12, 24).unwrap(),
+            ..Form::of(None)
+        };
+        save(&GatewayTx(tx), Id::nil(), None, &form).unwrap();
+        let Some(ClientMessage::SaveGuildEvent { draft, .. }) = rx.try_recv().ok() else {
+            panic!("nothing saved");
+        };
+        assert_eq!(
+            (draft.starts_at, draft.ends_at),
+            day_span(day, day).unwrap()
+        );
     }
 
     #[test]
