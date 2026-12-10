@@ -43,7 +43,12 @@ fun VideoSurface(
     Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         key(pubkey, kind) {
             AndroidView(
-                factory = { context -> SurfaceView(context).apply { holder.addCallback(SurfaceSink(pubkey, kind)) } },
+                factory = { context ->
+                    SurfaceView(context).apply {
+                        keepScreenOn = kind == VideoKind.Screen
+                        holder.addCallback(SurfaceSink(pubkey, kind))
+                    }
+                },
                 modifier = shape,
             )
         }

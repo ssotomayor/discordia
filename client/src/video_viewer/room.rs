@@ -763,7 +763,11 @@ impl Driver {
             }
             if let Some((inbound, _)) = found {
                 let (w, h, fps) = super::stats::received(inbound);
-                tile.size = w.zip(h);
+                tile.size = if cfg!(target_os = "android") {
+                    entry.pump.shown.size()
+                } else {
+                    w.zip(h)
+                };
                 tile.fps = fps;
                 let presented = super::stats::Presented {
                     playback_id: self
@@ -921,6 +925,8 @@ impl Driver {
                 if entry.kind == VideoKind::Camera {
                     tile.size = entry.pump.shown.size();
                     tile.fps = entry.fps;
+                } else if cfg!(target_os = "android") {
+                    tile.size = entry.pump.shown.size();
                 }
             }
         }

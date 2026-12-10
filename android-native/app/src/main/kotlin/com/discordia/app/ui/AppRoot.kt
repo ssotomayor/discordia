@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -20,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -64,6 +66,7 @@ fun AppRoot(vm: AppViewModel, setup: IdentitySetupViewModel, catalog: Catalog?) 
     val agents: AgentsViewModel = viewModel(factory = AppViewModel.Factory)
     val language by vm.language.collectAsStateWithLifecycle()
     val identity by vm.identity.collectAsStateWithLifecycle()
+    val identityRestored by vm.core.identityRestored.collectAsStateWithLifecycle()
     val session by vm.session.collectAsStateWithLifecycle()
     val appearance by vm.core.appearance.collectAsStateWithLifecycle()
     val updates by vm.core.updates.collectAsStateWithLifecycle()
@@ -107,6 +110,9 @@ fun AppRoot(vm: AppViewModel, setup: IdentitySetupViewModel, catalog: Catalog?) 
                             val below = if (banner) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)) else Modifier
                             Box(Modifier.fillMaxWidth().weight(1f).then(below)) {
                                 when {
+                                    !identityRestored -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator()
+                                    }
                                     account == null -> IdentitySetupScreen(setup, language, vm::setLanguage)
                                     else -> key(account.pubkey) {
                                         AppShell(vm, account, server, onOpenSettings = { settingsOpen = true })
