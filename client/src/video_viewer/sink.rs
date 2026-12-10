@@ -245,8 +245,6 @@ async fn pump(
     mut stopped: oneshot::Receiver<()>,
 ) {
     let mut pixels = Vec::new();
-    #[cfg(target_os = "android")]
-    let mut last_screen_draw = None::<std::time::Instant>;
     loop {
         let frame = tokio::select! {
             _ = &mut stopped => break,
@@ -269,14 +267,6 @@ async fn pump(
             .store((u64::from(w) << 32) | u64::from(h), Ordering::Relaxed);
         if !sinks.wanted(&pubkey, kind) {
             continue;
-        }
-        #[cfg(target_os = "android")]
-        if kind == VideoKind::Screen {
-            let now = std::time::Instant::now();
-            if last_screen_draw.is_some_and(|last| now.duration_since(last).as_millis() < 32) {
-                continue;
-            }
-            last_screen_draw = Some(now);
         }
         let stride = width * 4;
         pixels.resize((stride * height) as usize, 0);
