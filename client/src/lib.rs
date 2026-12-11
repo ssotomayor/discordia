@@ -234,7 +234,22 @@ fn redirect_std_handles() {
     }
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
+fn redirect_std_handles() {
+    use std::os::fd::AsRawFd;
+
+    let Some(file) = LOG_FILE.get() else { return };
+    let file = file.lock().unwrap_or_else(|e| e.into_inner());
+    // SAFETY: the locked file keeps its descriptor open while dup2 replaces stderr.
+    let result = unsafe { libc::dup2(file.as_raw_fd(), libc::STDERR_FILENO) };
+    if result == -1 {
+        let error = std::io::Error::last_os_error();
+        drop(file);
+        tracing::warn!(%error, "could not redirect stderr to the application log");
+    }
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 fn redirect_std_handles() {}
 
 const LOG_MAX_BYTES: u64 = 5 * 1024 * 1024;
