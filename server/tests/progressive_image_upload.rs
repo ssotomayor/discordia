@@ -187,6 +187,68 @@ async fn progressive_upload_updates_one_message_and_only_opted_in_sessions_see_p
             provisional.image.as_deref()
         );
     }
+    let abandoned = Id::new_v4();
+    send(
+        &mut progressive,
+        ClientMessage::BeginImageUpload {
+            upload_id: abandoned,
+            channel_id,
+            content: "abandoned upload".into(),
+            preview: PREVIEW.into(),
+            image_name: None,
+            reply_to: None,
+        },
+    )
+    .await;
+    loop {
+        if matches!(next(&mut progressive).await, ServerMessage::MessageCreate(message) if message.id == abandoned)
+        {
+            break;
+        }
+    }
+
+    tokio::time::pause();
+    // Keep time from auto-advancing while waiting for actual socket I/O.
+    let clock = tokio::spawn(async {
+        loop {
+            tokio::task::yield_now().await;
+        }
+    });
+    let mut deleted = false;
+    for tick in 0..100 {
+        tokio::time::advance(Duration::from_secs(10)).await;
+        progressive.send(WsMessage::Ping(vec![tick])).await.unwrap();
+        loop {
+            match progressive.next().await.unwrap().unwrap() {
+                WsMessage::Pong(payload) if payload == [tick] => break,
+                WsMessage::Text(text) => {
+                    if let Ok(ServerMessage::MessageDelete {
+                        channel_id: channel,
+                        message_id,
+                    }) = serde_json::from_str(&text)
+                        && channel == channel_id
+                        && message_id == abandoned
+                    {
+                        assert!(
+                            tick >= 80,
+                            "an active upload must have time to send the original"
+                        );
+                        deleted = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if deleted {
+            break;
+        }
+    }
+    clock.abort();
+    tokio::time::resume();
+    assert!(
+        deleted,
+        "the provisional message must expire on the open socket"
+    );
     drop(conventional);
     drop(progressive);
     handle.abort();
