@@ -126,7 +126,10 @@ async fn alternate_endpoint_delivers_audio(
 
     // RUST_LOG=livekit::rtc_engine::peer_transport=debug prints every SDP.
     let _ = tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::from_default_env()
+                .add_directive("discordia_server::livekit_bundle=info".parse().unwrap()),
+        )
         .with_test_writer()
         .try_init();
     let creds = discordia_server::livekit_bundle::Credentials::generate();
@@ -215,7 +218,9 @@ async fn alternate_endpoint_delivers_audio(
             }
         })
         .await
-        .unwrap();
+        .unwrap_or_else(|error| {
+            panic!("publisher could not join {room_name} via {available}: {error}")
+        });
     assert_eq!(selected, available);
     let selective = track_source == TrackSource::ScreenshareAudio;
     let mut listener_options = RoomOptions::default();
@@ -226,7 +231,7 @@ async fn alternate_endpoint_delivers_audio(
         listener_options,
     )
     .await
-    .unwrap();
+    .unwrap_or_else(|error| panic!("listener could not join {room_name} via port {port}: {error}"));
     let source = NativeAudioSource::new(AudioSourceOptions::default(), SAMPLE_RATE, CHANNELS, 1000);
     let track =
         LocalAudioTrack::create_audio_track("direct-tone", RtcAudioSource::Native(source.clone()));
