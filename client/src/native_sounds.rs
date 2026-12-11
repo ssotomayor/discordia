@@ -11,6 +11,7 @@ pub use crate::sound_policy::{configure_policy, sound_enabled};
 
 const IDLE: Duration = Duration::from_millis(1500);
 const COOLDOWN: Duration = Duration::from_millis(250);
+const OUTPUT_RETRY_DELAY: Duration = Duration::from_millis(120);
 const MAX_VOICES: usize = 32;
 
 enum Command {
@@ -227,19 +228,27 @@ fn run(rx: mpsc::Receiver<Command>, control: Arc<Control>) {
         };
         if let Some(sound) = sound
             && ((!preview && !sound.allowed(SOUND_POLICY.load(Ordering::Relaxed)))
-                || f32::from_bits(control.volume.load(Ordering::Relaxed)) == 0.0
-                || !cooldowns.accept(sound, origin.elapsed()))
+                || f32::from_bits(control.volume.load(Ordering::Relaxed)) == 0.0)
         {
             continue;
         }
         if output.is_none() {
-            match AudioOutput::open(selected.as_deref(), Arc::clone(&control)) {
+            let opened =
+                AudioOutput::open(selected.as_deref(), Arc::clone(&control)).or_else(|_| {
+                    std::thread::sleep(OUTPUT_RETRY_DELAY);
+                    selected = control.output.lock().clone();
+                    AudioOutput::open(selected.as_deref(), Arc::clone(&control))
+                });
+            match opened {
                 Ok(stream) => output = Some(stream),
                 Err(error) => {
                     tracing::warn!(%error, "Couldn't play notification sound");
                     continue;
                 }
             }
+        }
+        if sound.is_some_and(|sound| !cooldowns.accept(sound, origin.elapsed())) {
+            continue;
         }
         if let Some(output) = &output {
             if bank.rate != output.rate {
