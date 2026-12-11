@@ -299,6 +299,10 @@ fn LevelUpEditor(draft: Signal<Leveling>, channels: Vec<Channel>) -> Element {
                         " "
                         {crate::i18n::text("A minute in voice posts in the first text channel.", &[])}
                     }
+                    if !draft.read().tiers.is_empty() {
+                        " "
+                        {crate::i18n::text("With ranks, a post goes out only when someone reaches a new rank.", &[])}
+                    }
                 }
             }
         }
