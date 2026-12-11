@@ -548,22 +548,20 @@ fn FolderSettings(rev: Signal<u32>) -> Element {
                             oninput: move |e| input.set(e.value()),
                         }
                         div { class: "flex flex-wrap gap-2",
-                            if !cfg!(target_os = "linux") {
-                                button {
-                                    r#type: "button",
-                                    class: "dxf-btn-quiet dxf-btn-sm",
-                                    onclick: move |_| {
-                                        let start = std::path::PathBuf::from(input().trim());
-                                        spawn(async move {
-                                            match crate::file_dialog::pick_folder(&start).await {
-                                                Ok(Some(dir)) => input.set(dir.display().to_string()),
-                                                Ok(None) => {},
-                                                Err(error) => tracing::warn!(%error, "could not select storage folder"),
-                                            }
-                                        });
-                                    },
-                                    {crate::i18n::text("Browse…", &[])}
-                                }
+                            button {
+                                r#type: "button",
+                                class: "dxf-btn-quiet dxf-btn-sm",
+                                onclick: move |_| {
+                                    let start = std::path::PathBuf::from(input().trim());
+                                    spawn(async move {
+                                        match crate::file_dialog::pick_folder(&start).await {
+                                            Ok(Some(dir)) => input.set(dir.display().to_string()),
+                                            Ok(None) => {},
+                                            Err(error) => tracing::warn!(%error, "could not select storage folder"),
+                                        }
+                                    });
+                                },
+                                {crate::i18n::text("Browse…", &[])}
                             }
                             button {
                                 r#type: "button",
