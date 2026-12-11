@@ -280,8 +280,9 @@ fn LevelUpEditor(draft: Signal<Leveling>, channels: Vec<Channel>) -> Element {
                 },
                 option { value: "off", {crate::i18n::text("Don't announce", &[])} }
                 option { value: "earned", {crate::i18n::text("Where it was earned", &[])} }
+                // The select's `value` is set before looped options exist, so it alone reopens on "off".
                 for c in channels.iter().filter(|c| c.kind == ChannelKind::Text) {
-                    option { key: "{c.id}", value: "{c.id}", "# {c.name}" }
+                    option { key: "{c.id}", value: "{c.id}", selected: post == LevelUpPost::Channel(c.id), "# {c.name}" }
                 }
             }
             if post != LevelUpPost::Off {
