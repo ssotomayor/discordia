@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -90,6 +90,7 @@ pub(crate) async fn handle_connection_with_route<S>(
     let mut last_received = tokio::time::Instant::now();
     let mut graceful = false;
     let mut preview_jobs = tokio::task::JoinSet::<ServerMessage>::new();
+    let mut image_upload_deadlines = HashMap::new();
     let mut media_jobs = tokio::task::JoinSet::new();
     let mut media_refreshes = RateLimiter::new(8, RATE_WINDOW);
 
@@ -482,6 +483,13 @@ pub(crate) async fn handle_connection_with_route<S>(
                             reply_to,
                         }).await {
                             Ok(message) => {
+                                image_upload_deadlines.retain(|id, _| {
+                                    ctx.state.pending_image_upload_channel(conn_id, *id).is_some()
+                                });
+                                // The original is one base64 frame, so allow for slow links without seeing progress.
+                                let bytes = ctx.state.file_policy().max_bytes.div_ceil(3) * 4;
+                                let budget = Duration::from_secs(60 + bytes.div_ceil(16 * 1024));
+                                image_upload_deadlines.insert(upload_id, tokio::time::Instant::now() + budget);
                                 let targets = ctx.state.guild_member_pubkeys(gid);
                                 ctx.state.deliver_progressive_images(
                                     targets,
@@ -495,6 +503,7 @@ pub(crate) async fn handle_connection_with_route<S>(
                     }
                     ClientMessage::CompleteImageUpload { upload_id, image } => {
                         use crate::state::UploadCancel;
+                        image_upload_deadlines.remove(&upload_id);
                         let Some(author) = phase.user() else {
                             let _ = send(&mut ws_tx, &ServerMessage::Error { message: "identify first".into() }).await;
                             continue;
@@ -2949,6 +2958,12 @@ pub(crate) async fn handle_connection_with_route<S>(
 
             _ = heartbeat.tick(), if phase.is_identified() => {
                 if last_received.elapsed() >= crate::protocol::GATEWAY_HEARTBEAT_TIMEOUT { break; }
+                let now = tokio::time::Instant::now();
+                image_upload_deadlines.retain(|id, deadline| {
+                    if now < *deadline { return true; }
+                    ctx.state.cancel_image_upload(conn_id, *id, crate::state::UploadCancel::TimedOut);
+                    false
+                });
                 let sent = tokio::time::timeout(crate::protocol::GATEWAY_HEARTBEAT_INTERVAL,
                     ws_tx.send(WsMessage::Ping(Vec::new()))).await;
                 if !matches!(sent, Ok(Ok(()))) { break; }
