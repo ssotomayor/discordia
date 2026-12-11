@@ -4589,8 +4589,14 @@ mod leveling_tests {
         });
         assert!(ranked.is_level_up(49, 50), "first rank reached");
         assert!(ranked.is_level_up(199, 200));
-        assert!(ranked.is_level_up(10, 300), "two ranks in one award is one post");
-        assert!(!ranked.is_level_up(205, 215), "level 7 starts at 210 but the rank is unchanged");
+        assert!(
+            ranked.is_level_up(10, 300),
+            "two ranks in one award is one post"
+        );
+        assert!(
+            !ranked.is_level_up(205, 215),
+            "level 7 starts at 210 but the rank is unchanged"
+        );
         assert!(!ranked.is_level_up(0, 40), "below the first rank");
 
         let plain = Leveling::default();
