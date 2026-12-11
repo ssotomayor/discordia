@@ -94,6 +94,7 @@ pub enum UploadCancel {
     Slowmode,
     Failed,
     SocketClosed,
+    TimedOut,
 }
 
 enum UploadEnd<'a> {
