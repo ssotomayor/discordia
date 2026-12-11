@@ -198,11 +198,17 @@ async fn a_guild_with_ranks_announces_a_new_rank_and_not_a_new_level() {
         .unwrap();
 
     w.speak(w.banter).await;
-    assert!(notices(&mut w.rx).is_empty(), "10 XP is level 2, but no rank");
+    assert!(
+        notices(&mut w.rx).is_empty(),
+        "10 XP is level 2, but no rank"
+    );
     w.speak(w.banter).await;
     let posted = notices(&mut w.rx);
     assert_eq!(posted.len(), 1);
     assert_eq!(posted[0].content, "@Ana is now Cabo");
     w.speak(w.banter).await;
-    assert!(notices(&mut w.rx).is_empty(), "30 XP is level 3, still Cabo");
+    assert!(
+        notices(&mut w.rx).is_empty(),
+        "30 XP is level 3, still Cabo"
+    );
 }
