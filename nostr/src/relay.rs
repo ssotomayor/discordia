@@ -211,7 +211,11 @@ fn unix_now() -> i64 {
 /// every time a new peer appears — and sharing an id meant the second `REQ`
 /// silently cancelled the first. Ordered so a reconnect re-issues them the same
 /// way every time.
-type Subscriptions = BTreeMap<String, Standing>;
+#[derive(Clone, Default)]
+struct Subscriptions {
+    revision: u64,
+    standing: BTreeMap<String, Standing>,
+}
 
 /// A set of relay connections, driven as one.
 #[derive(Clone)]
@@ -254,13 +258,13 @@ impl RelayPool {
         let seen: Arc<Mutex<SeenSet>> = Arc::new(Mutex::new(SeenSet::default()));
         // The standing subscriptions, kept so a relay that reconnects — or one
         // that was down when they were issued — can pick them up.
-        let subs: Arc<Mutex<Subscriptions>> = Arc::new(Mutex::new(Subscriptions::new()));
+        let subs: Arc<Mutex<Subscriptions>> = Arc::new(Mutex::new(Subscriptions::default()));
 
         let mut senders = Vec::new();
         let mut tasks = Vec::new();
         let (refresh, _) = watch::channel(0);
         for url in urls {
-            let (relay_tx, relay_rx) = mpsc::unbounded_channel::<Command>();
+            let (relay_tx, relay_rx) = mpsc::unbounded_channel::<(u64, Command)>();
             senders.push(relay_tx);
             tasks.push(tokio::spawn(run_relay(
                 url,
@@ -281,17 +285,22 @@ impl RelayPool {
 
         tasks.push(tokio::spawn(async move {
             while let Some(cmd) = cmd_rx.recv().await {
-                match &cmd {
-                    Command::Subscribe(id, standing) => {
-                        subs.lock().await.insert(id.clone(), standing.clone());
+                let revision = {
+                    let mut subscriptions = subs.lock().await;
+                    subscriptions.revision += 1;
+                    match &cmd {
+                        Command::Subscribe(id, standing) => {
+                            subscriptions.standing.insert(id.clone(), standing.clone());
+                        }
+                        Command::Unsubscribe { id } => {
+                            subscriptions.standing.remove(id);
+                        }
+                        Command::Publish(_) | Command::FetchOlder { .. } => {}
                     }
-                    Command::Unsubscribe { id } => {
-                        subs.lock().await.remove(id);
-                    }
-                    Command::Publish(_) | Command::FetchOlder { .. } => {}
-                }
+                    subscriptions.revision
+                };
                 for s in &senders {
-                    let _ = s.send(cmd.clone());
+                    let _ = s.send((revision, cmd.clone()));
                 }
             }
         }));
@@ -402,7 +411,7 @@ impl SeenSet {
 /// One relay: dial, serve commands, read messages, redial.
 async fn run_relay(
     url: String,
-    mut cmds: mpsc::UnboundedReceiver<Command>,
+    mut cmds: mpsc::UnboundedReceiver<(u64, Command)>,
     out: mpsc::UnboundedSender<RelayEvent>,
     seen: Arc<Mutex<SeenSet>>,
     subs: Arc<Mutex<Subscriptions>>,
@@ -410,8 +419,6 @@ async fn run_relay(
 ) {
     let mut backoff = RECONNECT_MIN;
     let mut delivered = Delivered::default();
-    // Only the newest subscription per id matters; publishes are dropped rather
-    // than queued to avoid stale delivery.
     loop {
         let attempt = tokio::select! {
             request = refresh.changed() => {
@@ -498,7 +505,7 @@ async fn send_frame(
 async fn serve(
     url: &str,
     stream: Ws,
-    cmds: &mut mpsc::UnboundedReceiver<Command>,
+    cmds: &mut mpsc::UnboundedReceiver<(u64, Command)>,
     out: &mpsc::UnboundedSender<RelayEvent>,
     seen: &Arc<Mutex<SeenSet>>,
     subs: &Arc<Mutex<Subscriptions>>,
@@ -521,7 +528,7 @@ async fn serve(
 async fn serve_with_health(
     url: &str,
     stream: Ws,
-    cmds: &mut mpsc::UnboundedReceiver<Command>,
+    cmds: &mut mpsc::UnboundedReceiver<(u64, Command)>,
     out: &mpsc::UnboundedSender<RelayEvent>,
     seen: &Arc<Mutex<SeenSet>>,
     subs: &Arc<Mutex<Subscriptions>>,
@@ -535,7 +542,7 @@ async fn serve_with_health(
     // receives nothing.
     delivered.reconnected();
     let subscriptions = subs.lock().await.clone();
-    for (id, standing) in &subscriptions {
+    for (id, standing) in &subscriptions.standing {
         if send_frame(&mut tx, Message::Text(delivered.request(id, standing)))
             .await
             .is_err()
@@ -561,20 +568,21 @@ async fn serve_with_health(
                 else { std::future::pending::<()>().await; }
             } => return "relay heartbeat timed out".into(),
             cmd = cmds.recv() => match cmd {
-                Some(Command::Publish(e)) => {
+                Some((_, Command::Publish(e))) => {
                     let msg = serde_json::json!(["EVENT", &*e]).to_string();
                     if send_frame(&mut tx, Message::Text(msg)).await.is_err() {
                         return "send failed".into();
                     }
                 }
-                Some(Command::Subscribe(id, standing)) => {
+                Some((revision, Command::Subscribe(id, standing))) => {
+                    if revision <= subscriptions.revision { continue; }
                     // Asked for afresh: the filters as given, with no `since` from before.
                     delivered.counts.remove(&id);
                     if send_frame(&mut tx, Message::Text(req_frame(&id, &standing.filters))).await.is_err() {
                         return "send failed".into();
                     }
                 }
-                Some(Command::FetchOlder { id, filters, base }) => match delivered.older(&id, &filters, &base) {
+                Some((_, Command::FetchOlder { id, filters, base })) => match delivered.older(&id, &filters, &base) {
                     Some(frame) => {
                         if send_frame(&mut tx, Message::Text(frame)).await.is_err() {
                             return "send failed".into();
@@ -584,7 +592,8 @@ async fn serve_with_health(
                         let _ = out.send(RelayEvent::EndOfStored { relay: url.to_string(), subscription: id, count: 0 });
                     }
                 },
-                Some(Command::Unsubscribe { id }) => {
+                Some((revision, Command::Unsubscribe { id })) => {
+                    if revision <= subscriptions.revision { continue; }
                     let msg = serde_json::json!(["CLOSE", id]).to_string();
                     if send_frame(&mut tx, Message::Text(msg)).await.is_err() {
                         return "send failed".into();
@@ -772,6 +781,13 @@ mod tests {
         for id in ["a", "b"] {
             pool.subscribe(id, vec![Filter::default()]);
         }
+        for id in ["a", "b"] {
+            let frame = tokio::time::timeout(Duration::from_secs(2), received.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(frame, serde_json::json!(["REQ", id, {}]));
+        }
         pool.unsubscribe("a");
         let mut first = Vec::new();
         while let Ok(Some(frame)) =
@@ -783,7 +799,7 @@ mod tests {
                 break;
             }
         }
-        assert_eq!(first.last().unwrap(), &serde_json::json!(["CLOSE", "a"]));
+        assert_eq!(first, [serde_json::json!(["CLOSE", "a"])]);
         pool._refresh.send_modify(|revision| *revision += 1);
         let reissued = tokio::time::timeout(Duration::from_secs(2), received.recv())
             .await
@@ -867,7 +883,7 @@ mod tests {
                 &mut commands,
                 &out,
                 &Arc::new(Mutex::new(SeenSet::default())),
-                &Arc::new(Mutex::new(Subscriptions::new())),
+                &Arc::new(Mutex::new(Subscriptions::default())),
                 &mut Delivered::default(),
                 RelayHealth {
                     ping_every: Duration::from_millis(20),
