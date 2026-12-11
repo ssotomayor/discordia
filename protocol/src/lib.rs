@@ -3653,6 +3653,8 @@ pub enum ServerMessage {
         voice_states: Vec<VoiceState>,
         #[serde(default)]
         catalog: Vec<GuildSummary>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        catalog_total: Option<u32>,
         #[serde(default)]
         profiles: Vec<Profile>,
         #[serde(default)]

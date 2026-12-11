@@ -1569,6 +1569,7 @@ fn apply_ready(
         members,
         voice_states,
         catalog,
+        catalog_total,
         profiles,
         roles,
         emojis,
@@ -1610,7 +1611,9 @@ fn apply_ready(
     if !recovering && !selected_dm {
         s.dm_mode = false;
     }
+    s.catalog_total = catalog_total.unwrap_or(catalog.len() as u32);
     s.catalog = catalog;
+    s.activity_instances.clear();
     s.profiles = profiles
         .into_iter()
         .map(|p| (p.pubkey.clone(), p))
@@ -3296,6 +3299,7 @@ mod tests {
                     members: vec![],
                     voice_states: vec![],
                     catalog: vec![],
+                    catalog_total: None,
                     profiles: vec![],
                     roles: vec![],
                     emojis: vec![],
@@ -3377,6 +3381,7 @@ mod tests {
             members: vec![],
             voice_states: roster.clone(),
             catalog: vec![],
+            catalog_total: None,
             profiles: vec![],
             roles: vec![],
             emojis: vec![],
@@ -3445,6 +3450,7 @@ mod tests {
             members: vec![],
             voice_states: vec![],
             catalog: vec![],
+            catalog_total: None,
             profiles: vec![],
             roles: vec![],
             emojis: vec![],

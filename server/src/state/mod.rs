@@ -1708,7 +1708,7 @@ impl AppState {
             .filter_map(|v| self.voice_state_seen_by(&user.pubkey, v))
             .collect();
 
-        let (catalog, _) = self.guild_catalog_page(0, CATALOG_FIRST_PAGE);
+        let (catalog, catalog_total) = self.guild_catalog_page(0, CATALOG_FIRST_PAGE);
         let roles = self.roles_for_guilds(&my_guild_ids);
         let emojis = self.emojis_for_guilds(&my_guild_ids);
         let sounds = self.sounds_for_guilds(&my_guild_ids);
@@ -1738,6 +1738,7 @@ impl AppState {
             members,
             voice_states,
             catalog,
+            catalog_total: Some(catalog_total),
             profiles,
             roles,
             emojis,
@@ -4556,6 +4557,7 @@ impl AppState {
             members,
             voice_states: Vec::new(),
             catalog: Vec::new(),
+            catalog_total: None,
             // Its own only: an agent compares it against the look it means to wear.
             profiles: self.profiles_of(&std::collections::HashSet::from([bot.pubkey.as_str()])),
             // Roles never apply to a bot connection, and operators are never

@@ -19,11 +19,11 @@ fn use_activity_instance_watch(state: Signal<AppState>, gateway: GatewayTx) {
     let guild = use_memo(move || {
         let s = state.read();
         (s.server_session() == ServerSession::Live && !s.dm_mode)
-            .then_some(s.selected_guild)
+            .then(|| s.selected_guild.map(|guild| (guild, s.readies)))
             .flatten()
     });
     use_effect(move || {
-        if let Some(guild_id) = guild() {
+        if let Some((guild_id, _)) = guild() {
             gateway.send(ClientMessage::FetchGuildActivityInstances { guild_id });
         }
     });
