@@ -1,6 +1,6 @@
 use discordia_server::media::{DEFAULT_MAX_BYTES, MediaStore};
 use discordia_server::protocol::{
-    ChannelKind, Id, LevelUpPost, Leveling, Message, ServerMessage, User, XpAction,
+    ChannelKind, Id, LevelTier, LevelUpPost, Leveling, Message, ServerMessage, User, XpAction,
 };
 use discordia_server::state::AppState;
 use discordia_server::store::Store;
@@ -174,4 +174,35 @@ async fn a_channel_from_another_guild_is_not_kept() {
         .id;
     let saved = w.rules(LevelUpPost::Channel(foreign), "").await;
     assert_eq!(saved.level_up_post, LevelUpPost::Off);
+}
+
+#[tokio::test]
+async fn a_guild_with_ranks_announces_a_new_rank_and_not_a_new_level() {
+    let mut w = world().await;
+    let leveling = Leveling {
+        per_message: 10,
+        cooldown_secs: 0,
+        level_up_post: LevelUpPost::Channel(w.general),
+        level_up_message: "{user} is now {rank}".into(),
+        tiers: vec![LevelTier {
+            xp: 20,
+            name: "Cabo".into(),
+            emoji: String::new(),
+            color: None,
+        }],
+        ..Default::default()
+    };
+    w.state
+        .set_guild_leveling(w.gid, leveling, &w.owner.pubkey)
+        .await
+        .unwrap();
+
+    w.speak(w.banter).await;
+    assert!(notices(&mut w.rx).is_empty(), "10 XP is level 2, but no rank");
+    w.speak(w.banter).await;
+    let posted = notices(&mut w.rx);
+    assert_eq!(posted.len(), 1);
+    assert_eq!(posted[0].content, "@Ana is now Cabo");
+    w.speak(w.banter).await;
+    assert!(notices(&mut w.rx).is_empty(), "30 XP is level 3, still Cabo");
 }

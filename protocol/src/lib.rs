@@ -596,6 +596,16 @@ impl Leveling {
         self.tiers.iter().rev().find(|t| xp >= t.xp)
     }
 
+    /// A guild with ranks announces its own ladder; the level curve would post
+    /// at numbers that mean nothing there.
+    pub fn is_level_up(&self, old_xp: u64, new_xp: u64) -> bool {
+        if self.tiers.is_empty() {
+            level_progress(new_xp).0 > level_progress(old_xp).0
+        } else {
+            self.tier_at(new_xp).map(|t| t.xp) > self.tier_at(old_xp).map(|t| t.xp)
+        }
+    }
+
     /// What to draw beside a name: the tier if one is reached, else `Lv N`.
     pub fn label_at(&self, xp: u64) -> String {
         match self.tier_at(xp) {
@@ -4569,6 +4579,23 @@ mod leveling_tests {
         assert_eq!(l.tier_at(49).map(|t| t.name.as_str()), Some("Newcomer"));
         assert_eq!(l.tier_at(50).map(|t| t.name.as_str()), Some("Regular"));
         assert_eq!(l.tier_at(9_000).map(|t| t.name.as_str()), Some("Veteran"));
+    }
+
+    #[test]
+    fn with_ranks_only_a_new_rank_is_announced() {
+        let ranked = sanitize_leveling(Leveling {
+            tiers: vec![tier(50, "Soldado"), tier(200, "Teniente")],
+            ..Default::default()
+        });
+        assert!(ranked.is_level_up(49, 50), "first rank reached");
+        assert!(ranked.is_level_up(199, 200));
+        assert!(ranked.is_level_up(10, 300), "two ranks in one award is one post");
+        assert!(!ranked.is_level_up(205, 215), "level 7 starts at 210 but the rank is unchanged");
+        assert!(!ranked.is_level_up(0, 40), "below the first rank");
+
+        let plain = Leveling::default();
+        assert!(plain.is_level_up(205, 215));
+        assert!(!plain.is_level_up(199, 200));
     }
 
     #[test]

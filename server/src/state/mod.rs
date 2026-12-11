@@ -964,7 +964,7 @@ impl AppState {
             .members
             .get(&guild_id)
             .and_then(|gm| gm.get(pubkey).map(|m| m.clone()))?;
-        if crate::protocol::level_progress(new_xp).0 > crate::protocol::level_progress(old_xp).0 {
+        if rules.is_level_up(old_xp, new_xp) {
             self.post_level_up(guild_id, channel_id, &member.user, new_xp, &rules)
                 .await;
         }
