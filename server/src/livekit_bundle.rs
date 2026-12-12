@@ -244,6 +244,37 @@ pub struct LivekitSubprocess {
     _ownership: ownership::MediaOwnership,
 }
 
+pub struct WatchedSfu {
+    access: crate::livekit::LocalSfu,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl LivekitSubprocess {
+    pub fn watch(mut self, access: crate::livekit::LocalSfu) -> WatchedSfu {
+        let lease = access.clone();
+        let task = tokio::spawn(async move {
+            let status = self.child.wait().await;
+            lease.set(false);
+            tracing::warn!(
+                ?status,
+                "bundled LiveKit stopped; local media access revoked"
+            );
+        });
+        WatchedSfu { access, task }
+    }
+}
+
+impl Drop for WatchedSfu {
+    fn drop(&mut self) {
+        self.access.set(false);
+        self.task.abort();
+    }
+}
+
+pub(crate) fn loopback_available(port: u16) -> bool {
+    !listener::shadowed_on_loopback(port)
+}
+
 impl Drop for LivekitSubprocess {
     fn drop(&mut self) {
         // Kill before forgetting the pid. `kill_on_drop` would do it a moment
@@ -1440,7 +1471,7 @@ mod tests {
         let dir = scratch("rtc-orphan");
         let ports = unused_ports();
         let creds = Credentials::generate();
-        let mut sfu = spawn_livekit_with_ports(Advertise::Local, &creds, &dir, ports)
+        let sfu = spawn_livekit_with_ports(Advertise::Local, &creds, &dir, ports)
             .await
             .unwrap();
         assert_eq!(
@@ -1449,11 +1480,14 @@ mod tests {
                 .unwrap(),
             "Discordia-RTC.exe"
         );
+        let access = crate::livekit::LocalSfu::new(true);
+        let mut sfu = sfu.watch(access.clone());
         reclaim_orphan(&dir.join("livekit"), ports.ws).unwrap();
-        tokio::time::timeout(Duration::from_secs(5), sfu.child.wait())
+        tokio::time::timeout(Duration::from_secs(5), &mut sfu.task)
             .await
             .unwrap()
             .unwrap();
+        assert!(!access.ours());
         drop(sfu);
         remove_scratch(&dir);
     }

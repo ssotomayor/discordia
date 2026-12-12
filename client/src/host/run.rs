@@ -3,7 +3,7 @@
 use super::*;
 use discordia_server::ServerHandle;
 use discordia_server::livekit::LiveKitConfig;
-use discordia_server::livekit_bundle::{self, Advertise, LivekitSubprocess};
+use discordia_server::livekit_bundle::{self, Advertise, WatchedSfu};
 
 pub struct HostHandle {
     pub info: HostInfo,
@@ -13,7 +13,7 @@ pub struct HostHandle {
     gateway: Option<ServerHandle>,
     quic: Option<discordia_server::quic::QuicHandle>,
     shutdown: Option<discordia_server::GatewayShutdown>,
-    livekit: Option<LivekitSubprocess>,
+    livekit: Option<WatchedSfu>,
     rendezvous_task: Option<tokio::task::JoinHandle<()>>,
     runtime: tokio::runtime::Handle,
     _port_mapping: Option<portmap::MappingGuard>,
@@ -493,6 +493,7 @@ pub async fn start_self_host(
         ice_servers: ice_servers.clone(),
         local_sfu: discordia_server::livekit::LocalSfu::new(voice_bundled),
     };
+    let livekit = livekit.map(|child| child.watch(livekit_cfg.local_sfu.clone()));
     tracing::info!(
         bundled = voice_bundled,
         relayed = voice_relayed,

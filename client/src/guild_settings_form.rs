@@ -124,7 +124,11 @@ pub(crate) fn open(gateway: &GatewayTx, guild_id: Id, fetch_bans: bool) {
     crate::invites::request(gateway, guild_id);
     gateway.send(ClientMessage::FetchAuditLog { guild_id });
     if fetch_bans {
-        gateway.send(ClientMessage::FetchBans { guild_id });
+        gateway.send(ClientMessage::FetchBans {
+            guild_id,
+            after: None,
+            limit: None,
+        });
     }
 }
 

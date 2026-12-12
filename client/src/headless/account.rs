@@ -295,11 +295,11 @@ async fn sync_agents(
     loop {
         let host = crate::agents::service::self_host(&state.read());
         let relays = crate::agents::service::dm_relays(&settings.read());
-        let inputs = Some((host, relays));
+        let inputs = Some((host, relays, settings.read().emoji_blob_server.clone()));
         if list_moved || inputs != sent {
-            let (host, relays) = inputs.clone().unwrap_or_default();
+            let (host, relays, blobs) = inputs.clone().unwrap_or_default();
             let list = agents.list.peek().clone();
-            agents.sync(list, host, relays, owner_name.clone());
+            agents.sync(list, host, relays, blobs, owner_name.clone());
             sent = inputs;
         }
         list_moved = tokio::select! {

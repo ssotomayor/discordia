@@ -102,7 +102,11 @@ impl Inner {
             .send(crate::syscamera::PreviewCommand::Configure {
                 revision: preview.revision,
                 device: device.filter(|id| !id.is_empty()),
-                quality: crate::camera_quality::CameraQuality { height, fps },
+                quality: crate::camera_quality::CameraQuality {
+                    height,
+                    fps,
+                    capture_width: None,
+                },
             })
             .map_err(|_| CoreError::from(PREVIEW_STOPPED))?;
         drop(slot);

@@ -66,6 +66,7 @@ pub enum Permission {
     MoveMembers,
     ManageXp,
     ManageEvents,
+    MentionEveryone,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -795,6 +796,7 @@ pub(crate) fn permission_record(p: Grant) -> Permission {
         Grant::DisconnectMembers => Permission::DisconnectMembers,
         Grant::MoveMembers => Permission::MoveMembers,
         Grant::ManageXp => Permission::ManageXp,
+        Grant::MentionEveryone => Permission::MentionEveryone,
         Grant::ManageEvents => Permission::ManageEvents,
     }
 }
@@ -815,6 +817,7 @@ pub(crate) fn grant_of(p: Permission) -> Grant {
         Permission::DisconnectMembers => Grant::DisconnectMembers,
         Permission::MoveMembers => Grant::MoveMembers,
         Permission::ManageXp => Grant::ManageXp,
+        Permission::MentionEveryone => Grant::MentionEveryone,
         Permission::ManageEvents => Grant::ManageEvents,
     }
 }

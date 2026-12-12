@@ -27,7 +27,55 @@ fn CameraSetupDialog() -> Element {
         )
         .unwrap_or_default()
     });
-    let mut quality = use_signal(move || settings.read().camera_quality.normalized());
+    let mut submitting = use_signal(|| false);
+    let mut requested = use_signal(move || settings.read().camera_quality.normalized());
+    #[cfg(target_os = "windows")]
+    let cameras = use_memo(move || state.read().available_cameras.clone());
+    #[cfg(target_os = "windows")]
+    let inventory = use_resource(move || {
+        let list = cameras();
+        let selected = device();
+        async move {
+            let id = if selected.is_empty() {
+                list.first().map(|d| d.id.clone()).unwrap_or_default()
+            } else {
+                selected.clone()
+            };
+            let modes = tokio::task::spawn_blocking(move || crate::syscamera::modes(id))
+                .await
+                .unwrap_or_else(|_| crate::camera_quality::modes([]));
+            (selected, list, modes)
+        }
+    });
+    #[cfg(target_os = "windows")]
+    let choices = use_memo(move || {
+        inventory
+            .read()
+            .as_ref()
+            .filter(|(id, list, _)| *id == device() && *list == cameras())
+            .map(|(_, _, modes)| modes.clone())
+            .unwrap_or_default()
+    });
+    #[cfg(not(target_os = "windows"))]
+    let choices = use_memo(|| crate::camera_quality::modes([]));
+    let quality = use_memo(move || crate::camera_quality::closest(&choices(), requested()));
+    #[cfg(target_os = "windows")]
+    let mut measured = use_signal(|| None::<u32>);
+    #[cfg(target_os = "windows")]
+    use_future(move || async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            if let Ok(Ok(list)) = tokio::task::spawn_blocking(crate::syscamera::devices).await
+                && list != *cameras.peek()
+                && !*submitting.peek()
+            {
+                if !list.iter().any(|d| d.id == *device.peek()) {
+                    device.set(String::new());
+                }
+                state.write().available_cameras = list;
+            }
+        }
+    });
     let mut revision = use_signal(|| 0_u64);
     #[cfg(target_os = "windows")]
     let mut image = use_signal(String::new);
@@ -36,7 +84,7 @@ fn CameraSetupDialog() -> Element {
     let mut ready = use_signal(|| false);
     let mut error = use_signal(|| None::<String>);
     let mut dimensions = use_signal(|| None::<(u32, u32)>);
-    let mut submitting = use_signal(|| false);
+
     use_hook(move || super::refresh_cameras(state));
     use_effect(|| {
         let _ = document::eval("document.getElementById('camera-setup-dialog')?.focus();");
@@ -48,6 +96,9 @@ fn CameraSetupDialog() -> Element {
     {
         let commands = controller.0.clone();
         use_effect(move || {
+            if *submitting.peek() {
+                return;
+            }
             let selected = device();
             let quality = quality();
             let next = *revision.peek() + 1;
@@ -56,6 +107,17 @@ fn CameraSetupDialog() -> Element {
             image.set(String::new());
             error.set(None);
             dimensions.set(None);
+            measured.set(None);
+            if choices().is_empty() {
+                let (done, _) = tokio::sync::oneshot::channel();
+                if commands
+                    .send(crate::syscamera::PreviewCommand::Stop(done))
+                    .is_err()
+                {
+                    error.set(Some("Camera preview worker stopped".into()));
+                }
+                return;
+            }
             if commands
                 .send(crate::syscamera::PreviewCommand::Configure {
                     revision: next,
@@ -80,6 +142,7 @@ fn CameraSetupDialog() -> Element {
                     image.set(frame.image.unwrap_or_default());
                     error.set(frame.error);
                     dimensions.set(frame.dimensions);
+                    measured.set(frame.fps);
                 }
             }
         });
@@ -130,7 +193,19 @@ fn CameraSetupDialog() -> Element {
     let close = move |_| {
         let _ = state.write().camera.on(CameraEvent::SetupClosed);
     };
-    let can_start = ready() && !submitting();
+    let can_start = ready() && !submitting() && !choices().is_empty();
+    let current = quality();
+    let mut resolutions = choices();
+    resolutions.dedup_by_key(|m| (m.width(), m.height));
+    let rates = choices()
+        .into_iter()
+        .filter(|m| m.width() == current.width() && m.height == current.height)
+        .map(|m| m.fps);
+    let resolution = format!("{}x{}", current.width(), current.height);
+    #[cfg(target_os = "windows")]
+    let actual_fps = measured();
+    #[cfg(not(target_os = "windows"))]
+    let actual_fps: Option<u32> = None;
     let mirror = super::mirror_camera_preview(&state.read().available_cameras, Some(&device()));
     let preview_transform = if mirror { "scaleX(-1)" } else { "none" };
     rsx! {
@@ -167,21 +242,28 @@ fn CameraSetupDialog() -> Element {
                     div { style: "display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;",
                         div {
                             label { r#for: "camera-resolution", class: "text-xs text-[var(--text-muted)]", {crate::i18n::text("Resolution", &[])} }
-                            select { id: "camera-resolution", disabled: submitting(), value: quality().height.to_string(), class: "w-full bg-[var(--panel-solid)] text-[var(--text)] border border-[var(--border)] rounded px-2 py-1 text-sm",
-                                onchange: move |e| { let current = quality(); quality.set(CameraQuality { height: e.value().parse().unwrap_or(720), ..current }.normalized()); },
-                                for height in [480, 720, 1080] { option { value: "{height}", {crate::i18n::text("{0}p", &[(height).to_string()])} } }
+                            select { id: "camera-resolution", disabled: submitting(), value: resolution, class: "w-full bg-[var(--panel-solid)] text-[var(--text)] border border-[var(--border)] rounded px-2 py-1 text-sm",
+                                onchange: move |e| {
+                                    if let Some(mode) = choices().into_iter().find(|m| format!("{}x{}", m.width(),m.height) == e.value()) {
+                                        requested.set(CameraQuality {fps:quality().fps, ..mode});
+                                    }
+                                },
+                                for mode in resolutions { option { value: "{mode.width()}x{mode.height}", "{mode.width()} × {mode.height}" } }
                             }
                         }
                         div {
                             label { r#for: "camera-fps", class: "text-xs text-[var(--text-muted)]", {crate::i18n::text("Frames per second", &[])} }
                             select { id: "camera-fps", disabled: submitting(), value: quality().fps.to_string(), class: "w-full bg-[var(--panel-solid)] text-[var(--text)] border border-[var(--border)] rounded px-2 py-1 text-sm",
-                                onchange: move |e| { let current = quality(); quality.set(CameraQuality { fps: e.value().parse().unwrap_or(30), ..current }.normalized()); },
-                                for fps in [15, 30, 60] { option { value: "{fps}", {crate::i18n::text("{0} FPS", &[(fps).to_string()])} } }
+                                onchange: move |e| { let current = quality(); requested.set(CameraQuality { fps: e.value().parse().unwrap_or(30), ..current }.normalized()); },
+                                for fps in rates { option { value: "{fps}", {crate::i18n::text("{0} FPS", &[(fps).to_string()])} } }
                             }
                         }
                     }
                     p { class: "text-xs text-[var(--text-muted)]", {crate::i18n::text("Bitrate adjusts automatically. Your camera may use the nearest supported resolution and FPS.", &[])} }
                     if let Some((width, height)) = dimensions() { p { class: "text-xs text-[var(--text-muted)]", {crate::i18n::text("Preview capture: {0} × {1}", &[(width).to_string(), (height).to_string()])} } }
+                    if let Some(fps) = actual_fps {
+                        span { class: "text-xs text-[var(--text-muted)]", {crate::i18n::text("{0} FPS", &[fps.to_string()])} }
+                    }
                     if let Some(message) = error() { p { role: "alert", class: "text-xs text-[var(--accent)]", {crate::i18n::message(&(message).to_string())} } }
                 }
                 div { class: "px-4 py-3 flex items-center gap-2 border-t border-[var(--border)]",
@@ -192,6 +274,7 @@ fn CameraSetupDialog() -> Element {
                         disabled: !can_start, class: "dxf-cta",
                         onclick: move |_| {
                             if !ready() || submitting() { return; }
+                            let chosen = (device(),quality());
                             submitting.set(true);
                             let gateway = gateway.clone();
                             #[cfg(target_os = "windows")]
@@ -208,7 +291,7 @@ fn CameraSetupDialog() -> Element {
                                 }
                                 #[cfg(not(target_os = "windows"))]
                                 { let mut eval = document::eval("window.dxScreen.stopCameraPreview(); dioxus.send(true);"); if eval.recv::<bool>().await.is_err() { submitting.set(false); return; } }
-                                crate::camera_control::start_from_setup(state, settings, &gateway, call, device(), quality());
+                                crate::camera_control::start_from_setup(state, settings, &gateway, call, chosen.0, chosen.1);
                             });
                         },
                         if submitting() { {crate::i18n::text("Starting…", &[])} } else { {crate::i18n::text("Start camera", &[])} }

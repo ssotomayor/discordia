@@ -73,12 +73,17 @@ impl Agents {
         agents: Vec<AgentEntry>,
         self_host: Option<String>,
         relays: Vec<String>,
+        blob_server: Option<String>,
         owner_name: String,
     ) {
         let _ = self.tx.send(Cmd::Sync {
             agents,
             self_host,
-            dms: DmSetup { relays, owner_name },
+            dms: DmSetup {
+                relays,
+                blob_server,
+                owner_name,
+            },
         });
     }
 
@@ -97,6 +102,7 @@ impl Agents {
 /// What a DM run needs from the account: its relays and who its creator is.
 #[derive(Clone, PartialEq)]
 struct DmSetup {
+    blob_server: Option<String>,
     relays: Vec<String>,
     owner_name: String,
 }
@@ -134,8 +140,9 @@ pub fn use_agents(
     let agents = use_hook(move || Agents::launch(owner.clone(), list, runs));
     let self_host = use_memo(move || self_host(&state.read()));
     let relays = use_memo(move || dm_relays(&settings.read()));
+    let blobs = use_memo(move || settings.read().emoji_blob_server.clone());
     let synced = agents.clone();
-    use_effect(move || synced.sync(list(), self_host(), relays(), owner_name.clone()));
+    use_effect(move || synced.sync(list(), self_host(), relays(), blobs(), owner_name.clone()));
     agents
 }
 
@@ -251,10 +258,22 @@ async fn serve(
                     .map(|e| (key, (url, e)))
             })
             .collect();
+        let run_fingerprint = |key: &RunKey, url: &str, entry: &AgentEntry| {
+            let mut value = fingerprint(url, entry);
+            if key.1 == ServerRef::Dms
+                && let Some(setup) = dm_setup
+            {
+                value.push_str(&format!(
+                    "\n{:?} {:?} {:?}",
+                    setup.relays, setup.blob_server, setup.owner_name
+                ));
+            }
+            value
+        };
         running.retain(|key, run| {
             by_key
                 .get(key)
-                .is_some_and(|(url, e)| run.fingerprint == fingerprint(url, e))
+                .is_some_and(|(url, e)| run.fingerprint == run_fingerprint(key, url, e))
         });
         runs.write().retain(|key, _| by_key.contains_key(key));
 
@@ -332,6 +351,11 @@ async fn serve(
                     allowed.clear();
                 }
                 allowed.insert(owner.clone(), setup.owner_name.clone());
+                let picture = setup
+                    .blob_server
+                    .clone()
+                    .zip(entry.look.avatar.clone())
+                    .map(|(server, avatar)| (server, owner.clone(), avatar));
                 let report = {
                     let (tx, key) = (status_tx.clone(), key.clone());
                     move |status| {
@@ -349,6 +373,7 @@ async fn serve(
                             acp,
                             allowed,
                             setup.relays.clone(),
+                            picture,
                             report,
                         )),
                         Err(e) => {
@@ -364,6 +389,7 @@ async fn serve(
                         http,
                         allowed,
                         setup.relays.clone(),
+                        picture,
                         report,
                     ))
                 };
@@ -373,7 +399,7 @@ async fn serve(
                     key.clone(),
                     Running {
                         _task: AbortOnDrop(task),
-                        fingerprint: format!("{}\n{:?}", fingerprint(url, entry), setup.relays),
+                        fingerprint: run_fingerprint(key, url, entry),
                     },
                 );
                 continue;

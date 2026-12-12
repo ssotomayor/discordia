@@ -8,6 +8,8 @@
 
 namespace livekit_ffi {
 struct CameraDevice;
+struct CameraMode;
+rust::Vec<CameraMode> camera_modes(rust::Str id);
 struct CameraSinkWrapper;
 class CameraCapture : public webrtc::VideoSinkInterface<webrtc::VideoFrame> {
  public:

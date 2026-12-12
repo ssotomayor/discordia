@@ -245,6 +245,7 @@ pub fn map_permissions(bits: &str) -> Vec<Permission> {
         (1 << 0, Permission::CreateInvite),
         (1 << 1, Permission::KickMembers),
         (1 << 2, Permission::BanMembers),
+        (1 << 17, Permission::MentionEveryone),
         (1 << 4, Permission::ManageChannels),
         (1 << 5, Permission::ManageGuild),
         (1 << 6, Permission::AddReactions),

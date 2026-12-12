@@ -2745,13 +2745,49 @@ impl AppState {
         }
     }
 
-    pub fn ban_list(&self, guild_id: Id, by_pubkey: &str) -> Result<Vec<User>, String> {
+    pub fn ban_list(
+        &self,
+        guild_id: Id,
+        by_pubkey: &str,
+        after: Option<&str>,
+        limit: Option<u16>,
+    ) -> Result<(Vec<User>, Option<String>), String> {
         self.require_permission(guild_id, by_pubkey, Permission::BanMembers)?;
-        Ok(self
-            .bans
-            .get(&guild_id)
-            .map(|b| b.iter().map(|pk| self.resolve_user(pk)).collect())
-            .unwrap_or_default())
+        let limit = usize::from(limit.unwrap_or(100).clamp(1, 200));
+        let Some(bans) = self.bans.get(&guild_id) else {
+            return Ok((Vec::new(), None));
+        };
+        let mut keys: Vec<_> = bans
+            .iter()
+            .filter(|pk| after.is_none_or(|cursor| pk.as_str() > cursor))
+            .collect();
+        let more = keys.len() > limit;
+        if more {
+            keys.select_nth_unstable(limit);
+            keys.truncate(limit);
+        }
+        keys.sort_unstable();
+        let next = more.then(|| keys[limit - 1].clone());
+        Ok((
+            keys.into_iter().map(|pk| self.resolve_user(pk)).collect(),
+            next,
+        ))
+    }
+
+    pub fn broadcast_ban(&self, guild_id: Id, target: &str, banned: bool) {
+        let recipients = self
+            .guild_member_pubkeys(guild_id)
+            .into_iter()
+            .filter(|key| self.has_permission(guild_id, key, Permission::BanMembers))
+            .collect();
+        self.deliver(
+            recipients,
+            ServerMessage::GuildBanUpdate {
+                guild_id,
+                user: self.resolve_user(target),
+                banned,
+            },
+        );
     }
 
     pub async fn leave_guild(
@@ -3367,6 +3403,13 @@ impl AppState {
         }
     }
 
+    fn check_everyone(&self, guild: Id, author: &str, content: &str) -> Result<(), String> {
+        if crate::protocol::mentions_name(content, "everyone") {
+            self.require_acting(guild, author, Permission::MentionEveryone)?;
+        }
+        Ok(())
+    }
+
     pub async fn edit_message(
         &self,
         channel_id: Id,
@@ -3384,6 +3427,7 @@ impl AppState {
         if channel.read_only && !self.writes_when_read_only(channel.guild_id, by_pubkey, is_bot) {
             return Err("this channel is read-only".into());
         }
+        self.check_everyone(channel.guild_id, by_pubkey, content)?;
         let content = content.trim();
         if content.len() > crate::protocol::MAX_MESSAGE_BYTES {
             return Err("message must be at most 2000 chars".into());
@@ -3709,7 +3753,7 @@ impl AppState {
             reply_to,
         } = input;
         let author = self.attributed_author(channel_id, author);
-        let _guild_id = self
+        let guild_id = self
             .channels
             .get(&channel_id)
             .filter(|channel| matches!(channel.kind, crate::protocol::ChannelKind::Text))
@@ -3718,6 +3762,7 @@ impl AppState {
         if content.len() > crate::protocol::MAX_MESSAGE_BYTES {
             return Err("message must be at most 2000 chars".into());
         }
+        self.check_everyone(guild_id, &author.pubkey, &content)?;
         if preview.len() > discordia_image_policy::MAX_OUTPUT_BYTES.div_ceil(3) * 4 + 128 {
             return Err("image preview is too large".into());
         }
@@ -4124,6 +4169,10 @@ impl AppState {
             image_metadata,
             reply_to,
         } = input;
+        if crate::protocol::mentions_name(&content, "everyone") {
+            let guild = self.channel(channel_id).ok_or("unknown channel")?.guild_id;
+            self.require_acting(guild, &author.pubkey, Permission::MentionEveryone)?;
+        }
         let message = Message {
             event_notice: None,
             level_up: None,

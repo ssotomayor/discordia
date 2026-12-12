@@ -1285,7 +1285,11 @@ impl ActiveVoice {
         }
         let had_capture = self.system_audio.is_some();
         if let Some(sa) = self.system_audio.take() {
-            let _ = self.room.local_participant().unpublish_track(&sa.sid).await;
+            let _ = self
+                .room
+                .local_participant()
+                .unpublish_track(&sa.track.sid())
+                .await;
         }
         if !enabled {
             if had_capture {
@@ -1341,11 +1345,11 @@ impl ActiveVoice {
             "screen-audio",
             RtcAudioSource::Native(source.clone()),
         );
-        let publication = match self
+        let _publication = match self
             .room
             .local_participant()
             .publish_track(
-                LocalTrack::Audio(track),
+                LocalTrack::Audio(track.clone()),
                 TrackPublishOptions {
                     source: TrackSource::ScreenshareAudio,
                     audio_encoding: Some(
@@ -1362,7 +1366,7 @@ impl ActiveVoice {
         };
         let task = tokio::spawn(publish_pcm(rx, source));
         self.system_audio = Some(SystemAudioTrack {
-            sid: publication.sid(),
+            track,
             _capture: capture,
             task,
             target,
@@ -2024,7 +2028,7 @@ impl NativeVideoRoom {
 struct ScreenVideoRoom {
     room: Arc<Room>,
     #[cfg(any(target_os = "android", target_os = "macos", target_os = "windows"))]
-    sid: TrackSid,
+    track: LocalVideoTrack,
     #[cfg(any(target_os = "android", target_os = "macos", target_os = "windows"))]
     stats_task: Task,
     #[cfg(any(target_os = "android", target_os = "macos", target_os = "windows"))]
@@ -2277,7 +2281,7 @@ impl ScreenVideoRoom {
 
         let mut stats_state = state;
         let capture_metrics = capture.metrics();
-        let stats_sid = publication.sid();
+        let published_track = track.clone();
         let status_room = room.clone();
         let (network_task, network_limited) = network::spawn_video_budget(
             state,
@@ -2304,6 +2308,7 @@ impl ScreenVideoRoom {
             loop {
                 tokio::time::sleep(std::time::Duration::from_secs(1)).await;
                 let now = Instant::now();
+                let stats_sid = track.sid();
                 let captured = capture_metrics.snapshot();
                 let capture_fps = captured.frames.saturating_sub(capture_previous.frames) as f64
                     / now.duration_since(sampled).as_secs_f64();
@@ -2720,7 +2725,7 @@ impl ScreenVideoRoom {
             fatal_task,
             state,
             _capture: capture,
-            sid: publication.sid(),
+            track: published_track,
             key: (target, settings),
         })
     }
@@ -2742,7 +2747,7 @@ impl ScreenVideoRoom {
             if let Err(e) = self
                 .room
                 .local_participant()
-                .unpublish_track(&self.sid)
+                .unpublish_track(&self.track.sid())
                 .await
             {
                 eprintln!("[screen] unpublish failed: {e}");
@@ -3243,7 +3248,7 @@ pub fn peak_to_db_label(peak_fixed: u32) -> String {
 const METER_FLOOR_DB: f64 = -60.0;
 
 struct SystemAudioTrack {
-    sid: livekit::prelude::TrackSid,
+    track: LocalAudioTrack,
     _capture: crate::sysaudio::Capture,
     task: tokio::task::JoinHandle<()>,
     target: Option<crate::sysvideo::Target>,

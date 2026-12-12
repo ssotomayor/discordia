@@ -22,6 +22,47 @@ const BACKLOG_SECS: i64 = 60;
 /// NIP-59 backdates a wrap by up to two days, so `since` reaches that far.
 const WRAP_JITTER_SECS: i64 = 2 * 24 * 3600;
 
+async fn avatar_url(
+    secret: &SecretKey,
+    picture: Option<(String, String, String)>,
+) -> Option<String> {
+    use crate::nostr::profile::{Picture, share_picture};
+    let (server, owner, name) = picture?;
+    let data = tokio::task::spawn_blocking(move || {
+        let bytes = super::store::picture(&owner, &name)?;
+        Some(crate::image_edit::to_data_url(
+            &bytes,
+            crate::agent_editor::picture_mime(&bytes)?,
+        ))
+    })
+    .await
+    .ok()??;
+    match share_picture(
+        Some(&server),
+        secret,
+        Some(&data),
+        &Picture::Unshared,
+        Utc::now().timestamp(),
+    )
+    .await
+    {
+        Picture::Blob { url, .. } => Some(url),
+        _ => None,
+    }
+}
+
+fn metadata(name: &str, provider: &str, model: &str, picture: Option<String>) -> String {
+    let mut data = serde_json::json!({
+        "name": name,
+        "about": format!("AI agent. What it reads is sent to {provider} ({model})."),
+        "bot": true,
+    });
+    if let Some(url) = picture {
+        data["picture"] = url.into();
+    }
+    data.to_string()
+}
+
 /// One relay pool for the session (trap 33), on the creator's own DM relays,
 /// answering only `allowed`. Runs until the task is dropped.
 pub async fn answer_dms<H: Harness + Clone>(
@@ -30,6 +71,7 @@ pub async fn answer_dms<H: Harness + Clone>(
     harness: H,
     allowed: HashMap<String, String>,
     relays: Vec<String>,
+    picture: Option<(String, String, String)>,
     report: impl Fn(Status) + Send + 'static,
 ) {
     let me = event::xonly_hex(&secret);
@@ -38,21 +80,9 @@ pub async fn answer_dms<H: Harness + Clone>(
     let (pool, mut events) =
         RelayPool::connect_with_wakeups(relays.clone(), crate::nostr::wakeups());
     pool.publish(nip17::dm_relay_list(&secret, &relays, started));
-    pool.publish(event::sign_with(
-        &secret,
-        started,
-        0,
-        Vec::new(),
-        serde_json::json!({
-            "name": config.name,
-            "about": format!(
-                "AI agent. What it reads is sent to {} ({}).",
-                config.model.provider_label, config.model.model
-            ),
-            "bot": true,
-        })
-        .to_string(),
-    ));
+    let upload = avatar_url(&secret, picture);
+    tokio::pin!(upload);
+    let mut published = false;
     pool.subscribe(
         "agent-dm",
         vec![Filter {
@@ -70,6 +100,11 @@ pub async fn answer_dms<H: Harness + Clone>(
     let mut online = false;
     loop {
         tokio::select! {
+            url = &mut upload, if !published => {
+                let content = metadata(&config.name, &config.model.provider_label, &config.model.model, url);
+                pool.publish(event::sign_with(&secret, started, 0, Vec::new(), content));
+                published = true;
+            }
             ev = events.recv() => {
                 let Some(ev) = ev else { return };
                 match ev {
@@ -168,6 +203,20 @@ fn send(pool: &RelayPool, secret: &SecretKey, me: &str, peer: &str, text: &str, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kind_zero_only_advertises_a_shared_picture() {
+        for picture in [None, Some("https://example.com/hash".to_string())] {
+            let body = metadata("helper", "local", "test", picture.clone());
+            let data: serde_json::Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(
+                data.get("picture").map(|v| v.as_str().unwrap()),
+                picture.as_deref()
+            );
+            assert_eq!(data["bot"], true);
+            assert_eq!(data["name"], "helper");
+        }
+    }
 
     #[test]
     fn a_conversation_alternates_and_keeps_only_the_recent_turns() {

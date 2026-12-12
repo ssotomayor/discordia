@@ -1514,7 +1514,7 @@ pub(crate) fn message_row(
         markdown,
         jumbo: crate::chat_view::jumbo(s, &m.content, m.channel_id, m.id),
         spaced_mentions: crate::chat_view::spaced_mentions(s, &m.content, m.channel_id),
-        mentions_me: crate::chat_view::mentions_me(s, &m.content),
+        mentions_me: crate::chat_view::mentions_me(s, m),
         reply_excerpt: markup_parse::plain(&crate::chat_view::reply_excerpt(
             &shown,
             m.image.is_some(),

@@ -17,6 +17,7 @@ impl AppState {
                 duration_secs,
             } => {
                 let gid = self.chat_send_allowed(channel_id, user)?;
+                self.check_everyone(gid, &user.pubkey, &question)?;
                 let (question, options) = crate::protocol::validate_poll(&question, &options)?;
                 let now = chrono::Utc::now();
                 let poll = StoredPoll::new(

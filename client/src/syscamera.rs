@@ -13,6 +13,8 @@ use android::start_preview;
 #[cfg(target_os = "android")]
 pub use android::{Capture, devices, start};
 
+#[cfg(all(target_os = "windows", feature = "ui"))]
+pub use windows::modes;
 #[cfg(target_os = "windows")]
 use windows::start_preview;
 #[cfg(target_os = "windows")]
@@ -195,6 +197,18 @@ mod windows {
         }
     }
 
+    #[cfg(feature = "ui")]
+    pub fn modes(device: String) -> Vec<CameraQuality> {
+        let Ok(_apartment) = Apartment::new() else {
+            return crate::camera_quality::modes([]);
+        };
+        crate::camera_quality::modes(
+            ffi::camera_modes(&device)
+                .into_iter()
+                .map(|m| (m.width, m.height, m.fps)),
+        )
+    }
+
     impl Drop for Apartment {
         fn drop(&mut self) {
             // SAFETY: this apartment never leaves the thread that initialized it.
@@ -218,6 +232,7 @@ mod windows {
     }
 
     pub struct Capture {
+        pub(super) frames: Arc<std::sync::atomic::AtomicU64>,
         stop: mpsc::Sender<()>,
         worker: Option<std::thread::JoinHandle<()>>,
         pub device: CameraDevice,
@@ -246,6 +261,7 @@ mod windows {
     }
 
     struct Sink {
+        frames: Arc<std::sync::atomic::AtomicU64>,
         source: Option<NativeVideoSource>,
         preview: Option<tokio::sync::mpsc::Sender<super::preview::PreviewBuffer>>,
         first: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
@@ -272,6 +288,8 @@ mod windows {
                     buffer,
                 });
             } else if let Some(preview) = &self.preview {
+                self.frames
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 // A slow webview must never accumulate full-resolution camera frames.
                 let _ = preview.try_send(super::preview::PreviewBuffer {
                     buffer,
@@ -361,6 +379,8 @@ mod windows {
         let (stop, stopped) = mpsc::channel();
         let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
         let (first_tx, first_rx) = tokio::sync::oneshot::channel();
+        let frames = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let counter = frames.clone();
         let worker = std::thread::Builder::new()
             .name("camera-capture".into())
             .spawn(move || {
@@ -381,6 +401,7 @@ mod windows {
                         quality.height,
                         quality.fps,
                         Box::new(CameraSinkWrapper::new(Box::new(Sink {
+                            frames: counter,
                             source,
                             preview,
                             first: Mutex::new(Some(first_tx)),
@@ -431,6 +452,7 @@ mod windows {
             })
             .map_err(|e| format!("camera worker failed: {e}"))?;
         let mut capture = Capture {
+            frames,
             stop,
             worker: Some(worker),
             device: CameraDevice {
@@ -468,6 +490,7 @@ mod windows {
             use base64::Engine;
             let (tx, mut rx) = tokio::sync::mpsc::channel(1);
             let sink = Sink {
+                frames: Arc::default(),
                 source: None,
                 preview: Some(tx),
                 first: Mutex::new(None),
