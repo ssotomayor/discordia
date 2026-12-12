@@ -571,6 +571,16 @@ fn mac_window(w: WindowBuilder) -> WindowBuilder {
 
 #[cfg(test)]
 mod logging_tests {
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "launched by macOS Launch Services with an isolated config directory"]
+    fn bundle_stderr_reaches_the_log() {
+        assert!(std::env::var_os("DISCORDIA_CONFIG_DIR").is_some());
+        let _sink = super::Sink::open_file().expect("open the bundle log");
+        super::redirect_std_handles();
+        eprintln!("stderr from Launch Services");
+    }
+
     #[test]
     fn an_event_from_this_crate_reaches_the_writer() {
         use std::sync::{Arc, Mutex};

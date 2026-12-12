@@ -301,6 +301,24 @@ jobs:
       - name: Native codec capabilities
         run: cargo test -p discordia --bin Discordia native_codec_probe_reports_the_builtin_vp8_encoder
 
+      - name: Verify macOS bundle stderr via Launch Services
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          probe=$(mktemp -d)
+          app="$probe/LogProbe.app"
+          mkdir -p "$app/Contents/MacOS"
+          binary=$(cargo test -p discordia --lib --no-run --message-format=json |
+            jq -r 'select(.reason == "compiler-artifact" and .target.name == "discordia" and .executable != null) | .executable')
+          cp "$binary" "$app/Contents/MacOS/LogProbe"
+          plutil -create xml1 "$app/Contents/Info.plist"
+          plutil -insert CFBundleExecutable -string LogProbe "$app/Contents/Info.plist"
+          plutil -insert CFBundlePackageType -string APPL "$app/Contents/Info.plist"
+          plutil -insert CFBundleIdentifier -string org.discordia.LogProbe "$app/Contents/Info.plist"
+          codesign --force --sign - "$app"
+          open -n -W "$app" --env "DISCORDIA_CONFIG_DIR=$probe" --args --ignored --nocapture --exact logging_tests::bundle_stderr_reaches_the_log
+          grep -Fx 'stderr from Launch Services' "$probe/logs/discordia.log"
+
       - name: Desktop edit channel recovery
         run: cargo test -p dioxus-desktop --lib edits::tests
 
