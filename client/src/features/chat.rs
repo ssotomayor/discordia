@@ -599,6 +599,10 @@ pub fn ChatView() -> Element {
         Some(cid) if !composer_locked(&snapshot, cid) => "dxf-chat-drop",
         _ => "dxf-chat-none",
     };
+    let request = dm
+        .as_ref()
+        .filter(|d| snapshot.dm_standing(&d.other_pubkey) == crate::state::DmStanding::Request)
+        .map(|d| d.other_pubkey.clone());
     let dm_name = dm
         .as_ref()
         .map(|d| snapshot.display_name(&d.other_pubkey))
@@ -843,6 +847,9 @@ pub fn ChatView() -> Element {
                 super::bookmarks::BookmarksButton {}
             }
 
+            if let Some(peer) = request {
+                super::dm_requests::RequestActions { peer }
+            }
             NoDrag {
                 div { id: "dxf-chat-scroll",
                 "data-chat-channel": selected_channel.map(|c| c.to_string()).unwrap_or_default(),

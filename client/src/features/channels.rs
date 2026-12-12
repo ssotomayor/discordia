@@ -79,6 +79,7 @@ pub fn ChannelsColumn() -> Element {
     let has_dm_call = snapshot.dm_call.is_some();
     let dms: Vec<DmInfo> = snapshot.dms_by_recency(crate::state::DmStanding::Inbox);
     let requests = snapshot.dm_request_count();
+    let has_hidden = snapshot.has_hidden_requests();
     let dm_unread: std::collections::HashMap<Id, u32> = dms
         .iter()
         .map(|dm| (dm.channel_id, snapshot.dm_unread(dm.channel_id)))
@@ -221,7 +222,7 @@ pub fn ChannelsColumn() -> Element {
             if dm_mode {
                 div { class: "dxf-dm-list flex-1 overflow-y-auto px-2 py-3 space-y-1",
                     StartDmByKey {}
-                    if requests > 0 || show_requests() {
+                    if requests > 0 || has_hidden || show_requests() {
                         button {
                             class: "w-full flex items-center gap-2 px-2 py-1 rounded text-sm text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-white/[0.03] transition-colors",
                             onclick: move |_| show_requests.toggle(),

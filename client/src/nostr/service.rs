@@ -361,6 +361,7 @@ pub fn spawn_nostr(
         let mut delivery_tick = tokio::time::interval(std::time::Duration::from_millis(100));
         delivery_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
+        let mut mute_changes = nip51::Changes::default();
         let mut replay = Replay::default();
         let mut catch_up = super::older::CatchUp::default();
         let catch_up_since = now() - CATCH_UP_SPAN;
@@ -368,6 +369,14 @@ pub fn spawn_nostr(
         let mut first_wait = Box::pin(tokio::time::sleep(REPLAY_PATIENCE));
 
         loop {
+            // Apply local blocks immediately, but merge the relay's private tags before signing.
+            if mute_changes.pending() && replay.settled(&state.peek().nostr_relays_up) {
+                let mut next = state.peek().mutes.clone();
+                next.created_at = now().max(next.created_at.saturating_add(1));
+                pool.publish(nip51::mute_list_event(&secret, &next, next.created_at));
+                state.write().set_mutes(next);
+                mute_changes = nip51::Changes::default();
+            }
             let syncing = replay.syncing(
                 &state.peek().nostr_relays_up,
                 started.elapsed() < REPLAY_PATIENCE,
@@ -673,10 +682,8 @@ pub fn spawn_nostr(
                         request_names(&pool, &state, &our_pubkey, &mut named);
                     }
                     Some(NostrCmd::SetMute { peer, mute }) => {
-                        let current = state.read().mutes.clone();
-                        let mut next = if mute { current.with(&peer) } else { current.without(&peer) };
-                        next.created_at = now();
-                        pool.publish(nip51::mute_list_event(&secret, &next, next.created_at));
+                        mute_changes.set(peer, mute);
+                        let next = mute_changes.overlay(state.peek().mutes.clone());
                         state.write().set_mutes(next);
                     }
                     Some(NostrCmd::FetchAppManifest { author }) => {
@@ -891,7 +898,7 @@ pub fn spawn_nostr(
                             if let Some(list) = nip51::parse_mute_list(&event)
                                 && list.created_at > state.peek().mutes.created_at
                             {
-                                state.write().set_mutes(list);
+                                state.write().set_mutes(mute_changes.overlay(list));
                             }
                         }
                         metadata::KIND_METADATA => {
