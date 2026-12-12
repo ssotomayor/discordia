@@ -22,6 +22,27 @@ rust::Vec<CameraDevice> camera_devices() {
   return result;
 }
 
+rust::Vec<CameraMode> camera_modes(rust::Str id) {
+  rust::Vec<CameraMode> result;
+#ifdef WEBRTC_WIN
+  std::unique_ptr<webrtc::VideoCaptureModule::DeviceInfo> info(
+      webrtc::VideoCaptureFactory::CreateDeviceInfo());
+  if (!info) return result;
+  const std::string device(id);
+  const int count = info->NumberOfCapabilities(device.c_str());
+  for (int i = 0; i < count; ++i) {
+    webrtc::VideoCaptureCapability mode{};
+    if (info->GetCapability(device.c_str(), i, mode) == 0 &&
+        mode.width > 0 && mode.height > 0 && mode.maxFPS > 0) {
+      result.push_back(CameraMode{static_cast<unsigned>(mode.width),
+                                  static_cast<unsigned>(mode.height),
+                                  static_cast<unsigned>(mode.maxFPS)});
+    }
+  }
+#endif
+  return result;
+}
+
 CameraCapture::CameraCapture(rust::Str id, unsigned width, unsigned height,
     unsigned fps, rust::Box<CameraSinkWrapper> sink) : sink_(std::move(sink)) {
 #ifdef WEBRTC_WIN

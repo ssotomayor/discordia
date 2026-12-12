@@ -1501,3 +1501,216 @@ async fn rekey_round_trip(delay: Duration) -> Heard {
         after,
     }
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "starts a bundled SFU and forces publisher reconnects"]
+async fn encrypted_screen_media_survives_publisher_reconnects() {
+    use discordia_server::livekit_bundle::{self, Advertise, Credentials};
+    use futures_util::StreamExt;
+    use livekit::SimulateScenario;
+    use livekit::webrtc::audio_stream::native::NativeAudioStream;
+    use livekit::webrtc::video_frame::{I420Buffer, VideoFrame, VideoRotation};
+    use livekit::webrtc::video_source::{
+        RtcVideoSource, VideoResolution, native::NativeVideoSource,
+    };
+    use livekit::webrtc::video_stream::native::NativeVideoStream;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let creds = Credentials::generate();
+    let room_name = format!("screen-{}", uuid::Uuid::new_v4());
+    let dir = std::env::temp_dir().join(&room_name);
+    let sfu = livekit_bundle::spawn_livekit(Advertise::Local, &creds, &dir)
+        .await
+        .unwrap();
+    let url = format!("ws://127.0.0.1:{}", livekit_bundle::ports().ws);
+    let token = |identity: &str| {
+        AccessToken::with_api_key(&creds.key, &creds.secret)
+            .with_identity(identity)
+            .with_grants(VideoGrants {
+                room_join: true,
+                room: room_name.clone(),
+                can_publish: true,
+                can_subscribe: true,
+                ..Default::default()
+            })
+            .to_jwt()
+            .unwrap()
+    };
+    let encrypted = || room_options(Some("0123456789abcdef0123456789abcdef"));
+    let (video, mut ve) = Room::connect(&url, &token("alice#video"), encrypted())
+        .await
+        .unwrap();
+    let (audio, mut ae) = Room::connect(&url, &token("alice"), encrypted())
+        .await
+        .unwrap();
+    let mut options = encrypted();
+    options.auto_subscribe = false;
+    let (viewer, mut events) = Room::connect(&url, &token("viewer"), options)
+        .await
+        .unwrap();
+    let counts = Arc::new([AtomicUsize::new(0), AtomicUsize::new(0)]);
+    let seen = counts.clone();
+    let decoder = tokio::spawn(async move {
+        let watched = std::collections::HashSet::from(["alice".to_string()]);
+        let mut readers = tokio::task::JoinSet::new();
+        while let Some(event) = events.recv().await {
+            let seen = seen.clone();
+            match event {
+                RoomEvent::TrackPublished {
+                    publication,
+                    participant,
+                    ..
+                } => {
+                    let selected = publication.source() == TrackSource::Screenshare
+                        || voice_subscriptions::wanted(
+                            publication.source(),
+                            &publication.name(),
+                            &participant.identity().0,
+                            "viewer",
+                            true,
+                            &watched,
+                        );
+                    publication.set_subscribed(selected);
+                }
+                RoomEvent::TrackSubscribed {
+                    track: RemoteTrack::Video(v),
+                    ..
+                } => {
+                    readers.spawn(async move {
+                        let mut frames = NativeVideoStream::new(v.rtc_track());
+                        while frames.next().await.is_some() {
+                            seen[0].fetch_add(1, Ordering::Relaxed);
+                        }
+                    });
+                }
+                RoomEvent::TrackSubscribed {
+                    track: RemoteTrack::Audio(a),
+                    ..
+                } => {
+                    readers.spawn(async move {
+                        let mut frames = NativeAudioStream::new(
+                            a.rtc_track(),
+                            SAMPLE_RATE as i32,
+                            CHANNELS as i32,
+                        );
+                        while let Some(frame) = frames.next().await {
+                            if frame.data.iter().any(|v| v.unsigned_abs() > 100) {
+                                seen[1].fetch_add(1, Ordering::Relaxed);
+                            }
+                        }
+                    });
+                }
+                _ => {}
+            }
+        }
+    });
+    let screen = NativeVideoSource::new(
+        VideoResolution {
+            width: 640,
+            height: 360,
+        },
+        true,
+    );
+    let vt = LocalVideoTrack::create_video_track("screen", RtcVideoSource::Native(screen.clone()));
+    let sound = NativeAudioSource::new(AudioSourceOptions::default(), SAMPLE_RATE, CHANNELS, 1000);
+    let at =
+        LocalAudioTrack::create_audio_track("screen-audio", RtcAudioSource::Native(sound.clone()));
+    video
+        .local_participant()
+        .publish_track(
+            LocalTrack::Video(vt.clone()),
+            TrackPublishOptions {
+                source: TrackSource::Screenshare,
+                simulcast: false,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    audio
+        .local_participant()
+        .publish_track(
+            LocalTrack::Audio(at.clone()),
+            TrackPublishOptions {
+                source: TrackSource::ScreenshareAudio,
+                dtx: false,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let tone = spawn_tone(sound, 0.0, 0.2, None);
+    let pump = tokio::spawn(async move {
+        for i in 0..3600 {
+            let mut buffer = I420Buffer::new(640, 360);
+            let (y, u, v) = buffer.data_mut();
+            y.fill(16 + (i % 200) as u8);
+            u.fill(128);
+            v.fill(128);
+            screen.capture_frame(&VideoFrame {
+                rotation: VideoRotation::VideoRotation0,
+                timestamp_us: 0,
+                frame_metadata: None,
+                buffer,
+            });
+            tokio::time::sleep(Duration::from_millis(33)).await;
+        }
+    });
+    for scenario in [
+        None,
+        Some(SimulateScenario::SignalReconnect),
+        Some(SimulateScenario::FullReconnect),
+    ] {
+        if let Some(scenario) = scenario {
+            for (publisher, queue) in [(&video, &mut ve), (&audio, &mut ae)] {
+                publisher.simulate_scenario(scenario).await.unwrap();
+                wait_for(queue, "publisher", |e| matches!(e, RoomEvent::Reconnected)).await;
+            }
+        }
+        let before = counts.each_ref().map(|n| n.load(Ordering::Relaxed));
+        tokio::time::timeout(Duration::from_secs(20), async {
+            while counts
+                .iter()
+                .zip(before)
+                .any(|(n, old)| n.load(Ordering::Relaxed) < old + 20)
+            {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("media stalled after {scenario:?}: {before:?} -> {counts:?}"));
+        assert_eq!(viewer.remote_participants().len(), 2);
+        for (publisher, sid) in [(&video, vt.sid()), (&audio, at.sid())] {
+            let pubs = publisher.local_participant().track_publications();
+            assert_eq!(pubs.len(), 1);
+            assert_eq!(
+                pubs[&sid].encryption_type(),
+                livekit::e2ee::EncryptionType::Gcm
+            );
+        }
+    }
+    video
+        .local_participant()
+        .unpublish_track(&vt.sid())
+        .await
+        .unwrap();
+    audio
+        .local_participant()
+        .unpublish_track(&at.sid())
+        .await
+        .unwrap();
+    pump.abort();
+    tone.stop().await;
+    decoder.abort();
+    viewer.close().await.unwrap();
+    video.close().await.unwrap();
+    audio.close().await.unwrap();
+    drop(sfu);
+    for attempt in 0..20 {
+        match std::fs::remove_dir_all(&dir) {
+            Ok(()) => break,
+            Err(e) if attempt == 19 => panic!("SFU cleanup failed: {e}"),
+            Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
+        }
+    }
+}

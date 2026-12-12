@@ -159,6 +159,7 @@ enum class Permission {
     MoveMembers,
     ManageXp,
     ManageEvents,
+    MentionEveryone,
 }
 
 /** A role as the editor holds it; [color] is `#rrggbb` as stored. */

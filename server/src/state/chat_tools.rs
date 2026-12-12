@@ -177,6 +177,7 @@ impl AppState {
                 reply_to,
             } => {
                 let gid = self.chat_send_allowed(channel_id, user)?;
+                self.check_everyone(gid, &user.pubkey, &content)?;
                 let _write = self.durable_writes.lock().await;
                 let policy = self.file_policy();
                 let name = file_name(&name)?;

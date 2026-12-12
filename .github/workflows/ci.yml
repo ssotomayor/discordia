@@ -263,6 +263,8 @@ jobs:
           cargo test -p discordia --test live_sfu gateway_signaling_delivers_native_audio_without_rendezvous -- --ignored --test-threads=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test -p discordia --test live_sfu bundled_sfu_preserves_screen_audio_source -- --ignored --test-threads=1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test -p discordia --test live_sfu encrypted_screen_media_survives_publisher_reconnects -- --ignored --test-threads=1
       - name: Hardware encoder queue and timing regressions
         shell: pwsh
         run: ./scripts/test-mf-encoder.ps1

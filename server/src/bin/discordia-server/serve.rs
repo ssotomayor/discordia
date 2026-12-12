@@ -46,7 +46,7 @@ pub async fn serve(opts: ServerOptions) -> Result<(), String> {
         match livekit_bundle::spawn_livekit(advertise, &creds, &data_dir).await {
             Ok(child) => {
                 tracing::info!(port = livekit_cfg.port, "bundled livekit-server started");
-                Some(child)
+                Some(child.watch(livekit_cfg.local_sfu.clone()))
             }
             Err(e) => {
                 tracing::warn!(error = %e, "livekit subprocess not started — voice will be unavailable unless you set LIVEKIT_URL");

@@ -13,7 +13,7 @@ pub fn GuildSettingsDialog(
     #[props(default = GuildTab::Overview)] open_on: GuildTab,
     on_close: EventHandler<()>,
 ) -> Element {
-    let state = use_app_state();
+    let mut state = use_app_state();
     let gateway = use_gateway();
 
     let guild = use_memo(move || {
@@ -32,6 +32,17 @@ pub fn GuildSettingsDialog(
             .get(&guild_id)
             .cloned()
             .unwrap_or_default()
+    });
+    let more_bans = state.read().ban_next.contains_key(&guild_id);
+    let ban_gateway = gateway.clone();
+    let load_bans = use_callback(move |()| {
+        if let Some(after) = state.write().ban_next.remove(&guild_id) {
+            ban_gateway.send(ClientMessage::FetchBans {
+                guild_id,
+                after: Some(after),
+                limit: None,
+            });
+        }
     });
     let can = form::abilities(&state.read(), guild_id);
     let (can_ban, can_emojis, can_manage, can_roles, can_sounds) =
@@ -475,31 +486,41 @@ pub fn GuildSettingsDialog(
                                         if bans().is_empty() {
                                             div { class: "text-xs text-[var(--text-dim)]", {crate::i18n::text("Nobody is banned.", &[])} }
                                         }
-                                        for banned in bans().iter().cloned() {
-                                            {
-                                                let gw = gateway.clone();
-                                                let pk = banned.pubkey.clone();
-                                                rsx! {
-                                                    div {
-                                                        key: "{banned.pubkey}",
-                                                        class: "flex items-center gap-2 py-1",
-                                                        span { class: "text-xs text-[var(--text)] truncate flex-1",
-                                                            title: "{banned.pubkey}",
-                                                            "{banned.username} "
-                                                            span { class: "font-mono text-[10px] text-[var(--text-dim)]",
-                                                                "{truncate_pubkey(&banned.pubkey)}"
+                                        div { style: "max-height: 18rem; overflow-y: auto;",
+                                            onscroll: move |e| {
+                                                if e.scroll_top() + f64::from(e.client_height() + 80) >= f64::from(e.scroll_height()) {
+                                                    load_bans.call(());
+                                                }
+                                            },
+                                            for banned in bans().iter().cloned() {
+                                                {
+                                                    let gw = gateway.clone();
+                                                    let pk = banned.pubkey.clone();
+                                                    rsx! {
+                                                        div {
+                                                            key: "{banned.pubkey}",
+                                                            class: "flex items-center gap-2 py-1",
+                                                            span { class: "text-xs text-[var(--text)] truncate flex-1",
+                                                                title: "{banned.pubkey}",
+                                                                "{banned.username} "
+                                                                span { class: "font-mono text-[10px] text-[var(--text-dim)]",
+                                                                    "{truncate_pubkey(&banned.pubkey)}"
+                                                                }
                                                             }
-                                                        }
-                                                        button {
-                                                            class: "dxf-btn-quiet dxf-btn-sm",
-                                                            onclick: move |_| gw.send(ClientMessage::UnbanMember {
-                                                                guild_id,
-                                                                user_pubkey: pk.clone(),
-                                                            }),
-                                                            {crate::i18n::text("Unban", &[])}
+                                                            button {
+                                                                class: "dxf-btn-quiet dxf-btn-sm",
+                                                                onclick: move |_| gw.send(ClientMessage::UnbanMember {
+                                                                    guild_id,
+                                                                    user_pubkey: pk.clone(),
+                                                                }),
+                                                                {crate::i18n::text("Unban", &[])}
+                                                            }
                                                         }
                                                     }
                                                 }
+                                            }
+                                            if more_bans {
+                                                button { class: "dxf-btn-quiet dxf-btn-sm", onclick: move |_| load_bans.call(()), {crate::i18n::text("Load more", &[])} }
                                             }
                                         }
                                     }

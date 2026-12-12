@@ -2487,11 +2487,7 @@ pub(crate) async fn handle_connection_with_route<S>(
                                 tracing::info!(%guild_id, target = ?user_pubkey, by = ?u.username, "member banned");
                                 ctx.state.audit(guild_id, &u.pubkey, "ban", &user_pubkey, "").await;
                                 removal_broadcasts(&ctx.state, guild_id, &user_pubkey, was_member, cleared_voice, was_in, was_sharing);
-                                let _ = send(&mut ws_tx, &ServerMessage::GuildBanUpdate {
-                                    guild_id,
-                                    user: ctx.state.resolve_user(&user_pubkey),
-                                    banned: true,
-                                }).await;
+                                ctx.state.broadcast_ban(guild_id, &user_pubkey, true);
                             }
                             Err(e) => {
                                 let _ = send(&mut ws_tx, &ServerMessage::Error { message: e }).await;
@@ -2513,18 +2509,14 @@ pub(crate) async fn handle_connection_with_route<S>(
                         match ctx.state.unban_member(guild_id, &user_pubkey, &u.pubkey).await {
                             Ok(()) => {
                                 ctx.state.audit(guild_id, &u.pubkey, "unban", &user_pubkey, "").await;
-                                let _ = send(&mut ws_tx, &ServerMessage::GuildBanUpdate {
-                                    guild_id,
-                                    user: ctx.state.resolve_user(&user_pubkey),
-                                    banned: false,
-                                }).await;
+                                ctx.state.broadcast_ban(guild_id, &user_pubkey, false);
                             }
                             Err(e) => {
                                 let _ = send(&mut ws_tx, &ServerMessage::Error { message: e }).await;
                             }
                         }
                     }
-                    ClientMessage::FetchBans { guild_id } => {
+                    ClientMessage::FetchBans { guild_id, after, limit } => {
                         let Some(u) = phase.user() else {
                             let _ = send(&mut ws_tx, &ServerMessage::Error {
                                 message: "identify first".into(),
@@ -2535,10 +2527,10 @@ pub(crate) async fn handle_connection_with_route<S>(
                             reject_rate_limited(&mut ws_tx).await;
                             continue;
                         }
-                        match ctx.state.ban_list(guild_id, &u.pubkey) {
-                            Ok(users) => {
+                        match ctx.state.ban_list(guild_id, &u.pubkey, after.as_deref(), limit) {
+                            Ok((users, next)) => {
                                 let _ = send(&mut ws_tx, &ServerMessage::GuildBans {
-                                    guild_id,
+                                    guild_id, after, next,
                                     users,
                                 }).await;
                             }

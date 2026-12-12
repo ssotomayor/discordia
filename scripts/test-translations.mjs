@@ -42,6 +42,18 @@ test('every catalog message has Spanish, Portuguese, Simplified Chinese and Japa
   }
 });
 
+test('Android literal translation calls are in the shared catalog', () => {
+  const android = join(root, '../android-native/app/src/main/kotlin');
+  for (const file of readdirSync(android, { recursive: true })) {
+    if (!file.endsWith('.kt')) continue;
+    const source = readFileSync(join(android, file), 'utf8');
+    for (const match of source.matchAll(/\b(?:t|StringKey)\(\s*("(?:[^"\\]|\\.)*")/g)) {
+      const key = JSON.parse(match[1]);
+      assert.ok(Object.hasOwn(messages, key), file + ': ' + key);
+    }
+  }
+});
+
 test('literal translation calls cannot silently fall back because a catalog entry is missing', () => {
   function scan(directory) {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {

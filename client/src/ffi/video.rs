@@ -150,7 +150,12 @@ impl Core {
         self.run(move |inner| async move {
             let mut settings = inner.settings()?;
             let mut next = settings.read().clone();
-            next.camera_quality = crate::camera_quality::CameraQuality { height, fps }.normalized();
+            next.camera_quality = crate::camera_quality::CameraQuality {
+                height,
+                fps,
+                capture_width: None,
+            }
+            .normalized();
             crate::settings::save(&next);
             settings.set(next);
             Ok(())

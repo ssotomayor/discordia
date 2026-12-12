@@ -1921,6 +1921,7 @@ pub(crate) fn apply(
             s.members.retain(|m| m.guild_id != guild_id);
             s.roles.remove(&guild_id);
             s.bans.remove(&guild_id);
+            s.ban_next.remove(&guild_id);
             s.invites.remove(&guild_id);
             s.integrations.remove(&guild_id);
             for cid in &removed {
@@ -2237,10 +2238,36 @@ pub(crate) fn apply(
         ServerMessage::GuildInvite { guild_id, code, .. } => {
             s.invites.insert(guild_id, code);
         }
-        ServerMessage::GuildBans { guild_id, users } => {
-            s.bans.insert(guild_id, users);
+        ServerMessage::GuildBans {
+            guild_id,
+            users,
+            after,
+            next,
+        } => {
+            let list = s.bans.entry(guild_id).or_default();
+            if after.is_none() {
+                list.clear();
+            }
+            list.extend(users);
+            list.sort_by(|a, b| a.pubkey.cmp(&b.pubkey));
+            list.dedup_by(|a, b| a.pubkey == b.pubkey);
+            s.ban_next.remove(&guild_id);
+            if let Some(cursor) = next.filter(|c| after.as_ref().is_none_or(|a| c > a)) {
+                #[cfg(feature = "ui")]
+                s.ban_next.insert(guild_id, cursor);
+                #[cfg(not(feature = "ui"))]
+                if tx
+                    .send(ClientMessage::FetchBans {
+                        guild_id,
+                        after: Some(cursor),
+                        limit: Some(200),
+                    })
+                    .is_err()
+                {
+                    tracing::debug!("session closed while paging bans");
+                }
+            }
         }
-        // An unfetched list stays unfetched: settings asks for the whole one on open.
         ServerMessage::GuildBanUpdate {
             guild_id,
             user,

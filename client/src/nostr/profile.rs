@@ -176,7 +176,7 @@ async fn resolve_with(picture: &Picture, waits: &[Duration]) -> Option<Option<St
 
 /// Reuses `previous` when the bytes have not changed, so a bio edit is not
 /// another two-megabyte upload.
-async fn share_picture(
+pub(crate) async fn share_picture(
     server: Option<&str>,
     secret: &SecretKey,
     picture: Option<&str>,

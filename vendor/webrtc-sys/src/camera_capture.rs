@@ -1,5 +1,11 @@
 #[cxx::bridge(namespace = "livekit_ffi")]
 pub mod ffi {
+    pub struct CameraMode {
+        pub width: u32,
+        pub height: u32,
+        pub fps: u32,
+    }
+
     pub struct CameraDevice {
         pub id: String,
         pub label: String,
@@ -24,6 +30,7 @@ pub mod ffi {
     unsafe extern "C++" {
         include!("livekit/camera_capture.h");
         type CameraCapture;
+        fn camera_modes(id: &str) -> Vec<CameraMode>;
         fn camera_devices() -> Vec<CameraDevice>;
         fn start_camera_capture(
             id: &str,

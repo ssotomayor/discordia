@@ -213,6 +213,7 @@ pub struct Facts<'a> {
     pub registered: bool,
     pub sees_channel: bool,
     pub content: &'a str,
+    pub everyone: bool,
     pub dnd: bool,
     pub attended: bool,
     pub recent: usize,
@@ -249,7 +250,7 @@ pub fn check(f: &Facts) -> Result<PushReason, Skip> {
     if !f.sees_channel {
         return Err(Skip::Hidden);
     }
-    if name.is_empty() || !crate::protocol::mentions_name(f.content, name) {
+    if !f.everyone && (name.is_empty() || !crate::protocol::mentions_name(f.content, name)) {
         return Err(Skip::NotMentioned);
     }
     if f.dnd {
@@ -569,6 +570,7 @@ impl AppState {
             .map(|e| (e.key().clone(), e.value().clone()))
             .collect();
         let now = Instant::now();
+        let everyone = message.mentions_everyone();
         for (pubkey, held) in registered {
             let member = self.members.get(&guild_id).and_then(|members| {
                 members
@@ -590,6 +592,7 @@ impl AppState {
                 registered: !held.is_empty(),
                 sees_channel: self.can_see_channel(&pubkey, &channel),
                 content: &message.content,
+                everyone,
                 dnd,
                 attended: self.attended(&pubkey),
                 recent: self.push.recent_count(&pubkey, now),
@@ -642,10 +645,24 @@ mod tests {
             registered: true,
             sees_channel: true,
             content: "hey @ana, look",
+            everyone: false,
             dnd: false,
             attended: false,
             recent: 0,
         }
+    }
+
+    #[test]
+    fn everyone_obeys_channel_visibility_and_do_not_disturb() {
+        let mut facts = pushes();
+        facts.content = "@everyone";
+        facts.everyone = true;
+        assert_eq!(decide(&facts), Some(PushReason::Mention));
+        facts.sees_channel = false;
+        assert_eq!(decide(&facts), None);
+        facts.sees_channel = true;
+        facts.dnd = true;
+        assert_eq!(decide(&facts), None);
     }
 
     #[test]

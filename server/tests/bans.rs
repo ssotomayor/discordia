@@ -107,6 +107,18 @@ async fn a_guild_bans_a_bounded_number_of_keys() {
     tx.commit().await.unwrap();
 
     let state = open(&f.dir).await;
+    let page = |cursor: Option<&str>, limit| {
+        state
+            .ban_list(f.guild.id, &f.owner.pubkey, cursor, Some(limit))
+            .unwrap()
+    };
+    let (first, cursor) = page(None, 2);
+    assert_eq!(first.len(), 2);
+    assert_eq!(cursor.as_ref(), Some(&first[1].pubkey));
+    let (second, _) = page(cursor.as_deref(), u16::MAX);
+    assert_eq!(second.len(), 200);
+    assert!(second.iter().all(|u| u.pubkey > first[1].pubkey));
+    assert!(state.ban_list(f.guild.id, &key(0), None, None).is_err());
     let err = state
         .ban_member(f.guild.id, &key(MAX_GUILD_BANS), &f.owner.pubkey)
         .await

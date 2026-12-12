@@ -695,6 +695,7 @@ internal class FakeGuildAdmin(
             Permission.DisconnectMembers to ("Disconnect from voice" to "Drop someone from a voice channel."),
             Permission.MoveMembers to ("Move voice members" to "Move someone to another voice channel."),
             Permission.ManageXp to ("Manage experience" to "Set or add to a member's level by hand."),
+            Permission.MentionEveryone to ("Mention everyone" to "Notify everyone in a channel with @everyone."),
             Permission.ManageEvents to ("Manage events" to "Schedule, edit and cancel the community's events."),
         )
 

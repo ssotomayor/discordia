@@ -1235,6 +1235,14 @@ pub struct Message {
     pub level_up: Option<LevelUpNotice>,
 }
 
+impl Message {
+    pub fn mentions_everyone(&self) -> bool {
+        self.level_up.is_none()
+            && self.event_notice.is_none()
+            && mentions_name(&self.content, "everyone")
+    }
+}
+
 /// Who reached which level; `content` is the guild's template, filled in.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct LevelUpNotice {
@@ -1563,6 +1571,7 @@ pub enum Permission {
     /// Set or add to a member's guild XP by hand (`AdjustXp`).
     ManageXp,
     ManageEvents,
+    MentionEveryone,
 }
 
 impl Permission {
@@ -1582,6 +1591,7 @@ impl Permission {
         Permission::MoveMembers,
         Permission::ManageXp,
         Permission::ManageEvents,
+        Permission::MentionEveryone,
     ];
 
     /// A bot with `ManageRoles` may still hand out only roles whose every
@@ -1628,6 +1638,7 @@ impl Permission {
             Permission::DisconnectMembers => "Drop someone from a voice channel.",
             Permission::MoveMembers => "Move someone to another voice channel.",
             Permission::ManageXp => "Set or add to a member's level by hand.",
+            Permission::MentionEveryone => "Notify everyone in a channel with @everyone.",
             Permission::ManageEvents => "Schedule, edit and cancel the community's events.",
         }
     }
@@ -1648,6 +1659,7 @@ impl Permission {
             Permission::DisconnectMembers => "Disconnect from voice",
             Permission::MoveMembers => "Move voice members",
             Permission::ManageXp => "Manage experience",
+            Permission::MentionEveryone => "Mention everyone",
             Permission::ManageEvents => "Manage events",
         }
     }
@@ -3463,6 +3475,10 @@ pub enum ClientMessage {
     },
     FetchBans {
         guild_id: Id,
+        #[serde(default)]
+        after: Option<String>,
+        #[serde(default)]
+        limit: Option<u16>,
     },
     LeaveGuild {
         guild_id: Id,
@@ -3781,10 +3797,13 @@ pub enum ServerMessage {
     },
     GuildBans {
         guild_id: Id,
+        #[serde(default)]
+        after: Option<String>,
+        #[serde(default)]
+        next: Option<String>,
         users: Vec<User>,
     },
-    /// One ban made or lifted, answered to whoever did it; the whole list
-    /// comes only with `FetchBans`, so a ban costs one entry, not the list.
+    /// Moderators with a cached page need the same delta as the caller.
     GuildBanUpdate {
         guild_id: Id,
         user: User,

@@ -273,10 +273,11 @@ pub(crate) fn jumbo(s: &AppState, content: &str, channel_id: Id, message_id: Id)
     })
 }
 
-pub(crate) fn mentions_me(s: &AppState, content: &str) -> bool {
-    s.self_user
-        .as_ref()
-        .is_some_and(|u| crate::protocol::mentions_name(content, &u.username))
+pub(crate) fn mentions_me(s: &AppState, message: &crate::protocol::Message) -> bool {
+    s.self_user.as_ref().is_some_and(|u| {
+        crate::protocol::mentions_name(&message.content, &u.username)
+            || (s.dm_of(message.channel_id).is_none() && message.mentions_everyone())
+    })
 }
 
 /// What a chat draws of a picture: its inline preview, else the server's bounded

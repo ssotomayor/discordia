@@ -123,7 +123,7 @@ fn listening_pids(port: u16) -> Option<Vec<u32>> {
 /// on the same port and take every loopback connection. Binding that address
 /// ourselves fails exactly when someone already has.
 #[cfg(all(unix, not(target_os = "linux")))]
-fn shadowed_on_loopback(port: u16) -> bool {
+pub(super) fn shadowed_on_loopback(port: u16) -> bool {
     // Bound, never listening, so no caller's connection can land on the probe.
     let probe = tokio::net::TcpSocket::new_v4().and_then(|s| {
         s.set_reuseaddr(true)?;
@@ -133,7 +133,7 @@ fn shadowed_on_loopback(port: u16) -> bool {
 }
 
 #[cfg(any(target_os = "linux", windows))]
-fn shadowed_on_loopback(_port: u16) -> bool {
+pub(super) fn shadowed_on_loopback(_port: u16) -> bool {
     false
 }
 

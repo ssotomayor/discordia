@@ -131,6 +131,7 @@ fun permission(p: FfiPermission) = when (p) {
     FfiPermission.DISCONNECT_MEMBERS -> Permission.DisconnectMembers
     FfiPermission.MOVE_MEMBERS -> Permission.MoveMembers
     FfiPermission.MANAGE_XP -> Permission.ManageXp
+    FfiPermission.MENTION_EVERYONE -> Permission.MentionEveryone
     FfiPermission.MANAGE_EVENTS -> Permission.ManageEvents
 }
 
@@ -149,6 +150,7 @@ fun ffiPermission(p: Permission) = when (p) {
     Permission.DisconnectMembers -> FfiPermission.DISCONNECT_MEMBERS
     Permission.MoveMembers -> FfiPermission.MOVE_MEMBERS
     Permission.ManageXp -> FfiPermission.MANAGE_XP
+    Permission.MentionEveryone -> FfiPermission.MENTION_EVERYONE
     Permission.ManageEvents -> FfiPermission.MANAGE_EVENTS
 }
 

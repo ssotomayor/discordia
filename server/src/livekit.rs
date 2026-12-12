@@ -219,7 +219,8 @@ impl LiveKitConfig {
 
     /// Whether voice may go to the SFU on `port`.
     pub fn local_refused(&self) -> bool {
-        self.explicit_url.is_none() && !self.local_sfu.ours()
+        self.explicit_url.is_none()
+            && (!self.local_sfu.ours() || !crate::livekit_bundle::loopback_available(self.port))
     }
 
     pub fn location(&self) -> VoiceLocation {

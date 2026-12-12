@@ -854,7 +854,11 @@ async fn kick_removes_and_ban_blocks() {
         }
     }
     owner
-        .send(&ClientMessage::FetchBans { guild_id })
+        .send(&ClientMessage::FetchBans {
+            guild_id,
+            after: None,
+            limit: None,
+        })
         .await
         .unwrap();
     let bans = loop {
@@ -917,7 +921,11 @@ async fn kick_removes_and_ban_blocks() {
         }
     }
     owner
-        .send(&ClientMessage::FetchBans { guild_id })
+        .send(&ClientMessage::FetchBans {
+            guild_id,
+            after: None,
+            limit: None,
+        })
         .await
         .unwrap();
     let bans = loop {
@@ -3562,5 +3570,109 @@ async fn a_second_session_closing_leaves_the_first_ones_presence_alone() {
         }
     }
 
+    handle.abort();
+}
+
+#[tokio::test]
+async fn everyone_and_ban_deltas_follow_moderator_permissions() {
+    let (url, handle) = spawn_gateway().await;
+
+    let owner_id = BotIdentity::generate();
+    let member_id = BotIdentity::generate();
+    let (mut owner, _) = connect_user(&url, &owner_id, "Owner").await;
+    let (guild_id, text) = create_guild(&mut owner, "Moderated").await;
+
+    let (mut member, _) = connect_user(&url, &member_id, "Member").await;
+    member
+        .send(&ClientMessage::JoinGuild {
+            guild_id,
+            accept: false,
+            pow_nonce: None,
+        })
+        .await
+        .unwrap();
+    loop {
+        if matches!(
+            next_timeout(&mut member).await,
+            ServerMessage::GuildJoined { .. }
+        ) {
+            break;
+        }
+    }
+
+    member.send_message(text, "@everyone news").await.unwrap();
+    assert!(next_error(&mut member).await.contains("mention_everyone"));
+    member.send_message(text, "@everyoneElse").await.unwrap();
+    loop {
+        if let ServerMessage::MessageCreate(m) = next_timeout(&mut member).await {
+            assert!(!m.mentions_everyone());
+            break;
+        }
+    }
+    owner
+        .send(&ClientMessage::CreateRole {
+            guild_id,
+            name: "Admin".into(),
+            color: None,
+            permissions: vec![Permission::MentionEveryone, Permission::BanMembers],
+        })
+        .await
+        .unwrap();
+    let role_id = loop {
+        if let ServerMessage::GuildRoles { roles, .. } = next_timeout(&mut owner).await {
+            break roles[0].id;
+        }
+    };
+    owner
+        .send(&ClientMessage::AssignRole {
+            guild_id,
+            role_id,
+            user_pubkey: member_id.pubkey().to_string(),
+        })
+        .await
+        .unwrap();
+    loop {
+        if let ServerMessage::MemberUpdate(m) = next_timeout(&mut member).await
+            && m.user.pubkey == member_id.pubkey()
+            && m.roles.contains(&role_id)
+        {
+            break;
+        }
+    }
+
+    member.send_message(text, "@everyone, news").await.unwrap();
+    loop {
+        if let ServerMessage::MessageCreate(m) = next_timeout(&mut member).await {
+            assert!(m.mentions_everyone());
+            break;
+        }
+    }
+    let target = BotIdentity::generate().pubkey().to_string();
+    for banned in [true, false] {
+        let command = if banned {
+            ClientMessage::BanMember {
+                guild_id,
+                user_pubkey: target.clone(),
+            }
+        } else {
+            ClientMessage::UnbanMember {
+                guild_id,
+                user_pubkey: target.clone(),
+            }
+        };
+        owner.send(&command).await.unwrap();
+        loop {
+            if let ServerMessage::GuildBanUpdate {
+                user,
+                banned: actual,
+                ..
+            } = next_timeout(&mut member).await
+            {
+                assert_eq!(actual, banned);
+                assert_eq!(user.pubkey, target);
+                break;
+            }
+        }
+    }
     handle.abort();
 }

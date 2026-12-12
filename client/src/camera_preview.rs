@@ -29,6 +29,8 @@ pub enum PreviewCommand {
 
 #[derive(Clone, Default)]
 pub struct PreviewFrame {
+    #[cfg(target_os = "windows")]
+    pub fps: Option<u32>,
     pub revision: u64,
     pub image: Option<String>,
     pub error: Option<String>,
@@ -99,6 +101,8 @@ async fn run_preview(
                 next = requests.recv().await;
             }
             Ok(capture) => {
+                #[cfg(target_os = "windows")]
+                let (mut sample, mut fps) = (std::time::Instant::now(), None);
                 let mut last = std::time::Instant::now() - Duration::from_secs(1);
                 let mut failed = false;
                 next = loop {
@@ -119,10 +123,16 @@ async fn run_preview(
                             };
                             if !cfg!(target_os = "android") && last.elapsed() < Duration::from_millis(125) { continue; }
                             last = std::time::Instant::now();
+                            #[cfg(target_os="windows")]
+                            if sample.elapsed() >= Duration::from_secs(1) {
+                                let count = capture.frames.swap(0, std::sync::atomic::Ordering::Relaxed);
+                                fps = Some((count as f64 / sample.elapsed().as_secs_f64()).round() as u32);
+                                sample = std::time::Instant::now();
+                            }
                             let dimensions = frame.dimensions();
                             let encoded = tokio::task::spawn_blocking(move || preview_image(frame)).await;
                             match encoded {
-                                Ok(Ok(image)) => { frames.send_replace(PreviewFrame { revision, image: Some(image), dimensions: Some(dimensions), error: None }); }
+                                Ok(Ok(image)) => { frames.send_replace(PreviewFrame { #[cfg(target_os="windows")] fps, revision, image: Some(image), dimensions: Some(dimensions), error: None }); }
                                 result => { frames.send_replace(PreviewFrame { revision, error: Some(format!("Camera preview failed: {result:?}")), ..Default::default() }); }
                             }
                         }
@@ -195,6 +205,8 @@ mod tests {
         for revision in 1..=32 {
             frames.send_replace(PreviewFrame {
                 revision,
+                #[cfg(target_os = "windows")]
+                fps: None,
                 image: Some("x".repeat(256 * 1024)),
                 dimensions: Some((480, 270)),
                 error: None,

@@ -2,7 +2,7 @@ use super::*;
 
 pub(super) struct CameraPublisher {
     room: Arc<Room>,
-    sid: TrackSid,
+    track: LocalVideoTrack,
     capture: crate::syscamera::Capture,
     fatal_task: Task,
     network_task: Task,
@@ -87,11 +87,15 @@ impl CameraPublisher {
             }
         });
         let key = Some(capture.device.id.clone());
-        let (network_task, _) =
-            network::spawn_video_budget(state, track, 160_000, u64::from(quality.bitrate()));
+        let (network_task, _) = network::spawn_video_budget(
+            state,
+            track.clone(),
+            160_000,
+            u64::from(quality.bitrate()),
+        );
         Ok(Self {
             room,
-            sid: publication.sid(),
+            track,
             capture,
             fatal_task,
             network_task,
@@ -107,7 +111,7 @@ impl CameraPublisher {
         if let Err(e) = self
             .room
             .local_participant()
-            .unpublish_track(&self.sid)
+            .unpublish_track(&self.track.sid())
             .await
         {
             eprintln!("[camera] unpublish failed: {e}");
@@ -140,6 +144,7 @@ mod tests {
     #[test]
     fn camera_publication_uses_selected_quality_and_automatic_budget() {
         let quality = crate::camera_quality::CameraQuality {
+            capture_width: None,
             height: 1080,
             fps: 60,
         };

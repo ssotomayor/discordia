@@ -447,6 +447,9 @@ pub(crate) fn mention_candidates(s: &AppState, channel: Id) -> Vec<(String, Stri
             .unwrap_or_else(|| s.display_name(&peer.other_pubkey));
         candidates.push((peer.other_pubkey.clone(), username));
     } else if let Some(ch) = s.channels.iter().find(|ch| ch.id == channel) {
+        if s.can(ch.guild_id, crate::protocol::Permission::MentionEveryone) {
+            candidates.push(("everyone".into(), "everyone".into()));
+        }
         candidates.extend(
             s.members
                 .iter()

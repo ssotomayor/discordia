@@ -552,6 +552,7 @@ pub struct AppState {
     pub emoji_requested: HashMap<String, std::time::Instant>,
     pub roles: HashMap<Id, Vec<Role>>,
     pub bans: HashMap<Id, Vec<User>>,
+    pub ban_next: HashMap<Id, String>,
     pub invites: HashMap<Id, String>,
     pub error_toast: Option<String>,
     /// Set by a switch from the server rail; the next Ready opens this guild.
@@ -767,6 +768,7 @@ impl AppState {
             emoji_requested: HashMap::new(),
             roles: HashMap::new(),
             bans: HashMap::new(),
+            ban_next: HashMap::new(),
             invites: HashMap::new(),
             error_toast: None,
             open_guild_on_ready: None,
@@ -1015,6 +1017,7 @@ impl AppState {
             emoji_requested,
             roles,
             bans,
+            ban_next,
             invites,
             open_guild_on_ready,
             voice_invite_on_ready,
@@ -1219,6 +1222,7 @@ impl AppState {
         emoji_requested.clear();
         roles.clear();
         bans.clear();
+        ban_next.clear();
         invites.clear();
         *open_guild_on_ready = None;
         *voice_invite_on_ready = None;
@@ -2074,11 +2078,10 @@ impl AppState {
                 self.advance_read_mark(channel_id, at);
             } else {
                 self.channel_unread.insert(channel_id);
-                if self
-                    .self_user
-                    .as_ref()
-                    .is_some_and(|u| crate::protocol::mentions_name(&message.content, &u.username))
-                {
+                if self.self_user.as_ref().is_some_and(|u| {
+                    message.mentions_everyone()
+                        || crate::protocol::mentions_name(&message.content, &u.username)
+                }) {
                     *self.channel_mentions.entry(channel_id).or_insert(0) += 1;
                 }
             }
@@ -2964,6 +2967,7 @@ mod tests {
                 emoji_images = emoji => |v| v.get("a.png").is_none();
                 emoji_requested = HashMap::from([("a.png".to_string(), std::time::Instant::now())]) => |v| v.is_empty();
                 roles = HashMap::from([(guild, Vec::new())]) => |v| v.is_empty();
+                ban_next = HashMap::from([(guild, String::new())]) => |v| v.is_empty();
                 bans = HashMap::from([(guild, Vec::new())]) => |v| v.is_empty();
                 invites = HashMap::from([(guild, "code".to_string())]) => |v| v.is_empty();
                 open_guild_on_ready = Some(guild) => |v| v.is_none();

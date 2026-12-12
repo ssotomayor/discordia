@@ -1160,7 +1160,7 @@ fn LevelUpRow(message: Message) -> Element {
         show_react.set(false);
         react.call(emoji);
     });
-    let accent = if crate::chat_view::mentions_me(&state.read(), &message.content) {
+    let accent = if crate::chat_view::mentions_me(&state.read(), &message) {
         "var(--accent)"
     } else {
         "var(--border)"
@@ -1304,7 +1304,7 @@ fn PersonRow(message: Message, grouped: bool, on_jump: Option<EventHandler<()>>)
     });
 
     let self_pubkey = state.read().self_user.as_ref().map(|u| u.pubkey.clone());
-    let mentions_me = crate::chat_view::mentions_me(&state.read(), &message.content);
+    let mentions_me = crate::chat_view::mentions_me(&state.read(), &message);
     let mention_style = if mentions_me {
         "background: color-mix(in srgb, var(--accent) 6%, transparent); box-shadow: inset 2px 0 0 var(--accent);"
     } else {
