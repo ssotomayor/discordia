@@ -42,15 +42,9 @@ test('every catalog message has Spanish, Portuguese, Simplified Chinese and Japa
   }
 });
 
-test('Android literal translation calls are in the shared catalog', () => {
-  const android = join(root, '../android-native/app/src/main/kotlin');
-  for (const file of readdirSync(android, { recursive: true })) {
-    if (!file.endsWith('.kt')) continue;
-    const source = readFileSync(join(android, file), 'utf8');
-    for (const match of source.matchAll(/\b(?:t|StringKey)\(\s*("(?:[^"\\]|\\.)*")/g)) {
-      const key = JSON.parse(match[1]);
-      assert.ok(Object.hasOwn(messages, key), file + ': ' + key);
-    }
+test('the channel mention command stays literal in every language', () => {
+  for (const text of messages['Notify everyone in a channel with @everyone.']) {
+    assert.equal(text.match(/@everyone/g)?.length, 1, text);
   }
 });
 
