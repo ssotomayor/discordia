@@ -11,7 +11,7 @@ use crate::protocol::Id;
 /// Most messages that may wait at once, as `Outbox::pending` counts them.
 pub const CAP: usize = 128;
 const PARALLEL: usize = 8;
-const SYSTEM_RETRIES: u8 = 5;
+const SYSTEM_BACKOFF_MAX_EXPONENT: u8 = 5;
 const RETRY_DELAY: Duration = Duration::from_secs(2);
 
 /// Whether `adding` more fit beside `pending`; the composer asks before it holds a message.
@@ -70,7 +70,7 @@ pub enum Input {
     },
     Refuse,
     Retry,
-    /// A relay came back: a system delivery that ran out of patience starts over.
+    /// A relay came back: system deliveries waiting in backoff can retry sooner.
     Reconnected,
 }
 
@@ -100,8 +100,8 @@ pub fn step(track: Track, input: Input, now: Instant) -> (Option<Track>, Effect)
                 kind: Kind::System { attempts },
             },
             I::Answer { accepted: false },
-        ) if attempts < SYSTEM_RETRIES => {
-            let attempts = attempts + 1;
+        ) => {
+            let attempts = attempts.saturating_add(1).min(SYSTEM_BACKOFF_MAX_EXPONENT);
             let due = now + Duration::from_secs(15 << attempts);
             let kind = Kind::System { attempts };
             (Some(T::Queued { kind, due }), E::None)
@@ -117,10 +117,7 @@ pub fn step(track: Track, input: Input, now: Instant) -> (Option<Track>, Effect)
             E::None,
         ),
         (
-            T::Failed {
-                kind: Kind::System { .. },
-            }
-            | T::Queued {
+            T::Queued {
                 kind: Kind::System { attempts: 1.. },
                 ..
             },
@@ -457,7 +454,10 @@ mod tests {
             (
                 T::InFlight { kind: system(5) },
                 I::Answer { accepted: false },
-                Some(T::Failed { kind: system(5) }),
+                Some(T::Queued {
+                    kind: system(5),
+                    due: now + Duration::from_secs(480),
+                }),
                 E::None,
             ),
             (
@@ -479,15 +479,6 @@ mod tests {
                 T::Failed { kind: CHAT },
                 I::Reconnected,
                 Some(T::Failed { kind: CHAT }),
-                E::None,
-            ),
-            (
-                T::Failed { kind: system(5) },
-                I::Reconnected,
-                Some(T::Queued {
-                    kind: system(0),
-                    due: retry,
-                }),
                 E::None,
             ),
             (
@@ -691,7 +682,7 @@ mod tests {
     }
 
     #[test]
-    fn a_reconnect_restarts_only_system_deliveries_that_gave_up_or_wait() {
+    fn a_reconnect_restarts_only_system_deliveries_in_backoff() {
         let now = Instant::now();
         let mut outbox = Outbox::default();
         outbox.queue(id(1), wraps("a", 1), system(5), now, true);
@@ -700,13 +691,23 @@ mod tests {
         let refused = Input::Answer { accepted: false };
         outbox.apply(id(1), refused, now);
         outbox.apply(id(2), refused, now);
-        assert_eq!(outbox.track(id(1)), Some(Track::Failed { kind: system(5) }));
-        outbox.reconnected(now);
+        let due = now + Duration::from_secs(480);
+        assert!(outbox.dispatch(now).is_empty());
+        assert_eq!(
+            outbox
+                .dispatch(due)
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect::<Vec<_>>(),
+            [id(1)]
+        );
+        outbox.apply(id(1), refused, due);
+        outbox.reconnected(due);
         assert_eq!(
             outbox.track(id(1)),
             Some(Track::Queued {
                 kind: system(0),
-                due: now + RETRY_DELAY
+                due: due + RETRY_DELAY
             })
         );
         assert_eq!(outbox.track(id(2)), Some(Track::Failed { kind: CHAT }));
