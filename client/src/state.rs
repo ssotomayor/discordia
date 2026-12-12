@@ -1775,12 +1775,16 @@ impl AppState {
         crate::dm_standing::lists_of(&self.dm_choices)
     }
 
+    pub fn ignored_requests(&self) -> impl Iterator<Item = &str> {
+        self.dm_choices
+            .iter()
+            .filter(|(_, choice)| **choice == DmChoice::Ignored)
+            .map(|(peer, _)| peer.as_str())
+            .filter(|peer| self.dm_standing(peer) == DmStanding::Ignored)
+    }
+
     pub fn has_hidden_requests(&self) -> bool {
-        self.mutes.pubkeys().next().is_some()
-            || self
-                .dm_choices
-                .values()
-                .any(|choice| *choice == DmChoice::Ignored)
+        self.mutes.pubkeys().next().is_some() || self.ignored_requests().next().is_some()
     }
 
     pub fn accepted_dms(&self) -> impl Iterator<Item = &str> {
@@ -4222,7 +4226,11 @@ mod tests {
             before,
             vec![DmStanding::Inbox, DmStanding::Inbox, DmStanding::Request]
         );
+        assert!(!s.has_hidden_requests());
+        assert_eq!(s.ignored_requests().next(), None);
         s.clear_server_session();
+        assert!(s.has_hidden_requests());
+        assert!(s.ignored_requests().eq(["ignored-mate"]));
         assert_eq!(s.dm_standing("mate"), DmStanding::Inbox);
         assert_eq!(s.dm_standing("ignored-mate"), DmStanding::Ignored);
         assert_eq!(s.dm_standing("bot"), DmStanding::Request);
@@ -4245,6 +4253,29 @@ mod tests {
         assert_eq!(s.dm_notify_tick, 0);
         assert_eq!(s.dm_request_count(), 1);
         assert!(s.dms_by_recency(DmStanding::Inbox).is_empty());
+    }
+
+    #[test]
+    fn an_ignored_contact_is_only_restorable_while_hidden() {
+        let mut s = AppState::empty();
+        let peer = "friend";
+        dm_with(&mut s, peer, &[100]);
+        s.ignore_dm(peer);
+        let previous = s.contacts.clone();
+        s.contacts = previous.clone().with(crate::nostr::nip02::Contact {
+            pubkey: peer.into(),
+            relay: None,
+            petname: None,
+        });
+        assert_eq!(s.dm_standing(peer), DmStanding::Inbox);
+        assert!(!s.has_hidden_requests());
+        assert_eq!(s.ignored_requests().next(), None);
+
+        s.contacts = previous;
+        assert!(s.ignored_requests().eq([peer]));
+        s.set_mutes(crate::nostr::nip51::MuteList::default().with(peer));
+        assert!(s.has_hidden_requests());
+        assert_eq!(s.ignored_requests().next(), None);
     }
 
     #[test]
