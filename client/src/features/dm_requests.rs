@@ -23,6 +23,15 @@ pub fn RequestList(#[props(default)] on_open: Option<EventHandler<()>>) -> Eleme
             (dm, name, preview)
         })
         .collect();
+    let mut hidden = snapshot.dm_choice_lists().1;
+    hidden.retain(|peer| !snapshot.mutes.contains(peer));
+    let mut blocked = snapshot
+        .mutes
+        .pubkeys()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    blocked.sort();
+    blocked.dedup();
     drop(snapshot);
 
     rsx! {
@@ -39,12 +48,7 @@ pub fn RequestList(#[props(default)] on_open: Option<EventHandler<()>>) -> Eleme
                 } else {
                     "hover:bg-[var(--bg2)]"
                 };
-                let (accept, ignore, block) = (
-                    dm.other_pubkey.clone(),
-                    dm.other_pubkey.clone(),
-                    dm.other_pubkey.clone(),
-                );
-                let nostr = nostr.clone();
+
                 rsx! {
                     div {
                         key: "rq-{cid}",
@@ -72,28 +76,54 @@ pub fn RequestList(#[props(default)] on_open: Option<EventHandler<()>>) -> Eleme
                                 }
                             }
                         }
-                        div { class: "mt-2 flex gap-1.5",
-                            button {
-                                class: "dxf-cta dxf-btn-sm flex-1",
-                                title: crate::i18n::text("Move this conversation to your messages.", &[]),
-                                onclick: move |_| state.write().accept_dm(&accept),
-                                {crate::i18n::text("Accept", &[])}
-                            }
-                            button {
-                                class: "dxf-btn-quiet dxf-btn-sm flex-1",
-                                title: crate::i18n::text("Hide this request on this machine.", &[]),
-                                onclick: move |_| state.write().ignore_dm(&ignore),
-                                {crate::i18n::text("Ignore", &[])}
-                            }
-                            button {
-                                class: "dxf-btn-danger dxf-btn-sm flex-1",
-                                title: crate::i18n::text("Mute this key in your public Nostr mute list. Its messages are dropped.", &[]),
-                                onclick: move |_| nostr.send(NostrCmd::SetMute { peer: block.clone(), mute: true }),
-                                {crate::i18n::text("Block", &[])}
-                            }
-                        }
+                        RequestActions { peer: dm.other_pubkey.clone() }
                     }
                 }
+            }
+        }
+        for peer in hidden {
+            button { class: "dxf-btn-quiet dxf-btn-sm w-full", key: "restore-{peer}",
+                title: "{peer}",
+                onclick: { let key = peer.clone(); move |_| state.write().choose_dm(&key, None) },
+                {crate::i18n::text("Restore request", &[])} " · " {state.read().display_name(&peer)}
+            }
+        }
+        for peer in blocked {
+            button { class: "dxf-btn-quiet dxf-btn-sm w-full", key: "unblock-{peer}",
+                title: "{peer}",
+                onclick: { let key = peer.clone(); let tx = nostr.clone(); move |_| tx.send(NostrCmd::SetMute { peer: key.clone(), mute: false }) },
+                {crate::i18n::text("Unblock", &[])} " · " {state.read().display_name(&peer)}
+            }
+        }
+    }
+}
+
+#[component]
+pub fn RequestActions(peer: String) -> Element {
+    let mut state = use_app_state();
+    let nostr = use_context::<NostrTx>();
+    let accept = peer.clone();
+    let ignore = peer.clone();
+    let block = peer;
+    rsx! {
+        div { class: "mt-2 flex gap-1.5",
+            button {
+                class: "dxf-cta dxf-btn-sm flex-1",
+                title: crate::i18n::text("Move this conversation to your messages.", &[]),
+                onclick: move |_| state.write().accept_dm(&accept),
+                {crate::i18n::text("Accept", &[])}
+            }
+            button {
+                class: "dxf-btn-quiet dxf-btn-sm flex-1",
+                title: crate::i18n::text("Hide this request on this machine.", &[]),
+                onclick: move |_| state.write().ignore_dm(&ignore),
+                {crate::i18n::text("Ignore", &[])}
+            }
+            button {
+                class: "dxf-btn-danger dxf-btn-sm flex-1",
+                title: crate::i18n::text("Mute this key in your public Nostr mute list. Its messages are dropped.", &[]),
+                onclick: move |_| nostr.send(NostrCmd::SetMute { peer: block.clone(), mute: true }),
+                {crate::i18n::text("Block", &[])}
             }
         }
     }

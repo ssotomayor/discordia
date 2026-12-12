@@ -1775,6 +1775,14 @@ impl AppState {
         crate::dm_standing::lists_of(&self.dm_choices)
     }
 
+    pub fn has_hidden_requests(&self) -> bool {
+        self.mutes.pubkeys().next().is_some()
+            || self
+                .dm_choices
+                .values()
+                .any(|choice| *choice == DmChoice::Ignored)
+    }
+
     pub fn accepted_dms(&self) -> impl Iterator<Item = &str> {
         self.dm_choices
             .iter()
@@ -4287,6 +4295,10 @@ mod tests {
         assert_eq!(s.dm_standing(peer), DmStanding::Ignored);
         assert_eq!(s.dm_request_count(), 0);
         assert_eq!(s.selected_channel, None);
+        assert!(s.has_hidden_requests());
+        s.choose_dm(peer, None);
+        assert!(!s.has_hidden_requests());
+        assert_eq!(s.dm_request_count(), 1);
     }
 
     /// Blocking outranks every reason to let somebody in, contacts included.

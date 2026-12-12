@@ -14,6 +14,30 @@ pub struct MuteList {
     pub created_at: i64,
 }
 
+#[derive(Default)]
+pub(super) struct Changes(std::collections::BTreeMap<String, bool>);
+
+impl Changes {
+    pub fn set(&mut self, peer: String, mute: bool) {
+        self.0.insert(peer, mute);
+    }
+
+    pub fn overlay(&self, mut list: MuteList) -> MuteList {
+        for (peer, mute) in &self.0 {
+            list = if *mute {
+                list.with(peer)
+            } else {
+                list.without(peer)
+            };
+        }
+        list
+    }
+
+    pub fn pending(&self) -> bool {
+        !self.0.is_empty()
+    }
+}
+
 impl MuteList {
     pub fn from_pubkeys(pubkeys: impl IntoIterator<Item = String>) -> Self {
         pubkeys
@@ -69,6 +93,23 @@ pub fn parse_mute_list(event: &Event) -> Option<MuteList> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn early_edits_preserve_the_relays_private_entries() {
+        let mut edits = super::Changes::default();
+        edits.set("a".into(), true);
+        edits.set("b".into(), true);
+        edits.set("b".into(), false);
+        let remote = super::MuteList {
+            content: "encrypted".into(),
+            ..Default::default()
+        }
+        .with("c")
+        .with("b");
+        let merged = edits.overlay(remote);
+        assert_eq!(merged.content, "encrypted");
+        assert!(merged.contains("a") && merged.contains("c") && !merged.contains("b"));
+    }
+
     use super::*;
 
     fn key(seed: u8) -> SecretKey {

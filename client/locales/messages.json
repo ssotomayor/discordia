@@ -855,6 +855,8 @@
   "Below threshold — not transmitting": ["Por debajo del umbral — sin transmitir", "Abaixo do limite — sem transmitir", "低于阈值 — 不传输", "しきい値を下回っています — 送信していません"],
   "Bio (optional)": ["Biografía (opcional)", "Biografia (opcional)", "个人简介（可选）", "略歴 (オプション)"],
   "Bitrate adjusts automatically. Your camera may use the nearest supported resolution and FPS.": ["La tasa de bits se ajusta automáticamente. La cámara puede usar la resolución y los FPS compatibles más cercanos.", "A taxa de bits se ajusta automaticamente. A câmera pode usar a resolução e os FPS compatíveis mais próximos.", "比特率自动调整。您的相机可能使用最接近的支持分辨率和 FPS。", "ビットレートは自動的に調整されます。お使いのカメラは、サポートされている最も近い解像度と FPS を使用している可能性があります。"],
+  "Restore request": ["Restaurar solicitud", "Restaurar solicitação", "恢复请求", "リクエストを復元"],
+  "Unblock": ["Desbloquear", "Desbloquear", "解除屏蔽", "ブロックを解除"],
   "Block": ["Bloquear", "Bloquear", "块", "ブロック"],
   "Bot": ["Bot", "Bot", "机器人", "ボット"],
   "Bot public key (64 hex chars)": ["Clave pública del bot (64 caracteres hexadecimales)", "Chave pública do bot (64 caracteres hexadecimais)", "机器人公钥（64 个十六进制字符）", "ボット公開キー (64 の 16 進数文字)"],
