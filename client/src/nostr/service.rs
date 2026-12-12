@@ -193,7 +193,7 @@ pub fn spawn_nostr(
 
         // No author filter: gift wraps are signed by ephemeral keys. `p` is
         // the only handle.
-        pool.subscribe_resuming(
+        pool.subscribe_resuming_whole(
             SUB_DM,
             vec![
                 Filter {
@@ -225,6 +225,12 @@ pub fn spawn_nostr(
                 },
             ],
             RESUME_SLACK,
+            Filter {
+                kinds: Some(vec![nip59::KIND_GIFT_WRAP]),
+                p: Some(vec![our_pubkey.clone()]),
+                limit: Some(super::older::PAGE),
+                ..Default::default()
+            },
         );
         let mut history = super::older::History::new(relays.clone());
 
@@ -335,29 +341,10 @@ pub fn spawn_nostr(
             show_image_job(&job, &our_pubkey, &mut state, &mut outbox);
             images.jobs.insert(job.id.clone(), job);
         }
-        let account = our_pubkey.clone();
-        let pushed = tokio::task::spawn_blocking(move || {
-            crate::push::inbox::take_in(&crate::identity::config_dir(), &account)
-        })
-        .await
-        .unwrap_or_default();
-        for wrap in pushed {
-            if let Ok(rumor) = nip59::unwrap(&secret, &wrap)
-                && (rumor.kind == nip17::KIND_CHAT || rumor.kind == super::dm_image::KIND)
-                && nip17::edit_target(&rumor).is_none()
-                && let Ok(msg) = nip17::open_rumor(&our_pubkey, &rumor)
-            {
-                insert_message_with_settings(
-                    &msg,
-                    &our_pubkey,
-                    &mut state,
-                    Some(&mut settings),
-                    Source::Relay,
-                    false,
-                );
-                note_image(&rumor, &msg, &mut state);
-            }
-        }
+        take_pushed(&secret, &our_pubkey, &mut state, &mut settings).await;
+        // A push to a process still running lands in the inbox too, and a tap
+        // resumes this service rather than starting it.
+        let mut resumes = crate::net::wake::Resumes::subscribe();
         let mut delivery_tick = tokio::time::interval(std::time::Duration::from_millis(100));
         delivery_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
@@ -835,6 +822,9 @@ pub fn spawn_nostr(
                     }
                 }
                 _ = &mut first_wait, if started.elapsed() < REPLAY_PATIENCE => {}
+                () = resumes.next() => {
+                    take_pushed(&secret, &our_pubkey, &mut state, &mut settings).await;
+                }
                 _ = tokio::time::sleep_until(
                     tokio::time::Instant::from_std(replay.next_due().unwrap_or_else(std::time::Instant::now))
                 ), if replay.next_due().is_some() => {
@@ -1093,6 +1083,38 @@ pub fn spawn_nostr(
     });
 
     handle
+}
+
+/// What a push alerted on is backlog: it is not news twice.
+async fn take_pushed(
+    secret: &secp256k1::SecretKey,
+    our_pubkey: &str,
+    state: &mut Store<AppState>,
+    settings: &mut Store<crate::settings::ClientSettings>,
+) {
+    let account = our_pubkey.to_string();
+    let pushed = tokio::task::spawn_blocking(move || {
+        crate::push::inbox::take_in(&crate::identity::config_dir(), &account)
+    })
+    .await
+    .unwrap_or_default();
+    for wrap in pushed {
+        if let Ok(rumor) = nip59::unwrap(secret, &wrap)
+            && (rumor.kind == nip17::KIND_CHAT || rumor.kind == super::dm_image::KIND)
+            && nip17::edit_target(&rumor).is_none()
+            && let Ok(msg) = nip17::open_rumor(our_pubkey, &rumor)
+        {
+            insert_message_with_settings(
+                &msg,
+                our_pubkey,
+                state,
+                Some(settings),
+                Source::Relay,
+                false,
+            );
+            note_image(&rumor, &msg, state);
+        }
+    }
 }
 
 fn now() -> i64 {
