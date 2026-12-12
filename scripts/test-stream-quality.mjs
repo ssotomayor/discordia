@@ -7,7 +7,8 @@ const source = readFileSync(new URL('../client/src/features/screenshare.rs', imp
 const bridge = source.split('const SCREEN_JS: &str = r#"')[1].split('"#;')[0];
 new vm.Script(bridge);
 const start = bridge.indexOf('  function screenQualityReason(');
-const end = bridge.indexOf('  async function startShare()', start);
+const end = bridge.indexOf('  async function startShare(', start);
+assert.ok(start >= 0 && end > start, 'screen quality helpers must be present');
 let now = 1000;
 let incoming = { width: 1280, height: 720, fps: 30 };
 const reports = new Map();

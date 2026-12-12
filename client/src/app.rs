@@ -1316,6 +1316,9 @@ pub(crate) fn AppHead() -> Element {
         document::Script { {include_str!("../assets/gif-playback.js")} }
         document::Script { {include_str!("../assets/activity-clock.js")} }
         document::Script { {include_str!("../assets/stream-controls.js")} }
+        if crate::sysvideo::supported() {
+            document::Script { "window.__dxfNativeCapture = true;" }
+        }
         document::Script { {crate::features::screenshare::SCREEN_JS} }
     }
 }
