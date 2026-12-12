@@ -152,7 +152,18 @@ where
     for url in urls {
         eprintln!("[voice] trying endpoint {url}");
         let started = std::time::Instant::now();
-        match connect(url.clone()).await {
+        let mut result = connect(url.clone()).await;
+        // The local SFU can answer RoomService before its first RTC handshake succeeds.
+        if direct_address(&url).is_some_and(|addr| addr.ip().is_loopback())
+            && result
+                .as_ref()
+                .is_err_and(|e| e.contains("handshake error: 500 "))
+        {
+            tracing::warn!(%url, "local SFU rejected initial RTC handshake, retrying once");
+            tokio::time::sleep(ATTEMPT_DELAY).await;
+            result = connect(url.clone()).await;
+        }
+        match result {
             Ok(connected) => {
                 tracing::info!(%url, elapsed_ms = started.elapsed().as_millis() as u64, "voice route: endpoint connected");
                 return Ok((connected, url));
@@ -336,5 +347,30 @@ mod tests {
         .unwrap();
         assert!(failure.contains("v4:7880 unreachable"));
         assert!(failure.contains("v6:7880 unreachable"));
+    }
+
+    #[tokio::test]
+    async fn only_a_local_rtc_500_gets_one_retry() {
+        for (host, code, succeeds, expected) in [
+            ("127.0.0.1", 500, true, 2),
+            ("[::1]", 500, false, 2),
+            ("127.0.0.1", 401, false, 1),
+            ("example.org", 500, false, 1),
+        ] {
+            let mut calls = 0;
+            let result = try_endpoints(format!("ws://{host}:17880"), vec![], |_| {
+                calls += 1;
+                std::future::ready(if calls == 2 && succeeds {
+                    Ok(())
+                } else {
+                    Err(format!(
+                        "engine: signal failure: handshake error: {code} status"
+                    ))
+                })
+            })
+            .await;
+            assert_eq!(calls, expected);
+            assert_eq!(result.is_ok(), succeeds);
+        }
     }
 }
