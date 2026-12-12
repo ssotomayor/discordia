@@ -23,8 +23,8 @@ pub fn RequestList(#[props(default)] on_open: Option<EventHandler<()>>) -> Eleme
             (dm, name, preview)
         })
         .collect();
-    let mut hidden = snapshot.dm_choice_lists().1;
-    hidden.retain(|peer| !snapshot.mutes.contains(peer));
+    let mut hidden: Vec<_> = snapshot.ignored_requests().map(str::to_owned).collect();
+    hidden.sort();
     let mut blocked = snapshot
         .mutes
         .pubkeys()
