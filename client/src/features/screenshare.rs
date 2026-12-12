@@ -165,6 +165,12 @@ pub const SCREEN_JS: &str = r#"
 window.dxScreen = window.dxScreen || (function () {
   let room = null;
   let connectionRequest = null;
+  let shareGen = 0;
+  let startingShare = null;
+  function cancelShareStart() {
+    ++shareGen;
+    startingShare = null;
+  }
   let localShareAudio = null;
   let localShareVideoTrack = null;
   let screenCaptureTrack = null;
@@ -564,12 +570,19 @@ window.dxScreen = window.dxScreen || (function () {
     const request = { generation: generation };
     connectionRequest = request;
     const current = () => connectionRequest === request;
-    const reportState = (status) => { if (current()) post('screen-room-state', { generation: generation, status: status }); };
+    let terminal = false;
+    const reportState = (status, problem, detail) => {
+      if (!current() || terminal) return;
+      terminal = status !== 'connected';
+      if (problem) reportRoomProblem(problem, detail);
+      post('screen-room-state', { generation, status });
+    };
     e2eeKey = key || null;
     e2eeOn = !!encrypt;
     if (room) {
+      cancelShareStart();
       const previous = room;
-      await stopLocalShareAudio();
+      await Promise.all([stopLocalShareAudio(), stopLocalShareVideo()]);
       if (!current()) return;
       await stopCamera();
       if (!current()) return;
@@ -583,8 +596,7 @@ window.dxScreen = window.dxScreen || (function () {
     if (!(await ensureLib(current))) {
       if (!current()) return;
       console.warn('[dxScreen] livekit lib not loaded');
-      reportRoomProblem('screen-room-error', 'LiveKit did not load');
-      reportState('retry');
+      reportState('retry', 'screen-room-error', 'LiveKit did not load');
       return;
     }
     if (!current()) return;
@@ -626,11 +638,12 @@ window.dxScreen = window.dxScreen || (function () {
     try { thisRoom = new lk.Room(opts); } catch (e) {
       dropE2eeWorker();
       e2eeProvider = null;
-      reportRoomProblem('screen-room-error', e && e.message ? e.message : e);
-      reportState('retry');
+      reportState('retry', 'screen-room-error', e && e.message ? e.message : e);
       return;
     }
     room = thisRoom;
+    const ownsRoom = () => current() && room === thisRoom;
+    const discard = async () => { try { await thisRoom.disconnect(); } catch (ignored) {} };
     thisRoom.on(lk.RoomEvent.TrackUnpublished, function (pub) {
       if (room === thisRoom) qualityReports.delete(pub.trackSid);
     });
@@ -653,17 +666,17 @@ window.dxScreen = window.dxScreen || (function () {
       } catch (e) {}
     });
     thisRoom.on(lk.RoomEvent.EncryptionError, function (err) {
-      if (!current() || room !== thisRoom) return;
+      if (!ownsRoom()) return;
       console.error('[dxScreen] encryption error', err);
       post('e2ee-undecryptable', { detail: String((err && err.message) || err) });
     });
     if (e2eeProvider) {
       try {
         const keyReady = e2eeKey || await awaitE2eeKey(10000);
-        if (!current() || room !== thisRoom) { try { await thisRoom.disconnect(); } catch (ignored) {} return; }
+        if (!ownsRoom()) return discard();
         if (!keyReady) {
           room = null;
-          try { await thisRoom.disconnect(); } catch (ignored) {}
+          await discard();
           if (!current()) return;
           dropE2eeWorker();
           e2eeProvider = null;
@@ -675,9 +688,9 @@ window.dxScreen = window.dxScreen || (function () {
         postRawKey(e2eeKey);
         await thisRoom.setE2EEEnabled(true);
       } catch (e) {
-        if (!current()) { try { await thisRoom.disconnect(); } catch (ignored) {} return; }
+        if (!current()) return discard();
         room = null;
-        try { await thisRoom.disconnect(); } catch (ignored) {}
+        await discard();
         if (!current()) return;
         dropE2eeWorker();
         e2eeProvider = null;
@@ -687,21 +700,22 @@ window.dxScreen = window.dxScreen || (function () {
         return;
       }
     }
-    if (!current()) { try { await thisRoom.disconnect(); } catch (e) {} return; }
+    if (!current()) return discard();
     thisRoom.on(lk.RoomEvent.Disconnected, function (reason) {
       console.warn('[dxScreen] room disconnected', reason);
-      if (!current() || room !== thisRoom) return;
+      if (!ownsRoom()) return;
+      cancelShareStart();
       room = null;
       stopLocalShareAudio();
+      stopLocalShareVideo();
       clearRemoteTracks();
-      reportRoomProblem('screen-room-reconnecting', reason || 'disconnected');
-      reportState('retry');
+      reportState('retry', 'screen-room-reconnecting', reason || 'disconnected');
     });
     let reconnectTimer = null;
     let reconnectRevision = 0;
     thisRoom.on(lk.RoomEvent.ConnectionStateChanged, function (st) {
       console.log('[dxScreen] connection state', st);
-      if (!current() || room !== thisRoom) return;
+      if (!ownsRoom()) return;
       const reconnecting = st === 'reconnecting' || st === 'signalReconnecting';
       if (reconnecting && reconnectTimer) return;
       if (reconnectTimer) clearTimeout(reconnectTimer);
@@ -709,10 +723,9 @@ window.dxScreen = window.dxScreen || (function () {
       const revision = ++reconnectRevision;
       if (reconnecting) {
         reconnectTimer = setTimeout(function () {
-          if (!current() || room !== thisRoom || revision !== reconnectRevision) return;
+          if (!ownsRoom() || revision !== reconnectRevision) return;
           if (localShareVideoTrack || localCameraTrack) return;
-          reportRoomProblem('screen-room-reconnecting', 'Video reconnection timed out');
-          reportState('retry');
+          reportState('retry', 'screen-room-reconnecting', 'Video reconnection timed out');
         }, 12000);
       }
     });
@@ -781,31 +794,33 @@ window.dxScreen = window.dxScreen || (function () {
     thisRoom.on(lk.RoomEvent.LocalTrackUnpublished, function (pub) {
       if (room !== thisRoom) return;
       if (!pub.track || pub.track.kind !== 'video') return;
+      const kind = kindOf(pub, pub.track);
+      const localKey = trackKey(thisRoom.localParticipant.identity, kind);
+      if (tracks[localKey] && tracks[localKey] !== pub.track) return;
+      delete tracks[localKey];
+      reattach(thisRoom.localParticipant.identity, kind);
+      if (kind !== 'camera' && pub.track !== localShareVideoTrack) return;
       if (pub.track === localShareVideoTrack) {
         healthReports.delete('local');
         localShareVideoTrack = null;
         screenCaptureTrack = null;
         post('screen-stats', { active: false });
       }
-      const kind = kindOf(pub, pub.track);
-      delete tracks[trackKey(thisRoom.localParticipant.identity, kind)];
-      reattach(thisRoom.localParticipant.identity, kind);
       if (kind === 'camera') notifyCameraEnded(); else notifyShareEnded();
     });
     try {
       const connectOptions = { autoSubscribe: viewerTargets === null, maxRetries: 0, websocketTimeout: 8000, peerConnectionTimeout: 12000 };
       if (Array.isArray(iceServers) && iceServers.length) connectOptions.rtcConfig = { iceServers: iceServers };
       await thisRoom.connect(url, token, connectOptions);
-      if (!current() || room !== thisRoom) { try { await thisRoom.disconnect(); } catch (e) {} return; }
+      if (!ownsRoom()) return discard();
       reportState('connected');
     } catch (e) {
-      if (!current()) { try { await thisRoom.disconnect(); } catch (ignored) {} return; }
+      if (!ownsRoom()) return discard();
       console.warn('[dxScreen] connect failed');
-      if (room === thisRoom) { room = null; clearRemoteTracks(); }
-      reportRoomProblem('screen-room-error', e && e.message ? e.message : e);
-      reportState('retry');
-      try { await thisRoom.disconnect(); } catch (ignored) {}
-      return;
+      room = null;
+      clearRemoteTracks();
+      reportState('retry', 'screen-room-error', e && e.message ? e.message : e);
+      return discard();
     }
     applyAudioSubscriptions();
     if (room && room.remoteParticipants) room.remoteParticipants.forEach(function (participant) {
@@ -820,7 +835,7 @@ window.dxScreen = window.dxScreen || (function () {
         await thisRoom.localParticipant.publishTrack(localCameraTrack, cameraPublishOpts(lastCameraOpts));
       } catch (e) {
         console.warn('[dxScreen] camera republish failed', e);
-        notifyCameraEnded();
+        if (ownsRoom()) notifyCameraEnded();
       }
     }
   }
@@ -834,12 +849,12 @@ window.dxScreen = window.dxScreen || (function () {
     }
   }
   function abortShare(stream) {
-    if (stream) {
-      try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
-    }
+    releaseStream(stream);
     notifyShareEnded();
   }
   function notifyShareEnded() {
+    if (window.__dxfNativeCapture) return;
+    cancelShareStart();
     try { window.postMessage({ __dxf: 'screen-share-ended' }, '*'); } catch (e) { console.warn('[dxScreen] notifyShareEnded failed', e); }
   }
   async function pollScreenStats() {
@@ -1292,25 +1307,36 @@ window.dxScreen = window.dxScreen || (function () {
       return waiting ? { healthReason: waiting } : null;
     }
   }
-  async function startShare() {
+  async function startShare(gen) {
+    if (gen !== shareGen) return;
     if (!room) { console.warn('[dxScreen] not connected yet'); return; }
-    if (!(await awaitE2eeKey(10000))) {
+    const ready = await awaitE2eeKey(10000);
+    if (gen !== shareGen) return;
+    if (!ready) {
       console.warn('[dxScreen] the channel key did not arrive, cannot start share');
       notifyShareEnded();
       return;
     }
-    try { await room.localParticipant.setScreenShareEnabled(true); } catch (e) { console.warn('[dxScreen] share failed', e); }
+    const owner = room.localParticipant;
+    const pub = await owner.setScreenShareEnabled(true);
+    if (!pub || !pub.track) return;
+    if (gen !== shareGen) {
+      await owner.unpublishTrack(pub.track, true);
+      return;
+    }
+    localShareVideoTrack = pub.track;
   }
   async function requestAndStartShare(quality) {
-    if (window._dxf_share_starting) { console.warn('[dxScreen] already starting, ignoring duplicate call'); return; }
-    window._dxf_share_starting = true;
+    if (window.__dxfNativeCapture || startingShare !== null) return;
+    const gen = ++shareGen;
+    startingShare = gen;
     try {
-      return await requestAndStartShareInner(quality || {});
+      return await requestAndStartShareInner(quality || {}, gen);
     } finally {
-      window._dxf_share_starting = false;
+      if (startingShare === gen) startingShare = null;
     }
   }
-  async function requestAndStartShareInner(quality) {
+  async function requestAndStartShareInner(quality, gen) {
     if (!(navigator && navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) {
       console.warn('[dxScreen] navigator.mediaDevices.getDisplayMedia not available; falling back to startShare');
       try {
@@ -1319,12 +1345,12 @@ window.dxScreen = window.dxScreen || (function () {
           '*'
         );
       } catch (e) {}
-      for (let i = 0; i < 20; i++) { if (room) break; await new Promise(function (r) { setTimeout(r, 100); }); }
+      for (let i = 0; i < 20 && gen === shareGen; i++) { if (room) break; await new Promise(function (r) { setTimeout(r, 100); }); }
       try {
-        await startShare();
+        await startShare(gen);
       } catch (e) {
         console.warn('[dxScreen] startShare fallback failed', e);
-        notifyShareEnded();
+        if (gen === shareGen) notifyShareEnded();
       }
       return;
     }
@@ -1351,10 +1377,12 @@ window.dxScreen = window.dxScreen || (function () {
     for (let i = 0; i < attempts.length; i++) {
       try {
         stream = await navigator.mediaDevices.getDisplayMedia(attempts[i]);
+        if (gen !== shareGen) { releaseStream(stream); return; }
         audioAsked = attempts[i].audio !== false && attempts[i].audio !== undefined;
         if (i > 0) console.warn('[dxScreen] getDisplayMedia fell back to attempt', i, attempts[i]);
         break;
       } catch (e) {
+        if (gen !== shareGen) return;
         if (isUserCancel(e)) {
           console.log('[dxScreen] share cancelled by user');
           abortShare(null);
@@ -1369,16 +1397,25 @@ window.dxScreen = window.dxScreen || (function () {
     }
     if (!stream) { abortShare(null); return; }
 
+    const cancelled = () => {
+      if (gen === shareGen) return false;
+      releaseStream(stream);
+      return true;
+    };
     for (let i = 0; i < 150; i++) {
+      if (cancelled()) return;
       if (room) break;
       await new Promise(function (r) { setTimeout(r, 100); });
     }
+    if (cancelled()) return;
     if (!room) {
       console.warn('[dxScreen] room not connected yet, cannot start share');
       abortShare(stream);
       return;
     }
-    if (!(await awaitE2eeKey(10000))) {
+    const ready = await awaitE2eeKey(10000);
+    if (cancelled()) return;
+    if (!ready) {
       console.warn('[dxScreen] the channel key did not arrive, cannot start share');
       abortShare(stream);
       return;
@@ -1394,23 +1431,29 @@ window.dxScreen = window.dxScreen || (function () {
     let surface = '';
     try { surface = (vt.getSettings() || {}).displaySurface || ''; } catch (e) {}
     const useNative = nativeMode === 'always' || (nativeMode === 'monitor' && surface === 'monitor');
-    vt.addEventListener('ended', function () { notifyShareEnded(); });
+    vt.addEventListener('ended', function () { if (gen === shareGen) notifyShareEnded(); });
     try { vt.contentHint = quality.hint || 'motion'; } catch (e) {}
     try {
       await vt.applyConstraints({
         width: { ideal: wantW }, height: { ideal: wantH }, frameRate: { ideal: wantFps },
       });
     } catch (e) { console.warn('[dxScreen] applyConstraints ignored', e); }
+    if (cancelled()) return;
+    const owner = room.localParticipant;
     const settings = (function () { try { return vt.getSettings(); } catch (e) { return {}; } })();
     console.log('[dxScreen] capturing', settings.width + 'x' + settings.height, '@', settings.frameRate, 'fps');
     try {
-      const publication = await room.localParticipant.publishTrack(vt, {
+      const publication = await owner.publishTrack(vt, {
         source: lk.Track.Source.ScreenShare,
         screenShareEncoding: { maxBitrate: quality.bitrate || 6000000, maxFramerate: wantFps },
         videoCodec: 'h264',
         degradationPreference: quality.degradation || 'balanced',
         simulcast: false,
       });
+      if (cancelled()) {
+        await owner.unpublishTrack(publication.track, true);
+        return;
+      }
       localShareVideoTrack = publication.track;
       shareBitrateBudget = quality.bitrate || 6000000;
       screenCaptureTrack = vt;
@@ -1427,7 +1470,11 @@ window.dxScreen = window.dxScreen || (function () {
       let published = false;
       if (!useNative && at) {
         try {
-          await room.localParticipant.publishTrack(at, { source: lk.Track.Source.ScreenShareAudio });
+          const audio = await owner.publishTrack(at, { source: lk.Track.Source.ScreenShareAudio });
+          if (cancelled()) {
+            await owner.unpublishTrack(audio.track, true);
+            return;
+          }
           published = true;
           localShareAudio = at;
           console.log('[dxScreen] publishing screen-share audio');
@@ -1435,6 +1482,7 @@ window.dxScreen = window.dxScreen || (function () {
       } else if (!useNative && wantAudio) {
         console.warn('[dxScreen] platform returned no audio track for this share');
       }
+      if (cancelled()) return;
       try { window.postMessage({ __dxf: 'share-started', nativeAudio: useNative }, '*'); } catch (e2) {}
       if (!useNative && wantAudio) {
         try {
@@ -1445,13 +1493,14 @@ window.dxScreen = window.dxScreen || (function () {
         } catch (e2) {}
       }
     } catch (e) {
+      if (cancelled()) return;
       console.warn('[dxScreen] direct publishTrack failed, falling back to setScreenShareEnabled', e);
       try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e2) {}
       try {
-        await startShare();
+        await startShare(gen);
       } catch (e2) {
         console.warn('[dxScreen] startShare fallback failed', e2);
-        notifyShareEnded();
+        if (gen === shareGen) notifyShareEnded();
       }
     }
   }
@@ -1478,10 +1527,12 @@ window.dxScreen = window.dxScreen || (function () {
     }
   }
   async function stopShare() {
+    cancelShareStart();
+    const stopped = shareGen;
     const videoStopped = stopLocalShareVideo();
     const audioStopped = stopLocalShareAudio();
     await Promise.all([videoStopped, audioStopped]);
-    if (!room) return;
+    if (!room || stopped !== shareGen) return;
     try { await room.localParticipant.setScreenShareEnabled(false); } catch (e) {}
   }
   function withTimeout(promise, ms, message) {
@@ -1695,6 +1746,7 @@ window.dxScreen = window.dxScreen || (function () {
   } catch (e) {}
 
   async function disconnect() {
+    cancelShareStart();
     stopCameraPreview();
     if (screenStatsTimer) { clearInterval(screenStatsTimer); screenStatsTimer = null; }
     keyArrived();

@@ -95,13 +95,74 @@ function fixture({ encrypted = false, constructorFailure = false } = {}) {
     };
   }
   vm.runInNewContext(script, context);
-  return { bridge: context.window.dxScreen, rooms, messages, timers, workers, containers, body,
+  return { window: context.window, bridge: context.window.dxScreen, rooms, messages, timers, workers, containers, body,
     devices: context.navigator.mediaDevices, advance(ms) { now += ms; } };
 }
 
 async function settle() { for (let i = 0; i < 20; i++) await Promise.resolve(); }
 
 (async () => {
+  {
+    const f = fixture();
+    const join = f.bridge.connect('wss://test', 'token', null, false, 90);
+    await settle();
+    const room = f.rooms[0];
+    room.emit('Disconnected', 'lost');
+    room.join.reject(new Error('late join failure'));
+    await join;
+    assert.deepEqual(f.messages.filter(m => m.__dxf === 'screen-room-state').map(m => m.status), ['retry']);
+  }
+  {
+    const f = fixture();
+    const join = f.bridge.connect('wss://test', 'token', null, false, 91);
+    await settle();
+    const room = f.rooms[0];
+    room.join.resolve();
+    await join;
+    const picker = deferred();
+    f.devices.getDisplayMedia = () => picker.promise;
+    const start = f.bridge.requestAndStartShare({});
+    await f.bridge.stopShare();
+    let stopped = false;
+    picker.resolve({ getTracks: () => [{ stop() { stopped = true; } }] });
+    await start;
+    assert.ok(stopped);
+    assert.equal(room.localParticipant.published.length, 0);
+    const tracks = [];
+    f.devices.getDisplayMedia = async () => {
+      const video = { kind: 'video', stop() {}, getSettings() { return {}; },
+        addEventListener(_, fn) { this.ended = fn; }, async applyConstraints() {} };
+      tracks.push(video);
+      return { getTracks: () => [video], getVideoTracks: () => [video], getAudioTracks: () => [] };
+    };
+    await f.bridge.requestAndStartShare({ audio: false });
+    await f.bridge.stopShare();
+    await f.bridge.requestAndStartShare({ audio: false });
+    assert.equal(room.localParticipant.published.length, 2);
+    tracks[0].ended();
+    room.emit('LocalTrackUnpublished', { track: tracks[0], source: 'screen_share' });
+    assert.ok(!f.messages.some(m => m.__dxf === 'screen-share-ended'));
+    tracks[1].ended();
+    assert.equal(f.messages.at(-1).__dxf, 'screen-share-ended');
+    await f.bridge.stopShare();
+    const publish = deferred();
+    let unpublished;
+    room.localParticipant.publishTrack = () => publish.promise;
+    room.localParticipant.unpublishTrack = async track => { unpublished = track; };
+    const late = f.bridge.requestAndStartShare({ audio: false });
+    await settle();
+    await f.bridge.stopShare();
+    publish.resolve({ track: tracks[2] });
+    await late;
+    assert.equal(unpublished, tracks[2]);
+    assert.equal(f.messages.filter(m => m.__dxf === 'share-started').length, 2);
+    f.window.__dxfNativeCapture = true;
+    delete f.devices.getDisplayMedia;
+    const before = f.messages.length;
+    await f.bridge.requestAndStartShare({});
+    tracks[1].ended();
+    assert.equal(f.messages.length, before);
+  }
   {
     const f = fixture();
     const failed = f.bridge.connect('wss://test', 'token', null, false, 100);
