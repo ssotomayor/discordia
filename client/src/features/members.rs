@@ -230,7 +230,7 @@ fn GuildMembersPanel() -> Element {
                     }
                     if !offline_members.is_empty() {
                         Section {
-                            label: format!("Offline — {}", offline_members.len()),
+                            label: crate::i18n::text("Offline — {0}", &[offline_members.len().to_string()]),
                             members: offline_members.clone(),
                             on_context,
                             collapsible: true,

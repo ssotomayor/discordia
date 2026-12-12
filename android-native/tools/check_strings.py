@@ -12,11 +12,6 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ROOT / "android-native/app/src/main"
 CATALOG = ROOT / "client/locales/messages.json"
 
-# Shown untranslated by the Dioxus client too; drop an entry once the catalog has its key.
-UNTRANSLATED = {
-    "Offline — {0}": "members.rs formats the offline heading with format!, not text()",
-}
-
 LITERAL = r'"((?:[^"\\]|\\.)*)"'
 CALLS = [
     re.compile(r"\bt\(\s*" + LITERAL),
@@ -61,10 +56,8 @@ def main() -> int:
                 failures.append(f"{where}: {literal!r}: {error}")
                 continue
             found += 1
-            if key not in catalog and key not in UNTRANSLATED:
+            if key not in catalog:
                 failures.append(f"{where}: no catalog key {key!r}")
-    stale = [key for key in UNTRANSLATED if key in catalog]
-    failures += [f"UNTRANSLATED lists {key!r}, which the catalog now has" for key in stale]
     for failure in failures:
         print(failure, file=sys.stderr)
     if found == 0:
