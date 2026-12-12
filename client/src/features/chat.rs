@@ -1135,10 +1135,33 @@ fn typing_label(typers: &[String]) -> Option<String> {
 #[component]
 fn LevelUpRow(message: Message) -> Element {
     let state = use_app_state();
+    let gateway = use_gateway();
+    let settings = use_context::<Signal<crate::settings::ClientSettings>>();
+    let mut show_react = use_signal(|| false);
+    let react_popover = use_hook(|| format!("react-picker-{}", uuid::Uuid::new_v4()));
+    let (channel_id, message_id) = (message.channel_id, message.id);
+    let guild_id = crate::chat_view::guild_of(&state.read(), channel_id);
+    let react = use_callback(move |emoji: String| {
+        gateway.send(ClientMessage::React {
+            channel_id,
+            message_id,
+            emoji,
+        });
+    });
+    let react_picked = use_callback(move |emoji: String| {
+        note_emoji_used(settings, &emoji);
+        show_react.set(false);
+        react.call(emoji);
+    });
     let accent = if crate::chat_view::mentions_me(&state.read(), &message.content) {
         "var(--accent)"
     } else {
         "var(--border)"
+    };
+    let bar_visibility = if show_react() {
+        "dxf-msg-bar dxf-msg-bar-open opacity-100"
+    } else {
+        "dxf-msg-bar opacity-0 group-hover:opacity-100"
     };
     let time = message
         .created_at
@@ -1146,12 +1169,76 @@ fn LevelUpRow(message: Message) -> Element {
         .format("%H:%M")
         .to_string();
     rsx! {
-        div { style: "display: flex; align-items: center; gap: 10px; padding: 8px 12px; margin: 6px 0; border: 1px solid {accent}; border-radius: 10px; background-color: var(--bg2);",
-            span { aria_hidden: "true", "🎉" }
-            div { style: "flex: 1; min-width: 0; font-size: 13px; color: var(--text); overflow-wrap: anywhere;",
-                MessageContent { content: message.content.clone(), channel_id: message.channel_id, message_id: message.id }
+        div { class: "group relative",
+            div { style: "display: flex; align-items: center; gap: 10px; padding: 8px 12px; margin: 6px 0 2px; border: 1px solid {accent}; border-radius: 10px; background-color: var(--bg2);",
+                div { style: "flex: 1; min-width: 0; font-size: 13px; color: var(--text); overflow-wrap: anywhere;",
+                    MessageContent { content: message.content.clone(), channel_id, message_id }
+                }
+                time { style: "font-size: 11px; color: var(--text-dim);", "{time}" }
             }
-            time { style: "font-size: 11px; color: var(--text-dim);", "{time}" }
+            ReactionChips { reactions: message.reactions.clone(), guild_id, on_react: react }
+            div { class: "absolute -top-2 right-3 {bar_visibility} transition-opacity",
+                div { class: "relative",
+                    if show_react() {
+                        div { class: "fixed inset-0 z-20", onclick: move |_| show_react.set(false) }
+                    }
+                    button {
+                        class: "w-7 h-7 rounded-md border border-[var(--border)] bg-[var(--panel-solid)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] text-sm leading-none transition-colors",
+                        title: crate::i18n::text("Add reaction", &[]),
+                        "data-context-action": "react",
+                        onclick: move |_| show_react.set(!show_react()),
+                        "☺"
+                    }
+                    if show_react() {
+                        ReactionPicker { id: react_popover.clone(), channel_id, guild_id, on_pick: react_picked, on_close: move |_| show_react.set(false) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// `pictures` are a DM's custom emoji, which no guild table holds.
+#[component]
+fn ReactionChips(
+    reactions: Vec<crate::protocol::Reaction>,
+    guild_id: Option<Id>,
+    #[props(default)] pictures: Vec<(String, String)>,
+    on_react: Callback<String>,
+) -> Element {
+    let state = use_app_state();
+    if reactions.is_empty() {
+        return rsx! {};
+    }
+    let self_pubkey = state.read().self_user.as_ref().map(|u| u.pubkey.clone());
+    rsx! {
+        div { class: "flex flex-wrap gap-1 mt-1",
+            for r in reactions.into_iter() {
+                {
+                    let mine = self_pubkey.as_deref().map(|pk| r.users.iter().any(|u| u == pk)).unwrap_or(false);
+                    let cls = if mine {
+                        "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                    } else {
+                        "border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:border-[var(--border-strong)]"
+                    };
+                    let emoji = r.emoji.clone();
+                    let count = r.users.len();
+                    let who = reactors(&state.read(), &r.users, self_pubkey.as_deref());
+                    rsx! {
+                        button {
+                            key: "{r.emoji}",
+                            class: "dxf-pop relative flex items-center gap-1 px-1.5 min-h-6 py-0.5 rounded-lg border text-xs leading-none transition-colors {cls}",
+                            "data-tip": "{who}",
+                            "data-tip-side": "top",
+                            "data-tip-wrap": "true",
+                            aria_label: "{r.emoji} {count}: {who}",
+                            onclick: move |_| on_react.call(emoji.clone()),
+                            span { class: "flex items-center", EmojiText { text: r.emoji.clone(), guild_id, reaction: true, extra: pictures.clone() } }
+                            span { class: "text-[10px]", "{count}" }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1620,36 +1707,7 @@ fn PersonRow(message: Message, grouped: bool, on_jump: Option<EventHandler<()>>)
                 if let Some(invite) = voice_invite.clone() {
                     super::voice_invite::VoiceInviteCardRow { invite }
                 }
-                if !message.reactions.is_empty() {
-                    div { class: "flex flex-wrap gap-1 mt-1",
-                        for r in message.reactions.iter().cloned() {
-                            {
-                                let mine = self_pubkey.as_deref().map(|pk| r.users.iter().any(|u| u == pk)).unwrap_or(false);
-                                let cls = if mine {
-                                    "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                                } else {
-                                    "border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:border-[var(--border-strong)]"
-                                };
-                                let emoji = r.emoji.clone();
-                                let count = r.users.len();
-                                let who = reactors(&state.read(), &r.users, self_pubkey.as_deref());
-                                rsx! {
-                                    button {
-                                        key: "{r.emoji}",
-                                        class: "dxf-pop relative flex items-center gap-1 px-1.5 min-h-6 py-0.5 rounded-lg border text-xs leading-none transition-colors {cls}",
-                                        "data-tip": "{who}",
-                                        "data-tip-side": "top",
-                                        "data-tip-wrap": "true",
-                                        aria_label: "{r.emoji} {count}: {who}",
-                                        onclick: move |_| react.call(emoji.clone()),
-                                        span { class: "flex items-center", EmojiText { text: r.emoji.clone(), guild_id, reaction: true, extra: reaction_pictures.clone() } }
-                                        span { class: "text-[10px]", "{count}" }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                ReactionChips { reactions: message.reactions.clone(), guild_id, pictures: reaction_pictures.clone(), on_react: react }
             }
 
             div { class: "absolute -top-2 right-3 {bar_visibility} transition-opacity",

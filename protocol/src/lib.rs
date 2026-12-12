@@ -614,6 +614,16 @@ impl Leveling {
         }
     }
 
+    /// The guild's own number: with ranks, how many are reached, since the UI
+    /// there shows ranks and the only `Lv` on screen is the cross-server one.
+    pub fn level_at(&self, xp: u64) -> u32 {
+        if self.tiers.is_empty() {
+            level_progress(xp).0
+        } else {
+            self.tiers.iter().filter(|t| xp >= t.xp).count() as u32
+        }
+    }
+
     /// One pass, so a name that spells `{level}` stays a name. `{user}` is an
     /// `@` mention, which is what pings the person.
     pub fn level_up_text(&self, username: &str, xp: u64) -> String {
@@ -622,7 +632,7 @@ impl Leveling {
         while let Some(open) = rest.find('{') {
             out.push_str(&rest[..open]);
             rest = &rest[open..];
-            let Some(word) = ["{user}", "{level}", "{rank}"]
+            let Some(word) = ["{user}", "{level}", "{rankEmoji}", "{rank}"]
                 .into_iter()
                 .find(|w| rest.starts_with(w))
             else {
@@ -635,7 +645,12 @@ impl Leveling {
                     out.push('@');
                     out.push_str(username);
                 }
-                "{level}" => out.push_str(&level_progress(xp).0.to_string()),
+                "{level}" => out.push_str(&self.level_at(xp).to_string()),
+                "{rankEmoji}" => {
+                    if let Some(tier) = self.tier_at(xp) {
+                        out.push_str(&tier.emoji);
+                    }
+                }
                 _ => out.push_str(&self.label_at(xp)),
             }
             rest = &rest[word.len()..];
@@ -4679,12 +4694,24 @@ mod leveling_tests {
     #[test]
     fn a_level_up_fills_each_word_once_and_pings_the_person() {
         let l = Leveling {
-            level_up_message: "{user} is {level} ({rank}) {nope} {".into(),
-            tiers: vec![tier(10, "Regular")],
+            level_up_message: "{user} is {level} ({rankEmoji} {rank}) {nope} {".into(),
+            tiers: vec![tier(0, "Recruit"), tier(10, "Regular")],
             ..Default::default()
         };
         let text = l.level_up_text("{level}", 10);
-        assert_eq!(text, "@{level} is 2 (Regular) {nope} {");
+        assert_eq!(
+            text,
+            format!("@{{level}} is 2 ({DEFAULT_TIER_EMOJI} Regular) {{nope}} {{")
+        );
+        let plain = Leveling {
+            level_up_message: "{level}{rankEmoji}".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            plain.level_up_text("bob", 30),
+            "3",
+            "the curve, and no rank to draw"
+        );
         assert!(mentions_name(
             &Leveling::default().level_up_text("bob", 0),
             "bob"

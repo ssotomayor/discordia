@@ -225,8 +225,8 @@ private fun LevelUpSection(
                 placeholder = DEFAULT_LEVEL_UP_MESSAGE,
                 modifier = Modifier.fillMaxWidth(),
             )
-            PageNote(t("{0} mentions the person, {1} is their new level and {2} their rank.", "{user}", "{level}", "{rank}"))
-            if (leveling.tiers.isNotEmpty()) PageNote(t("With ranks, a post goes out only when someone reaches a new rank."))
+            PageNote(t("{0} mentions the person, {1} is their new level, {2} their rank and {3} its emoji.", "{user}", "{level}", "{rank}", "{rankEmoji}"))
+            if (leveling.tiers.isNotEmpty()) PageNote(t("With ranks, a post goes out only when someone reaches a new rank, and the level is that rank's number."))
         }
     }
 }

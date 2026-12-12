@@ -263,7 +263,7 @@ fn LevelUpEditor(draft: Signal<Leveling>, channels: Vec<Channel>) -> Element {
         LevelUpPost::Earned => "earned".to_string(),
         LevelUpPost::Channel(id) => id.to_string(),
     };
-    let words = ["{user}", "{level}", "{rank}"].map(String::from);
+    let words = ["{user}", "{level}", "{rank}", "{rankEmoji}"].map(String::from);
 
     rsx! {
         div { class: "mt-3",
@@ -294,14 +294,14 @@ fn LevelUpEditor(draft: Signal<Leveling>, channels: Vec<Channel>) -> Element {
                     oninput: move |e| draft.write().level_up_message = e.value(),
                 }
                 div { class: HINT,
-                    {crate::i18n::text("{0} mentions the person, {1} is their new level and {2} their rank.", &words)}
+                    {crate::i18n::text("{0} mentions the person, {1} is their new level, {2} their rank and {3} its emoji.", &words)}
                     if post == LevelUpPost::Earned {
                         " "
                         {crate::i18n::text("A minute in voice posts in the first text channel.", &[])}
                     }
                     if !draft.read().tiers.is_empty() {
                         " "
-                        {crate::i18n::text("With ranks, a post goes out only when someone reaches a new rank.", &[])}
+                        {crate::i18n::text("With ranks, a post goes out only when someone reaches a new rank, and the level is that rank's number.", &[])}
                     }
                 }
             }

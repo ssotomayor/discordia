@@ -1003,7 +1003,7 @@ impl AppState {
             event_notice: None,
             level_up: Some(crate::protocol::LevelUpNotice {
                 pubkey: user.pubkey.clone(),
-                level: crate::protocol::level_progress(xp).0,
+                level: rules.level_at(xp),
             }),
             image_metadata: None,
             attachment: None,

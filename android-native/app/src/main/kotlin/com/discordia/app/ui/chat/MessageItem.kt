@@ -373,21 +373,36 @@ private fun ReplyGlyph(swipe: SwipeState, modifier: Modifier) {
 @Composable
 private fun LevelUpRow(row: MessageRow, customEmoji: Set<String>, zone: ZoneId, actions: RowActions) {
     val colors = Ember.colors
+    val haptics = LocalHapticFeedback.current
     val shape = RoundedCornerShape(10.dp)
-    Row(
-        Modifier
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.bg2)
-            .border(1.dp, if (row.mentionsMe) colors.accent else colors.border, shape)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text("🎉", fontSize = 16.sp)
-        Box(Modifier.weight(1f)) { MessageContent(row, customEmoji, null, actions.onLink) }
-        Text(clockTime(row.createdAtMillis, zone), color = colors.textDim, fontFamily = MonoFamily, fontSize = 11.sp)
+    val latest by rememberUpdatedState(row)
+    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .onGloballyPositioned { coordinates = it }
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onLongPress = { at ->
+                            coordinates?.let { coords ->
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                actions.onLongPress(latest, coords.localToRoot(at), coords.boundsInRoot())
+                            }
+                        },
+                    )
+                }
+                .clip(shape)
+                .background(colors.bg2)
+                .border(1.dp, if (row.mentionsMe) colors.accent else colors.border, shape)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(Modifier.weight(1f)) { MessageContent(row, customEmoji, null, actions.onLink) }
+            Text(clockTime(row.createdAtMillis, zone), color = colors.textDim, fontFamily = MonoFamily, fontSize = 11.sp)
+        }
+        if (row.reactions.isNotEmpty()) Reactions(row, customEmoji, actions)
     }
 }
 
