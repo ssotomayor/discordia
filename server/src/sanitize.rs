@@ -89,7 +89,10 @@ pub fn channel(c: &mut Channel) {
     c.name = name_or("channel", &c.name, CHANNEL_NAME, "channel");
     c.topic = line(c.topic.take(), TOPIC);
     c.access = if c.kind.can_be_hidden() {
-        c.access.take().map(access)
+        c.access.take().map(access).map(|mut a| {
+            a.visible &= c.kind == crate::protocol::ChannelKind::Voice;
+            a
+        })
     } else {
         None
     };
@@ -113,7 +116,14 @@ pub fn access(a: crate::protocol::ChannelAccess) -> crate::protocol::ChannelAcce
     users.sort_unstable();
     users.dedup();
     users.truncate(crate::protocol::MAX_ACCESS_USERS);
-    crate::protocol::ChannelAccess { roles, users }
+    // A hidden channel's sight must not move with every point of experience.
+    let min_level = a.min_level.filter(|l| a.visible && *l > 0);
+    crate::protocol::ChannelAccess {
+        roles,
+        users,
+        visible: a.visible,
+        min_level,
+    }
 }
 
 pub fn role(r: &mut Role) {
@@ -343,6 +353,47 @@ mod tests {
         assert!(with(crate::protocol::ChannelKind::Category));
         assert!(with(crate::protocol::ChannelKind::Voice));
         assert!(!with(crate::protocol::ChannelKind::Text));
+    }
+
+    #[test]
+    fn only_a_visible_voice_channel_keeps_a_level_gate() {
+        let gate = |visible| crate::protocol::ChannelAccess {
+            visible,
+            min_level: Some(4),
+            ..Default::default()
+        };
+        assert_eq!(access(gate(true)).min_level, Some(4));
+        assert_eq!(
+            access(gate(false)).min_level,
+            None,
+            "sight would move with experience"
+        );
+        assert_eq!(
+            access(crate::protocol::ChannelAccess {
+                min_level: Some(0),
+                ..gate(true)
+            })
+            .min_level,
+            None
+        );
+        let mut divider = Channel {
+            divider: Default::default(),
+            id: uuid::Uuid::new_v4(),
+            guild_id: uuid::Uuid::new_v4(),
+            name: "staff".into(),
+            kind: crate::protocol::ChannelKind::Divider,
+            topic: None,
+            read_only: false,
+            slowmode_secs: 0,
+            markdown: false,
+            position: 0,
+            access: Some(gate(true)),
+        };
+        channel(&mut divider);
+        assert!(
+            divider.is_hidden(),
+            "nobody joins a divider, so it is hidden or open"
+        );
     }
 
     #[test]

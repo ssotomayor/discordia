@@ -147,6 +147,7 @@ async fn only_manage_events_schedules_and_a_hidden_host_hides_the_event() {
             access: Some(ChannelAccess {
                 roles: Vec::new(),
                 users: vec![owner_key],
+                ..Default::default()
             }),
         })
         .await

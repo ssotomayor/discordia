@@ -176,7 +176,7 @@ impl AppState {
     async fn announce(&self, event: &GuildEvent, run_start_ms: i64) -> Result<(), String> {
         let host = event.channel_id.and_then(|c| self.channel(c));
         // A hidden host would be named to everyone in a text channel.
-        if host.as_ref().is_some_and(|c| c.access.is_some()) {
+        if host.as_ref().is_some_and(|c| c.is_hidden()) {
             return Ok(());
         }
         let notice_channel = host

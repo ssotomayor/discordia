@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.sp
 import com.discordia.app.i18n.t
 import com.discordia.app.model.Channel
 import com.discordia.app.model.ChannelAccess
+import com.discordia.app.model.ChannelKind
+import com.discordia.app.model.Leveling
 import com.discordia.app.model.Member
 import com.discordia.app.model.Role as GuildRole
 import com.discordia.app.theme.Ember
@@ -59,21 +61,36 @@ const val MAX_ACCESS_USERS = 200
 val StringListSaver: Saver<MutableState<List<String>>, Any> =
     listSaver<MutableState<List<String>>, String>(save = { it.value }, restore = { mutableStateOf(it) })
 
+/** Who sees the channel, and who may join it. */
+enum class AccessMode { Everyone, Hidden, Locked }
+
 /**
- * `ChannelAccessDialog` (trap 30): the whole guild, or only the roles and people ticked. Anyone who
- * can manage channels sees it regardless; the server enforces all of it.
+ * `ChannelAccessDialog` (trap 30): the whole guild; only the roles and people ticked; or, for voice,
+ * everyone sees it and only those, or the rank picked, may join. Anyone who can manage channels sees
+ * and joins it regardless; the server enforces all of it.
  */
 @Composable
 fun ChannelAccessDialog(
     channel: Channel,
     roles: List<GuildRole>,
     members: List<Member>,
+    leveling: Leveling,
     canManage: Boolean,
     onSave: (ChannelAccess?) -> Unit,
     onClose: () -> Unit,
 ) {
     val colors = Ember.colors
-    var restricted by rememberSaveable(channel.id) { mutableStateOf(channel.access != null) }
+    var mode by rememberSaveable(channel.id) {
+        mutableStateOf(
+            when {
+                channel.access == null -> AccessMode.Everyone
+                channel.access.visible -> AccessMode.Locked
+                else -> AccessMode.Hidden
+            },
+        )
+    }
+    var minLevel by rememberSaveable(channel.id) { mutableStateOf(channel.access?.minLevel) }
+    val restricted = mode != AccessMode.Everyone
     var picked by rememberSaveable(channel.id, saver = StringListSaver) { mutableStateOf(channel.access?.roles.orEmpty()) }
     var users by rememberSaveable(channel.id, saver = StringListSaver) { mutableStateOf(channel.access?.users.orEmpty()) }
     var filter by rememberSaveable(channel.id) { mutableStateOf("") }
@@ -89,9 +106,15 @@ fun ChannelAccessDialog(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Choice(t("Everyone in the guild"), !restricted) { restricted = false }
-            Choice(t("Only the roles and people below"), restricted) { restricted = true }
-            if (restricted) {
+            Choice(t("Everyone in the guild"), mode == AccessMode.Everyone) { mode = AccessMode.Everyone }
+            Choice(t("Only the roles and people below"), mode == AccessMode.Hidden) { mode = AccessMode.Hidden }
+            if (channel.kind == ChannelKind.Voice) {
+                Choice(
+                    t("Everyone sees it; only the roles, people or rank below can join"),
+                    mode == AccessMode.Locked,
+                ) { mode = AccessMode.Locked }
+            }
+            if (mode == AccessMode.Hidden) {
                 Text(
                     t("Everyone else never sees the channel or who is in it. Anyone who can manage channels always sees it") +
                         if (canManage) t(", you included.") else ".",
@@ -99,6 +122,18 @@ fun ChannelAccessDialog(
                     fontSize = 10.sp,
                     lineHeight = 14.sp,
                 )
+            }
+            if (mode == AccessMode.Locked) {
+                Text(
+                    t("Everyone sees the channel and who is in it. Anyone else who tries to join is told what it asks for. Anyone who can manage channels can always join") +
+                        if (canManage) t(", you included.") else ".",
+                    color = colors.textDim,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                )
+                RankPicker(leveling, minLevel) { minLevel = it }
+            }
+            if (restricted) {
                 Section(t("Roles"))
                 if (roles.isEmpty()) {
                     Text(t("This guild has no roles yet."), color = colors.textDim, fontSize = 12.sp)
@@ -116,7 +151,10 @@ fun ChannelAccessDialog(
             PrimaryButton(
                 t("Save").uppercase(),
                 enabled = true,
-                onClick = { onSave(if (restricted) ChannelAccess(picked, users) else null) },
+                onClick = {
+                    val visible = mode == AccessMode.Locked
+                    onSave(if (restricted) ChannelAccess(picked, users, visible, minLevel.takeIf { visible }) else null)
+                },
                 modifier = Modifier.size(width = 96.dp, height = TouchTarget),
             )
         }
@@ -154,6 +192,30 @@ fun accessCandidates(members: List<Member>, chosen: List<String>, filter: String
         .filter { !it.bot }
         .filter { needle.isEmpty() || it.name.lowercase().contains(needle) || it.pubkey.startsWith(needle) }
         .sortedWith(compareByDescending<Member> { it.pubkey in chosen }.thenBy { it.name.lowercase() })
+}
+
+/** `RankPicker`: a guild with ranks picks one by name; one without asks for a level. */
+@Composable
+private fun RankPicker(leveling: Leveling, minLevel: Int?, onPick: (Int?) -> Unit) {
+    val colors = Ember.colors
+    val ranked = leveling.tiers.isNotEmpty()
+    Section(if (ranked) t("Rank") else t("Level"))
+    if (!leveling.enabled) {
+        Text(t("Leveling is off in this guild, so nobody is earning toward this."), color = colors.textDim, fontSize = 10.sp)
+    }
+    if (ranked) {
+        Choice(t("No rank needed"), minLevel == null) { onPick(null) }
+        leveling.tiers.forEachIndexed { i, tier ->
+            Choice(tier.name, minLevel == i + 1) { onPick(i + 1) }
+        }
+    } else {
+        DxTextField(
+            value = minLevel?.toString().orEmpty(),
+            onValueChange = { typed -> onPick(typed.filter(Char::isDigit).take(6).toIntOrNull()?.takeIf { it > 0 }) },
+            placeholder = t("None"),
+            fontSize = 12f,
+        )
+    }
 }
 
 private fun toggled(list: List<String>, item: String): List<String> = if (item in list) list - item else list + item

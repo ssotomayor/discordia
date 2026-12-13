@@ -321,15 +321,19 @@ private fun DividerRow(channel: Channel, onMenu: ((Channel, Offset) -> Unit)?) {
     ) {
         SectionLabel(channel.name, Modifier.weight(1f, fill = false))
         if (channel.divider == DividerStyle.Centered) Box(Modifier.weight(1f).height(1.dp).background(colors.border))
-        if (channel.access != null) Lock()
+        if (channel.access != null) Lock(channel.isHidden)
     }
 }
 
 @Composable
-fun Lock() {
+fun Lock(hidden: Boolean = true) {
     Icon(
         DxIcons.Lock,
-        contentDescription = t("Hidden from everyone but the roles and people allowed"),
+        contentDescription = if (hidden) {
+            t("Hidden from everyone but the roles and people allowed")
+        } else {
+            t("Everyone sees who is inside; only the roles, people or rank it names can join")
+        },
         tint = Ember.colors.textDim,
         modifier = Modifier.size(14.dp),
     )

@@ -568,6 +568,7 @@ private fun WorkspaceOverlays(
                             channel = channel,
                             roles = roles,
                             members = members,
+                            leveling = owner.leveling,
                             canManage = owner.can.manageChannels,
                             onSave = {
                                 core.setChannelAccess(channel.id, it)

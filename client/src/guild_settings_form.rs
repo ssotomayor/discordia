@@ -327,9 +327,9 @@ pub(crate) fn earning_channels(
     guild_id: Id,
 ) -> (Vec<crate::protocol::Channel>, bool) {
     let here = || s.channels.iter().filter(|c| c.guild_id == guild_id);
-    let any_hidden = here().any(|c| c.access.is_some() && !c.kind.is_divider());
+    let any_hidden = here().any(|c| c.is_hidden() && !c.kind.is_divider());
     let mut v: Vec<crate::protocol::Channel> = here()
-        .filter(|c| !c.kind.is_divider() && c.access.is_none())
+        .filter(|c| !c.kind.is_divider() && !c.is_hidden())
         .cloned()
         .collect();
     v.sort_by(|a, b| {

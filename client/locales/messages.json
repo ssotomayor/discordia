@@ -2670,5 +2670,20 @@
   "{0} mentions the person, {1} is their new level, {2} their rank and {3} its emoji.": ["{0} menciona a la persona, {1} es su nuevo nivel, {2} su rango y {3} el emoji del rango.", "{0} menciona a pessoa, {1} é o novo nível dela, {2} a classificação e {3} o emoji dela.", "{0} 会提及该成员，{1} 是其新等级，{2} 是其等级名称，{3} 是该等级的表情。", "{0} はその人へのメンション、{1} は新しいレベル、{2} はランク、{3} はランクの絵文字です。"],
   "A minute in voice posts in the first text channel.": ["Un minuto en voz se anuncia en el primer canal de texto.", "Um minuto em voz é anunciado no primeiro canal de texto.", "语音中获得的经验会在第一个文字频道公告。", "ボイスで獲得した分は最初のテキストチャンネルでお知らせされます。"],
   "With ranks, a post goes out only when someone reaches a new rank, and the level is that rank's number.": ["Con rangos, solo se anuncia cuando alguien alcanza un rango nuevo, y el nivel es el número de ese rango.", "Com classificações, só é anunciado quando alguém alcança uma nova classificação, e o nível é o número dessa classificação.", "设置了等级名称后，只有成员达到新的等级名称时才会公告，等级即该等级名称的序号。", "ランクがある場合は、新しいランクに達したときだけお知らせし、レベルはそのランクの番号になります。"],
-  "Date": ["Fecha", "Data", "日期", "日付"]
+  "Date": ["Fecha", "Data", "日期", "日付"],
+  "You need the {0} role.": ["Necesitas el rol {0}.", "Você precisa do cargo {0}.", "你需要 {0} 角色。", "{0} ロールが必要です。"],
+  "You need one of these roles: {0}.": ["Necesitas uno de estos roles: {0}.", "Você precisa de um destes cargos: {0}.", "你需要以下角色之一：{0}。", "次のいずれかのロールが必要です: {0}。"],
+  "{0} rank needed.": ["Se necesita el rango {0}.", "É preciso a classificação {0}.", "需要 {0} 等级。", "{0} ランクが必要です。"],
+  "Level {0} needed.": ["Se necesita el nivel {0}.", "É preciso o nível {0}.", "需要等级 {0}。", "レベル {0} が必要です。"],
+  "Only the people this channel names can join it.": ["Solo las personas que nombra este canal pueden unirse.", "Só as pessoas que este canal nomeia podem entrar.", "只有该频道指定的人可以加入。", "このチャンネルが指定した人だけが参加できます。"],
+  "{0} is locked": ["{0} está bloqueado", "{0} está bloqueado", "{0} 已锁定", "{0} はロックされています"],
+  "You can join it now.": ["Ya puedes unirte.", "Você já pode entrar.", "你现在可以加入了。", "今なら参加できます。"],
+  "OK": ["Aceptar", "OK", "确定", "OK"],
+  "Rank": ["Rango", "Classificação", "等级", "ランク"],
+  "No rank needed": ["Sin rango necesario", "Nenhuma classificação necessária", "无需等级", "ランク不要"],
+  "Everyone sees it; only the roles, people or rank below can join": ["Todos lo ven; solo los roles, personas o rango de abajo pueden unirse", "Todos veem; só os cargos, pessoas ou classificação abaixo podem entrar", "所有人可见；只有下方的角色、成员或等级可以加入", "全員に表示。参加できるのは下のロール、メンバー、ランクのみ"],
+  "Everyone sees the channel and who is in it. Anyone else who tries to join is told what it asks for. Anyone who can manage channels can always join": ["Todos ven el canal y quién está dentro. A quien intente unirse sin cumplirlo se le dice qué hace falta. Quien puede gestionar canales siempre puede unirse", "Todos veem o canal e quem está nele. Quem tentar entrar sem cumprir é informado do que falta. Quem pode gerenciar canais sempre pode entrar", "所有人都能看到该频道及其中的人。其他人尝试加入时会被告知所需条件。可管理频道的人始终可以加入", "全員がチャンネルと参加者を見られます。条件を満たさない人が参加しようとすると、必要な条件が表示されます。チャンネルを管理できる人はいつでも参加できます"],
+  "Leveling is off in this guild, so nobody is earning toward this.": ["La progresión está desactivada en esta comunidad, así que nadie avanza hacia esto.", "A progressão está desligada nesta comunidade, então ninguém avança rumo a isso.", "该社区已关闭等级系统，因此没有人在为此积累经验。", "このコミュニティではレベルがオフなので、誰もこれに向けて経験値を得ていません。"],
+  "Everyone sees who is inside; only the roles, people or rank it names can join": ["Todos ven quién está dentro; solo los roles, personas o rango que indica pueden unirse", "Todos veem quem está dentro; só os cargos, pessoas ou classificação indicados podem entrar", "所有人都能看到里面有谁；只有指定的角色、成员或等级可以加入", "中にいる人は全員に見えます。参加できるのは指定されたロール、メンバー、ランクのみ"],
+  "this channel is locked to the roles, people or rank it names": ["este canal está reservado a los roles, personas o rango que indica", "este canal está reservado aos cargos, pessoas ou classificação indicados", "该频道仅限指定的角色、成员或等级加入", "このチャンネルは指定されたロール、メンバー、ランクに限定されています"]
 }

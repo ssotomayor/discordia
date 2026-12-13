@@ -678,6 +678,7 @@ pub fn WorkspaceView(
             crate::features::soundboard::SoundboardPanel {}
             crate::features::voice_menu::VoiceMenuHost {}
             crate::features::channel_access::ChannelAccessHost {}
+            crate::features::channel_access::LockedChannelNotice {}
             GuildDialogHost {}
             crate::features::guilds::RulesPromptDialog {}
 

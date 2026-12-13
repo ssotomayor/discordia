@@ -174,6 +174,7 @@ async fn a_guild_at_every_cap_still_fits_in_its_members_ready() {
         let access = ChannelAccess {
             roles: access_roles.clone(),
             users: access_users.clone(),
+            ..Default::default()
         };
         let _ = f.state.set_channel_access(*c, Some(access), by).await;
     }

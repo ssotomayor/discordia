@@ -59,8 +59,8 @@ pub(crate) fn eligible(state: &AppState, channel: &Channel, peer: &str) -> bool 
     let Some(access) = &channel.access else {
         return true;
     };
-    access.users.iter().any(|pk| pk == peer)
-        || access.roles.iter().any(|role| member.roles.contains(role))
+    let level = state.leveling_of(channel.guild_id).level_at(member.xp);
+    access.admits(peer, &member.roles, level)
         || state
             .guilds
             .iter()
@@ -448,6 +448,55 @@ pub(crate) mod tests {
                 Some("invite-code")
             )
             .is_none()
+        );
+    }
+
+    #[test]
+    fn a_locked_channel_names_what_it_asks_for_and_opens_on_any_of_it() {
+        use crate::state::{EntryNeeds, Rank};
+        let (mut state, mut channel) = fixture();
+        let role = Id::new_v4();
+        state.roles.insert(
+            channel.guild_id,
+            vec![
+                serde_json::from_value(serde_json::json!({
+                    "id": role, "guild_id": channel.guild_id, "name": "VIP", "permissions": []
+                }))
+                .unwrap(),
+            ],
+        );
+        state.guilds[0].leveling.tiers = serde_json::from_value(serde_json::json!([
+            {"xp": 10, "name": "Bronze"}, {"xp": 100, "name": "Gold"}
+        ]))
+        .unwrap();
+        channel.access = Some(ChannelAccess {
+            roles: vec![role],
+            visible: true,
+            min_level: Some(2),
+            ..Default::default()
+        });
+        assert_eq!(
+            state.entry_refusal(&channel),
+            Some(EntryNeeds {
+                roles: vec!["VIP".into()],
+                rank: Some(Rank::Named("Gold".into())),
+            })
+        );
+        assert!(eligible(&state, &channel, "owner"));
+        assert!(!eligible(&state, &channel, "alice"));
+        state.members[1].xp = 100;
+        assert!(
+            eligible(&state, &channel, "alice"),
+            "Gold is enough without the role"
+        );
+        state.members[0].roles.push(role);
+        assert_eq!(state.entry_refusal(&channel), None);
+        state.members[0].roles.clear();
+        state.guilds[0].leveling.tiers.clear();
+        assert_eq!(
+            state.entry_refusal(&channel).and_then(|n| n.rank),
+            Some(Rank::Level(2)),
+            "without ranks the number is a level"
         );
     }
 

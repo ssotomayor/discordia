@@ -152,11 +152,16 @@ pub enum DividerStyle {
     Centered,
 }
 
-/// Role ids and lowercase-hex keys (trap 30).
+/// Role ids and lowercase-hex keys (trap 30). `visible` and `min_level` as
+/// `protocol::ChannelAccess` has them.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ChannelAccess {
     pub roles: Vec<String>,
     pub users: Vec<String>,
+    #[uniffi(default = false)]
+    pub visible: bool,
+    #[uniffi(default = None)]
+    pub min_level: Option<u32>,
 }
 
 /// `muted` counts a muted guild; `own_mute` is the channel's own flag, which its menu toggles.
@@ -1018,6 +1023,8 @@ pub(crate) fn channels(s: &AppState, guild_id: Id) -> Vec<Channel> {
             access: c.access.as_ref().map(|a| ChannelAccess {
                 roles: a.roles.iter().map(Id::to_string).collect(),
                 users: a.users.clone(),
+                visible: a.visible,
+                min_level: a.min_level,
             }),
             unread: s.channel_shows_unread(c.id),
             mentions: s.channel_mention_count(c.id),
@@ -2362,7 +2369,9 @@ mod tests {
             rows[1].access,
             Some(ChannelAccess {
                 roles: vec![],
-                users: vec!["ab".into()]
+                users: vec!["ab".into()],
+                visible: false,
+                min_level: None,
             })
         );
         s.set_guild_muted(guild, false);

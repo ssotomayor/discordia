@@ -104,9 +104,17 @@ enum class ChannelKind {
 /** `protocol::DividerStyle`. */
 enum class DividerStyle { Title, Centered }
 
-/** `protocol::ChannelAccess`: role ids and lowercase-hex keys (trap 30). */
+/**
+ * `protocol::ChannelAccess`: role ids and lowercase-hex keys (trap 30). [visible] shows the channel
+ * and who is in it to everyone, the lists then gating only joining; [minLevel] lets in by rank too.
+ */
 @Immutable
-data class ChannelAccess(val roles: List<String>, val users: List<String>)
+data class ChannelAccess(
+    val roles: List<String>,
+    val users: List<String>,
+    val visible: Boolean = false,
+    val minLevel: Int? = null,
+)
 
 /**
  * `protocol::Channel`, ordered by [position] then [name]. [muted] is `is_muted`, which counts a
@@ -128,7 +136,10 @@ data class Channel(
     val mentions: Int = 0,
     val muted: Boolean = false,
     val ownMute: Boolean = false,
-)
+) {
+    /** `Channel::is_hidden`. */
+    val isHidden: Boolean get() = access?.visible == false
+}
 
 /** `channels.rs` `send_reorder`'s payload: only the rows whose slot changes. */
 @Immutable
