@@ -164,6 +164,7 @@ async fn hide(owner: &mut Bot, voice: Id, role: Id) {
             access: Some(ChannelAccess {
                 roles: vec![role],
                 users: vec![],
+                ..Default::default()
             }),
         })
         .await
@@ -234,6 +235,7 @@ async fn a_hidden_channel_is_only_sent_to_those_allowed_and_follows_their_roles(
             access: Some(ChannelAccess {
                 roles: vec![staff],
                 users: vec![],
+                ..Default::default()
             }),
         })
         .await
@@ -329,6 +331,7 @@ async fn a_person_can_be_let_in_by_key_and_it_holds_across_a_fresh_connect() {
             access: Some(ChannelAccess {
                 roles: vec![],
                 users: vec![friend_id.pubkey().to_string()],
+                ..Default::default()
             }),
         })
         .await
@@ -418,6 +421,7 @@ async fn a_hidden_divider_goes_only_to_those_allowed() {
             access: Some(ChannelAccess {
                 roles: vec![staff],
                 users: vec![],
+                ..Default::default()
             }),
         })
         .await
@@ -644,5 +648,88 @@ async fn a_moderator_who_cannot_see_the_room_cannot_disconnect_or_find_who_is_in
         "they are still in the call"
     );
     drop(idle);
+    handle.abort();
+}
+
+#[tokio::test]
+async fn a_locked_channel_shows_who_is_inside_and_lets_in_by_role_or_rank() {
+    let (url, handle) = spawn_gateway().await;
+    let (mut owner, _) = connect_user(&url, &BotIdentity::generate(), "Owner").await;
+    let (guild_id, voice, staff) = setup(&mut owner).await;
+    let staffer_id = BotIdentity::generate();
+    let staffer_key = staffer_id.pubkey().to_string();
+    let (mut staffer, _) = connect_user(&url, &staffer_id, "Staffer").await;
+    join_guild(&mut staffer, guild_id).await;
+    let guest_id = BotIdentity::generate();
+    let guest_key = guest_id.pubkey().to_string();
+    let (mut guest, _) = connect_user(&url, &guest_id, "Guest").await;
+    join_guild(&mut guest, guild_id).await;
+    set_role(&mut owner, guild_id, staff, &staffer_key, true).await;
+
+    owner
+        .send(&ClientMessage::SetChannelAccess {
+            channel_id: voice,
+            access: Some(ChannelAccess {
+                roles: vec![staff],
+                users: vec![],
+                visible: true,
+                min_level: Some(3),
+            }),
+        })
+        .await
+        .unwrap();
+    let shown = loop {
+        match next_timeout(&mut guest).await {
+            ServerMessage::ChannelUpdate(ch) if ch.id == voice => break ch,
+            ServerMessage::ChannelDelete { channel_id, .. } if channel_id == voice => {
+                panic!("a locked channel stays in sight")
+            }
+            _ => {}
+        }
+    };
+    assert!(!shown.is_hidden() && shown.access.is_some_and(|a| a.min_level == Some(3)));
+
+    join_voice(&mut staffer, voice).await;
+    assert_eq!(
+        next_state_of(&mut guest, &staffer_key).await.channel_id,
+        Some(voice),
+        "who is inside is everyone's to see"
+    );
+
+    join_voice(&mut guest, voice).await;
+    assert!(next_error(&mut guest).await.contains("locked"));
+
+    owner
+        .send(&ClientMessage::AdjustXp {
+            guild_id,
+            user_pubkey: guest_key.clone(),
+            change: discordia_server::protocol::XpChange::Set(30),
+        })
+        .await
+        .unwrap();
+    // Level 3 starts at 30.
+    loop {
+        if let ServerMessage::MemberUpdate(m) = next_timeout(&mut guest).await
+            && m.user.pubkey == guest_key
+            && m.xp == 30
+        {
+            break;
+        }
+    }
+    join_voice(&mut guest, voice).await;
+    assert_eq!(
+        next_state_of(&mut guest, &guest_key).await.channel_id,
+        Some(voice),
+        "reaching the level opens the door"
+    );
+
+    set_role(&mut owner, guild_id, staff, &staffer_key, false).await;
+    assert!(
+        voice_states_so_far(&mut staffer)
+            .await
+            .iter()
+            .all(|vs| vs.user_pubkey != staffer_key || vs.channel_id == Some(voice)),
+        "the door is checked on the way in, not again inside"
+    );
     handle.abort();
 }

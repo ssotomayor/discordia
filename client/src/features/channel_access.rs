@@ -3,7 +3,9 @@
 
 use dioxus::prelude::*;
 
-use crate::protocol::{Channel, ChannelAccess, ClientMessage, MAX_ACCESS_USERS, Permission};
+use crate::protocol::{
+    Channel, ChannelAccess, ChannelKind, ClientMessage, Leveling, MAX_ACCESS_USERS, Permission,
+};
 use crate::state::{use_app_state, use_gateway};
 
 #[component]
@@ -21,6 +23,64 @@ pub fn ChannelAccessHost() -> Element {
     }
 }
 
+/// Why a locked voice channel kept us out. Read when shown, so a role or
+/// rank gained meanwhile changes it.
+#[component]
+pub fn LockedChannelNotice() -> Element {
+    let mut state = use_app_state();
+    let shown = {
+        let s = state.read();
+        s.locked_channel
+            .and_then(|cid| s.channels.iter().find(|c| c.id == cid))
+            .map(|c| (c.name.clone(), s.entry_refusal(c)))
+    };
+    let Some((name, needs)) = shown else {
+        return rsx! {};
+    };
+    let close = move |_| state.write().locked_channel = None;
+    let lines = needs.map(|n| n.lines()).unwrap_or_default();
+    rsx! {
+        div {
+            class: "dxf-backdrop-in fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-6",
+            onclick: close,
+            div {
+                class: "dxf-modal-in w-[360px] max-w-full flex flex-col bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl overflow-hidden",
+                role: "alertdialog",
+                onclick: move |e: MouseEvent| e.stop_propagation(),
+                div { class: "px-4 py-3 border-b border-[var(--border)] flex items-center gap-2",
+                    span { "🔒" }
+                    h3 { class: "text-sm font-medium text-[var(--accent)] flex-1 truncate",
+                        {crate::i18n::text("{0} is locked", &[name])}
+                    }
+                }
+                div { class: "p-4 space-y-2 text-sm text-[var(--text)]",
+                    if lines.is_empty() {
+                        div { {crate::i18n::text("You can join it now.", &[])} }
+                    }
+                    for (i, line) in lines.into_iter().enumerate() {
+                        div { key: "{i}", class: "space-y-2",
+                            if i > 0 {
+                                div { class: "text-[10px] uppercase tracking-wider text-[var(--text-dim)]",
+                                    {crate::i18n::text("or", &[])}
+                                }
+                            }
+                            div { "{line}" }
+                        }
+                    }
+                }
+                div { class: "px-3 py-2.5 border-t border-[var(--border)] flex justify-end",
+                    button {
+                        class: "dxf-cta",
+                        autofocus: true,
+                        onclick: close,
+                        {crate::i18n::text("OK", &[])}
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[component]
 fn ChannelAccessDialog(channel: Channel) -> Element {
     let mut state = use_app_state();
@@ -28,10 +88,18 @@ fn ChannelAccessDialog(channel: Channel) -> Element {
     let guild_id = channel.guild_id;
     let channel_id = channel.id;
 
-    let mut restricted = use_signal(|| channel.access.is_some());
+    let voice = channel.kind == ChannelKind::Voice;
+    let mut mode = use_signal(|| match &channel.access {
+        None => Mode::Everyone,
+        Some(a) if a.visible => Mode::Locked,
+        Some(_) => Mode::Hidden,
+    });
     let mut roles = use_signal(|| channel.access.clone().unwrap_or_default().roles);
     let mut users = use_signal(|| channel.access.clone().unwrap_or_default().users);
+    let min_level = use_signal(|| channel.access.as_ref().and_then(|a| a.min_level));
     let mut filter = use_signal(String::new);
+    let leveling = state.read().leveling_of(guild_id);
+    let restricted = mode() != Mode::Everyone;
 
     let guild_roles = state.read().roles_of(guild_id).to_vec();
     let managers_note = state.read().can(guild_id, Permission::ManageChannels);
@@ -63,9 +131,12 @@ fn ChannelAccessDialog(channel: Channel) -> Element {
     let save = {
         let gateway = gateway.clone();
         move |_| {
-            let access = restricted().then(|| ChannelAccess {
+            let visible = mode() == Mode::Locked;
+            let access = (mode() != Mode::Everyone).then(|| ChannelAccess {
                 roles: roles(),
                 users: users(),
+                visible,
+                min_level: min_level().filter(|_| visible),
             });
             gateway.send(ClientMessage::SetChannelAccess { channel_id, access });
             state.write().channel_access_open = None;
@@ -91,24 +162,43 @@ fn ChannelAccessDialog(channel: Channel) -> Element {
                     label { class: "flex items-center gap-2 text-xs text-[var(--text)] cursor-pointer select-none",
                         input {
                             r#type: "radio",
-                            checked: !restricted(),
-                            onchange: move |_| restricted.set(false),
+                            checked: mode() == Mode::Everyone,
+                            onchange: move |_| mode.set(Mode::Everyone),
                         }
                         {crate::i18n::text("Everyone in the guild", &[])}
                     }
                     label { class: "flex items-center gap-2 text-xs text-[var(--text)] cursor-pointer select-none",
                         input {
                             r#type: "radio",
-                            checked: restricted(),
-                            onchange: move |_| restricted.set(true),
+                            checked: mode() == Mode::Hidden,
+                            onchange: move |_| mode.set(Mode::Hidden),
                         }
                         {crate::i18n::text("Only the roles and people below", &[])}
                     }
-                    if restricted() {
+                    if voice {
+                        label { class: "flex items-center gap-2 text-xs text-[var(--text)] cursor-pointer select-none",
+                            input {
+                                r#type: "radio",
+                                checked: mode() == Mode::Locked,
+                                onchange: move |_| mode.set(Mode::Locked),
+                            }
+                            {crate::i18n::text("Everyone sees it; only the roles, people or rank below can join", &[])}
+                        }
+                    }
+                    if mode() == Mode::Hidden {
                         div { class: "text-[10px] text-[var(--text-dim)]",
                             {crate::i18n::text("Everyone else never sees the channel or who is in it. Anyone who can manage channels always sees it", &[])}
                             if managers_note { {crate::i18n::text(", you included.", &[])} } else { "." }
                         }
+                    }
+                    if mode() == Mode::Locked {
+                        div { class: "text-[10px] text-[var(--text-dim)]",
+                            {crate::i18n::text("Everyone sees the channel and who is in it. Anyone else who tries to join is told what it asks for. Anyone who can manage channels can always join", &[])}
+                            if managers_note { {crate::i18n::text(", you included.", &[])} } else { "." }
+                        }
+                        RankPicker { leveling: leveling.clone(), min_level }
+                    }
+                    if restricted {
                         div {
                             div { class: "text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1", {crate::i18n::text("Roles", &[])} }
                             if guild_roles.is_empty() {
@@ -185,6 +275,60 @@ fn ChannelAccessDialog(channel: Channel) -> Element {
                         onclick: save,
                         {crate::i18n::text("Save", &[])}
                     }
+                }
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Everyone,
+    Hidden,
+    Locked,
+}
+
+/// A guild with ranks picks one by name; one without asks for a level.
+#[component]
+fn RankPicker(leveling: Leveling, min_level: Signal<Option<u32>>) -> Element {
+    let ranked = !leveling.tiers.is_empty();
+    let current = min_level().map(|l| l.to_string()).unwrap_or_default();
+    let pick = move |e: FormEvent| {
+        min_level.set(e.value().trim().parse::<u32>().ok().filter(|l| *l > 0));
+    };
+    rsx! {
+        div {
+            div { class: "text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1",
+                if ranked { {crate::i18n::text("Rank", &[])} } else { {crate::i18n::text("Level", &[])} }
+            }
+            if !leveling.enabled {
+                div { class: "text-[10px] text-[var(--text-dim)] mb-1",
+                    {crate::i18n::text("Leveling is off in this guild, so nobody is earning toward this.", &[])}
+                }
+            }
+            if ranked {
+                select {
+                    class: "w-full bg-[var(--panel-solid)] border border-[var(--border)] rounded px-2 py-1 text-xs text-[var(--text)] outline-none",
+                    value: "{current}",
+                    onchange: pick,
+                    option { value: "", selected: current.is_empty(), {crate::i18n::text("No rank needed", &[])} }
+                    for (i, tier) in leveling.tiers.iter().enumerate() {
+                        option {
+                            key: "{i}",
+                            value: "{i + 1}",
+                            selected: current == (i + 1).to_string(),
+                            "{tier.name}"
+                        }
+                    }
+                }
+            } else {
+                input {
+                    class: "w-24 bg-transparent border border-[var(--border)] focus:border-[var(--accent)] rounded px-2 py-1 text-xs text-[var(--text)] outline-none",
+                    r#type: "number",
+                    min: "1",
+                    placeholder: crate::i18n::text("None", &[]),
+                    value: "{current}",
+                    oninput: pick,
                 }
             }
         }

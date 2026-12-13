@@ -110,14 +110,15 @@ fun channel(c: FfiChannel) = Channel(
         FfiDividerStyle.TITLE -> DividerStyle.Title
         FfiDividerStyle.CENTERED -> DividerStyle.Centered
     },
-    access = c.access?.let { ChannelAccess(it.roles, it.users) },
+    access = c.access?.let { ChannelAccess(it.roles, it.users, it.visible, it.minLevel?.toInt()) },
     unread = c.unread,
     mentions = c.mentions.toInt(),
     muted = c.muted,
     ownMute = c.ownMute,
 )
 
-fun ffiAccess(access: ChannelAccess) = FfiChannelAccess(access.roles, access.users)
+fun ffiAccess(access: ChannelAccess) =
+    FfiChannelAccess(access.roles, access.users, access.visible, access.minLevel?.coerceAtLeast(1)?.toUInt())
 
 fun ffiPosition(p: ChannelPosition) = FfiChannelPosition(p.channelId, p.position.coerceAtLeast(0).toUInt())
 

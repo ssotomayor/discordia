@@ -343,14 +343,38 @@ pub struct Channel {
     pub markdown: bool,
 }
 
-/// An allowlist: these roles and these people see and may join the channel,
-/// besides whoever can manage channels. Everyone else is never sent it.
+/// An allowlist: these roles and these people may join the channel, besides
+/// whoever can manage channels. Hidden, everyone else is never sent it.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ChannelAccess {
     #[serde(default)]
     pub roles: Vec<Id>,
     #[serde(default)]
     pub users: Vec<String>,
+    /// Voice only: everyone sees the channel and who is in it; the list gates
+    /// joining alone.
+    #[serde(default)]
+    pub visible: bool,
+    /// With `visible`: reaching this `Leveling::level_at` also lets one in.
+    /// Never on a hidden channel, whose sight would then move with every point.
+    #[serde(default)]
+    pub min_level: Option<u32>,
+}
+
+impl ChannelAccess {
+    /// Whoever manages channels is let in as well; that is the caller's to add.
+    pub fn admits(&self, pubkey: &str, roles: &[Id], level: u32) -> bool {
+        self.users.iter().any(|u| u == pubkey)
+            || self.roles.iter().any(|r| roles.contains(r))
+            || (self.visible && self.min_level.is_some_and(|m| level >= m))
+    }
+}
+
+impl Channel {
+    /// Kept from those it does not admit, occupants included (trap 30).
+    pub fn is_hidden(&self) -> bool {
+        self.access.as_ref().is_some_and(|a| !a.visible)
+    }
 }
 
 pub const MAX_ACCESS_ROLES: usize = 50;

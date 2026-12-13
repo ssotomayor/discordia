@@ -936,7 +936,7 @@ impl AppState {
         // Before the guild's own list, which cannot opt a hidden channel back in:
         // an award goes to the whole guild, so it would tell who is inside (trap 30).
         if let Some(cid) = channel_id
-            && (self.channel(cid).is_some_and(|c| c.access.is_some()) || !rules.channel_earns(cid))
+            && (self.channel(cid).is_some_and(|c| c.is_hidden()) || !rules.channel_earns(cid))
         {
             return None;
         }
@@ -4280,9 +4280,14 @@ impl AppState {
             .collect()
     }
 
-    /// Who is sent a channel and may join it (trap 30). Whoever manages
-    /// channels always can: someone has to be able to open it back up.
+    /// Who is sent a channel and who is in it (trap 30).
     pub fn can_see_channel(&self, pubkey: &str, channel: &Channel) -> bool {
+        !channel.is_hidden() || self.can_enter_channel(pubkey, channel)
+    }
+
+    /// Who may join it. Whoever manages channels always can: someone has to
+    /// be able to open it back up. Checked at the door only, like a role's grant.
+    pub fn can_enter_channel(&self, pubkey: &str, channel: &Channel) -> bool {
         let Some(access) = &channel.access else {
             return true;
         };
@@ -4300,7 +4305,13 @@ impl AppState {
             .get(&channel.guild_id)
             .and_then(|m| m.get(pubkey).map(|m| m.roles.clone()))
             .unwrap_or_default();
-        access.roles.iter().any(|r| held.contains(r))
+        let level = if access.min_level.is_some() {
+            self.leveling_of(channel.guild_id)
+                .level_at(self.xp_of(channel.guild_id, pubkey))
+        } else {
+            0
+        };
+        access.admits(pubkey, &held, level)
     }
 
     /// What one person is shown of someone's voice state: inside a channel

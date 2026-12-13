@@ -63,9 +63,9 @@ impl AppState {
     ) -> Result<crate::protocol::Channel, String> {
         let channel = self.channel(channel_id).ok_or("no such channel")?;
         if !self.is_guild_member(channel.guild_id, pubkey)
-            || !self.can_see_channel(pubkey, &channel)
+            || !self.can_enter_channel(pubkey, &channel)
         {
-            return Err("you can't see that channel".into());
+            return Err("you can't use that channel".into());
         }
         Ok(channel)
     }

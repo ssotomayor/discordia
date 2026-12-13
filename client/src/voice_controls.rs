@@ -4,20 +4,38 @@ use std::time::{Duration, Instant};
 
 use crate::protocol::{ClientMessage, GuildSound, Id};
 use crate::settings::ClientSettings;
-use crate::state::{AppState, GatewayTx, MuteChange, VoicePhase};
+use crate::state::{AppState, EntryNeeds, GatewayTx, MuteChange, VoicePhase};
 use crate::store::{Store, prelude::*};
 use crate::voice_cmd::{VoiceCmd, VoiceTx};
 
 /// Under the gateway's limit of ten notices per ten seconds.
 pub(crate) const PLAY_COOLDOWN: Duration = Duration::from_millis(1000);
 
-pub(crate) fn join(mut state: Store<AppState>, gateway: &GatewayTx, channel: Id) {
+/// `Err` carries what a locked channel asks for, also left in `locked_channel`
+/// for the desktop's notice.
+pub(crate) fn join(
+    mut state: Store<AppState>,
+    gateway: &GatewayTx,
+    channel: Id,
+) -> Result<(), EntryNeeds> {
     if state.peek().dm_call.is_some() {
         state.write().error_toast = Some("End your DM call before joining a voice channel.".into());
-        return;
+        return Ok(());
+    }
+    let refused = {
+        let s = state.peek();
+        s.channels
+            .iter()
+            .find(|c| c.id == channel)
+            .and_then(|c| s.entry_refusal(c))
+    };
+    if let Some(needs) = refused {
+        state.write().locked_channel = Some(channel);
+        return Err(needs);
     }
     tracing::debug!(channel_id = %channel, "join voice clicked");
     gateway.send(state.read().voice.join_message(channel));
+    Ok(())
 }
 
 pub(crate) fn leave(gateway: &GatewayTx, voice: &VoiceTx) {

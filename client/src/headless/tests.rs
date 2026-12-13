@@ -464,7 +464,7 @@ fn a_session_joins_voice_through_its_own_voice_service_and_leaves_no_task_behind
         )
         .await;
 
-        crate::voice_controls::join(account.state(), session.gateway(), channel);
+        crate::voice_controls::join(account.state(), session.gateway(), channel).expect("admitted");
         until(
             account.state(),
             "the server to put us in the channel",

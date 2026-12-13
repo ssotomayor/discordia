@@ -311,6 +311,8 @@ impl Core {
                 Ok::<_, CoreError>(crate::protocol::ChannelAccess {
                     roles: a.roles.iter().map(|r| id(r)).collect::<Answer<_>>()?,
                     users: a.users,
+                    visible: a.visible,
+                    min_level: a.min_level,
                 })
             })
             .transpose()?;

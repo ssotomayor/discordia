@@ -20,6 +20,44 @@ pub use crate::state_hooks::{
 pub use crate::syscamera::CameraDevice;
 pub use crate::voice_session::{CallState, MuteChange, VoiceEvent, VoicePhase, VoiceSession};
 
+/// What a locked channel asks for: any one of these lets a person in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntryNeeds {
+    pub roles: Vec<String>,
+    pub rank: Option<Rank>,
+}
+
+impl EntryNeeds {
+    /// One sentence per way in, any of which is enough.
+    pub fn lines(&self) -> Vec<String> {
+        let t = crate::i18n::text;
+        let mut lines = Vec::new();
+        match self.roles.as_slice() {
+            [] => {}
+            [one] => lines.push(t("You need the {0} role.", std::slice::from_ref(one))),
+            many => lines.push(t("You need one of these roles: {0}.", &[many.join(", ")])),
+        }
+        match &self.rank {
+            Some(Rank::Named(name)) => {
+                lines.push(t("{0} rank needed.", std::slice::from_ref(name)))
+            }
+            Some(Rank::Level(level)) => lines.push(t("Level {0} needed.", &[level.to_string()])),
+            None => {}
+        }
+        if lines.is_empty() {
+            lines.push(t("Only the people this channel names can join it.", &[]));
+        }
+        lines
+    }
+}
+
+/// A guild with ranks names its levels; one without counts them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Rank {
+    Named(String),
+    Level(u32),
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionParams {
     pub mode: SessionMode,
@@ -436,6 +474,8 @@ pub struct AppState {
     pub topology_open: bool,
     /// The voice channel whose access dialog is open.
     pub channel_access_open: Option<Id>,
+    /// A locked voice channel we were just kept out of, for its notice.
+    pub locked_channel: Option<Id>,
     pub typing: HashMap<Id, HashMap<String, (String, std::time::Instant)>>,
     pub notify_tick: u64,
     /// Its own counter, so a DM can have its own sound. A channel message and
@@ -679,6 +719,7 @@ impl AppState {
             agents_open: false,
             topology_open: false,
             channel_access_open: None,
+            locked_channel: None,
             typing: HashMap::new(),
             notify_tick: 0,
             dm_notify_tick: 0,
@@ -978,6 +1019,7 @@ impl AppState {
             server_settings_open,
             topology_open,
             channel_access_open,
+            locked_channel,
             typing,
             sfu_tunnel_url,
             gateway_route,
@@ -1183,6 +1225,7 @@ impl AppState {
         *server_settings_open = false;
         *topology_open = false;
         *channel_access_open = None;
+        *locked_channel = None;
         typing.clear();
         *sfu_tunnel_url = None;
         *gateway_route = None;
@@ -1315,6 +1358,42 @@ impl AppState {
                 .find(|r| r.id == *rid)
                 .is_some_and(|r| r.permissions.contains(&perm))
         })
+    }
+
+    /// What a channel asks of us that we lack, or `None` when we may join.
+    /// Advisory: the server decides (`can_enter_channel`).
+    pub fn entry_refusal(&self, channel: &Channel) -> Option<EntryNeeds> {
+        let access = channel.access.as_ref()?;
+        if self.can(channel.guild_id, Permission::ManageChannels) {
+            return None;
+        }
+        let me = self.self_user.as_ref()?;
+        let (roles, xp) = self
+            .members
+            .iter()
+            .find(|m| m.guild_id == channel.guild_id && m.user.pubkey == me.pubkey)
+            .map(|m| (m.roles.clone(), m.xp))
+            .unwrap_or_default();
+        let leveling = self.leveling_of(channel.guild_id);
+        if access.admits(&me.pubkey, &roles, leveling.level_at(xp)) {
+            return None;
+        }
+        let roles = self
+            .roles_of(channel.guild_id)
+            .iter()
+            .filter(|r| access.roles.contains(&r.id))
+            .map(|r| r.name.clone())
+            .collect();
+        let rank = access.min_level.filter(|_| access.visible).map(|level| {
+            let tier = (level as usize)
+                .checked_sub(1)
+                .and_then(|i| leveling.tiers.get(i));
+            match tier {
+                Some(tier) => Rank::Named(tier.name.clone()),
+                None => Rank::Level(level),
+            }
+        });
+        Some(EntryNeeds { roles, rank })
     }
 
     pub(crate) fn emoji_address(&self, guild_id: Id, shortcode: &str) -> Option<&str> {
@@ -2900,6 +2979,7 @@ mod tests {
                 server_settings_open = true => |v| !*v;
                 topology_open = true => |v| !*v;
                 channel_access_open = Some(channel) => |v| v.is_none();
+                locked_channel = Some(channel) => |v| v.is_none();
                 typing = HashMap::from([(channel, HashMap::new())]) => |v| v.is_empty();
                 sfu_tunnel_url = Some("ws://127.0.0.1:1/sfu".into()) => |v| v.is_none();
                 gateway_route = Some("direct".into()) => |v| v.is_none();

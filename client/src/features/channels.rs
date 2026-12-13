@@ -450,7 +450,9 @@ pub fn ChannelsColumn() -> Element {
                                             connected: in_this,
                                             occupants: occupants,
                                             self_pubkey: self_user.as_ref().map(|u| u.pubkey.clone()),
-                                            on_join: move |_| crate::voice_controls::join(state, &g_join, cid),
+                                            on_join: move |_| {
+                                                let _ = crate::voice_controls::join(state, &g_join, cid);
+                                            },
                                         }
                                     }
                                 }
@@ -1055,11 +1057,17 @@ fn VoiceChannelRow(
                         }
                     }
                 }
-                if channel.access.is_some() {
+                if channel.is_hidden() {
                     span {
                         class: "text-[10px] text-[var(--text-dim)]",
                         title: crate::i18n::text("Hidden from everyone but the roles and people allowed", &[]),
                         "🔒"
+                    }
+                } else if channel.access.is_some() {
+                    span {
+                        class: "text-[10px] text-[var(--text-dim)]",
+                        title: crate::i18n::text("Everyone sees who is inside; only the roles, people or rank it names can join", &[]),
+                        "🔐"
                     }
                 }
             }

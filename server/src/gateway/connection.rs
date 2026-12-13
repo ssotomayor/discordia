@@ -1303,7 +1303,11 @@ pub(crate) async fn handle_connection_with_route<S>(
                             Ok(channel) => {
                                 let detail = match &channel.access {
                                     None => "everyone".to_string(),
-                                    Some(a) => format!("{} roles, {} people", a.roles.len(), a.users.len()),
+                                    Some(a) => {
+                                        let shown = if a.visible { "locked" } else { "hidden" };
+                                        let level = a.min_level.map(|l| format!(", level {l}")).unwrap_or_default();
+                                        format!("{shown}: {} roles, {} people{level}", a.roles.len(), a.users.len())
+                                    }
                                 };
                                 ctx.state.audit(guild_id, &u.pubkey, "channel_access", &channel.name, &detail).await;
                                 apply_sight_change(&ctx, guild_id, &sight_before, Some(channel_id));
@@ -2044,6 +2048,16 @@ pub(crate) async fn handle_connection_with_route<S>(
                         {
                             let _ = send(&mut ws_tx, &ServerMessage::Error {
                                 message: "not a voice channel".into(),
+                            }).await;
+                            continue;
+                        }
+                        if !ctx
+                            .state
+                            .channel(channel_id)
+                            .is_some_and(|c| ctx.state.can_enter_channel(&u.pubkey, &c))
+                        {
+                            let _ = send(&mut ws_tx, &ServerMessage::Error {
+                                message: "this channel is locked to the roles, people or rank it names".into(),
                             }).await;
                             continue;
                         }
@@ -3692,7 +3706,8 @@ fn send_voice_state(
     // None: not in a call. Some(None): a channel since deleted, which hides nothing.
     let room = |c: Option<Id>| c.map(|c| state.channel(c));
     let (now, before) = (room(vs.channel_id), room(from));
-    let hidden = |r: &Option<Option<crate::protocol::Channel>>| matches!(r, Some(Some(c)) if c.access.is_some());
+    let hidden =
+        |r: &Option<Option<crate::protocol::Channel>>| matches!(r, Some(Some(c)) if c.is_hidden());
     if !hidden(&now) && !hidden(&before) {
         deliver_voice_state(state, targets, vs);
         return;

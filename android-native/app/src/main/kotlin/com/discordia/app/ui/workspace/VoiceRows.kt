@@ -99,7 +99,7 @@ fun VoiceChannelRow(
                         Text(it, color = colors.textDim, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                if (channel.access != null) Lock()
+                if (channel.access != null) Lock(channel.isHidden)
             }
             if (connected && canInvite) {
                 SmallIconButton(DxIcons.UserPlus, t("Invite to voice by DM"), colors.textDim) { onInvite(channel.id) }

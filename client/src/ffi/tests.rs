@@ -1181,6 +1181,8 @@ fn an_operator_runs_channels_and_members_through_the_exported_core() {
         Some(ChannelAccess {
             roles: vec![],
             users: vec![ola.pubkey.clone()],
+            visible: false,
+            min_level: None,
         }),
     ));
     channel_until(&front, &gid, "the access marker", |list| {
@@ -1296,7 +1298,8 @@ fn an_operator_runs_channels_and_members_through_the_exported_core() {
         move |side| async move {
             let held = side.borrow();
             let session = held.session.as_ref().unwrap();
-            crate::voice_controls::join(Peer::state(&side), session.gateway(), secret);
+            crate::voice_controls::join(Peer::state(&side), session.gateway(), secret)
+                .expect("admitted");
         }
     });
     member_until(&front, &gid, "Pat in a call", |list| {

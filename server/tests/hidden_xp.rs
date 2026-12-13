@@ -44,6 +44,7 @@ async fn a_hidden_room_earns_no_experience_even_when_the_guild_lists_it() {
             Some(ChannelAccess {
                 roles: vec![],
                 users: vec![insider.pubkey.clone()],
+                ..Default::default()
             }),
             by,
         )

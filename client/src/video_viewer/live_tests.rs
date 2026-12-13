@@ -145,7 +145,7 @@ async fn member(name: &str, relay: &str, server_url: &str) -> (Member, Id) {
             .flatten()
     })
     .await;
-    crate::voice_controls::join(state, session.gateway(), channel);
+    crate::voice_controls::join(state, session.gateway(), channel).expect("admitted");
     until(state, "the server to put us in the channel", |s| {
         (s.server_voice_channel() == Some(channel)).then_some(())
     })

@@ -801,9 +801,12 @@ impl Core {
     pub async fn join_voice(&self, channel_id: String) -> Answer<()> {
         let channel = id(&channel_id)?;
         self.run(move |inner| async move {
-            let (state, gateway) = (inner.state()?, inner.gateway()?);
-            crate::voice_controls::join(state, &gateway, channel);
-            Ok(())
+            let (mut state, gateway) = (inner.state()?, inner.gateway()?);
+            // The front end shows the refusal itself; nothing here reads the notice.
+            crate::voice_controls::join(state, &gateway, channel).map_err(|needs| {
+                state.write().locked_channel = None;
+                CoreError::from(needs.lines().join("\n"))
+            })
         })
         .await
     }
