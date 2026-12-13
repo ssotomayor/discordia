@@ -27,10 +27,10 @@ fn awake() -> Duration {
 pub(super) type Clock = fn() -> Duration;
 
 /// The app returning to the foreground. Only Android reports it.
-pub(super) struct Resumes(Option<tokio::sync::watch::Receiver<u64>>);
+pub(crate) struct Resumes(Option<tokio::sync::watch::Receiver<u64>>);
 
 impl Resumes {
-    pub(super) fn subscribe() -> Self {
+    pub(crate) fn subscribe() -> Self {
         #[cfg(target_os = "android")]
         {
             Self(Some(crate::android::resumes()))
@@ -46,7 +46,7 @@ impl Resumes {
         Self(Some(receiver))
     }
 
-    pub(super) async fn next(&mut self) {
+    pub(crate) async fn next(&mut self) {
         if let Some(receiver) = &mut self.0
             && receiver.changed().await.is_ok()
         {

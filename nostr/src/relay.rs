@@ -122,6 +122,35 @@ struct Standing {
     /// Seconds before the newest event a relay delivered that a reconnect asks
     /// from; `None` replays the filters as given.
     resume: Option<i64>,
+    /// What a reconnect pages back with until its window is whole (`Fill`).
+    fill: Option<Filter>,
+}
+
+/// Pages a resumed replay may take to fill its window; one that is still
+/// bringing something after this many is a flood, and Load earlier reaches the rest.
+const FILL_PAGES: usize = 25;
+const FILL_SUFFIX: &str = "~fill";
+
+/// A resumed replay's `limit` keeps the newest by stamp, and a gift wrap is
+/// stamped up to two days early, so a message sent minutes ago can sit below the cut.
+struct Fill {
+    filter: Filter,
+    /// The oldest stamp of the `filter`'s kinds this connection brought.
+    oldest: Option<i64>,
+    pages: usize,
+    /// The replay's count and its pages', reported as one end.
+    count: usize,
+    /// The replay has ended; live events from here on say nothing about the cut.
+    paging: bool,
+}
+
+/// What an `EOSE` leaves to do.
+#[derive(Debug, Default, PartialEq)]
+struct Ended {
+    /// Frames for the relay: a finished one-shot's `CLOSE`, the next page's `REQ`.
+    frames: Vec<String>,
+    /// The end to report, held while a replay is still filling.
+    report: Option<(String, usize)>,
 }
 
 /// What one relay delivered, counted before dedup: dedup credits an event to
@@ -134,6 +163,8 @@ struct Delivered {
     once: HashMap<String, (String, i64)>,
     /// Events per id since its `REQ` on this connection.
     counts: HashMap<String, usize>,
+    /// Standing id → the window its resumed replay is still filling.
+    fills: HashMap<String, Fill>,
 }
 
 impl Delivered {
@@ -161,6 +192,23 @@ impl Delivered {
             .resume
             .zip(self.span.get(id))
             .map(|(slack, (_, newest))| newest - slack);
+        self.fills.remove(id);
+        if let (Some(since), Some(filter)) = (since, &standing.fill) {
+            let filter = Filter {
+                since: filter.since.max(Some(since)),
+                ..filter.clone()
+            };
+            self.fills.insert(
+                id.to_string(),
+                Fill {
+                    filter,
+                    oldest: None,
+                    pages: 0,
+                    count: 0,
+                    paging: false,
+                },
+            );
+        }
         let filters: Vec<Filter> = standing
             .filters
             .iter()
@@ -194,6 +242,75 @@ impl Delivered {
     fn reconnected(&mut self) {
         self.once.clear();
         self.counts.clear();
+        self.fills.clear();
+    }
+
+    /// A subscription asked for afresh: the filters as given, nothing to fill.
+    fn fresh(&mut self, id: &str) {
+        self.counts.remove(id);
+        self.fills.remove(id);
+    }
+
+    /// The standing id a fill page belongs to, while it is filling.
+    fn filling<'a>(&self, subscription: &'a str) -> Option<&'a str> {
+        subscription
+            .strip_suffix(FILL_SUFFIX)
+            .filter(|base| self.fills.get(*base).is_some_and(|fill| fill.paging))
+    }
+
+    /// Where the window's oldest is, from the replay itself and then its pages.
+    fn note_fill(&mut self, subscription: &str, kind: u16, created_at: i64) {
+        let (base, page) = match self.filling(subscription) {
+            Some(base) => (base.to_string(), true),
+            None => (subscription.to_string(), false),
+        };
+        let Some(fill) = self.fills.get_mut(&base) else {
+            return;
+        };
+        let admitted = fill.filter.kinds.as_ref().is_none_or(|k| k.contains(&kind));
+        if page || (!fill.paging && admitted) {
+            fill.oldest = Some(fill.oldest.map_or(created_at, |o| o.min(created_at)));
+        }
+    }
+
+    fn end(&mut self, subscription: &str) -> Ended {
+        let count = self.counts.remove(subscription).unwrap_or(0);
+        let mut ended = Ended::default();
+        if self.once.remove(subscription).is_some() {
+            ended
+                .frames
+                .push(serde_json::json!(["CLOSE", subscription]).to_string());
+        }
+        let (base, more) = match self.filling(subscription) {
+            Some(base) => (base.to_string(), count > 0),
+            None => match self.fills.get(subscription) {
+                Some(fill) if !fill.paging => (subscription.to_string(), fill.oldest.is_some()),
+                _ => {
+                    ended.report = Some((subscription.to_string(), count));
+                    return ended;
+                }
+            },
+        };
+        let fill = self.fills.get_mut(&base).expect("matched above");
+        fill.paging = true;
+        fill.count += count;
+        match fill.oldest.filter(|_| more && fill.pages < FILL_PAGES) {
+            Some(until) => {
+                fill.pages += 1;
+                let filter = Filter {
+                    until: Some(until),
+                    ..fill.filter.clone()
+                };
+                let page = format!("{base}{FILL_SUFFIX}");
+                self.once.insert(page.clone(), (base, until));
+                ended.frames.push(req_frame(&page, &[filter]));
+            }
+            None => {
+                let fill = self.fills.remove(&base).expect("matched above");
+                ended.report = Some((base, fill.count));
+            }
+        }
+        ended
     }
 }
 
@@ -337,6 +454,7 @@ impl RelayPool {
         let standing = Standing {
             filters,
             resume: None,
+            fill: None,
         };
         let _ = self.cmd.send(Command::Subscribe(id.to_string(), standing));
     }
@@ -348,6 +466,26 @@ impl RelayPool {
         let standing = Standing {
             filters,
             resume: Some(slack),
+            fill: None,
+        };
+        let _ = self.cmd.send(Command::Subscribe(id.to_string(), standing));
+    }
+
+    /// As `subscribe_resuming`, for filters with a `limit`: a reconnect then
+    /// pages `fill` back from the oldest event of its kinds the replay brought,
+    /// until a page brings nothing older, and reports one `EndOfStored` for all
+    /// of it under `id`, so what fills the window is replay, not live.
+    pub fn subscribe_resuming_whole(
+        &self,
+        id: &str,
+        filters: Vec<Filter>,
+        slack: i64,
+        fill: Filter,
+    ) {
+        let standing = Standing {
+            filters,
+            resume: Some(slack),
+            fill: Some(fill),
         };
         let _ = self.cmd.send(Command::Subscribe(id.to_string(), standing));
     }
@@ -577,7 +715,7 @@ async fn serve_with_health(
                 Some((revision, Command::Subscribe(id, standing))) => {
                     if revision <= subscriptions.revision { continue; }
                     // Asked for afresh: the filters as given, with no `since` from before.
-                    delivered.counts.remove(&id);
+                    delivered.fresh(&id);
                     if send_frame(&mut tx, Message::Text(req_frame(&id, &standing.filters))).await.is_err() {
                         return "send failed".into();
                     }
@@ -594,6 +732,7 @@ async fn serve_with_health(
                 },
                 Some((revision, Command::Unsubscribe { id })) => {
                     if revision <= subscriptions.revision { continue; }
+                    delivered.fresh(&id);
                     let msg = serde_json::json!(["CLOSE", id]).to_string();
                     if send_frame(&mut tx, Message::Text(msg)).await.is_err() {
                         return "send failed".into();
@@ -605,9 +744,8 @@ async fn serve_with_health(
                 pong_due = None;
                 match msg {
                 Some(Ok(Message::Text(text))) => {
-                    if let Some(id) = handle_relay_message(url, &text, out, seen, delivered).await {
-                        let msg = serde_json::json!(["CLOSE", id]).to_string();
-                        if send_frame(&mut tx, Message::Text(msg)).await.is_err() {
+                    for frame in handle_relay_message(url, &text, out, seen, delivered).await {
+                        if send_frame(&mut tx, Message::Text(frame)).await.is_err() {
                             return "send failed".into();
                         }
                     }
@@ -639,14 +777,26 @@ fn req_frame(id: &str, filters: &[Filter]) -> String {
 /// Anything unrecognised is ignored rather than treated as an error: relays
 /// send `NOTICE`s and extensions we have no opinion about, and disconnecting
 /// over one would make this client fragile against relays it works with fine.
-/// Returns a one-shot subscription that has ended and must now be closed.
+/// Returns the frames the relay must now be sent.
 async fn handle_relay_message(
     url: &str,
     text: &str,
     out: &mpsc::UnboundedSender<RelayEvent>,
     seen: &Arc<Mutex<SeenSet>>,
     delivered: &mut Delivered,
-) -> Option<String> {
+) -> Vec<String> {
+    read_relay_message(url, text, out, seen, delivered)
+        .await
+        .unwrap_or_default()
+}
+
+async fn read_relay_message(
+    url: &str,
+    text: &str,
+    out: &mpsc::UnboundedSender<RelayEvent>,
+    seen: &Arc<Mutex<SeenSet>>,
+    delivered: &mut Delivered,
+) -> Option<Vec<String>> {
     let v = serde_json::from_str::<serde_json::Value>(text).ok()?;
     let kind = v.get(0).and_then(|k| k.as_str())?;
     match kind {
@@ -664,9 +814,11 @@ async fn handle_relay_message(
                 return None;
             }
             delivered.note(subscription, event.created_at, unix_now());
+            delivered.note_fill(subscription, event.kind, event.created_at);
             if !seen.lock().await.insert_new(&event.id) {
                 return None;
             }
+            let subscription = delivered.filling(subscription).unwrap_or(subscription);
             let _ = out.send(RelayEvent::Event {
                 relay: url.to_string(),
                 subscription: subscription.to_string(),
@@ -675,15 +827,15 @@ async fn handle_relay_message(
         }
         "EOSE" => {
             let subscription = v.get(1).and_then(|s| s.as_str())?;
-            let count = delivered.counts.remove(subscription).unwrap_or(0);
-            let _ = out.send(RelayEvent::EndOfStored {
-                relay: url.to_string(),
-                subscription: subscription.to_string(),
-                count,
-            });
-            if delivered.once.remove(subscription).is_some() {
-                return Some(subscription.to_string());
+            let ended = delivered.end(subscription);
+            if let Some((subscription, count)) = ended.report {
+                let _ = out.send(RelayEvent::EndOfStored {
+                    relay: url.to_string(),
+                    subscription,
+                    count,
+                });
             }
+            return Some(ended.frames);
         }
         "OK" => {
             let id = v.get(1).and_then(|s| s.as_str()).unwrap_or_default();
@@ -1070,6 +1222,7 @@ mod tests {
                 ..Default::default()
             }],
             resume,
+            fill: None,
         }
     }
 
@@ -1158,9 +1311,10 @@ mod tests {
         delivered.older("old", &[Filter::default()], "dm").unwrap();
         let event = serde_json::json!(["EVENT", "old", signed_event()]).to_string();
         for frame in [&event, &event] {
-            assert_eq!(
-                handle_relay_message("wss://r.test", frame, &tx, &seen, &mut delivered).await,
-                None
+            assert!(
+                handle_relay_message("wss://r.test", frame, &tx, &seen, &mut delivered)
+                    .await
+                    .is_empty()
             );
         }
         let closed = handle_relay_message(
@@ -1171,7 +1325,7 @@ mod tests {
             &mut delivered,
         )
         .await;
-        assert_eq!(closed.as_deref(), Some("old"));
+        assert_eq!(closed, [r#"["CLOSE","old"]"#]);
         let mut out = Vec::new();
         while let Ok(event) = rx.try_recv() {
             out.push(event);
@@ -1192,7 +1346,171 @@ mod tests {
             &mut delivered,
         )
         .await;
-        assert_eq!(standing_end, None, "a standing subscription stays open");
+        assert!(
+            standing_end.is_empty(),
+            "a standing subscription stays open"
+        );
+    }
+
+    fn filled(slack: i64) -> Standing {
+        Standing {
+            fill: Some(Filter {
+                kinds: Some(vec![1059]),
+                limit: Some(200),
+                ..Default::default()
+            }),
+            ..standing(Some(slack))
+        }
+    }
+
+    fn page_frame(frames: &[String]) -> (String, serde_json::Value) {
+        let [frame] = frames else {
+            panic!("expected one frame, got {frames:?}")
+        };
+        let v = serde_json::from_str::<serde_json::Value>(frame).unwrap();
+        (v[1].as_str().unwrap().to_string(), v[2].clone())
+    }
+
+    /// A resumed replay's limit keeps the newest stamps, and a wrap sent minutes
+    /// ago can be stamped two days early: the reconnect pages the rest of its
+    /// window back, under its own id, and ends once, when a page brings nothing.
+    #[test]
+    fn a_resumed_replay_pages_its_window_whole_before_it_ends() {
+        let mut delivered = Delivered::default();
+        delivered.note("dm", 10_000, 10_000);
+        delivered.reconnected();
+        delivered.request("dm", &filled(1_000));
+        for (kind, at) in [(1059, 9_800), (1059, 9_500), (3, 9_100)] {
+            delivered.note("dm", at, 10_000);
+            delivered.note_fill("dm", kind, at);
+        }
+        let ended = delivered.end("dm");
+        assert_eq!(ended.report, None, "held while the window fills");
+        let (page, filter) = page_frame(&ended.frames);
+        assert_eq!(page, "dm~fill");
+        assert_eq!(filter["since"], 9_000);
+        assert_eq!(
+            filter["until"], 9_500,
+            "from the oldest wrap, not the contact list"
+        );
+        assert_eq!(filter["kinds"], serde_json::json!([1059]));
+
+        delivered.note_fill("dm", 1059, 1_000);
+        assert_eq!(delivered.filling("dm~fill"), Some("dm"));
+        for at in [9_500, 9_200] {
+            delivered.note("dm~fill", at, 10_000);
+            delivered.note_fill("dm~fill", 1059, at);
+        }
+        let ended = delivered.end("dm~fill");
+        assert_eq!(ended.report, None);
+        assert_eq!(ended.frames[0], r#"["CLOSE","dm~fill"]"#);
+        let (_, filter) = page_frame(&ended.frames[1..]);
+        assert_eq!(
+            filter["until"], 9_200,
+            "a live wrap after the replay moves nothing"
+        );
+
+        delivered.note("dm~fill", 9_200, 10_000);
+        let ended = delivered.end("dm~fill");
+        assert_eq!(ended.frames, [r#"["CLOSE","dm~fill"]"#]);
+        assert_eq!(ended.report, Some(("dm".into(), 4)));
+        assert_eq!(delivered.filling("dm~fill"), None);
+    }
+
+    /// A first connection asks for everything, and a replay that brought none
+    /// of the fill's kinds has no cut to page under.
+    #[test]
+    fn only_a_resumed_replay_that_brought_something_is_filled() {
+        let mut delivered = Delivered::default();
+        delivered.request("dm", &filled(1_000));
+        delivered.note("dm", 9_000, 10_000);
+        assert_eq!(
+            delivered.end("dm"),
+            Ended {
+                frames: vec![],
+                report: Some(("dm".into(), 1))
+            }
+        );
+
+        delivered.reconnected();
+        delivered.request("dm", &filled(1_000));
+        delivered.note("dm", 9_500, 10_000);
+        delivered.note_fill("dm", 3, 9_500);
+        assert_eq!(delivered.end("dm").report, Some(("dm".into(), 1)));
+    }
+
+    /// A flood stops paging after `FILL_PAGES` and still ends.
+    #[test]
+    fn a_fill_ends_after_its_last_page() {
+        let mut delivered = Delivered::default();
+        delivered.note("dm", 100_000, 100_000);
+        delivered.reconnected();
+        delivered.request("dm", &filled(50_000));
+        delivered.note_fill("dm", 1059, 99_999);
+        let mut ended = delivered.end("dm");
+        let mut at = 99_999;
+        for _ in 0..FILL_PAGES {
+            assert_eq!(ended.report, None);
+            at -= 1;
+            delivered.note("dm~fill", at, 100_000);
+            delivered.note_fill("dm~fill", 1059, at);
+            ended = delivered.end("dm~fill");
+        }
+        assert_eq!(ended.report, Some(("dm".into(), FILL_PAGES)));
+    }
+
+    /// The app hears a fill page's events and its end under the standing id,
+    /// so they are replay, not news; the relay is told to close each page.
+    #[tokio::test]
+    async fn a_fill_page_reaches_the_app_as_its_replay() {
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let seen = Arc::new(Mutex::new(SeenSet::default()));
+        let mut delivered = Delivered::default();
+        delivered.note("dm", 1_900_000_000, 1_900_000_000);
+        delivered.reconnected();
+        delivered.request("dm", &filled(200_000_000));
+        delivered.note_fill("dm", 1059, 1_800_000_000);
+        let req = handle_relay_message(
+            "wss://r.test",
+            r#"["EOSE","dm"]"#,
+            &tx,
+            &seen,
+            &mut delivered,
+        )
+        .await;
+        assert_eq!(page_frame(&req).0, "dm~fill");
+        let event = serde_json::json!(["EVENT", "dm~fill", signed_event()]).to_string();
+        handle_relay_message("wss://r.test", &event, &tx, &seen, &mut delivered).await;
+        let more = handle_relay_message(
+            "wss://r.test",
+            r#"["EOSE","dm~fill"]"#,
+            &tx,
+            &seen,
+            &mut delivered,
+        )
+        .await;
+        assert_eq!(
+            more.len(),
+            2,
+            "closed, and the next page asked for: {more:?}"
+        );
+        let last = handle_relay_message(
+            "wss://r.test",
+            r#"["EOSE","dm~fill"]"#,
+            &tx,
+            &seen,
+            &mut delivered,
+        )
+        .await;
+        assert_eq!(last, [r#"["CLOSE","dm~fill"]"#]);
+        let mut out = Vec::new();
+        while let Ok(event) = rx.try_recv() {
+            out.push(event);
+        }
+        assert!(
+            matches!(&out[..], [RelayEvent::Event { subscription, .. }, RelayEvent::EndOfStored { subscription: ended, count: 1, .. }] if subscription == "dm" && ended == "dm"),
+            "got {out:?}"
+        );
     }
 
     /// Nothing a relay can put in the first slot should reach the app as a

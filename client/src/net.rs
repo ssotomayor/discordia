@@ -11,7 +11,7 @@ use url::Url;
 mod background_socket;
 mod link;
 mod sent;
-mod wake;
+pub(crate) mod wake;
 
 #[cfg(target_os = "android")]
 pub(crate) use background_socket::say_goodbye;
