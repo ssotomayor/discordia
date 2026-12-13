@@ -2061,7 +2061,7 @@ pub(crate) async fn handle_connection_with_route<S>(
                             }).await;
                             continue;
                         }
-                        let crate::state::VoiceJoin { previous, took_over, state: new_state, call } =
+                        let crate::state::VoiceJoin { previous, state: new_state, call } =
                             ctx.state.join_voice(conn_id, &u.pubkey, guild_id, channel_id, preferences);
                         // The flags they left with: the new room's are its own business.
                         let left = |old: &crate::protocol::VoiceState| crate::protocol::VoiceState {
@@ -2083,11 +2083,11 @@ pub(crate) async fn handle_connection_with_route<S>(
                             send_voice_state(&ctx.state, targets, Some(old_channel), left(old));
                             evict_from_call(&ctx, &u.pubkey, old_channel);
                         }
-                        // Another device of the account took the call where it was. The others
-                        // owe the newcomer the media key, and only a leave makes them send it again.
+                        // A join where the call already was is a new room: another device's, or this
+                        // one's after a failed dial. Only a leave makes the others chime and resend the key.
                         let replaced = previous
                             .as_ref()
-                            .filter(|old| took_over && old.channel_id == Some(channel_id));
+                            .filter(|old| old.channel_id == Some(channel_id));
                         if let Some(old) = replaced {
                             let mut others = ctx.state.guild_member_pubkeys(guild_id);
                             others.retain(|pubkey| pubkey != &u.pubkey);
