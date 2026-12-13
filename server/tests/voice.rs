@@ -940,10 +940,15 @@ async fn a_second_device_taking_the_call_is_a_leave_and_a_join_for_the_others() 
         "a key is relayed only for the device that holds the call"
     );
 
-    // The same device joining again is not a takeover.
-    join_voice(&mut second, channel).await;
+    // The same device joining again, as after a failed dial, is a new room too.
+    let rejoined = join_voice(&mut second, channel).await;
     assert_eq!(
         channels_seen(&drain_quiet(&mut owner).await, person.pubkey()),
+        vec![None, Some(channel)],
+        "without the leave the others neither chime nor resend the key"
+    );
+    assert_eq!(
+        channels_seen(&rejoined, person.pubkey()),
         vec![Some(channel)]
     );
 }

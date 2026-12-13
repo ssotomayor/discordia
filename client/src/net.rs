@@ -2486,8 +2486,11 @@ pub(crate) fn apply(
                 previous_channel,
                 vs.channel_id,
                 is_self,
-                s.voice.channel_id(),
-                s.voice.joining_channel_id(),
+                [
+                    s.voice.channel_id(),
+                    s.voice.joining_channel_id(),
+                    s.server_voice_channel(),
+                ],
             ) {
                 crate::native_sounds::play("peer-join");
             }
@@ -2709,14 +2712,15 @@ pub(crate) fn apply(
     }
 }
 
+/// `ours` is the room dialled, the join pending and the server's placement: between
+/// our own placement and its grant the first two are both empty.
 fn should_play_peer_join(
     previous: Option<Id>,
     next: Option<Id>,
     is_self: bool,
-    listening: Option<Id>,
-    joining: Option<Id>,
+    ours: [Option<Id>; 3],
 ) -> bool {
-    !is_self && next.is_some() && previous != next && (listening == next || joining == next)
+    !is_self && next.is_some() && previous != next && ours.contains(&next)
 }
 
 #[cfg(all(test, feature = "ui"))]
@@ -2840,56 +2844,39 @@ mod tests {
     fn peer_join_sound_tracks_voice_events_during_entry_and_live_calls_only() {
         let channel = Id::new_v4();
         let other = Id::new_v4();
+        let dialled = [Some(channel), None, None];
+        let pending = [None, Some(channel), None];
+        let placed = [None, None, Some(channel)];
 
-        assert!(should_play_peer_join(
-            None,
-            Some(channel),
-            false,
-            None,
-            Some(channel)
-        ));
-        assert!(should_play_peer_join(
-            None,
-            Some(channel),
-            false,
-            Some(channel),
-            None
-        ));
+        assert!(should_play_peer_join(None, Some(channel), false, pending));
+        assert!(should_play_peer_join(None, Some(channel), false, dialled));
+        assert!(should_play_peer_join(None, Some(channel), false, placed));
         assert!(should_play_peer_join(
             Some(other),
             Some(channel),
             false,
-            Some(channel),
-            None
+            dialled
         ));
         assert!(!should_play_peer_join(
             Some(channel),
             Some(channel),
             false,
-            Some(channel),
-            None
+            dialled
         ));
         assert!(!should_play_peer_join(
             None,
             Some(channel),
             false,
-            None,
-            None
+            [None; 3]
         ));
         assert!(!should_play_peer_join(
             None,
             Some(channel),
-            true,
-            Some(channel),
-            None
-        ));
-        assert!(!should_play_peer_join(
-            Some(channel),
-            None,
             false,
-            Some(channel),
-            None
+            [Some(other), None, Some(other)]
         ));
+        assert!(!should_play_peer_join(None, Some(channel), true, dialled));
+        assert!(!should_play_peer_join(Some(channel), None, false, dialled));
     }
 
     #[test]
