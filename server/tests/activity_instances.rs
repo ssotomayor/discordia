@@ -659,7 +659,7 @@ async fn a_kicked_member_leaves_the_game_and_cannot_rejoin() {
         })
         .await
         .unwrap();
-    assert!(next_error(&mut w.carol.0).await.contains("can't see"));
+    assert!(next_error(&mut w.carol.0).await.contains("can't use"));
 
     w.handle.abort();
 }
