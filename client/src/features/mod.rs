@@ -1,11 +1,11 @@
 #[cfg(feature = "ui")]
 mod accent_palette;
 #[cfg(feature = "ui")]
-pub mod add_server;
-#[cfg(feature = "ui")]
 pub mod account;
 #[cfg(feature = "ui")]
 pub mod activities;
+#[cfg(feature = "ui")]
+pub mod add_server;
 #[cfg(feature = "ui")]
 pub mod agents;
 #[cfg(feature = "ui")]
@@ -51,11 +51,11 @@ mod dm_transfer;
 #[cfg(feature = "ui")]
 mod events;
 #[cfg(feature = "ui")]
+pub(crate) mod focus;
+#[cfg(feature = "ui")]
 mod gif_picker;
 #[cfg(feature = "ui")]
 pub mod globe;
-#[cfg(feature = "ui")]
-pub(crate) mod focus;
 mod globe_geometry;
 #[cfg(feature = "ui")]
 pub mod google_backup;
@@ -131,9 +131,9 @@ pub(crate) mod settings_mic_status;
 #[cfg(feature = "ui")]
 mod settings_microphone;
 #[cfg(feature = "ui")]
-mod social_window;
-#[cfg(feature = "ui")]
 pub mod shell;
+#[cfg(feature = "ui")]
+mod social_window;
 #[cfg(feature = "ui")]
 pub mod soundboard;
 #[cfg(feature = "ui")]

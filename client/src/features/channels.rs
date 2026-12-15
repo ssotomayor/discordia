@@ -2591,7 +2591,10 @@ fn open_guild_menu(
     spawn(async move {
         let at = match anchor.peek().clone() {
             Some(el) => match el.get_client_rect().await {
-                Ok(r) => super::shell::At { x: r.min_x(), y: r.max_y() + 6.0 },
+                Ok(r) => super::shell::At {
+                    x: r.min_x(),
+                    y: r.max_y() + 6.0,
+                },
                 Err(_) => super::shell::At { x: 8.0, y: 8.0 },
             },
             None => super::shell::At { x: 8.0, y: 8.0 },

@@ -37,7 +37,6 @@ pub(crate) fn ConnectionErrorPanel(message: String) -> Element {
     }
 }
 
-
 /// Where saved emoji pictures go so a DM can link them. On the account card,
 /// where DMs live, and in the profile editor beside the emoji it serves.
 #[component]

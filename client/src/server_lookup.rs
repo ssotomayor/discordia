@@ -177,10 +177,14 @@ pub(crate) fn filtered<'a>(
         .filter(|(rendezvous, entry)| {
             needle.is_empty()
                 || entry.shortcode.contains(&needle)
-                || [entry.name.as_deref(), entry.description.as_deref(), Some(rendezvous)]
-                    .into_iter()
-                    .flatten()
-                    .any(|text| text.to_lowercase().contains(&needle))
+                || [
+                    entry.name.as_deref(),
+                    entry.description.as_deref(),
+                    Some(rendezvous),
+                ]
+                .into_iter()
+                .flatten()
+                .any(|text| text.to_lowercase().contains(&needle))
         })
         .collect()
 }
@@ -213,7 +217,10 @@ mod tests {
             classify("Purple Fox Lounge"),
             Typed::Code("purple-fox-lounge".into())
         );
-        assert_eq!(classify("purple-fox-42"), Typed::Code("purple-fox-42".into()));
+        assert_eq!(
+            classify("purple-fox-42"),
+            Typed::Code("purple-fox-42".into())
+        );
     }
 
     #[test]
@@ -247,7 +254,10 @@ mod tests {
     fn similar_names_rank_prefix_before_substring() {
         let answers = vec![("ws://a".into(), Answer::Missing)];
         let listed = vec![
-            ("ws://a".into(), entry("big-fox-den", Some("Big Fox Den"), 0)),
+            (
+                "ws://a".into(),
+                entry("big-fox-den", Some("Big Fox Den"), 0),
+            ),
             ("ws://a".into(), entry("fox-trot", Some("Fox Trot"), 9)),
         ];
         let Outcome::Found { on, matches, .. } = outcome("fox", "Fox", &answers, &listed) else {
@@ -266,7 +276,10 @@ mod tests {
         ];
         assert_eq!(outcome("x", "x", &missing, &[]), Outcome::NoMatch { of: 2 });
         let down = vec![("ws://b".into(), Answer::Unreachable("refused".into()))];
-        assert_eq!(outcome("x", "x", &down, &[]), Outcome::Unreachable { of: 1 });
+        assert_eq!(
+            outcome("x", "x", &down, &[]),
+            Outcome::Unreachable { of: 1 }
+        );
     }
 
     #[test]

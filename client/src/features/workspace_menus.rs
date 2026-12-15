@@ -108,17 +108,15 @@ fn connection_line(s: &crate::state::AppState) -> String {
             .clone()
             .map(|r| crate::i18n::label(&r).to_owned())
             .or_else(|| {
-                Some(
-                    crate::i18n::text(
-                        match s.transport {
-                            crate::state::Transport::Loopback => "local",
-                            crate::state::Transport::Quic => "direct",
-                            crate::state::Transport::QuicRelayed => "relayed",
-                            crate::state::Transport::Proxied => "proxied",
-                        },
-                        &[],
-                    ),
-                )
+                Some(crate::i18n::text(
+                    match s.transport {
+                        crate::state::Transport::Loopback => "local",
+                        crate::state::Transport::Quic => "direct",
+                        crate::state::Transport::QuicRelayed => "relayed",
+                        crate::state::Transport::Proxied => "proxied",
+                    },
+                    &[],
+                ))
             })
     };
     match route {
@@ -149,9 +147,10 @@ fn ServerMenu(at: At, on_close: EventHandler<()>, on_disconnect: EventHandler<()
         SessionMode::ByCode { rendezvous_url, .. } => {
             Some(crate::settings::rendezvous_label(rendezvous_url))
         }
-        SessionMode::SelfHost { rendezvous_url: Some(r), .. } => {
-            Some(crate::settings::rendezvous_label(r))
-        }
+        SessionMode::SelfHost {
+            rendezvous_url: Some(r),
+            ..
+        } => Some(crate::settings::rendezvous_label(r)),
         _ => None,
     };
     // What a friend types: the code where there is one, else the address dialled.

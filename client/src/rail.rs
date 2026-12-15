@@ -293,9 +293,11 @@ pub(crate) async fn added_server(
 /// An address is anything with a scheme; everything else is a code or a name.
 #[cfg(any(feature = "ffi", test))]
 fn address_mode(typed: &str) -> Option<crate::state::SessionMode> {
-    typed.contains("://").then(|| crate::state::SessionMode::Remote {
-        server_url: typed.to_string(),
-    })
+    typed
+        .contains("://")
+        .then(|| crate::state::SessionMode::Remote {
+            server_url: typed.to_string(),
+        })
 }
 
 /// Every saved server but the connected one, in saved order: each is one tile.

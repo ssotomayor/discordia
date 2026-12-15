@@ -135,10 +135,20 @@ pub(super) fn absorb(chat: FloatRect, hidden: FloatRect) -> Option<FloatRect> {
     let stacked = close(chat.y + chat.h, hidden.y) || close(hidden.y + hidden.h, chat.y);
     if same_row && beside {
         let x = chat.x.min(hidden.x);
-        Some(FloatRect::new(x, chat.y, (chat.x + chat.w).max(hidden.x + hidden.w) - x, chat.h))
+        Some(FloatRect::new(
+            x,
+            chat.y,
+            (chat.x + chat.w).max(hidden.x + hidden.w) - x,
+            chat.h,
+        ))
     } else if same_col && stacked {
         let y = chat.y.min(hidden.y);
-        Some(FloatRect::new(chat.x, y, chat.w, (chat.y + chat.h).max(hidden.y + hidden.h) - y))
+        Some(FloatRect::new(
+            chat.x,
+            y,
+            chat.w,
+            (chat.y + chat.h).max(hidden.y + hidden.h) - y,
+        ))
     } else {
         None
     }
@@ -365,7 +375,10 @@ mod tests {
 
     fn near(a: Option<FloatRect>, b: FloatRect) -> bool {
         a.is_some_and(|a| {
-            (a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9 && (a.w - b.w).abs() < 1e-9 && (a.h - b.h).abs() < 1e-9
+            (a.x - b.x).abs() < 1e-9
+                && (a.y - b.y).abs() < 1e-9
+                && (a.w - b.w).abs() < 1e-9
+                && (a.h - b.h).abs() < 1e-9
         })
     }
 
@@ -373,16 +386,25 @@ mod tests {
     fn a_hidden_neighbour_in_the_same_row_widens_the_chat() {
         let chat = FloatRect::new(0.3, 0.0, 0.5, 1.0);
         let members = FloatRect::new(0.8, 0.0, 0.2, 1.0);
-        assert!(near(absorb(chat, members), FloatRect::new(0.3, 0.0, 0.7, 1.0)));
+        assert!(near(
+            absorb(chat, members),
+            FloatRect::new(0.3, 0.0, 0.7, 1.0)
+        ));
         let channels = FloatRect::new(0.1, 0.0, 0.2, 1.0);
-        assert!(near(absorb(chat, channels), FloatRect::new(0.1, 0.0, 0.7, 1.0)));
+        assert!(near(
+            absorb(chat, channels),
+            FloatRect::new(0.1, 0.0, 0.7, 1.0)
+        ));
     }
 
     #[test]
     fn a_hidden_panel_stacked_under_the_chat_lengthens_it() {
         let chat = FloatRect::new(0.2, 0.0, 0.8, 0.6);
         let members = FloatRect::new(0.2, 0.6, 0.8, 0.4);
-        assert!(near(absorb(chat, members), FloatRect::new(0.2, 0.0, 0.8, 1.0)));
+        assert!(near(
+            absorb(chat, members),
+            FloatRect::new(0.2, 0.0, 0.8, 1.0)
+        ));
     }
 
     #[test]

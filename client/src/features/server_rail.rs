@@ -185,8 +185,15 @@ pub fn OtherServer(server: KnownServer) -> Element {
     let status = status_of(&rail, &server);
     let label = server.label();
     let pending = rail.switching_to() == Some(server.key());
-    let down = matches!(rail.reach.read().get(&server.key()), Some(Probe::Done(Reach::Down(_))));
-    let dot = if down { "var(--danger)" } else { "var(--text-dim)" };
+    let down = matches!(
+        rail.reach.read().get(&server.key()),
+        Some(Probe::Done(Reach::Down(_)))
+    );
+    let dot = if down {
+        "var(--danger)"
+    } else {
+        "var(--text-dim)"
+    };
     let tip = format!("{label} · {} · {}", status.text, server.route());
     let image = server.guilds.iter().find_map(|g| g.icon_image.clone());
     let target = server.clone();

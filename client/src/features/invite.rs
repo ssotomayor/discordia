@@ -4,7 +4,6 @@ use crate::invites::server_addresses;
 use crate::protocol::{GuildVisibility, Id};
 use crate::state::{SessionMode, use_app_state, use_gateway};
 
-
 #[component]
 pub fn InviteDialog(guild_id: Id, on_close: EventHandler<()>) -> Element {
     let state = use_app_state();

@@ -4,7 +4,6 @@ use dioxus_grid_layout::NoDrag;
 use crate::protocol::{ClientMessage, Id};
 use crate::state::{use_app_state, use_gateway};
 
-
 const HEADER: &str =
     "h-7 px-2 flex items-center justify-center border-b border-[var(--border)] shrink-0";
 

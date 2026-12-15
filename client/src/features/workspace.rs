@@ -74,7 +74,11 @@ fn default_free_layout() -> Vec<(String, FloatRect)> {
 /// columns. A template that left a gap would read as a bug in the drag handles.
 #[allow(clippy::type_complexity)]
 /// A template's name, how to lay it out, and its one-line hint.
-pub(super) type Template = (&'static str, fn() -> Vec<(String, GridPosition)>, &'static str);
+pub(super) type Template = (
+    &'static str,
+    fn() -> Vec<(String, GridPosition)>,
+    &'static str,
+);
 
 const LAYOUT_TEMPLATES: &[Template] = &[
     ("Default", tpl_default, "Rail, channels, chat, members."),

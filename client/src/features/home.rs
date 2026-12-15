@@ -52,7 +52,11 @@ pub fn HomeView(
     };
     let saved = crate::rail::other_servers(&known.read(), None);
     let first_run = saved.is_empty();
-    let mac_top_pad = if cfg!(target_os = "macos") { "pt-1" } else { "" };
+    let mac_top_pad = if cfg!(target_os = "macos") {
+        "pt-1"
+    } else {
+        ""
+    };
 
     rsx! {
         div { class: "h-full w-full min-w-0 flex flex-col gap-2 p-2 dxf-window {mac_top_pad}",

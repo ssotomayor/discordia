@@ -18,7 +18,8 @@ const DIALOG_ID: &str = "dxf-add-server";
 const CODE_INPUT_ID: &str = "dxf-add-code";
 /// Long enough not to ask a rendezvous on every keystroke.
 const LOOKUP_PAUSE: std::time::Duration = std::time::Duration::from_millis(350);
-const OPS_GUIDE: &str = "https://github.com/ssotomayor/discordia/blob/master/docs/OPS.md#setting-up-a-box";
+const OPS_GUIDE: &str =
+    "https://github.com/ssotomayor/discordia/blob/master/docs/OPS.md#setting-up-a-box";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AddView {
@@ -72,7 +73,11 @@ impl AddServer {
     }
 
     fn listed(&self) -> Vec<(String, DiscoverEntry)> {
-        self.listings.read().as_ref().map(listed).unwrap_or_default()
+        self.listings
+            .read()
+            .as_ref()
+            .map(listed)
+            .unwrap_or_default()
     }
 
     /// How many public servers the rendezvous list holds; `None` while asking.
@@ -175,7 +180,13 @@ fn DialogBody(
     on_go: EventHandler<SessionMode>,
 ) -> Element {
     let add = use_context::<AddServer>();
-    let known_keys = use_memo(move || known.read().iter().map(KnownServer::key).collect::<Vec<_>>());
+    let known_keys = use_memo(move || {
+        known
+            .read()
+            .iter()
+            .map(KnownServer::key)
+            .collect::<Vec<_>>()
+    });
     let view = (add.view)().unwrap_or(AddView::Code);
     let width = match view {
         AddView::Code => "560px",
@@ -344,7 +355,9 @@ pub fn CodeLookup(
         } => matches,
         _ => Vec::new(),
     };
-    let chosen = matches.get(selected().min(matches.len().saturating_sub(1))).cloned();
+    let chosen = matches
+        .get(selected().min(matches.len().saturating_sub(1)))
+        .cloned();
     let mut ask = move |typed: String, pause: bool| {
         generation += 1;
         let asked = generation();
@@ -403,8 +416,7 @@ pub fn CodeLookup(
         Look::Looking(_) => go_when_found.set(true),
         Look::Idle | Look::Done { .. } => {}
     };
-    let can_go = matches!(look(), Look::Address(_) | Look::Looking(_))
-        || chosen.is_some();
+    let can_go = matches!(look(), Look::Address(_) | Look::Looking(_)) || chosen.is_some();
     let active = chosen
         .as_ref()
         .map(|_| format!("dxf-match-{}", selected()))
@@ -1401,18 +1413,26 @@ mod tests {
         let start = edits
             .iter()
             .find_map(|edit| match edit {
-                Mutation::SetAttribute { name: "aria-label", value: AttributeValue::Text(label), id, .. }
-                    if label == "Start server" => Some(*id),
+                Mutation::SetAttribute {
+                    name: "aria-label",
+                    value: AttributeValue::Text(label),
+                    id,
+                    ..
+                } if label == "Start server" => Some(*id),
                 _ => None,
             })
             .expect("Host your own must offer Start server by name");
         let click: Rc<dyn Any> = Rc::new(dioxus::html::PlatformEventData::new(Box::new(
             dioxus::html::SerializedMouseData::default(),
         )));
-        dom.runtime().handle_event("click", Event::new(click, true), start);
+        dom.runtime()
+            .handle_event("click", Event::new(click, true), start);
         assert!(matches!(
             captured.borrow().as_ref(),
-            Some(SessionMode::SelfHost { publish_public: false, .. })
+            Some(SessionMode::SelfHost {
+                publish_public: false,
+                ..
+            })
         ));
     }
 }

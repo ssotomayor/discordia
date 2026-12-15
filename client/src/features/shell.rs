@@ -22,7 +22,11 @@ pub fn use_anchor() -> Signal<Option<Rc<MountedData>>> {
 }
 
 /// Opens `menu` beside `anchor`: to its right when `beside`, else below it.
-pub fn open_at(anchor: Signal<Option<Rc<MountedData>>>, mut menu: Signal<Option<At>>, beside: bool) {
+pub fn open_at(
+    anchor: Signal<Option<Rc<MountedData>>>,
+    mut menu: Signal<Option<At>>,
+    beside: bool,
+) {
     super::focus::remember_opener();
     spawn(async move {
         let Some(el) = anchor.peek().clone() else {
@@ -185,7 +189,9 @@ pub fn RailTile(
     let dashed = if dashed { "dxf-rail-dashed" } else { "" };
     let pulse = if pulse { "dxf-pending" } else { "" };
     let style = tint
-        .map(|t| format!("color: {t}; background-color: color-mix(in srgb, {t} 12%, var(--panel2));"))
+        .map(|t| {
+            format!("color: {t}; background-color: color-mix(in srgb, {t} 12%, var(--panel2));")
+        })
         .unwrap_or_default();
     let name = name.unwrap_or_else(|| label.clone());
     rsx! {
@@ -318,9 +324,14 @@ pub fn AddServerTile(#[props(default)] hint: bool) -> Element {
             return;
         }
         spawn(async move {
-            let Some(el) = anchor.peek().clone() else { return };
+            let Some(el) = anchor.peek().clone() else {
+                return;
+            };
             if let Ok(r) = el.get_client_rect().await {
-                at.set(Some(At { x: r.max_x() + 12.0, y: r.min_y() }));
+                at.set(Some(At {
+                    x: r.max_x() + 12.0,
+                    y: r.min_y(),
+                }));
             }
         });
     });
@@ -415,13 +426,21 @@ pub fn relay_status() -> (String, String, &'static str) {
 /// Your avatar and name in the title bar, and its menu: the relays, Agents,
 /// Settings, then whatever the shell adds (`children`).
 #[component]
-pub fn AccountButton(identity: Identity, on_sign_out: EventHandler<()>, children: Element) -> Element {
+pub fn AccountButton(
+    identity: Identity,
+    on_sign_out: EventHandler<()>,
+    children: Element,
+) -> Element {
     let mut state = use_app_state();
     let anchor = use_anchor();
     let mut menu = use_signal(|| None::<At>);
     let (relay_label, relay_detail, relay_dot) = relay_status();
     let npub = identity.npub();
-    let short = format!("{}…{}", &npub[..9.min(npub.len())], &npub[npub.len().saturating_sub(4)..]);
+    let short = format!(
+        "{}…{}",
+        &npub[..9.min(npub.len())],
+        &npub[npub.len().saturating_sub(4)..]
+    );
     rsx! {
         button {
             r#type: "button",
