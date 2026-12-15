@@ -51,7 +51,8 @@ pub fn MenuHost(on_disconnect: EventHandler<()>) -> Element {
     }
 }
 
-/// The chip at the top of the connected server's capsule: its state, a short name, ⌄.
+/// The chip at the top of the connected server's capsule: a server icon carrying the
+/// connection dot, a short name and ⌄, framed like a button so the menu behind it is found.
 #[component]
 pub fn ServerChip() -> Element {
     let state = use_app_state();
@@ -70,22 +71,41 @@ pub fn ServerChip() -> Element {
     let (dot, said) = status_dot(status);
     let short = crate::rail::chip_name(&label);
     let open = menus.server.read().is_some();
+    let tip_id = super::shell::use_tip_id();
+    let tip = crate::i18n::text(
+        "{0} · {1} — click for server options",
+        &[label.clone(), said.clone()],
+    );
     rsx! {
-        button {
-            r#type: "button",
-            class: "dxf-server-chip",
-            title: "{label} · {said}",
-            aria_label: crate::i18n::text("{0}, {1}: server menu", &[label.clone(), said.clone()]),
-            aria_haspopup: "menu",
-            aria_expanded: open.to_string(),
-            onmounted: move |e| {
-                let mut anchor = anchor;
-                anchor.set(Some(e.data()));
-            },
-            onclick: move |_| super::shell::open_at(anchor, menus.server, true),
-            span { class: "dxf-status-dot", style: "background-color: {dot};" }
-            span { class: "dxf-chip-name", "{short}" }
-            span { class: "dxf-ico dxf-ico-sm", style: "color: var(--text-dim);", dangerous_inner_html: icons::CHEVRON_DOWN }
+        div { class: "dxf-server-chip-wrap",
+            super::shell::RailTip { id: tip_id.clone(), "{tip}" }
+            button {
+                r#type: "button",
+                class: "dxf-server-chip",
+                aria_label: crate::i18n::text("{0}, {1}: server menu", &[label.clone(), said.clone()]),
+                aria_haspopup: "menu",
+                aria_expanded: open.to_string(),
+                onmounted: move |e| {
+                    let mut anchor = anchor;
+                    anchor.set(Some(e.data()));
+                },
+                onmouseenter: { let id = tip_id.clone(); move |_| super::shell::show_tip(&id, 400) },
+                onfocus: { let id = tip_id.clone(); move |_| super::shell::show_tip(&id, 400) },
+                onmouseleave: { let id = tip_id.clone(); move |_| super::shell::hide_tip(&id) },
+                onblur: { let id = tip_id.clone(); move |_| super::shell::hide_tip(&id) },
+                onclick: { let id = tip_id.clone(); move |_| {
+                    super::shell::hide_tip(&id);
+                    super::shell::open_at(anchor, menus.server, true);
+                } },
+                span { class: "dxf-server-chip-icon",
+                    span { class: "dxf-ico", dangerous_inner_html: icons::SERVER }
+                    span { class: "dxf-rail-dot", style: "background-color: {dot};" }
+                }
+                span { class: "dxf-server-chip-name",
+                    span { "{short}" }
+                    span { class: "dxf-ico dxf-chev", dangerous_inner_html: icons::CHEVRON_DOWN }
+                }
+            }
         }
     }
 }
