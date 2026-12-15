@@ -52,7 +52,8 @@ pub fn MenuHost(on_disconnect: EventHandler<()>) -> Element {
 }
 
 /// The chip at the top of the connected server's capsule: a server icon carrying the
-/// connection dot and ⌄, framed like a button so the menu behind it is found. No name: none fits.
+/// connection dot, framed like a button so the menu behind it is found. No name, none fits; no ⌄,
+/// which read as collapsing the guilds.
 #[component]
 pub fn ServerChip() -> Element {
     let state = use_app_state();
@@ -100,7 +101,6 @@ pub fn ServerChip() -> Element {
                     span { class: "dxf-ico", dangerous_inner_html: icons::SERVER }
                     span { class: "dxf-rail-dot", style: "background-color: {dot};" }
                 }
-                span { class: "dxf-ico dxf-chev", dangerous_inner_html: icons::CHEVRON_DOWN }
             }
         }
     }

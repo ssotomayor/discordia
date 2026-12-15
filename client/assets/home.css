@@ -236,7 +236,7 @@
 .dxf-server-chip-wrap { width: 100%; display: flex; justify-content: center; }
 /* Framed at rest, unlike the guild tiles under it: it opens a menu, not a guild. */
 .dxf-server-chip {
-  display: flex; align-items: center; justify-content: center; gap: 3px; width: calc(100% - 8px); min-width: 0;
+  display: flex; align-items: center; justify-content: center; width: calc(100% - 8px); min-width: 0;
   padding: 7px 4px; border-radius: 12px; border: 1px solid var(--border-strong); background-color: var(--panel);
   color: var(--text); cursor: pointer;
   transition: border-color .15s var(--ease), background-color .15s var(--ease);
@@ -246,11 +246,9 @@
 .dxf-server-chip-icon { position: relative; display: inline-flex; color: var(--text-muted); }
 .dxf-server-chip-icon .dxf-ico svg { width: 20px; height: 20px; }
 .dxf-server-chip-icon .dxf-rail-dot { right: -4px; bottom: -3px; width: 10px; height: 10px; }
-.dxf-server-chip .dxf-chev { color: var(--text-dim); transition: transform .15s var(--ease); }
-.dxf-server-chip .dxf-chev svg { width: 12px; height: 12px; }
-.dxf-server-chip:hover .dxf-chev, .dxf-server-chip:hover .dxf-server-chip-icon { color: var(--text); }
-.dxf-server-chip[aria-expanded='true'] .dxf-chev { color: var(--accent); transform: rotate(180deg); }
-@media (prefers-reduced-motion: reduce) { .dxf-server-chip, .dxf-server-chip .dxf-chev { transition: none; } }
+.dxf-server-chip:hover .dxf-server-chip-icon { color: var(--text); }
+.dxf-server-chip[aria-expanded='true'] .dxf-server-chip-icon { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .dxf-server-chip { transition: none; } }
 .dxf-status-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .dxf-rail-spacer { flex: 1; min-height: 8px; }
 .dxf-hint-bubble {
