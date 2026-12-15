@@ -58,7 +58,6 @@ pub fn GuildsSidebar() -> Element {
     let here = rail.current_server();
 
     let menus = use_context::<super::workspace_menus::WorkspaceMenus>();
-    let identity = use_context::<crate::identity::Identity>();
     let others = crate::rail::other_servers(&rail.known.read(), Some(&here.key()));
 
     rsx! {
@@ -212,9 +211,8 @@ pub fn GuildsSidebar() -> Element {
                     super::server_rail::OtherServer { key: "{server.key()}", server }
                 }
 
-                super::shell::AddServerTile {}
                 div { class: "dxf-rail-spacer" }
-                super::shell::AccountFoot { identity }
+                super::shell::AddServerTile {}
             }
             }
         }

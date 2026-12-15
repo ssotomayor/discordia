@@ -110,6 +110,8 @@ Work top to bottom. Tick each box when it's done and committed. Paths are relati
 
 > **After the first look on the Mac:** the member list's crown and screen badges had vanished because the new dialog's text badges reused the class `dxf-badge`; those are `dxf-tag` now, and the new folds are `dxf-disclose`, since an older `dxf-fold` added a second arrow. Menus measured themselves mid-animation, drawn 8% small, so they hung past the window's bottom; they now place by their untransformed size, again whenever they or the window change size, and scroll past the window's height. The New guild tile shows only its +, with "New guild" as its tooltip and "Add a guild on this server" as its name; Add server is the stacked-server icon the Android rail uses, with no text either: "Add a server" is its tooltip and its name.
 
+> **Your account moved to the title bar** (after the Mac review): in a server the rail's avatar repeated your card in the channels panel, so the account is a button beside Appearance — avatar, name and the relays' dot — whose menu is unchanged, on Home and in a server alike. Add server sits at the rail's foot in its place.
+
 ## Section 0 list (fill in)
 
 Every control in the files Section 0 names, plus the ones the later tasks move
@@ -148,11 +150,11 @@ Every control in the files Section 0 names, plus the ones the later tasks move
 |---|---|
 | `HomeView`: `ConnectForm` | Find a server (1a): Reconnect, the error panel, the code field (also takes an address or `quic://`), Browse and Host cards; the Add a server dialog (1b–1d) holds the rest |
 | `HomeView`: version label, dialogs | unchanged, in the new Home |
-| `TopBar`: relay chip | avatar menu's relay line (count; which relays answer is its tooltip) |
-| `TopBar`: Agents, Settings, account → `IdentityCard` | avatar menu at the foot of the rail; on Home the menu holds `IdentityCard` whole |
+| `TopBar`: relay chip | account menu's relay line (count; which relays answer is its tooltip), and a dot on the account button |
+| `TopBar`: Agents, Settings, account → `IdentityCard` | account button in the title bar, beside Appearance; on Home its menu holds `IdentityCard` whole |
 | `TopBar`: Social | Messages tile at the top of the rail, with the unread count |
 | `TopBar`: window drag | the new title bar |
-| `IdentityCard` | unchanged, in the Home avatar menu (recovery phrase stays out of sessions, trap 23) |
+| `IdentityCard` | unchanged, in the Home account menu (recovery phrase stays out of sessions, trap 23) |
 | `ConnectForm`: Join / Create, Browse | Add a server dialog: code view, Browse view, Host view |
 | `ConnectForm`: create options (join code, direct connections, forwarded ports and IPv4, Publish on, name and code preview, `ReservedNames`, description, list publicly, globe) | Host → On this computer: name, description, Who can find it (Code only / Public, globe), code preview, Publishing fold, reserved names, connections fold |
 | `ConnectForm`: submit, disabled hint | Start server; Add & connect / Open; Connect beside a match |
@@ -167,7 +169,7 @@ Every control in the files Section 0 names, plus the ones the later tasks move
 | Title bar: Disconnect (→ `StopHostingDialog`) | server menu → Disconnect, same path |
 | `LayoutButton` | Appearance → Layout |
 | `AppearanceButton` | Appearance in the title bar (the phone keeps the old button) |
-| Agents, Settings (workspace) | avatar menu |
+| Agents, Settings (workspace) | account menu in the title bar |
 | `ServerSettingsButton` | server menu → Server settings |
 | While rearranging: Done rearranging, `RailDock` | unchanged; also Appearance → Stop rearranging |
 | Rail: DM button | Messages tile |

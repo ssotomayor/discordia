@@ -71,6 +71,15 @@ pub fn HomeView(
             }
             shell::TitleBar {
                 shell::AppearanceToggle { open: appearance }
+                shell::AccountButton { identity: identity.clone(),
+                    div { class: "dxf-menu-group p-1",
+                        crate::features::connect::IdentityCard {
+                            identity: identity.clone(),
+                            on_rename,
+                            on_sign_out,
+                        }
+                    }
+                }
             }
             div { class: "flex-1 min-h-0 flex gap-2",
                 nav {
@@ -88,17 +97,8 @@ pub fn HomeView(
                                 on_go: connect.clone(),
                             }
                         }
-                        shell::AddServerTile { hint: true }
                         div { class: "dxf-rail-spacer" }
-                        shell::AccountFoot { identity: identity.clone(),
-                            div { class: "dxf-menu-group p-1",
-                                crate::features::connect::IdentityCard {
-                                    identity: identity.clone(),
-                                    on_rename,
-                                    on_sign_out,
-                                }
-                            }
-                        }
+                        shell::AddServerTile { hint: true }
                     }
                 }
                 main { class: "dxf-card-panel flex-1 min-w-0 flex flex-col", style: "background-color: var(--bg);",

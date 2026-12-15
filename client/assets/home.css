@@ -203,6 +203,8 @@
 }
 .dxf-pill-btn:hover { color: var(--text); border-color: var(--border-strong); }
 .dxf-pill-btn[aria-pressed='true'], .dxf-pill-btn[aria-expanded='true'] { color: var(--accent); border-color: var(--accent); background-color: var(--accent-soft); }
+.dxf-account-btn { padding-left: 4px; gap: 7px; }
+.dxf-account-name { min-width: 0; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
 .dxf-card-panel { background-color: var(--panel); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
 
 /* The rail: labelled tiles, a capsule for the connected server, your avatar at the foot. */
@@ -244,7 +246,6 @@
 .dxf-server-chip .dxf-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dxf-status-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .dxf-rail-spacer { flex: 1; min-height: 8px; }
-.dxf-rail-avatar { border-radius: 50%; border: 0; padding: 0; background: transparent; }
 .dxf-hint-bubble {
   position: fixed; z-index: 45; max-width: 15rem; padding: 10px 12px; border-radius: 12px;
   border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background-color: var(--panel-solid);

@@ -360,6 +360,7 @@ pub fn WorkspaceView(
     super::add_server::use_add_server();
     super::workspace_menus::use_workspace_menus();
     let appearance_open = use_signal(|| false);
+    let identity = use_context::<crate::identity::Identity>();
     super::push::use_mention_push(state, gateway_tx.clone(), params.identity.clone());
     super::push::use_attention(state, gateway_tx.clone());
     super::app_notices::use_app_notices(state);
@@ -653,6 +654,7 @@ pub fn WorkspaceView(
             if !is_mobile() {
                 super::shell::TitleBar {
                     super::shell::AppearanceToggle { open: appearance_open }
+                    super::shell::AccountButton { identity: identity.clone() }
                 }
             } else {
             div { class: "dxf-workspace-header dxf-drag-region flex items-center gap-2 {mac_titlebar_clear}",

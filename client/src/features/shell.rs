@@ -1,5 +1,5 @@
 //! What Home and a server's workspace share: the title bar, the rail's
-//! labelled tiles, your avatar's menu, and the menu frame they all open.
+//! labelled tiles, your account button and its menu, and the menu frame they all open.
 
 use std::rc::Rc;
 
@@ -379,39 +379,37 @@ pub fn relay_status() -> (String, String, &'static str) {
     (label, lines.join("\n"), dot)
 }
 
-/// Your avatar at the rail's foot, and its menu: Agents, Settings, the relays,
-/// then whatever the shell adds (`children`).
+/// Your avatar and name in the title bar, and its menu: the relays, Agents,
+/// Settings, then whatever the shell adds (`children`).
 #[component]
-pub fn AccountFoot(identity: Identity, children: Element) -> Element {
+pub fn AccountButton(identity: Identity, children: Element) -> Element {
     let mut state = use_app_state();
     let anchor = use_anchor();
     let mut menu = use_signal(|| None::<At>);
     let (relay_label, relay_detail, relay_dot) = relay_status();
     let npub = identity.npub();
     let short = format!("{}…{}", &npub[..9.min(npub.len())], &npub[npub.len().saturating_sub(4)..]);
-    let you = crate::i18n::text("You", &[]);
     rsx! {
-        div { class: "dxf-rail-item",
-            button {
-                r#type: "button",
-                class: "dxf-rail-avatar",
-                aria_label: crate::i18n::text("Your account: {0}", std::slice::from_ref(&identity.display_name)),
-                aria_haspopup: "menu",
-                aria_expanded: menu().is_some().to_string(),
-                onmounted: move |e| {
-                    let mut anchor = anchor;
-                    anchor.set(Some(e.data()));
-                },
-                onclick: move |_| open_at(anchor, menu, true),
-                crate::features::profiles::Avatar {
-                    account: true,
-                    pubkey: identity.pubkey.clone(),
-                    name: identity.display_name.clone(),
-                    size: "w-10 h-10",
-                    text: "text-sm",
-                }
+        button {
+            r#type: "button",
+            class: "dxf-pill-btn dxf-account-btn",
+            aria_label: crate::i18n::text("Your account: {0}", std::slice::from_ref(&identity.display_name)),
+            aria_haspopup: "menu",
+            aria_expanded: menu().is_some().to_string(),
+            onmounted: move |e| {
+                let mut anchor = anchor;
+                anchor.set(Some(e.data()));
+            },
+            onclick: move |_| open_at(anchor, menu, false),
+            crate::features::profiles::Avatar {
+                account: true,
+                pubkey: identity.pubkey.clone(),
+                name: identity.display_name.clone(),
+                size: "w-6 h-6",
+                text: "text-[10px]",
             }
-            span { class: "dxf-rail-label", aria_hidden: "true", "{you}" }
+            span { class: "dxf-account-name", aria_hidden: "true", "{identity.display_name}" }
+            span { class: "dxf-status-dot", style: "background-color: {relay_dot};", aria_hidden: "true" }
         }
         if let Some(at) = menu() {
             Menu {
