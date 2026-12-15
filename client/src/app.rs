@@ -1306,6 +1306,7 @@ pub(crate) fn AppHead() -> Element {
         crate::text_menu::TextMenu {}
         crate::i18n::LanguageDocument {}
         document::Script { {include_str!("../assets/backdrop-press.js")} }
+        document::Script { {include_str!("../assets/steady-height.js")} }
         document::Script { {include_str!("../assets/gif-playback.js")} }
         document::Script { {include_str!("../assets/activity-clock.js")} }
         document::Script { {include_str!("../assets/stream-controls.js")} }

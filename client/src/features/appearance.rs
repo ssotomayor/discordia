@@ -328,6 +328,7 @@ pub fn AppearanceDialog(
             section {
                 id: "dxf-appearance",
                 class: "dxf-dialog dxf-modal-in dxf-appearance",
+                "data-dxf-steady": "true",
                 role: "dialog",
                 aria_modal: "true",
                 aria_labelledby: "dxf-appearance-title",

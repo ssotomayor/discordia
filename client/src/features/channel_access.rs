@@ -45,6 +45,7 @@ pub fn LockedChannelNotice() -> Element {
             onclick: close,
             div {
                 class: "dxf-modal-in w-[360px] max-w-full flex flex-col bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl overflow-hidden",
+                "data-dxf-steady": "true",
                 role: "alertdialog",
                 onclick: move |e: MouseEvent| e.stop_propagation(),
                 div { class: "px-4 py-3 border-b border-[var(--border)] flex items-center gap-2",
@@ -149,6 +150,7 @@ fn ChannelAccessDialog(channel: Channel) -> Element {
             onclick: close,
             div {
                 class: "dxf-modal-in w-[480px] max-w-full max-h-full flex flex-col bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl overflow-hidden",
+                "data-dxf-steady": "true",
                 onclick: move |e: MouseEvent| e.stop_propagation(),
                 div { class: "px-4 py-3 border-b border-[var(--border)] flex items-center shrink-0",
                     h3 { class: "text-sm font-medium text-[var(--accent)] flex-1 truncate", {crate::i18n::text("Who can see {0}", &[(channel . name).to_string()])} }

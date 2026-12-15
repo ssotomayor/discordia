@@ -665,6 +665,7 @@ pub fn ProfileEditor(class: String, children: Element) -> Element {
                 onclick: move |_| close.call(()),
                 div {
                     class: "dxf-modal-in w-80 max-h-[90vh] flex flex-col bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl",
+                    "data-dxf-steady": "true",
                     onclick: move |e| e.stop_propagation(),
                     div { class: "flex-1 min-h-0 overflow-y-auto p-4",
                         h3 { class: "text-sm font-medium text-[var(--accent)] mb-3", {crate::i18n::text("Edit profile", &[])} }

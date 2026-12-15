@@ -37,6 +37,7 @@ pub fn InviteDialog(guild_id: Id, on_close: EventHandler<()>) -> Element {
             onclick: move |_| on_close.call(()),
             div {
                 class: "dxf-modal-in w-[22rem] flex flex-col bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl overflow-hidden",
+                "data-dxf-steady": "true",
                 onclick: move |e| e.stop_propagation(),
                 div { class: "px-4 py-3 border-b border-[var(--border)] flex items-center",
                     h3 { class: "text-sm font-medium text-[var(--text)] flex-1 truncate",

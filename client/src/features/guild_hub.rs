@@ -132,6 +132,7 @@ pub fn AddGuildDialog(on_close: EventHandler<()>) -> Element {
             },
             div {
                 class: "dxf-modal-in guild-hub",
+                "data-dxf-steady": "true",
                 role: "dialog",
                 aria_modal: "true",
                 aria_labelledby: "guild-hub-title",

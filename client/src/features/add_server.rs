@@ -210,6 +210,7 @@ fn DialogBody(
             section {
                 id: DIALOG_ID,
                 class: "dxf-dialog dxf-modal-in",
+                "data-dxf-steady": "{labelled}",
                 style: "--dialog-w: {width};",
                 role: "dialog",
                 aria_modal: "true",
@@ -1011,6 +1012,7 @@ enum RunsOn {
 #[component]
 fn HostView(identity: Identity, on_go: EventHandler<SessionMode>) -> Element {
     let add = use_context::<AddServer>();
+    let form = use_host_form();
     let mut runs_on = use_signal(|| {
         if cfg!(feature = "selfhost") {
             RunsOn::ThisComputer
@@ -1061,10 +1063,12 @@ fn HostView(identity: Identity, on_go: EventHandler<SessionMode>) -> Element {
             }
             if runs_on() == RunsOn::AlwaysOn {
                 AlwaysOnSteps {}
+            } else {
+                HostHereFields { identity, form }
             }
         }
         if runs_on() == RunsOn::ThisComputer {
-            HostHere { identity, on_go }
+            HostHereFoot { form, on_go }
         } else {
             footer { class: "dxf-dialog-foot",
                 span { class: "dxf-grow" }
@@ -1105,44 +1109,97 @@ fn AlwaysOnSteps() -> Element {
 }
 
 #[cfg(not(feature = "selfhost"))]
+#[derive(Clone, Copy, PartialEq)]
+struct HostForm;
+
+#[cfg(not(feature = "selfhost"))]
+fn use_host_form() -> HostForm {
+    HostForm
+}
+
+#[cfg(not(feature = "selfhost"))]
 #[component]
-fn HostHere(identity: Identity, on_go: EventHandler<SessionMode>) -> Element {
-    let _ = (identity, on_go);
+fn HostHereFields(identity: Identity, form: HostForm) -> Element {
+    let _ = (identity, form);
     rsx! {}
+}
+
+#[cfg(not(feature = "selfhost"))]
+#[component]
+fn HostHereFoot(form: HostForm, on_go: EventHandler<SessionMode>) -> Element {
+    let _ = (form, on_go);
+    rsx! {}
+}
+
+/// "On this computer": held by `HostView`, so its fields share the one scrolling body
+/// with the choice above them and its footer stays outside it.
+#[cfg(feature = "selfhost")]
+#[derive(Clone, Copy, PartialEq)]
+struct HostForm {
+    name: Signal<String>,
+    description: Signal<String>,
+    public: Signal<bool>,
+    publish: Signal<bool>,
+    allow_lan: Signal<bool>,
+    manual_ip: Signal<String>,
+    guessed: Option<GeoPoint>,
+    location: Signal<Option<GeoPoint>>,
+    copied: Signal<bool>,
+}
+
+#[cfg(feature = "selfhost")]
+fn use_host_form() -> HostForm {
+    let guessed = use_hook(crate::tzgeo::guess);
+    HostForm {
+        name: use_signal(String::new),
+        description: use_signal(String::new),
+        public: use_signal(|| false),
+        publish: use_signal(|| true),
+        allow_lan: use_signal(|| true),
+        manual_ip: use_signal(String::new),
+        guessed,
+        location: use_signal(|| guessed),
+        copied: use_signal(|| false),
+    }
+}
+
+#[cfg(feature = "selfhost")]
+impl HostForm {
+    fn code(&self) -> Option<String> {
+        crate::protocol::rendezvous::join_code(&(self.name)())
+    }
+
+    fn bad_name(&self) -> bool {
+        (self.publish)() && !(self.name)().trim().is_empty() && self.code().is_none()
+    }
+
+    fn bad_ip(&self) -> bool {
+        let typed = (self.manual_ip)();
+        (self.allow_lan)()
+            && !typed.trim().is_empty()
+            && typed
+                .trim()
+                .parse::<std::net::IpAddr>()
+                .ok()
+                .is_none_or(|ip| !ip.is_ipv4() || !crate::host::public_address(ip))
+    }
 }
 
 #[cfg(feature = "selfhost")]
 #[component]
-fn HostHere(identity: Identity, on_go: EventHandler<SessionMode>) -> Element {
+fn HostHereFoot(form: HostForm, on_go: EventHandler<SessionMode>) -> Element {
     let add = use_context::<AddServer>();
-    let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
-    let rendezvous = settings.read().rendezvous_servers.clone();
-    let publish_target = settings.read().publish_rendezvous();
-    let media = discordia_server::livekit_bundle::ports();
-    let mut name = use_signal(String::new);
-    let mut description = use_signal(String::new);
-    let mut public = use_signal(|| false);
-    let mut publish = use_signal(|| true);
-    let mut allow_lan = use_signal(|| true);
-    let mut manual_ip = use_signal(String::new);
-    let guessed = use_hook(crate::tzgeo::guess);
-    let mut location = use_signal(|| guessed);
-    let mut copied = use_signal(|| false);
-
-    let code = crate::protocol::rendezvous::join_code(&name());
-    let bad_name = publish() && !name().trim().is_empty() && code.is_none();
-    let bad_ip = allow_lan()
-        && !manual_ip().trim().is_empty()
-        && manual_ip()
-            .trim()
-            .parse::<std::net::IpAddr>()
-            .ok()
-            .is_none_or(|ip| !ip.is_ipv4() || !crate::host::public_address(ip));
-    let route = if allow_lan() {
-        crate::i18n::text("Direct when it can be", &[])
-    } else {
-        crate::i18n::text("Relayed only", &[])
-    };
+    let settings = use_context::<Signal<crate::settings::ClientSettings>>();
+    let HostForm {
+        name,
+        description,
+        public,
+        publish,
+        allow_lan,
+        manual_ip,
+        location,
+        ..
+    } = form;
     let start = move |_| {
         let pn = name().trim().to_string();
         let desc = description().trim().to_string();
@@ -1161,9 +1218,51 @@ fn HostHere(identity: Identity, on_go: EventHandler<SessionMode>) -> Element {
             location: location().filter(|_| listed),
         });
     };
+    rsx! {
+        footer { class: "dxf-dialog-foot",
+            span { class: "dxf-grow dxf-small", {crate::i18n::text("You can change all of this later in Server settings.", &[])} }
+            button { r#type: "button", class: "dxf-btn-quiet", onclick: move |_| add.close(), {crate::i18n::text("Cancel", &[])} }
+            button {
+                r#type: "button",
+                class: "dxf-cta",
+                disabled: form.bad_ip() || form.bad_name(),
+                aria_label: crate::i18n::text("Start server", &[]),
+                onclick: start,
+                span { class: "dxf-ico dxf-ico-sm", dangerous_inner_html: icons::PLAY }
+                {crate::i18n::text("Start server", &[])}
+            }
+        }
+    }
+}
+
+#[cfg(feature = "selfhost")]
+#[component]
+fn HostHereFields(identity: Identity, form: HostForm) -> Element {
+    let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
+    let rendezvous = settings.read().rendezvous_servers.clone();
+    let publish_target = settings.read().publish_rendezvous();
+    let media = discordia_server::livekit_bundle::ports();
+    let HostForm {
+        mut name,
+        mut description,
+        mut public,
+        mut publish,
+        mut allow_lan,
+        mut manual_ip,
+        guessed,
+        mut location,
+        mut copied,
+    } = form;
+    let code = form.code();
+    let bad_name = form.bad_name();
+    let bad_ip = form.bad_ip();
+    let route = if allow_lan() {
+        crate::i18n::text("Direct when it can be", &[])
+    } else {
+        crate::i18n::text("Relayed only", &[])
+    };
 
     rsx! {
-        div { class: "dxf-dialog-body", style: "padding-top: 0;",
             div { class: "dxf-section",
                 label { class: "dxf-label dxf-field-label", r#for: "dxf-host-name", {crate::i18n::text("Server name", &[])} }
                 input {
@@ -1357,20 +1456,6 @@ fn HostHere(identity: Identity, on_go: EventHandler<SessionMode>) -> Element {
                     {crate::i18n::text("It runs while Discordia is open.", &[])}
                 }
             }
-        }
-        footer { class: "dxf-dialog-foot",
-            span { class: "dxf-grow dxf-small", {crate::i18n::text("You can change all of this later in Server settings.", &[])} }
-            button { r#type: "button", class: "dxf-btn-quiet", onclick: move |_| add.close(), {crate::i18n::text("Cancel", &[])} }
-            button {
-                r#type: "button",
-                class: "dxf-cta",
-                disabled: bad_ip || bad_name,
-                aria_label: crate::i18n::text("Start server", &[]),
-                onclick: start,
-                span { class: "dxf-ico dxf-ico-sm", dangerous_inner_html: icons::PLAY }
-                {crate::i18n::text("Start server", &[])}
-            }
-        }
     }
 }
 

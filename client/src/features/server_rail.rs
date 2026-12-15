@@ -365,6 +365,7 @@ pub fn SwitchHost(on_go: EventHandler<Switch>) -> Element {
             onclick: cancel,
             div {
                 class: "dxf-modal-in w-[26rem] flex flex-col bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl overflow-hidden",
+                "data-dxf-steady": "true",
                 onclick: move |e| e.stop_propagation(),
                 div { class: "px-4 py-3 border-b border-[var(--border)]",
                     h3 { class: "text-sm font-medium text-[var(--warn)]", {crate::i18n::text("Switch to {0}?", std::slice::from_ref(&(label)))} }

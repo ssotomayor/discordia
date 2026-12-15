@@ -816,6 +816,7 @@ pub fn ActivityHost(
                 onclick: move |_| { picker_open.set(false); consenting.set(None); },
                 div {
                     class: "dxf-activities-dialog dxf-modal-in w-80 bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl overflow-hidden",
+                    "data-dxf-steady": "true",
                     onclick: move |e| e.stop_propagation(),
                     div { class: "px-4 py-3 border-b border-[var(--border)] flex items-center",
                         h3 { class: "text-sm font-medium text-[var(--accent)] flex-1", {crate::i18n::text("Activities", &[])} }
