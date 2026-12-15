@@ -416,7 +416,7 @@ pub fn relay_status() -> (String, String, &'static str) {
 /// Your avatar and name in the title bar, and its menu: the relays, Agents,
 /// Settings, then whatever the shell adds (`children`).
 #[component]
-pub fn AccountButton(identity: Identity, children: Element) -> Element {
+pub fn AccountButton(identity: Identity, on_sign_out: EventHandler<()>, children: Element) -> Element {
     let mut state = use_app_state();
     let anchor = use_anchor();
     let mut menu = use_signal(|| None::<At>);
@@ -488,6 +488,17 @@ pub fn AccountButton(identity: Identity, children: Element) -> Element {
                     }
                 }
                 {children}
+                div { class: "dxf-menu-group",
+                    MenuItem {
+                        label: crate::i18n::text("Sign out", &[]),
+                        icon: icons::LOG_OUT,
+                        tone: "dxf-danger",
+                        onclick: move |_| {
+                            menu.set(None);
+                            on_sign_out.call(());
+                        },
+                    }
+                }
             }
         }
     }

@@ -361,6 +361,7 @@ pub fn WorkspaceView(
     super::workspace_menus::use_workspace_menus();
     let appearance_open = use_signal(|| false);
     let identity = use_context::<crate::identity::Identity>();
+    let sign_out_after = try_use_context::<super::account::SignOutAfterLeave>();
     super::push::use_mention_push(state, gateway_tx.clone(), params.identity.clone());
     super::push::use_attention(state, gateway_tx.clone());
     super::app_notices::use_app_notices(state);
@@ -586,6 +587,10 @@ pub fn WorkspaceView(
                 Some(Leaving::Confirm) => rsx! {
                     StopHostingDialog {
                         on_answer: move |stop: bool| {
+                            // Keep hosting also keeps you signed in.
+                            if !stop && let Some(super::account::SignOutAfterLeave(mut pending)) = sign_out_after {
+                                pending.set(false);
+                            }
                             leave(if stop { LeaveRequest::Confirmed } else { LeaveRequest::Stay })
                         },
                     }
@@ -654,7 +659,19 @@ pub fn WorkspaceView(
             if !is_mobile() {
                 super::shell::TitleBar {
                     super::shell::AppearanceToggle { open: appearance_open }
-                    super::shell::AccountButton { identity: identity.clone() }
+                    super::shell::AccountButton {
+                        identity: identity.clone(),
+                        on_sign_out: move |_| {
+                            // Only a leave this press starts may end in a sign-out.
+                            if leaving.peek().is_some() {
+                                return;
+                            }
+                            if let Some(super::account::SignOutAfterLeave(mut pending)) = sign_out_after {
+                                pending.set(true);
+                            }
+                            leave(LeaveRequest::Asked);
+                        },
+                    }
                 }
             } else {
             div { class: "dxf-workspace-header dxf-drag-region flex items-center gap-2 {mac_titlebar_clear}",

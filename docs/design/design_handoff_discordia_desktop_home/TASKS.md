@@ -112,6 +112,8 @@ Work top to bottom. Tick each box when it's done and committed. Paths are relati
 
 > **Your account moved to the title bar** (after the Mac review): in a server the rail's avatar repeated your card in the channels panel, so the account is a button beside Appearance — avatar, name and the relays' dot — whose menu is unchanged, on Home and in a server alike. Add server sits at the rail's foot in its place.
 
+> **Sign out from the account menu** (after the Mac review): the menu ends with Sign out. On Home it signs out at once; in a server it marks `SignOutAfterLeave` and leaves the way Disconnect does (trap 17), so the session's end signs out instead of showing Home. A host is asked as for Disconnect, and Keep hosting keeps you signed in. The identity card's own sign out stays.
+
 ## Section 0 list (fill in)
 
 Every control in the files Section 0 names, plus the ones the later tasks move
