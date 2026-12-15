@@ -108,6 +108,8 @@ Work top to bottom. Tick each box when it's done and committed. Paths are relati
 > **Notes (3):** Not done here: this checkout has no browser and none is installed to look at the app, so the theme, 1024×600 and largest-text pass is left for a run on the Mac. Every new colour is a role and every font size scales with `--ui-scale`, which is what the pass would catch. The strings were checked by `scripts/test-translations.mjs` and a scan of every `i18n::text` call for keys missing from the catalogue. The client's 1362 tests and the grid widget's pass, and clippy passes with `-D warnings` on the default, `--no-default-features` and `--features ffi` builds. `docs/MAP.md` was re-read against the move: the first-screen, rendezvous, layout, invite, accent, activity and form-navigation rows now name the new files, and new rows cover adding a server and menus.
 - [x] Run the client's tests and fix anything that broke.
 
+> **After the first look on the Mac:** the member list's crown and screen badges had vanished because the new dialog's text badges reused the class `dxf-badge`; those are `dxf-tag` now, and the new folds are `dxf-disclose`, since an older `dxf-fold` added a second arrow. Menus measured themselves mid-animation, drawn 8% small, so they hung past the window's bottom; they now place by their untransformed size, again whenever they or the window change size, and scroll past the window's height. The New guild tile shows only its +, with "New guild" as its tooltip and "Add a guild on this server" as its name; Add server reads "+ server" under the stacked-server icon the Android rail uses.
+
 ## Section 0 list (fill in)
 
 Every control in the files Section 0 names, plus the ones the later tasks move

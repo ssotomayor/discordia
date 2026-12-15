@@ -579,7 +579,7 @@ fn MatchRow(
                 span { class: "dxf-meta", title: crate::i18n::text("Listed by {0}", std::slice::from_ref(&via)), "{route_meta(&found.entry)} · {via}" }
             }
             if public {
-                span { class: "dxf-badge", {crate::i18n::text("Public", &[])} }
+                span { class: "dxf-tag", {crate::i18n::text("Public", &[])} }
             }
             if selected {
                 button {
@@ -749,7 +749,7 @@ fn BrowseView(known_keys: Memo<Vec<String>>, on_go: EventHandler<SessionMode>) -
                                             span { class: "dxf-meta", title: crate::i18n::text("Listed by {0}", std::slice::from_ref(&r)), "{route_meta(&entry)} · {via}" }
                                         }
                                         if added {
-                                            span { class: "dxf-badge dxf-badge-accent", {crate::i18n::text("added", &[])} }
+                                            span { class: "dxf-tag dxf-tag-accent", {crate::i18n::text("added", &[])} }
                                         }
                                     }
                                 }
@@ -856,7 +856,7 @@ fn RendezvousServers(
     };
 
     rsx! {
-        div { class: "dxf-fold",
+        div { class: "dxf-disclose",
             button {
                 r#type: "button",
                 class: "w-full flex items-center gap-2.5 px-3.5 py-3 text-left",
@@ -868,10 +868,10 @@ fn RendezvousServers(
                     span { class: "dxf-route-title", {crate::i18n::text("Rendezvous servers", &[])} }
                     span { class: "dxf-route-sub", {crate::i18n::text("{0} reachable", &[count])} }
                 }
-                span { class: "dxf-ico dxf-fold-chev", dangerous_inner_html: if open() { icons::CHEVRON_UP } else { icons::CHEVRON_DOWN } }
+                span { class: "dxf-ico dxf-disclose-chev", dangerous_inner_html: if open() { icons::CHEVRON_UP } else { icons::CHEVRON_DOWN } }
             }
             if open() {
-                div { id: "dxf-rdv-body", class: "dxf-fold-body",
+                div { id: "dxf-rdv-body", class: "dxf-disclose-body",
                     p { class: "dxf-small", {crate::i18n::text("Where this list comes from. Codes are looked up on all of them.", &[])} }
                     for (url, answer) in status.iter().cloned() {
                         {
@@ -1254,14 +1254,14 @@ fn HostHere(identity: Identity, on_go: EventHandler<SessionMode>) -> Element {
                     }
                 }
             }
-            details { class: "dxf-fold dxf-section",
+            details { class: "dxf-disclose dxf-section",
                 summary {
                     span { class: "dxf-ico", style: "color: var(--accent);", dangerous_inner_html: icons::TOWER }
                     span { class: "dxf-grow", {crate::i18n::text("Publishing", &[])} }
                     span { class: "dxf-meta", "{route}" }
-                    span { class: "dxf-ico dxf-fold-chev", dangerous_inner_html: icons::CHEVRON_DOWN }
+                    span { class: "dxf-ico dxf-disclose-chev", dangerous_inner_html: icons::CHEVRON_DOWN }
                 }
-                div { class: "dxf-fold-body",
+                div { class: "dxf-disclose-body",
                     fieldset {
                         legend { class: "dxf-label dxf-field-label", {crate::i18n::text("Publish the code on", &[])} }
                         for url in rendezvous.iter().cloned() {

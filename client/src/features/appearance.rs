@@ -488,13 +488,13 @@ pub fn AppearanceDialog(
                         LayoutSection { layout, edit_mode, open }
                     }
 
-                    details { class: "dxf-fold",
+                    details { class: "dxf-disclose",
                         summary {
                             span { class: "min-w-0", {crate::i18n::text("Text & emoji size", &[])} }
                             span { class: "dxf-small", "{sizes}" }
-                            span { class: "dxf-ico dxf-fold-chev", dangerous_inner_html: crate::features::icons::CHEVRON_DOWN }
+                            span { class: "dxf-ico dxf-disclose-chev", dangerous_inner_html: crate::features::icons::CHEVRON_DOWN }
                         }
-                        div { class: "dxf-fold-body",
+                        div { class: "dxf-disclose-body",
                             for (label, kind) in [
                                 ("Text size", SizeKind::Text),
                                 ("Chat emoji size", SizeKind::Emoji),

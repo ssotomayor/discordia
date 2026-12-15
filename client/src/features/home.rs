@@ -240,7 +240,7 @@ fn FindServer(
                                     span { class: "dxf-label block", {crate::i18n::text("Last session", &[])} }
                                     span { class: "dxf-route-title truncate", "{crate::session::label(&saved)}" }
                                 }
-                                span { class: "dxf-badge dxf-badge-accent", {crate::i18n::text("Reconnect →", &[])} }
+                                span { class: "dxf-tag dxf-tag-accent", {crate::i18n::text("Reconnect →", &[])} }
                             }
                         }
                     }

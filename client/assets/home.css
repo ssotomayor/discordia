@@ -134,12 +134,12 @@
   letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.dxf-badge {
+.dxf-tag {
   flex-shrink: 0; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: calc(10px * var(--ui-scale, 1));
   padding: 2px 7px; border-radius: 8px; border: 1px solid var(--border-strong); color: var(--text-muted);
   text-transform: uppercase; letter-spacing: .06em; white-space: nowrap;
 }
-.dxf-badge.dxf-badge-accent { color: var(--accent-strong); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.dxf-tag.dxf-tag-accent { color: var(--accent-strong); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
 .dxf-status {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 14px 0 8px;
   color: var(--text-muted); font-size: calc(12.5px * var(--ui-scale, 1));
@@ -158,15 +158,15 @@
 .dxf-radio-card .dxf-ico { color: var(--accent); }
 .dxf-section { margin-top: 20px; }
 .dxf-section:first-child { margin-top: 0; }
-.dxf-fold { border: 1px solid var(--border); border-radius: 14px; background-color: var(--panel2); }
-.dxf-fold > summary {
+.dxf-disclose { border: 1px solid var(--border); border-radius: 14px; background-color: var(--panel2); }
+.dxf-disclose > summary {
   list-style: none; display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer;
   color: var(--text); font-size: calc(13.5px * var(--ui-scale, 1)); font-weight: 600;
 }
-.dxf-fold > summary::-webkit-details-marker { display: none; }
-.dxf-fold > summary .dxf-fold-chev { margin-left: auto; color: var(--text-dim); transition: transform .15s var(--ease); }
-.dxf-fold[open] > summary .dxf-fold-chev { transform: rotate(180deg); }
-.dxf-fold-body { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 12px; }
+.dxf-disclose > summary::-webkit-details-marker { display: none; }
+.dxf-disclose > summary .dxf-disclose-chev { margin-left: auto; color: var(--text-dim); transition: transform .15s var(--ease); }
+.dxf-disclose[open] > summary .dxf-disclose-chev { transform: rotate(180deg); }
+.dxf-disclose-body { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 12px; }
 .dxf-code-preview {
   display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px;
   border: 1px dashed var(--border-strong); background-color: var(--panel);
@@ -369,6 +369,6 @@
 .dxf-chat-search { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--border); background-color: var(--panel2); color: var(--text-dim); min-width: 0; }
 .dxf-chat-search:focus-within { border-color: var(--accent); }
 .dxf-chat-search input { width: 9rem; min-width: 3rem; background: transparent; border: 0; outline: none; color: var(--text); font: inherit; font-size: calc(12.5px * var(--ui-scale, 1)); }
-@media (prefers-reduced-motion: reduce) { .dxf-fold > summary .dxf-fold-chev { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .dxf-disclose > summary .dxf-disclose-chev { transition: none; } }
 .dioxus-grid-item.dxf-panel-hidden { display: none; }
 .dxf-window .dioxus-grid-item .panel-hover { border-radius: 14px; }

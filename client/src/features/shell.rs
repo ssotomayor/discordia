@@ -58,12 +58,20 @@ pub fn Menu(
     use_drop(super::focus::restore_opener);
     let close = move || on_close.call(());
     let id_js = serde_json::to_string(&id).unwrap_or_default();
-    // Kept inside the window once its size is known.
-    use_effect(use_reactive((&at,), move |(_,)| {
+    // Kept inside the window whenever it or its content changes size. offsetWidth/Height,
+    // not the client rect: the opening animation draws it scaled down for its first frames.
+    use_effect(use_reactive((&at,), move |(at,)| {
+        let (x, y) = (at.x, at.y);
         document::eval(&format!(
-            "requestAnimationFrame(()=>{{const m=document.getElementById({id_js});if(!m)return;const r=m.getBoundingClientRect();\
-             if(r.right>innerWidth-8)m.style.left=Math.max(8,innerWidth-8-r.width)+'px';\
-             if(r.bottom>innerHeight-8)m.style.top=Math.max(8,innerHeight-8-r.height)+'px';\
+            "requestAnimationFrame(()=>{{const m=document.getElementById({id_js});if(!m)return;\
+             if(m.__dxfUnplace)m.__dxfUnplace();\
+             const place=()=>{{if(!m.isConnected){{m.__dxfUnplace();return;}}\
+               const room=innerHeight-16;m.style.maxHeight=room+'px';\
+               const w=m.offsetWidth,h=Math.min(m.offsetHeight,room);\
+               m.style.left=Math.max(8,Math.min({x},innerWidth-8-w))+'px';\
+               m.style.top=Math.max(8,Math.min({y},innerHeight-8-h))+'px';}};\
+             const ro=new ResizeObserver(place);ro.observe(m);addEventListener('resize',place);\
+             m.__dxfUnplace=()=>{{ro.disconnect();removeEventListener('resize',place);}};place();\
              const f=m.querySelector('.dxf-menu-item:not(:disabled),button:not(:disabled),input');if(f)f.focus();}});"
         ));
     }));
@@ -156,7 +164,7 @@ pub fn AppearanceToggle(open: Signal<bool>) -> Element {
     }
 }
 
-/// A labelled rail tile. `label` is also its accessible name unless `name` says more.
+/// A rail tile, labelled under it unless `label` is empty. `label` is also its accessible name unless `name` says more.
 #[component]
 pub fn RailTile(
     #[props(into)] label: String,
@@ -218,7 +226,9 @@ pub fn RailTile(
                     span { class: "dxf-rail-dot", style: "background-color: {dot};", aria_hidden: "true" }
                 }
             }
-            span { class: "dxf-rail-label", aria_hidden: "true", "{label}" }
+            if !label.is_empty() {
+                span { class: "dxf-rail-label", aria_hidden: "true", "{label}" }
+            }
         }
     }
 }
@@ -283,7 +293,7 @@ pub fn AddServerTile(#[props(default)] hint: bool) -> Element {
     });
     rsx! {
         RailTile {
-            label: crate::i18n::text("Add server", &[]),
+            label: crate::i18n::text("+ server", &[]),
             name: crate::i18n::text("Add a server", &[]),
             dashed: true,
             anchor,
@@ -291,7 +301,7 @@ pub fn AddServerTile(#[props(default)] hint: bool) -> Element {
                 done();
                 add.open(super::add_server::AddView::Code);
             },
-            span { class: "dxf-ico", dangerous_inner_html: icons::PLUS }
+            span { class: "dxf-ico", dangerous_inner_html: icons::SERVER }
         }
         if show_hint {
             if let Some(at) = at() {

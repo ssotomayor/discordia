@@ -199,8 +199,9 @@ pub fn GuildsSidebar() -> Element {
                 }
 
                     super::shell::RailTile {
-                        label: crate::i18n::text("New guild", &[]),
+                        label: "",
                         name: crate::i18n::text("Add a guild on this server", &[]),
+                        tip: crate::i18n::text("New guild", &[]),
                         dashed: true,
                         on_click: move |_| state.write().guild_dialog = Some(crate::state::GuildDialog::AddGuild),
                         span { class: "dxf-ico", dangerous_inner_html: super::icons::PLUS }
