@@ -1728,9 +1728,6 @@
   .whitespace-pre-wrap {
     white-space: pre-wrap;
   }
-  .text-\[\#1a1206\] {
-    color: #1a1206;
-  }
   .text-\[var\(--accent\)\] {
     color: var(--accent);
   }
@@ -1745,6 +1742,9 @@
   }
   .text-\[var\(--danger\,\#f87171\)\] {
     color: var(--danger,#f87171);
+  }
+  .text-\[var\(--on-accent\)\] {
+    color: var(--on-accent);
   }
   .text-\[var\(--success\)\] {
     color: var(--success);

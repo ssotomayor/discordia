@@ -536,7 +536,7 @@ pub(super) fn SocialPanel(
                                     }
                                 }
                                 if row.unread > 0 && !asking {
-                                    span { class: "shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-[var(--accent)] text-[#1a1206] text-[11.5px] font-bold flex items-center justify-center group-hover:hidden",
+                                    span { class: "shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-[var(--accent)] text-[var(--on-accent)] text-[11.5px] font-bold flex items-center justify-center group-hover:hidden",
                                         "{row.unread}"
                                     }
                                 }

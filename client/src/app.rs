@@ -213,6 +213,7 @@ const BASE_CSS: &str = "
   --up: #6dbf6a; --success: #6dbf6a;
   --violet: #b98cff; --amber: #ffc46b; --warn: #ffc46b;
   --danger: #e8776a;
+  --on-accent: #121110; --window: #0a0908;
   --ease: cubic-bezier(0.4, 0.0, 0.2, 1);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -294,7 +295,7 @@ input[type='checkbox']:checked {
                     linear-gradient(135deg, var(--accent-strong), var(--accent));
 }
 input[type='radio']:checked {
-  background-image: radial-gradient(circle, #1a1206 0 2.5px, transparent 3px),
+  background-image: radial-gradient(circle, var(--on-accent) 0 2.5px, transparent 3px),
                     linear-gradient(135deg, var(--accent-strong), var(--accent));
 }
 input:is([type='checkbox'], [type='radio']):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -368,7 +369,7 @@ option:disabled { color: var(--text-dim); }
 @media (prefers-reduced-motion: reduce) { :is(.dxf-cta, .dxf-btn-quiet, .dxf-btn-danger):active:not(:disabled) { transform: none; } }
 .dxf-cta {
   background-image: linear-gradient(100deg, var(--accent-strong), var(--accent));
-  color: #1a1206; font-weight: 700;
+  color: var(--on-accent); font-weight: 700;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent),
               0 4px 16px -4px color-mix(in srgb, var(--accent) 60%, transparent);
 }
@@ -853,7 +854,7 @@ fn desktop_index(language: crate::i18n::Language) -> String {
 fn shell_style(has_image: bool, pattern_class: &str) -> String {
     let mut out = String::new();
     if has_image || !pattern_class.is_empty() {
-        out.push_str("--bg: transparent;");
+        out.push_str("--bg: transparent; --window: transparent;");
     }
     // Panels stay solid for a pattern and go translucent for a photograph. Both
     // let the ground through where the app paints `--bg`, the chat log
@@ -1516,7 +1517,7 @@ mod background_tests {
                 !std::fs::read_to_string(&path)
                     .unwrap()
                     .contains("text-[var(--bg)]"),
-                "{}: ink on the accent is #1a1206; --bg goes transparent under a background",
+                "{}: ink on the accent is --on-accent; --bg goes transparent under a background",
                 path.display()
             );
         }
