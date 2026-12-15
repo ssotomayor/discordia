@@ -536,8 +536,10 @@ pub fn WorkspaceView(
     // While rearranging every panel shows, so a hidden one can still be moved.
     let (hide_channels, hide_members) = {
         let s = settings.read();
-        // The Appearance panel docks in the Members slot, so it shows that slot whatever the setting.
-        (s.hide_channels_panel && !edit_mode(), s.hide_members_panel && !edit_mode() && !appearance_open())
+        (
+            s.hide_channels_panel && !edit_mode(),
+            s.hide_members_panel && !edit_mode(),
+        )
     };
     let chat_override = {
         let stored = layout.get_free("chat");
@@ -635,6 +637,9 @@ pub fn WorkspaceView(
                 }
             }
             crate::features::settings_dialog::SettingsDialog {}
+            if appearance_open() {
+                crate::features::appearance::AppearanceDialog { open: appearance_open, layout, edit_mode }
+            }
             crate::features::agents::AgentsDialog {}
             crate::features::server_settings::ServerSettingsDialog {}
             crate::features::soundboard::SoundboardPanel {}
@@ -765,13 +770,7 @@ pub fn WorkspaceView(
                                     class: "relative flex w-full h-full min-h-0 min-w-0",
                                     style: if preview_on_right { "flex-direction: row;" } else { "flex-direction: column;" },
                                     div { class: "flex-1 min-h-0 min-w-0",
-                                        if appearance_open() {
-                                            div { class: super::channels::PANEL,
-                                                crate::features::appearance::AppearanceDock { open: appearance_open, layout, edit_mode }
-                                            }
-                                        } else {
-                                            MembersPanel {}
-                                        }
+                                        MembersPanel {}
                                     }
                                     div {
                                         class: if preview_occupies_slot {

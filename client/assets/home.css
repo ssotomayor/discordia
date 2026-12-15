@@ -44,6 +44,7 @@
   position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;
   padding: 24px; background-color: color-mix(in srgb, black 55%, transparent);
 }
+.dxf-dialog-backdrop-clear { background-color: transparent; }
 .dxf-dialog {
   width: min(var(--dialog-w, 560px), 100%); max-height: calc(100vh - 48px);
   display: flex; flex-direction: column; overflow: hidden; color: var(--text);
@@ -326,7 +327,7 @@
 }
 
 /* Appearance (2e): docked where Members was. */
-.dxf-appearance { width: 100%; height: 100%; display: flex; flex-direction: column; min-height: 0; }
+.dxf-appearance { --dialog-w: 400px; }
 .dxf-appearance-head { flex-shrink: 0; display: flex; align-items: flex-start; gap: 10px; padding: 16px 16px 12px; border-bottom: 1px solid var(--border); }
 .dxf-appearance-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 20px; display: flex; flex-direction: column; gap: 22px; }
 .dxf-appearance-title { margin: 0; font-family: 'Bricolage Grotesque', 'Space Grotesk', sans-serif; font-weight: 700; font-size: calc(17px * var(--ui-scale, 1)); }

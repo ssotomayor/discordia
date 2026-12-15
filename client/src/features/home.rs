@@ -115,11 +115,9 @@ pub fn HomeView(
                         {crate::version::VERSION}
                     }
                 }
-                if appearance() {
-                    aside { class: "dxf-card-panel shrink-0 min-h-0", style: "width: clamp(260px, 30vw, 340px);",
-                        crate::features::appearance::AppearanceDock { open: appearance }
-                    }
-                }
+            }
+            if appearance() {
+                crate::features::appearance::AppearanceDialog { open: appearance }
             }
         }
     }
