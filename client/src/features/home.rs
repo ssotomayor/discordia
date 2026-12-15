@@ -72,9 +72,6 @@ pub fn HomeView(
             shell::TitleBar {
                 shell::AppearanceToggle { open: appearance }
             }
-            if appearance() {
-                crate::features::appearance::AppearancePanel { open: appearance, at: Some((100_000.0, 30.0)) }
-            }
             div { class: "flex-1 min-h-0 flex gap-2",
                 nav {
                     class: "dxf-card-panel shrink-0",
@@ -116,6 +113,11 @@ pub fn HomeView(
                     }
                     div { class: "shrink-0 px-5 py-2 text-right text-xs text-[var(--text-dim)]",
                         {crate::version::VERSION}
+                    }
+                }
+                if appearance() {
+                    aside { class: "dxf-card-panel shrink-0 min-h-0", style: "width: clamp(260px, 30vw, 340px);",
+                        crate::features::appearance::AppearanceDock { open: appearance }
                     }
                 }
             }

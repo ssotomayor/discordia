@@ -142,6 +142,7 @@ pub fn AppearanceToggle(open: Signal<bool>) -> Element {
     rsx! {
         button {
             r#type: "button",
+            id: "dxf-appearance-toggle",
             class: "dxf-pill-btn",
             aria_pressed: open().to_string(),
             title: crate::i18n::text("Theme, accent, background and layout", &[]),

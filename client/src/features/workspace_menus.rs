@@ -260,7 +260,7 @@ enum Confirm {
 }
 
 /// The guild's colours to pick from: each theme's accent, once.
-fn accent_swatches() -> Vec<&'static str> {
+pub(super) fn accent_swatches() -> Vec<&'static str> {
     let mut out: Vec<&'static str> = Vec::new();
     for theme in crate::themes::THEMES {
         if !out.contains(&theme.swatch) {

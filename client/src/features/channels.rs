@@ -65,7 +65,7 @@ enum ChanMenuMode {
     ConfirmDelete,
 }
 
-const PANEL: &str = "panel-hover w-full h-full bg-[var(--panel)] border border-[var(--border)] rounded-xl flex flex-col overflow-hidden";
+pub(super) const PANEL: &str = "panel-hover w-full h-full bg-[var(--panel)] border border-[var(--border)] rounded-xl flex flex-col overflow-hidden";
 const HEADER: &str = "h-12 px-3.5 flex items-center gap-2 border-b border-[var(--border)]";
 
 #[component]
@@ -169,7 +169,11 @@ pub fn ChannelsColumn() -> Element {
     let mut dragging = use_signal::<Option<Id>>(|| None);
     let mut drop_at = use_signal::<Option<(Id, Edge)>>(|| None);
 
-    let banner = if dm_mode { None } else { guild_banner };
+    let banner = if dm_mode || settings.read().hide_guild_banner {
+        None
+    } else {
+        guild_banner
+    };
 
     rsx! {
         aside { class: "dxf-channels-panel {PANEL}",

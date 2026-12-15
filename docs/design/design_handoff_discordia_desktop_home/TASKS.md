@@ -91,12 +91,14 @@ Work top to bottom. Tick each box when it's done and committed. Paths are relati
 > - **2c.** Delete guild and Leave guild keep their own group under Transfer ownership; Make server default (operator) sits with Mute. The swatches are each theme's accent; the pipette opens the existing palette dialog.
 > - **2d.** Escape puts back every panel as the drag found it.
 
-- [ ] **2e, Appearance panel.** Replace the `AppearancePanel` popover with a panel that docks where Members was, so the chat stays visible and changes preview live. It has no Done button; × closes it. Sections, in order:
+- [x] **2e, Appearance panel.** Replace the `AppearancePanel` popover with a panel that docks where Members was, so the chat stays visible and changes preview live. It has no Done button; × closes it. Sections, in order:
   - **Theme:** two groups, "Discordia" (Ember, Midnight, Violet, Forest, Day) and "Editor classics" (GitHub Dark, One Dark Pro, Dracula, Ayu Mirage, Monokai Pro). Each tile is a small picture of the app in that theme, drawn from its real colours in `themes.rs`.
   - **Accent:** Theme default, swatches and a custom colour. Then "Use my accent in every guild" (the existing "Keep my accent everywhere" setting) with its one-line note.
   - **Background:** Grid, Dots, Aurora, Mesh, Sunset and None, plus "Your image" as one more tile (the existing custom image flow).
   - **Layout:** the existing `LAYOUT_TEMPLATES`, show/hide for the Channels and Members panels and the guild banner, the "Rearrange by hand…" toggle, and Reset.
   - **Text & emoji size:** folded by default, showing the three current values. It opens to the three existing sliders and Reset sizes.
+
+> **Notes (2e):** In a server the panel takes the Members slot, and shows there even when Members is hidden; on Home it docks to the right of Find a server, without the Layout section, since Home has no panels. The title bar's layout button is gone: its templates, Rearrange by hand… and the drag hint are in the Layout section. Reset applies Default and shows Channels, Members and the banner again. The guild banner toggle is the new `hide_guild_banner`. Escape also closes the panel; focus moves into it on open and back to the Appearance toggle on close. The phone keeps the popover.
 
 ## 3. Finish
 - [ ] Go through the Section 0 list and confirm every control is reachable. Note where each one went.

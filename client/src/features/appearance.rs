@@ -283,3 +283,379 @@ pub fn AppearancePanel(mut open: Signal<bool>, at: Option<(f64, f64)>) -> Elemen
         }
     }
 }
+
+/// The themes drawn under "Discordia"; every other one is an editor classic.
+const DISCORDIA_THEMES: [&str; 5] = ["ember", "midnight", "violet", "forest", "daylight"];
+
+fn theme_groups() -> [(&'static str, Vec<&'static crate::themes::ThemeDef>); 2] {
+    let (ours, classics) = THEMES
+        .iter()
+        .partition(|t| DISCORDIA_THEMES.contains(&t.id));
+    [("Discordia", ours), ("Editor classics", classics)]
+}
+
+/// What the desktop window shows where the Members panel was, so the chat stays in view while it changes.
+/// `layout` is the workspace's; Home has no panels to arrange and leaves it out.
+#[component]
+pub fn AppearanceDock(
+    mut open: Signal<bool>,
+    #[props(default)] layout: Option<dioxus_grid_layout::LayoutStore>,
+    #[props(default)] edit_mode: Option<Signal<bool>>,
+) -> Element {
+    let mut settings = use_context::<Signal<ClientSettings>>();
+    let err = use_signal::<Option<String>>(|| None);
+    let mut update = move |f: &dyn Fn(&mut ClientSettings)| {
+        let mut next = settings.read().clone();
+        f(&mut next);
+        settings.set(next.clone());
+        settings::save(&next);
+    };
+    let current = settings.read().clone();
+    let mut close = move |_: ()| {
+        open.set(false);
+        document::eval("document.getElementById('dxf-appearance-toggle')?.focus()");
+    };
+    // Opened from the title bar, so focus moves in; × hands it back to the toggle.
+    use_hook(|| super::focus::focus_first("dxf-appearance"));
+    let sizes = [SizeKind::Text, SizeKind::Emoji, SizeKind::Reaction]
+        .map(|k| format!("{}%", k.get(&current)))
+        .join(" · ");
+
+    rsx! {
+        section {
+            id: "dxf-appearance",
+            class: "dxf-appearance",
+            aria_labelledby: "dxf-appearance-title",
+            onkeydown: move |e: KeyboardEvent| {
+                if e.key() == Key::Escape {
+                    close(());
+                }
+            },
+            div { class: "dxf-appearance-head",
+                div { class: "flex-1 min-w-0",
+                    h2 { id: "dxf-appearance-title", class: "dxf-appearance-title", {crate::i18n::text("Appearance", &[])} }
+                    p { class: "dxf-small", {crate::i18n::text("Changes show at once.", &[])} }
+                }
+                button {
+                    r#type: "button",
+                    class: "dxf-icon-btn dxf-icon-btn-sm dxf-icon-btn-quiet",
+                    aria_label: crate::i18n::text("Close appearance", &[]),
+                    title: crate::i18n::text("Close", &[]),
+                    onclick: move |_| close(()),
+                    span { class: "dxf-ico", dangerous_inner_html: crate::features::icons::CLOSE }
+                }
+            }
+            div { class: "dxf-appearance-body",
+                section { aria_label: crate::i18n::text("Theme", &[]),
+                    h3 { class: "dxf-label", {crate::i18n::text("Theme", &[])} }
+                    for (group, themes) in theme_groups() {
+                        div { key: "{group}",
+                            p { class: "dxf-group-name", {crate::i18n::label(group)} }
+                            div { class: "dxf-theme-tiles", role: "group", aria_label: crate::i18n::label(group),
+                                for theme in themes {
+                                    {
+                                        let id = theme.id;
+                                        let vars = crate::app::theme_vars(id);
+                                        rsx! {
+                                            button {
+                                                key: "{id}",
+                                                r#type: "button",
+                                                class: "dxf-theme-pick",
+                                                aria_pressed: (current.theme == id).to_string(),
+                                                onclick: move |_| update(&|s| s.theme = id.to_string()),
+                                                span { class: "dxf-mini", style: "{vars}", aria_hidden: "true", i {} i {} i {} }
+                                                span { {crate::i18n::label(theme.label)} }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                section { aria_label: crate::i18n::text("Accent", &[]),
+                    h3 { class: "dxf-label", {crate::i18n::text("Accent", &[])} }
+                    div { class: "dxf-swatches", role: "group", aria_label: crate::i18n::text("Accent", &[]),
+                        button {
+                            r#type: "button",
+                            class: "dxf-swatch dxf-swatch-icon",
+                            aria_label: crate::i18n::text("Theme default", &[]),
+                            title: crate::i18n::text("Theme default", &[]),
+                            aria_pressed: current.accent.is_none().to_string(),
+                            onclick: move |_| update(&|s| s.accent = None),
+                            span { class: "dxf-ico", dangerous_inner_html: crate::features::icons::RESET }
+                        }
+                        for swatch in super::workspace_menus::accent_swatches() {
+                            button {
+                                key: "{swatch}",
+                                r#type: "button",
+                                class: "dxf-swatch",
+                                style: "--swatch: {swatch};",
+                                aria_label: "{swatch}",
+                                title: "{swatch}",
+                                aria_pressed: current.accent.as_deref().is_some_and(|a| a.eq_ignore_ascii_case(swatch)).to_string(),
+                                onclick: move |_| update(&move |s| s.accent = Some(swatch.to_string())),
+                            }
+                        }
+                        label {
+                            class: "dxf-swatch dxf-swatch-icon",
+                            title: crate::i18n::text("Custom colour…", &[]),
+                            span { class: "dxf-ico", dangerous_inner_html: crate::features::icons::PIPETTE }
+                            input {
+                                r#type: "color",
+                                class: "sr-only",
+                                aria_label: crate::i18n::text("Custom colour…", &[]),
+                                value: "{current.accent.clone().unwrap_or_else(|| \"#e0a06a\".into())}",
+                                oninput: move |e| {
+                                    let v = e.value();
+                                    update(&move |s| s.accent = Some(v.clone()));
+                                },
+                            }
+                        }
+                    }
+                    label { class: "dxf-toggle-row mt-3",
+                        input {
+                            r#type: "checkbox",
+                            class: "accent-[var(--accent)]",
+                            checked: current.keep_my_accent,
+                            onchange: move |e| {
+                                let on = e.checked();
+                                update(&move |s| s.keep_my_accent = on);
+                            },
+                        }
+                        {crate::i18n::text("Use my accent in every guild", &[])}
+                    }
+                    p { class: "dxf-small mt-1",
+                        if current.keep_my_accent {
+                            {crate::i18n::text("Guilds that set their own accent are ignored — you see this colour everywhere.", &[])}
+                        } else {
+                            {crate::i18n::text("A guild that sets its own accent overrides this inside that guild. Your colour comes back in direct messages and on the home screen.", &[])}
+                        }
+                    }
+                }
+
+                section { aria_label: crate::i18n::text("Background", &[]),
+                    h3 { class: "dxf-label", {crate::i18n::text("Background", &[])} }
+                    div { class: "dxf-bg-tiles", role: "group", aria_label: crate::i18n::text("Background", &[]),
+                        for (id, label, preview) in BACKGROUND_TILES.iter().copied() {
+                            button {
+                                key: "{id}",
+                                r#type: "button",
+                                class: "dxf-bg-tile",
+                                style: "{preview}",
+                                aria_pressed: (current.pattern == id && current.background.is_none()).to_string(),
+                                onclick: move |_| update(&|s| { s.pattern = id.to_string(); s.background = None; }),
+                                span { {crate::i18n::label(label)} }
+                            }
+                        }
+                        BackgroundUpload { err, chosen: current.background.clone() }
+                    }
+                    if current.background.is_some() {
+                        div { class: "dxf-range-row mt-3",
+                            label { r#for: "dxf-bg-dim", {crate::i18n::text("Dim", &[])} }
+                            input {
+                                id: "dxf-bg-dim",
+                                r#type: "range", min: "0", max: "90",
+                                value: "{current.background_dim}",
+                                oninput: move |e| {
+                                    if let Ok(v) = e.value().parse::<u8>() {
+                                        update(&move |s| s.background_dim = v);
+                                    }
+                                },
+                            }
+                            span { "{current.background_dim}%" }
+                            button {
+                                r#type: "button",
+                                class: "dxf-btn-quiet dxf-btn-sm",
+                                onclick: move |_| update(&|s| s.background = None),
+                                {crate::i18n::text("Remove", &[])}
+                            }
+                        }
+                    }
+                    if let Some(e) = err() {
+                        p { class: "dxf-small mt-2 text-[var(--danger)]", role: "alert", {crate::i18n::message(&e)} }
+                    }
+                }
+
+                if let (Some(layout), Some(edit_mode)) = (layout, edit_mode) {
+                    LayoutSection { layout, edit_mode }
+                }
+
+                details { class: "dxf-fold",
+                    summary {
+                        span { class: "min-w-0", {crate::i18n::text("Text & emoji size", &[])} }
+                        span { class: "dxf-small", "{sizes}" }
+                        span { class: "dxf-ico dxf-fold-chev", dangerous_inner_html: crate::features::icons::CHEVRON_DOWN }
+                    }
+                    div { class: "dxf-fold-body",
+                        for (label, kind) in [
+                            ("Text size", SizeKind::Text),
+                            ("Chat emoji size", SizeKind::Emoji),
+                            ("Reaction emoji size", SizeKind::Reaction),
+                        ] {
+                            {
+                                let (lo, hi) = kind.bounds();
+                                let size = kind.get(&current);
+                                rsx! {
+                                    label { key: "{label}", class: "dxf-range-row",
+                                        span { class: "min-w-0", {crate::i18n::label(label)} }
+                                        input {
+                                            r#type: "range", min: "{lo}", max: "{hi}", step: "10", value: "{size}",
+                                            oninput: move |e| {
+                                                if let Ok(value) = e.value().parse::<u16>() {
+                                                    update(&move |s| kind.set(s, value));
+                                                }
+                                            },
+                                        }
+                                        span { "{size}%" }
+                                    }
+                                }
+                            }
+                        }
+                        button {
+                            r#type: "button",
+                            class: "dxf-btn-quiet dxf-btn-sm self-start",
+                            onclick: move |_| update(&|s| { s.text_size_percent = 100; s.emoji_size_percent = 100; s.reaction_size_percent = 100; }),
+                            {crate::i18n::text("Reset sizes", &[])}
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn LayoutSection(layout: dioxus_grid_layout::LayoutStore, mut edit_mode: Signal<bool>) -> Element {
+    let mut settings = use_context::<Signal<ClientSettings>>();
+    let mut update = move |f: &dyn Fn(&mut ClientSettings)| {
+        let mut next = settings.read().clone();
+        f(&mut next);
+        settings.set(next.clone());
+        settings::save(&next);
+    };
+    let current = settings.read().clone();
+    let templates = super::workspace::layout_templates();
+    rsx! {
+        section { aria_label: crate::i18n::text("Layout", &[]),
+            h3 { class: "dxf-label", {crate::i18n::text("Layout", &[])} }
+            for (name, make, hint) in templates.iter().copied() {
+                button {
+                    key: "{name}",
+                    r#type: "button",
+                    class: "dxf-preset",
+                    onclick: move |_| super::workspace::apply_template(layout, settings, make, name),
+                    strong { {crate::i18n::label(name)} }
+                    span { {crate::i18n::label(hint)} }
+                }
+            }
+            div { class: "flex flex-col gap-2 mt-3",
+                label { class: "dxf-toggle-row",
+                    input { r#type: "checkbox", class: "accent-[var(--accent)]",
+                        checked: !current.hide_channels_panel,
+                        onchange: move |e| { let on = e.checked(); update(&move |s| s.hide_channels_panel = !on); },
+                    }
+                    {crate::i18n::text("Channels panel", &[])}
+                }
+                label { class: "dxf-toggle-row",
+                    input { r#type: "checkbox", class: "accent-[var(--accent)]",
+                        checked: !current.hide_members_panel,
+                        onchange: move |e| { let on = e.checked(); update(&move |s| s.hide_members_panel = !on); },
+                    }
+                    {crate::i18n::text("Members panel", &[])}
+                }
+                label { class: "dxf-toggle-row",
+                    input { r#type: "checkbox", class: "accent-[var(--accent)]",
+                        checked: !current.hide_guild_banner,
+                        onchange: move |e| { let on = e.checked(); update(&move |s| s.hide_guild_banner = !on); },
+                    }
+                    {crate::i18n::text("Guild banner", &[])}
+                }
+            }
+            div { class: "flex items-center gap-2 mt-3 flex-wrap",
+                button {
+                    r#type: "button",
+                    class: "dxf-btn-quiet dxf-btn-sm",
+                    aria_pressed: edit_mode().to_string(),
+                    onclick: move |_| edit_mode.toggle(),
+                    if edit_mode() { {crate::i18n::text("Stop rearranging", &[])} } else { {crate::i18n::text("Rearrange by hand…", &[])} }
+                }
+                button {
+                    r#type: "button",
+                    class: "dxf-btn-quiet dxf-btn-sm",
+                    onclick: move |_| {
+                        let (name, make, _) = templates[0];
+                        super::workspace::apply_template(layout, settings, make, name);
+                        update(&|s| { s.hide_channels_panel = false; s.hide_members_panel = false; s.hide_guild_banner = false; });
+                    },
+                    {crate::i18n::text("Reset", &[])}
+                }
+            }
+            p { class: "dxf-small mt-2", {crate::i18n::text("Drag a panel by its top edge, resize from the corner.", &[])} }
+        }
+    }
+}
+
+/// "Your image": the custom background flow as one more tile.
+#[component]
+fn BackgroundUpload(err: Signal<Option<String>>, chosen: Option<String>) -> Element {
+    let settings = use_context::<Signal<ClientSettings>>();
+    rsx! {
+        label {
+            class: "dxf-bg-tile dxf-bg-upload",
+            "aria-pressed": chosen.is_some().to_string(),
+            style: match &chosen {
+                Some(url) => format!("background-image: url('{url}'); background-size: cover; background-position: center;"),
+                None => String::new(),
+            },
+            span { class: "dxf-ico", dangerous_inner_html: crate::features::icons::IMAGE_PLUS }
+            span { {crate::i18n::text("Your image", &[])} }
+            input {
+                r#type: "file",
+                accept: "image/*",
+                class: "sr-only",
+                aria_label: crate::i18n::text("Your image", &[]),
+                onchange: move |evt: FormEvent| {
+                    let files = evt.files();
+                    let mut settings = settings;
+                    let mut err = err;
+                    spawn(async move {
+                        let Some(file) = files.into_iter().next() else { return };
+                        match file.read_bytes().await {
+                            Ok(bytes) => {
+                                if bytes.len() > MAX_BACKGROUND_BYTES {
+                                    err.set(Some("Image too large (max 4 MB).".into()));
+                                    return;
+                                }
+                                let mime = file
+                                    .content_type()
+                                    .filter(|m| m.starts_with("image/"))
+                                    .unwrap_or_else(|| "image/png".to_string());
+                                let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+                                err.set(None);
+                                let mut next = settings.read().clone();
+                                next.background = Some(format!("data:{mime};base64,{b64}"));
+                                settings.set(next.clone());
+                                settings::save(&next);
+                            }
+                            Err(_) => err.set(Some("Couldn't read that file.".into())),
+                        }
+                    });
+                },
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_theme_sits_in_one_group_and_ours_are_all_there() {
+        let [(_, ours), (_, classics)] = theme_groups();
+        assert_eq!(ours.len(), DISCORDIA_THEMES.len());
+        assert_eq!(ours.len() + classics.len(), THEMES.len());
+    }
+}

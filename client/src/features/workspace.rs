@@ -213,94 +213,34 @@ fn workspace_accent_style(accent: Option<String>) -> String {
         })
 }
 
-/// The layout control: templates, hand-rearranging, and the way back. Its own
-/// popover because the button that used to do this floated over the bottom
-/// right corner of every screen, which is where a chat window's newest message
-/// is.
-#[component]
-fn LayoutButton(
-    layout: dioxus_grid_layout::LayoutStore,
-    settings: Signal<crate::settings::ClientSettings>,
-    edit_mode: Signal<bool>,
-) -> Element {
-    let mut open = use_signal(|| false);
-    let mut edit_mode = edit_mode;
-
-    let apply = move |make: fn() -> Vec<(String, GridPosition)>, name: &str| {
-        let mut layout = layout;
-        let mut settings = settings;
-        let free = if name == "Default" {
-            default_free_layout()
-        } else {
-            Vec::new()
-        };
-        let mut arrangement = super::stream_layout::Arrangement {
-            cells: make(),
-            free,
-        };
-        if layout.get("streams").is_some() {
-            arrangement = super::stream_layout::above_chat(arrangement, 12, GRID_ROWS);
-        }
-        layout.restore(arrangement.cells, arrangement.free);
-        if matches!(name, "Default" | "Even") {
-            settings.write().screen_preview_floating = false;
-        }
-        persist_layout(settings, layout);
+/// Applies one of `LAYOUT_TEMPLATES` by name; Default also brings the screen preview back to its dock.
+pub(super) fn apply_template(
+    mut layout: dioxus_grid_layout::LayoutStore,
+    mut settings: Signal<crate::settings::ClientSettings>,
+    make: fn() -> Vec<(String, GridPosition)>,
+    name: &str,
+) {
+    let free = if name == "Default" {
+        default_free_layout()
+    } else {
+        Vec::new()
     };
-
-    rsx! {
-        div { class: "relative",
-            button {
-                class: if edit_mode() {
-                    "w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--accent)] bg-[var(--panel2)] text-[var(--accent)] transition-colors"
-                } else {
-                    "w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors"
-                },
-                title: crate::i18n::text("Panel layout", &[]),
-                onclick: move |_| open.toggle(),
-                span { class: "block w-4 h-4", dangerous_inner_html: crate::features::icons::LAYOUT }
-            }
-            if open() {
-                div {
-                    class: "fixed inset-0 z-40",
-                    onclick: move |_| open.set(false),
-                }
-                div {
-                    class: "dxf-pop-in absolute right-0 top-10 z-50 w-60 rounded-lg border border-[var(--border)] bg-[var(--panel-solid)] shadow-xl p-2",
-                    onclick: move |e: MouseEvent| e.stop_propagation(),
-                    div { class: "text-[10px] uppercase tracking-wider text-[var(--text-muted)] px-1 mb-1.5",
-                        {crate::i18n::text("Arrangements", &[])}
-                    }
-                    for (name, make, hint) in LAYOUT_TEMPLATES.iter().copied() {
-                        button {
-                            key: "{name}",
-                            class: "w-full text-left px-2 py-1.5 rounded-md hover:bg-white/[0.04] transition-colors",
-                            onclick: move |_| {
-                                apply(make, name);
-                                open.set(false);
-                            },
-                            div { class: "text-xs text-[var(--text)]", "{name}" }
-                            div { class: "text-[10px] text-[var(--text-dim)] leading-snug", {crate::i18n::label(hint)} }
-                        }
-                    }
-                    div { class: "border-t border-[var(--border)] mt-2 pt-2",
-                        button {
-                            class: "w-full text-left px-2 py-1.5 rounded-md hover:bg-white/[0.04] transition-colors text-xs text-[var(--text)]",
-                            onclick: move |_| {
-                                let now = !edit_mode();
-                                edit_mode.set(now);
-                                open.set(false);
-                            },
-                            if edit_mode() { {crate::i18n::text("Stop rearranging", &[])} } else { {crate::i18n::text("Rearrange by hand…", &[])} }
-                        }
-                        div { class: "text-[10px] text-[var(--text-dim)] px-2 pb-1 leading-snug",
-                            {crate::i18n::text("Drag a panel by its top edge, resize from the corner.", &[])}
-                        }
-                    }
-                }
-            }
-        }
+    let mut arrangement = super::stream_layout::Arrangement {
+        cells: make(),
+        free,
+    };
+    if layout.get("streams").is_some() {
+        arrangement = super::stream_layout::above_chat(arrangement, 12, GRID_ROWS);
     }
+    layout.restore(arrangement.cells, arrangement.free);
+    if matches!(name, "Default" | "Even") {
+        settings.write().screen_preview_floating = false;
+    }
+    persist_layout(settings, layout);
+}
+
+pub(super) fn layout_templates() -> &'static [(&'static str, fn() -> Vec<(String, GridPosition)>, &'static str)] {
+    LAYOUT_TEMPLATES
 }
 
 /// What to call the place we are dialling, from what the session asked for.
@@ -593,7 +533,8 @@ pub fn WorkspaceView(
     // While rearranging every panel shows, so a hidden one can still be moved.
     let (hide_channels, hide_members) = {
         let s = settings.read();
-        (s.hide_channels_panel && !edit_mode(), s.hide_members_panel && !edit_mode())
+        // The Appearance panel docks in the Members slot, so it shows that slot whatever the setting.
+        (s.hide_channels_panel && !edit_mode(), s.hide_members_panel && !edit_mode() && !appearance_open())
     };
     let chat_override = {
         let stored = layout.get_free("chat");
@@ -703,11 +644,7 @@ pub fn WorkspaceView(
 
             if !is_mobile() {
                 super::shell::TitleBar {
-                    LayoutButton { layout, settings, edit_mode }
                     super::shell::AppearanceToggle { open: appearance_open }
-                }
-                if appearance_open() {
-                    crate::features::appearance::AppearancePanel { open: appearance_open, at: Some((100_000.0, 30.0)) }
                 }
             } else {
             div { class: "dxf-workspace-header dxf-drag-region flex items-center gap-2 {mac_titlebar_clear}",
@@ -825,7 +762,13 @@ pub fn WorkspaceView(
                                     class: "relative flex w-full h-full min-h-0 min-w-0",
                                     style: if preview_on_right { "flex-direction: row;" } else { "flex-direction: column;" },
                                     div { class: "flex-1 min-h-0 min-w-0",
-                                        MembersPanel {}
+                                        if appearance_open() {
+                                            div { class: super::channels::PANEL,
+                                                crate::features::appearance::AppearanceDock { open: appearance_open, layout, edit_mode }
+                                            }
+                                        } else {
+                                            MembersPanel {}
+                                        }
                                     }
                                     div {
                                         class: if preview_occupies_slot {

@@ -2783,5 +2783,15 @@
   "Custom colour…": ["Color personalizado…", "Cor personalizada…", "自定义颜色…", "カスタムカラー…"],
   "Unmute guild": ["Reactivar avisos de la comunidad", "Reativar avisos da comunidade", "取消静音社区", "コミュニティのミュートを解除"],
   "Mute guild": ["Silenciar comunidad", "Silenciar comunidade", "静音社区", "コミュニティをミュート"],
-  "Up — click to switch": ["Activo: haz clic para cambiar", "No ar: clique para trocar", "在线 — 点击切换", "稼働中 — クリックで切り替え"]
+  "Up — click to switch": ["Activo: haz clic para cambiar", "No ar: clique para trocar", "在线 — 点击切换", "稼働中 — クリックで切り替え"],
+  "Changes show at once.": ["Los cambios se ven al instante.", "As mudanças aparecem na hora.", "更改立即生效。", "変更はすぐに反映されます。"],
+  "Close appearance": ["Cerrar apariencia", "Fechar aparência", "关闭外观", "外観を閉じる"],
+  "Use my accent in every guild": ["Usar mi color de acento en todas las comunidades", "Usar minha cor de destaque em todas as comunidades", "在所有社区使用我的强调色", "すべてのコミュニティで自分のアクセントを使う"],
+  "Text & emoji size": ["Tamaño de texto y emoji", "Tamanho de texto e emoji", "文字和表情大小", "文字と絵文字のサイズ"],
+  "Layout": ["Disposición", "Disposição", "布局", "レイアウト"],
+  "Channels panel": ["Panel de canales", "Painel de canais", "频道面板", "チャンネルパネル"],
+  "Members panel": ["Panel de miembros", "Painel de membros", "成员面板", "メンバーパネル"],
+  "Guild banner": ["Banner de la comunidad", "Banner da comunidade", "社区横幅", "コミュニティのバナー"],
+  "Your image": ["Tu imagen", "Sua imagem", "你的图片", "自分の画像"],
+  "Editor classics": ["Clásicos de editor", "Clássicos de editor", "编辑器经典主题", "エディターの定番"]
 }
