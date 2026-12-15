@@ -319,8 +319,15 @@ jobs:
           plutil -insert CFBundlePackageType -string APPL "$app/Contents/Info.plist"
           plutil -insert CFBundleIdentifier -string org.discordia.LogProbe "$app/Contents/Info.plist"
           codesign --force --sign - "$app"
-          open -n -W "$app" --env "DISCORDIA_CONFIG_DIR=$probe" --args --ignored --nocapture --exact logging_tests::bundle_stderr_reaches_the_log
-          grep -Fx 'stderr from Launch Services' "$probe/logs/discordia.log"
+          # `open -W` fails ("kevent() failed: No such process") when the probe exits before it
+          # starts waiting, so the log line, not its status, is the check.
+          open -n -W "$app" --env "DISCORDIA_CONFIG_DIR=$probe" --args --ignored --nocapture --exact logging_tests::bundle_stderr_reaches_the_log || true
+          for _ in $(seq 40); do
+            grep -qFx 'stderr from Launch Services' "$probe/logs/discordia.log" 2>/dev/null && exit 0
+            sleep 0.5
+          done
+          echo "the probe never logged its stderr line" >&2
+          exit 1
 
       - name: Desktop edit channel recovery
         run: cargo test -p dioxus-desktop --lib edits::tests
