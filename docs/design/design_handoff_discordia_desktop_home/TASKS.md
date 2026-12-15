@@ -19,7 +19,7 @@ Work top to bottom. Tick each box when it's done and committed. Paths are relati
   - a one-time hint beside the Add server tile, which never shows again once dismissed or used
 
   The code field uses the same submit logic as `ConnectForm` (`join_by`, `by_code`), so a code, a server name and a quic:// address all work.
-- [ ] **1b, Add a server dialog.** Rebuild `AddServerDialog`:
+- [x] **1b, Add a server dialog.** Rebuild `AddServerDialog`:
   - title, subtitle and close button
   - the code field with the arrow submit button inside it
   - a live lookup while typing (debounced), showing "Found on N of M rendezvous servers" and the match as a selectable row
@@ -27,7 +27,7 @@ Work top to bottom. Tick each box when it's done and committed. Paths are relati
   - an "or" divider, then the Browse public servers and Host your own rows
   - no Advanced footer
   - states: looking up, no match (with a link to Browse › Rendezvous servers), rendezvous unreachable
-- [ ] **1c, Browse public servers.** A view of the same dialog:
+- [x] **1c, Browse public servers.** A view of the same dialog:
   - **Header:** back, title, the count of listed servers, a filter field, refresh and close.
   - **Left:** the server list.
     - Each row shows the name, description, Direct/Relayed, online count and coordinates.
@@ -35,7 +35,7 @@ Work top to bottom. Tick each box when it's done and committed. Paths are relati
   - **Right:** the existing `Globe`. Selecting a row lights its pin, and clicking a pin selects its row.
   - **Under the list:** a folding "Rendezvous servers · N/M reachable" section, folded by default. It holds the current `RendezvousList` behaviour: status per host, remove, and add by host or quic://.
   - **Footer:** the selected server's name, Cancel, and "Add & connect".
-- [ ] **1d, Host your own.** A view of the same dialog:
+- [x] **1d, Host your own.** A view of the same dialog:
   - two radio cards: "On this computer", which maps to the existing Create mode (`SessionMode::SelfHost`), and "On an always-on machine" (README open question 3)
   - the server name, using the existing name validation
   - Who can find it: "Code only" (default) or "Public list & globe"
@@ -44,6 +44,8 @@ Work top to bottom. Tick each box when it's done and committed. Paths are relati
   - "Keep it running in the menu bar when I close the window"
   - footer: Cancel and "Start server"
   - hide "On this computer" in builds without the `selfhost` feature
+> **Notes (1b–1d):** `features/add_server.rs`, with the lookup's pure parts in `server_lookup.rs`. Every match row and a typed address keep an "Add only" button, the old dialog's add-without-connecting. A listing carries no online count, so rows show freshness ("active now", "quiet 2h") in its place. `SessionMode::SelfHost` publishes on one rendezvous, so Publishing offers radios (one rendezvous, or "Nowhere") instead of checkboxes; the choice is the existing `publish_rendezvous` setting. Closing the window already keeps a host running on macOS (Dock) and Windows (tray) and there is no setting to turn that off, so the "Keep it running" checkbox is a one-line note of what happens instead. A saved server reads "Open" in Browse's footer instead of "Add & connect".
+
 - [ ] Remove the old connect screen and the "Join a server" / "Create a server" tabs only after confirming everything on the Section 0 list for `connect.rs` and `home.rs` is reachable from `1a`–`1d`.
 
 ## 2. Main window

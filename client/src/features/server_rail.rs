@@ -18,7 +18,6 @@ pub struct ServerRail {
     pub known: Signal<Vec<KnownServer>>,
     pub reach: Signal<HashMap<String, Probe>>,
     pub switch: Signal<Option<Switch>>,
-    pub adding: Signal<bool>,
     current: Signal<SessionMode>,
     checks: Coroutine<KnownServer>,
     identity: Signal<crate::identity::Identity>,
@@ -100,7 +99,6 @@ pub fn use_server_rail(params: &SessionParams, state: Signal<AppState>) -> Serve
     let mut known = use_signal(known_servers::load);
     let mut reach = use_signal(HashMap::<String, Probe>::new);
     let switch = use_signal(|| None::<Switch>);
-    let adding = use_signal(|| false);
     let current = use_signal(|| mode.clone());
     let identity = use_signal(|| params.identity.clone());
     let origin = use_memo(move || state.read().server_origin.clone());
@@ -129,7 +127,6 @@ pub fn use_server_rail(params: &SessionParams, state: Signal<AppState>) -> Serve
         known,
         reach,
         switch,
-        adding,
         current,
         checks,
         identity,
@@ -370,7 +367,7 @@ use crate::rail::cached_icon;
 
 #[component]
 pub fn AddServerButton() -> Element {
-    let mut rail = use_context::<ServerRail>();
+    let add = use_context::<super::add_server::AddServer>();
     let mut tip_at = use_signal(|| (0.0f64, 0.0f64));
     rsx! {
         div { class: "relative dxf-tip-host dxf-tip-quick",
@@ -387,7 +384,7 @@ pub fn AddServerButton() -> Element {
                     let c = e.client_coordinates();
                     tip_at.set((c.x + 18.0, c.y));
                 },
-                onclick: move |_| rail.adding.set(true),
+                onclick: move |_| add.open(super::add_server::AddView::Code),
                 {crate::i18n::text("+ server", &[])}
             }
         }
@@ -491,100 +488,36 @@ pub fn SwitchHost(on_go: EventHandler<Switch>) -> Element {
 
 /// A server is added by what a friend would send: a code, a name, or an
 /// address. Adding only lists it; going there is a click on the rail.
+/// Adding a server from inside a session: listed and checked, or listed and switched to.
 #[component]
 pub fn AddServerDialog() -> Element {
-    let mut rail = use_context::<ServerRail>();
-    let settings = use_context::<Signal<crate::settings::ClientSettings>>();
-    let mut draft = use_signal(String::new);
-    let mut busy = use_signal(|| false);
-    let mut note = use_signal(|| None::<String>);
-    if !(rail.adding)() {
-        return rsx! {};
-    }
-
-    let mut close = move || {
-        rail.adding.set(false);
-        draft.set(String::new());
-        note.set(None);
-        busy.set(false);
-    };
-    let mut submit = move || {
-        let typed = draft().trim().to_string();
-        if typed.is_empty() || busy() {
-            return;
+    let rail = use_context::<ServerRail>();
+    let mut known = rail.known;
+    let identity = rail.identity.read().clone();
+    let mut list = move |mode: SessionMode| {
+        let server = KnownServer::new(mode.clone());
+        {
+            let mut list = known.write();
+            known_servers::upsert(&mut list, mode, None);
+            known_servers::save(&list);
         }
-        let rendezvous = settings.read().rendezvous_servers.clone();
-        busy.set(true);
-        note.set(None);
-        spawn(async move {
-            let mode = match crate::rail::added_server(&rendezvous, &typed).await {
-                Ok(mode) => mode,
-                Err(why) => {
-                    busy.set(false);
-                    note.set(Some(why.into()));
+        server
+    };
+    rsx! {
+        super::add_server::AddServerDialog {
+            identity,
+            known,
+            on_add: move |mode| {
+                let server = list(mode);
+                rail.check(server);
+            },
+            on_go: move |mode: SessionMode| {
+                if known_servers::server_key(&mode) == rail.current_key() {
                     return;
                 }
-            };
-            let server = KnownServer::new(mode.clone());
-            {
-                let mut list = rail.known.write();
-                known_servers::upsert(&mut list, mode, None);
-                known_servers::save(&list);
-            }
-            rail.check(server);
-            close();
-        });
-    };
-
-    rsx! {
-        div {
-            class: "dxf-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/50",
-            onclick: move |_| close(),
-            div {
-                class: "dxf-modal-in w-[22rem] flex flex-col bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl overflow-hidden",
-                onclick: move |e| e.stop_propagation(),
-                div { class: "px-4 py-3 border-b border-[var(--border)]",
-                    h3 { class: "text-sm font-medium text-[var(--text)]", {crate::i18n::text("Add a server", &[])} }
-                }
-                div { class: "px-4 py-3 flex flex-col gap-2",
-                    input {
-                        class: "w-full bg-[var(--panel2)] border border-[var(--edge-strong)] rounded-[10px] px-3 py-2 text-[12.5px] text-[var(--text)] focus:outline-none focus:border-[var(--accent)] transition-colors",
-                        r#type: "text",
-                        placeholder: crate::i18n::text("purple-fox-42, a server name, or quic://…", &[]),
-                        value: "{draft}",
-                        autofocus: true,
-                        disabled: busy(),
-                        oninput: move |e| draft.set(e.value()),
-                        onkeydown: move |e| {
-                            if e.key() == Key::Enter {
-                                submit();
-                            } else if e.key() == Key::Escape {
-                                close();
-                            }
-                        },
-                    }
-                    div { class: "text-[11px] text-[var(--text-dim)] leading-relaxed",
-                        if let Some(n) = note() {
-                            span { class: "text-[var(--warn)]", "{n}" }
-                        } else {
-                            {crate::i18n::text("It joins the list beside your guilds; click it there to go. A code is looked up on every rendezvous you have.", &[])}
-                        }
-                    }
-                }
-                div { class: "px-4 py-3 border-t border-[var(--border)] flex items-center justify-end gap-2",
-                    button {
-                        class: "dxf-btn-quiet",
-                        onclick: move |_| close(),
-                        {crate::i18n::text("Cancel", &[])}
-                    }
-                    button {
-                        class: "dxf-cta",
-                        disabled: busy() || draft().trim().is_empty(),
-                        onclick: move |_| submit(),
-                        if busy() { {crate::i18n::text("Looking up…", &[])} } else { {crate::i18n::text("Add", &[])} }
-                    }
-                }
-            }
+                let server = list(mode);
+                rail.request_switch(server, None);
+            },
         }
     }
 }

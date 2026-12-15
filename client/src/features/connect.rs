@@ -799,7 +799,7 @@ pub(crate) fn BlobServerField() -> Element {
 /// Every name a host has launched under stays reserved until a day after its
 /// last session, and a key holds only a few: this is where one is let go early.
 #[component]
-fn ReservedNames(
+pub(crate) fn ReservedNames(
     rendezvous_url: ReadSignal<String>,
     identity: Identity,
     on_pick: EventHandler<String>,

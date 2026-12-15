@@ -380,6 +380,37 @@ pub(crate) async fn find_code(rendezvous: &[String], code: &str) -> Option<Strin
     None
 }
 
+/// One rendezvous's answer for a code, telling a host it does not list from one it could not ask.
+#[cfg(feature = "ui")]
+pub(crate) async fn lookup_code(base: &str, code: &str) -> crate::server_lookup::Answer {
+    use crate::server_lookup::Answer;
+    let base = base.trim().trim_end_matches('/');
+    let ws = ws_scheme(base);
+    let http = if let Some(rest) = ws.strip_prefix("wss://") {
+        format!("https://{rest}")
+    } else if let Some(rest) = ws.strip_prefix("ws://") {
+        format!("http://{rest}")
+    } else {
+        ws
+    };
+    let sent = reqwest::Client::new()
+        .get(format!("{http}/resolve/{code}"))
+        .timeout(std::time::Duration::from_secs(5))
+        .send()
+        .await;
+    match sent {
+        Err(e) => Answer::Unreachable(e.to_string()),
+        Ok(r) if r.status() == reqwest::StatusCode::NOT_FOUND => Answer::Missing,
+        Ok(r) => match r.error_for_status() {
+            Err(e) => Answer::Unreachable(e.to_string()),
+            Ok(r) => match r.json::<crate::protocol::rendezvous::DiscoverEntry>().await {
+                Ok(entry) => Answer::Found(entry),
+                Err(_) => Answer::Missing,
+            },
+        },
+    }
+}
+
 async fn resolve_host(
     ws_base: &str,
     code: &str,

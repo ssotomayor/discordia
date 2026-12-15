@@ -414,6 +414,7 @@ pub fn WorkspaceView(
     provide_context(params.mode.clone());
     let rail = super::server_rail::use_server_rail(&params, state);
     provide_context(rail);
+    super::add_server::use_add_server();
     super::push::use_mention_push(state, gateway_tx.clone(), params.identity.clone());
     super::push::use_attention(state, gateway_tx.clone());
     super::app_notices::use_app_notices(state);

@@ -1,6 +1,9 @@
 pub fn text_css(percent: u16) -> String {
     let scale = f64::from(percent.clamp(80, 140)) / 100.0;
-    let mut css = format!(".dxf-ui {{ font-size:{}px; }}", 16.0 * scale);
+    let mut css = format!(
+        ".dxf-ui {{ font-size:{}px; --ui-scale:{scale}; }}",
+        16.0 * scale
+    );
     for size in 8..=64 {
         css.push_str(&format!(
             ".dxf-ui [class~=\"text-[{size}px]\"] {{ font-size:{}px; }}",
@@ -77,6 +80,7 @@ mod tests {
         assert_eq!(text_css(0), text_css(80));
         assert_eq!(text_css(u16::MAX), text_css(140));
         assert!(text_css(100).contains("font-size:14px; line-height:20px"));
+        assert!(text_css(120).contains("--ui-scale:1.2;"));
         assert!(!text_css(140).contains("width:"));
     }
 }

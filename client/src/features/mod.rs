@@ -1,6 +1,8 @@
 #[cfg(feature = "ui")]
 mod accent_palette;
 #[cfg(feature = "ui")]
+pub mod add_server;
+#[cfg(feature = "ui")]
 pub mod account;
 #[cfg(feature = "ui")]
 pub mod activities;
@@ -52,6 +54,8 @@ mod events;
 mod gif_picker;
 #[cfg(feature = "ui")]
 pub mod globe;
+#[cfg(feature = "ui")]
+pub(crate) mod focus;
 mod globe_geometry;
 #[cfg(feature = "ui")]
 pub mod google_backup;

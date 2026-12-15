@@ -270,6 +270,44 @@ pub(crate) fn cached_icon(root: &std::path::Path, image: &str) -> Option<String>
     }
 }
 
+/// Every saved server but the connected one, in saved order: each is one tile.
+#[cfg(feature = "ui")]
+pub(crate) fn other_servers(known: &[KnownServer], current: Option<&str>) -> Vec<KnownServer> {
+    known
+        .iter()
+        .filter(|s| Some(s.key().as_str()) != current)
+        .cloned()
+        .collect()
+}
+
+/// The few letters a server chip or tile has room for: a bracketed tag if
+/// the name has one, else initials, else the start of a single word.
+#[cfg(feature = "ui")]
+pub(crate) fn chip_name(label: &str) -> String {
+    if let Some(tag) = label
+        .split_once('[')
+        .and_then(|(_, rest)| rest.split_once(']'))
+        .map(|(tag, _)| tag.trim())
+        .filter(|tag| !tag.is_empty())
+    {
+        return tag.chars().take(4).collect::<String>().to_uppercase();
+    }
+    let words: Vec<&str> = label
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    match words.as_slice() {
+        [] => "?".into(),
+        [one] => one.chars().take(3).collect::<String>().to_uppercase(),
+        many => many
+            .iter()
+            .filter_map(|w| w.chars().next())
+            .take(3)
+            .collect::<String>()
+            .to_uppercase(),
+    }
+}
+
 /// Add a server: an address as typed, else the rendezvous in the list that knows the code.
 pub(crate) async fn added_server(
     rendezvous: &[String],
@@ -299,6 +337,35 @@ fn address_mode(typed: &str) -> Option<SessionMode> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "ui")]
+    #[test]
+    fn the_rail_lists_every_saved_server_but_the_connected_one_in_order() {
+        let server = |code: &str| {
+            KnownServer::new(SessionMode::ByCode {
+                rendezvous_url: "ws://r".into(),
+                code: code.into(),
+            })
+        };
+        let known = vec![server("a"), server("b"), server("c")];
+        let here = known[1].key();
+        let keys: Vec<_> = other_servers(&known, Some(&here))
+            .iter()
+            .map(KnownServer::key)
+            .collect();
+        assert_eq!(keys, [known[0].key(), known[2].key()]);
+        assert_eq!(other_servers(&known, None).len(), 3);
+    }
+
+    #[cfg(feature = "ui")]
+    #[test]
+    fn a_chip_prefers_a_tag_then_initials() {
+        assert_eq!(chip_name("[LPW] - Locos Por Warzone"), "LPW");
+        assert_eq!(chip_name("Purple Fox Lounge"), "PFL");
+        assert_eq!(chip_name("discordia"), "DIS");
+        assert_eq!(chip_name("[]"), "?");
+        assert_eq!(chip_name("Ñandú Club"), "ÑC");
+    }
 
     #[test]
     fn only_a_scheme_makes_an_address() {

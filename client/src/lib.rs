@@ -139,6 +139,8 @@ mod render_check;
 mod rendezvous;
 mod role_admin;
 mod route_reporting;
+#[cfg(feature = "ui")]
+mod server_lookup;
 mod server_settings_form;
 mod service_task;
 mod session;

@@ -1311,6 +1311,7 @@ pub(crate) fn AppHead() -> Element {
         document::Style { {include_str!("../assets/voice-drag.css")} }
         document::Style { {include_str!("../assets/voice-invite.css")} }
         document::Style { {include_str!("../assets/soundboard.css")} }
+        document::Style { {include_str!("../assets/home.css")} }
         crate::text_menu::TextMenu {}
         crate::i18n::LanguageDocument {}
         document::Script { {include_str!("../assets/backdrop-press.js")} }
