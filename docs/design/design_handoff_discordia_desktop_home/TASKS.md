@@ -114,7 +114,7 @@ Work top to bottom. Tick each box when it's done and committed. Paths are relati
 
 > **Sign out from the account menu** (after the Mac review): the menu ends with Sign out. On Home it signs out at once; in a server it marks `SignOutAfterLeave` and leaves the way Disconnect does (trap 17), so the session's end signs out instead of showing Home. A host is asked as for Disconnect, and Keep hosting keeps you signed in. The identity card's own sign out stays.
 
-> **Steady dialogs** (after the Mac review): opening a fold made dialogs jump in height. `steady-height.js` holds a marked dialog's height: it slides taller when content needs room, never shrinks, and refits with a slide when Add a server changes view. The Host view's "On this computer" form now shares the one scrolling body (its state is `HostForm`, held by `HostView`), so it no longer shows a second scrollbar.
+> **Steady dialogs** (after the Mac review): opening a fold made dialogs jump in height. `steady-height.js` slides a marked dialog to its content's height: taller at once, shorter a moment after content goes (going back a screen, closing a fold). The Host view's "On this computer" form now shares the one scrolling body (its state is `HostForm`, held by `HostView`), so it no longer shows a second scrollbar.
 
 ## Section 0 list (fill in)
 

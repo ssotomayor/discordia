@@ -1,19 +1,20 @@
-// A dialog marked data-dxf-steady keeps its height while it is open: it slides taller when its
-// content needs room (a fold opening) and never shrinks, so nothing under the pointer jumps.
-// Changing the attribute's value (another view) refits it, sliding either way.
+// A dialog marked data-dxf-steady slides to its content's height instead of jumping: taller at
+// once when a fold opens, shorter a moment after content goes, so a list emptying while it is
+// typed into does not make the dialog bob.
 (() => {
   if (window.__dxfSteadyHeight) return;
   window.__dxfSteadyHeight = true;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const SLIDE = 'height .18s cubic-bezier(.2, 0, 0, 1)';
+  const SHRINK_AFTER = 160;
 
   const steady = el => {
     if (el.__dxfSteady) return;
     el.__dxfSteady = true;
     let held = 0;
-    let key = el.getAttribute('data-dxf-steady');
     let queued = false;
     let sliding = 0;
+    let shrinking = 0;
 
     // offsetHeight, not the client rect: the opening animation draws a dialog scaled down.
     const natural = () => {
@@ -42,17 +43,24 @@
       if (!el.isConnected) return stop();
       // Measuring mid-slide would cut it short; the slide's end looks again.
       if (sliding) return;
-      const now = el.getAttribute('data-dxf-steady');
-      const from = el.offsetHeight;
       const want = natural();
-      if (now !== key) {
-        key = now;
-        if (Math.abs(want - from) > 0.5) return slide(from, want);
-        held = want;
-      } else if (want > held + 0.5) {
-        return slide(held || 0, want);
+      if (want > held + 0.5) {
+        clearTimeout(shrinking);
+        shrinking = 0;
+        return slide(held, want);
       }
-      if (held) el.style.height = held + 'px';
+      if (want < held - 0.5) {
+        if (!shrinking) shrinking = setTimeout(() => {
+          shrinking = 0;
+          if (!el.isConnected || sliding) return queue();
+          const now = natural();
+          if (now < held - 0.5) slide(held, now);
+        }, SHRINK_AFTER);
+      } else {
+        clearTimeout(shrinking);
+        shrinking = 0;
+      }
+      if (held && el.style.height !== held + 'px') el.style.height = held + 'px';
     };
     function queue() {
       if (queued) return;
@@ -65,8 +73,9 @@
       watch.disconnect();
       removeEventListener('resize', queue);
       clearTimeout(sliding);
+      clearTimeout(shrinking);
     }
-    watch.observe(el, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['open', 'class', 'hidden', 'style', 'data-dxf-steady'] });
+    watch.observe(el, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['open', 'class', 'hidden', 'style'] });
     el.addEventListener('toggle', queue, true);
     el.addEventListener('load', queue, true);
     addEventListener('resize', queue);

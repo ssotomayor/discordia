@@ -1,4 +1,4 @@
-// client/assets/steady-height.js: a marked dialog grows with a transition when a fold opens and never shrinks.
+// client/assets/steady-height.js: a marked dialog slides to its content's height, both ways.
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
@@ -32,14 +32,20 @@ const height = p => p.locator('#d').evaluate(n => n.offsetHeight);
     assert.ok(Math.abs(open - (closed + 150)) <= 2, `grows by the fold, ${closed} → ${open}`);
 
     await p.click('summary');
+    await p.waitForTimeout(40);
+    assert.equal(await height(p), open, 'waits a moment before shrinking');
+    await p.waitForTimeout(180);
+    assert.match(await p.locator('#d').evaluate(n => n.style.transition), /height/, 'shrinks with a transition');
     await settle(p);
-    assert.equal(await height(p), open, 'closing the fold keeps the height');
+    assert.ok(Math.abs(await height(p) - closed) <= 2, `shrinks back once the fold closes, got ${await height(p)}`);
 
-    await p.locator('#d').evaluate(n => { n.setAttribute('data-dxf-steady', 'other'); document.getElementById('f').remove(); });
-    await p.waitForTimeout(30);
-    assert.match(await p.locator('#d').evaluate(n => n.style.transition), /height/, 'another view slides to its height');
+    await p.locator('#b p').evaluate(n => { n.hidden = true; setTimeout(() => { n.hidden = false; }, 50); });
     await settle(p);
-    assert.ok(Math.abs(await height(p) - (closed - 24)) <= 2, 'another view refits, shorter too');
+    assert.ok(Math.abs(await height(p) - closed) <= 2, 'content gone for a moment does not make it bob');
+
+    await p.locator('#d').evaluate(() => document.getElementById('f').remove());
+    await settle(p);
+    assert.ok(Math.abs(await height(p) - (closed - 24)) <= 2, 'going back to a shorter screen shrinks it');
 
     await p.setContent(page('<div style="height:900px"></div>'));
     await settle(p);
@@ -51,6 +57,6 @@ const height = p => p.locator('#d').evaluate(n => n.offsetHeight);
     await p.click('summary');
     await p.waitForTimeout(30);
     assert.doesNotMatch(await p.locator('#d').evaluate(n => n.style.transition), /height/, 'no slide under reduced motion');
-    console.log('Steady dialog height: grows with a transition, never shrinks, refits per view, respects max-height and reduced motion');
+    console.log('Steady dialog height: slides taller and shorter, does not bob, respects max-height and reduced motion');
   } finally { await browser.close(); console.log('Temporary browser closed:', !browser.isConnected()); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
