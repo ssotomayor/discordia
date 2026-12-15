@@ -55,7 +55,7 @@ internal class FakeHome(private val people: List<FakePerson>) {
 
     fun removeRendezvous(url: String) = rendezvousFlow.update { list -> (list - url).ifEmpty { listOf(RENDEZVOUS) } }
 
-    /** The code's rendezvous, as `find_code` asks them all. */
+    /** The code's rendezvous, as the desktop asks them all. */
     suspend fun findCode(code: String): String? {
         delay(LOOKUP)
         return RENDEZVOUS.takeIf { code == "purple-fox-42" || HOSTS.any { it.shortcode == code } }

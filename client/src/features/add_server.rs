@@ -33,10 +33,16 @@ pub struct AddServer {
     view: Signal<Option<AddView>>,
     /// Browse opens with its rendezvous list unfolded when a lookup found nothing.
     rendezvous_open: Signal<bool>,
+    rendezvous: Memo<Vec<String>>,
+    /// Nothing is asked of a rendezvous until a view that lists shows.
+    wanted: Signal<bool>,
+    refresh: Signal<u32>,
+    listings: Memo<Option<Listings>>,
 }
 
 impl AddServer {
     pub fn open(mut self, view: AddView) {
+        self.want();
         if self.view.peek().is_none() {
             super::focus::remember_opener();
         }
@@ -58,14 +64,50 @@ impl AddServer {
     fn show(mut self, view: AddView) {
         self.view.set(Some(view));
     }
+
+    pub fn want(mut self) {
+        if !*self.wanted.peek() {
+            self.wanted.set(true);
+        }
+    }
+
+    fn listed(&self) -> Vec<(String, DiscoverEntry)> {
+        self.listings.read().as_ref().map(listed).unwrap_or_default()
+    }
+
+    /// How many public servers the rendezvous list holds; `None` while asking.
+    pub fn listed_count(&self) -> Option<usize> {
+        self.listings.read().as_ref().map(|l| listed(l).len())
+    }
 }
 
 pub fn use_add_server() -> AddServer {
+    let settings = use_context::<Signal<crate::settings::ClientSettings>>();
     let view = use_signal(|| None);
     let rendezvous_open = use_signal(|| false);
+    let rendezvous = use_memo(move || settings.read().rendezvous_servers.clone());
+    let wanted = use_signal(|| false);
+    let refresh = use_signal(|| 0u32);
+    let answers = use_resource(move || {
+        let _ = refresh();
+        let want = wanted();
+        let all = rendezvous();
+        async move {
+            if want {
+                Some(fetch_listings(all).await)
+            } else {
+                None
+            }
+        }
+    });
+    let listings = use_memo(move || answers.read().clone().flatten());
     use_context_provider(|| AddServer {
         view,
         rendezvous_open,
+        rendezvous,
+        wanted,
+        refresh,
+        listings,
     })
 }
 
@@ -84,16 +126,6 @@ fn listed(listings: &Listings) -> Vec<(String, DiscoverEntry)> {
         .filter_map(|(r, answer)| answer.as_ref().ok().map(|entries| (r, entries)))
         .flat_map(|(r, entries)| entries.iter().map(move |e| (r.clone(), e.clone())))
         .collect()
-}
-
-/// How many public servers the rendezvous list holds, for the Browse row and the Find a server card.
-pub fn use_listed_count() -> Memo<Option<usize>> {
-    let settings = use_context::<Signal<crate::settings::ClientSettings>>();
-    let answers = use_resource(move || {
-        let all = settings.read().rendezvous_servers.clone();
-        fetch_listings(all)
-    });
-    use_memo(move || answers.read().as_ref().map(|a| listed(a).len()))
 }
 
 fn initials(name: &str) -> String {
@@ -143,15 +175,6 @@ fn DialogBody(
     on_go: EventHandler<SessionMode>,
 ) -> Element {
     let add = use_context::<AddServer>();
-    let settings = use_context::<Signal<crate::settings::ClientSettings>>();
-    let rendezvous = use_memo(move || settings.read().rendezvous_servers.clone());
-    let refresh = use_signal(|| 0u32);
-    let answers = use_resource(move || {
-        let _ = refresh();
-        fetch_listings(rendezvous())
-    });
-    let listings = use_memo(move || answers.read().clone());
-    let listed_hosts = use_memo(move || listings().as_ref().map(listed).unwrap_or_default());
     let known_keys = use_memo(move || known.read().iter().map(KnownServer::key).collect::<Vec<_>>());
     let view = (add.view)().unwrap_or(AddView::Code);
     let width = match view {
@@ -188,10 +211,10 @@ fn DialogBody(
                 },
                 match view {
                     AddView::Code => rsx! {
-                        CodeView { rendezvous, listed: listed_hosts, on_add: move |mode| { add.close(); on_add.call(mode); }, on_go: go }
+                        CodeView { on_add: move |mode| { add.close(); on_add.call(mode); }, on_go: go }
                     },
                     AddView::Browse => rsx! {
-                        BrowseView { rendezvous, listings, known_keys, refresh, on_go: go }
+                        BrowseView { known_keys, on_go: go }
                     },
                     AddView::Host => rsx! {
                         HostView { identity: identity.clone(), on_go: go }
@@ -248,15 +271,65 @@ fn DialogHead(
     }
 }
 
-/// The code field (1b): looked up as it is typed, so Enter acts on what was found.
+/// The dialog's first view (1b): the code field, then the other two ways in.
 #[component]
-fn CodeView(
-    rendezvous: Memo<Vec<String>>,
-    listed: Memo<Vec<(String, DiscoverEntry)>>,
+fn CodeView(on_add: EventHandler<SessionMode>, on_go: EventHandler<SessionMode>) -> Element {
+    let add = use_context::<AddServer>();
+    let listed_now = add.listed_count().unwrap_or(0);
+    rsx! {
+        DialogHead {
+            id: "dxf-add-title-code",
+            title: crate::i18n::text("Add a server", &[]),
+            sub: crate::i18n::text("It's added to your rail, under the servers you already have.", &[]),
+        }
+        div { class: "dxf-dialog-body",
+            CodeLookup { on_add, on_go, hint: crate::i18n::text("A quic:// address works here too.", &[]) }
+            div { class: "dxf-or", {crate::i18n::text("or", &[])} }
+            RouteRows { listed_now }
+        }
+    }
+}
+
+#[component]
+fn RouteRows(listed_now: usize) -> Element {
+    let add = use_context::<AddServer>();
+    rsx! {
+        button {
+            r#type: "button",
+            class: "dxf-route",
+            onclick: move |_| add.show(AddView::Browse),
+            span { class: "dxf-route-icon", dangerous_inner_html: icons::GLOBE }
+            span { class: "dxf-grow",
+                span { class: "dxf-route-title", {crate::i18n::text("Browse public servers", &[])} }
+                span { class: "dxf-route-sub", {crate::i18n::text("{0} listed right now · list and globe", &[listed_now.to_string()])} }
+            }
+            span { class: "dxf-route-end dxf-ico", dangerous_inner_html: icons::CHEVRON_RIGHT }
+        }
+        button {
+            r#type: "button",
+            class: "dxf-route",
+            onclick: move |_| add.show(AddView::Host),
+            span { class: "dxf-route-icon", dangerous_inner_html: icons::SERVER }
+            span { class: "dxf-grow",
+                span { class: "dxf-route-title", {crate::i18n::text("Host your own", &[])} }
+                span { class: "dxf-route-sub", {crate::i18n::text("On this computer, or an always-on machine", &[])} }
+            }
+            span { class: "dxf-route-end dxf-ico", dangerous_inner_html: icons::CHEVRON_RIGHT }
+        }
+    }
+}
+
+/// The code field: looked up as it is typed, so Enter acts on what was found.
+/// The Find a server page shows the same one.
+#[component]
+pub fn CodeLookup(
     on_add: EventHandler<SessionMode>,
     on_go: EventHandler<SessionMode>,
+    #[props(into)] hint: String,
 ) -> Element {
     let add = use_context::<AddServer>();
+    use_hook(move || add.want());
+    let rendezvous = add.rendezvous;
     let mut draft = use_signal(String::new);
     let mut look = use_signal(|| Look::Idle);
     let mut selected = use_signal(|| 0usize);
@@ -304,7 +377,7 @@ fn CodeView(
             if generation() != asked {
                 return;
             }
-            let outcome = server_lookup::outcome(&code, &typed, &answers, &listed.peek());
+            let outcome = server_lookup::outcome(&code, &typed, &answers, &add.listed());
             if *go_when_found.peek() {
                 go_when_found.set(false);
                 if let Outcome::Found { matches, .. } = &outcome
@@ -332,19 +405,14 @@ fn CodeView(
     };
     let can_go = matches!(look(), Look::Address(_) | Look::Looking(_))
         || chosen.is_some();
-    let listed_now = listed().len();
     let active = chosen
         .as_ref()
         .map(|_| format!("dxf-match-{}", selected()))
         .unwrap_or_default();
 
+    let listed = add.listed();
     rsx! {
-        DialogHead {
-            id: "dxf-add-title-code",
-            title: crate::i18n::text("Add a server", &[]),
-            sub: crate::i18n::text("It's added to your rail, under the servers you already have.", &[]),
-        }
-        div { class: "dxf-dialog-body",
+        div {
             label { class: "dxf-label dxf-field-label", r#for: CODE_INPUT_ID, {crate::i18n::text("Join with a code", &[])} }
             div { class: "dxf-codefield",
                 span { class: "dxf-ico", dangerous_inner_html: icons::KEY }
@@ -392,7 +460,7 @@ fn CodeView(
                     span { class: "dxf-ico", dangerous_inner_html: icons::ARROW_RIGHT }
                 }
             }
-            p { class: "dxf-hint", {crate::i18n::text("A quic:// address works here too.", &[])} }
+            p { class: "dxf-hint", "{hint}" }
 
             div { aria_live: "polite",
                 match look() {
@@ -439,7 +507,7 @@ fn CodeView(
                                         key: "{m.key()}",
                                         index: i,
                                         selected: i == selected(),
-                                        public: listed().iter().any(|(r, e)| *r == m.rendezvous && e.shortcode == m.entry.shortcode),
+                                        public: listed.iter().any(|(r, e)| *r == m.rendezvous && e.shortcode == m.entry.shortcode),
                                         found: m,
                                         on_select: move |i| selected.set(i),
                                         on_add,
@@ -463,30 +531,6 @@ fn CodeView(
                     },
                 }
             }
-
-            div { class: "dxf-or", {crate::i18n::text("or", &[])} }
-            button {
-                r#type: "button",
-                class: "dxf-route",
-                onclick: move |_| add.show(AddView::Browse),
-                span { class: "dxf-route-icon", dangerous_inner_html: icons::GLOBE }
-                span { class: "dxf-grow",
-                    span { class: "dxf-route-title", {crate::i18n::text("Browse public servers", &[])} }
-                    span { class: "dxf-route-sub", {crate::i18n::text("{0} listed right now · list and globe", &[listed_now.to_string()])} }
-                }
-                span { class: "dxf-route-end dxf-ico", dangerous_inner_html: icons::CHEVRON_RIGHT }
-            }
-            button {
-                r#type: "button",
-                class: "dxf-route",
-                onclick: move |_| add.show(AddView::Host),
-                span { class: "dxf-route-icon", dangerous_inner_html: icons::SERVER }
-                span { class: "dxf-grow",
-                    span { class: "dxf-route-title", {crate::i18n::text("Host your own", &[])} }
-                    span { class: "dxf-route-sub", {crate::i18n::text("On this computer, or an always-on machine", &[])} }
-                }
-                span { class: "dxf-route-end dxf-ico", dangerous_inner_html: icons::CHEVRON_RIGHT }
-            }
         }
     }
 }
@@ -499,7 +543,7 @@ fn RendezvousLink() -> Element {
             r#type: "button",
             class: "dxf-link",
             onclick: move |_| {
-                add.show(AddView::Browse);
+                add.open(AddView::Browse);
                 add.rendezvous_open.set(true);
             },
             {crate::i18n::text("Browse › Rendezvous servers", &[])}
@@ -555,17 +599,11 @@ fn MatchRow(
 
 /// The public list beside its globe (1c). The rendezvous servers it is gathered from fold open under it.
 #[component]
-fn BrowseView(
-    rendezvous: Memo<Vec<String>>,
-    listings: Memo<Option<Listings>>,
-    known_keys: Memo<Vec<String>>,
-    refresh: Signal<u32>,
-    on_go: EventHandler<SessionMode>,
-) -> Element {
+fn BrowseView(known_keys: Memo<Vec<String>>, on_go: EventHandler<SessionMode>) -> Element {
     let add = use_context::<AddServer>();
+    let (rendezvous, listings, mut refresh) = (add.rendezvous, add.listings, add.refresh);
     let mut filter = use_signal(String::new);
     let mut picked = use_signal(|| None::<String>);
-    let mut refresh = refresh;
     let all = listings().as_ref().map(listed).unwrap_or_default();
     let shown: Vec<(String, DiscoverEntry)> = server_lookup::filtered(&all, &filter())
         .into_iter()
@@ -668,6 +706,10 @@ fn BrowseView(
                                 let added = known_keys().contains(&crate::known_servers::server_key(&mode));
                                 let is_selected = picked().as_deref() == Some(key.as_str());
                                 let pick_key = key.clone();
+                                let enter_key = key.clone();
+                                let enter_mode = mode.clone();
+                                let reserved = entry.name.is_some();
+                                let via = crate::settings::rendezvous_label(&r);
                                 let name = entry.name.clone().unwrap_or_else(|| entry.shortcode.clone());
                                 rsx! {
                                     button {
@@ -679,13 +721,32 @@ fn BrowseView(
                                         aria_selected: is_selected.to_string(),
                                         onclick: move |_| picked.set(Some(pick_key.clone())),
                                         ondoubleclick: move |_| on_go.call(mode.clone()),
+                                        // Enter on the selected row goes there, as the footer button does.
+                                        onkeydown: move |e| {
+                                            if e.key() == Key::Enter && picked.peek().as_deref() == Some(enter_key.as_str()) {
+                                                e.prevent_default();
+                                                on_go.call(enter_mode.clone());
+                                            }
+                                        },
                                         span { class: "dxf-tile", "{initials(&name)}" }
                                         span { class: "dxf-grow",
-                                            span { class: "dxf-match-name", "{name}" }
+                                            span { class: "flex items-center gap-1.5 min-w-0",
+                                                span { class: "dxf-match-name", "{name}" }
+                                                if reserved {
+                                                    span {
+                                                        class: "dxf-ico dxf-ico-sm",
+                                                        style: "color: var(--text-dim);",
+                                                        role: "img",
+                                                        title: crate::i18n::text("A reserved name, proved with the host's key", &[]),
+                                                        aria_label: crate::i18n::text("A reserved name, proved with the host's key", &[]),
+                                                        dangerous_inner_html: icons::KEY,
+                                                    }
+                                                }
+                                            }
                                             if let Some(d) = entry.description.clone() {
                                                 span { class: "dxf-match-desc", "{d}" }
                                             }
-                                            span { class: "dxf-meta", "{route_meta(&entry)}" }
+                                            span { class: "dxf-meta", title: crate::i18n::text("Listed by {0}", std::slice::from_ref(&r)), "{route_meta(&entry)} · {via}" }
                                         }
                                         if added {
                                             span { class: "dxf-badge dxf-badge-accent", {crate::i18n::text("added", &[])} }

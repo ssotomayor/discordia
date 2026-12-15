@@ -214,6 +214,16 @@ pub struct ClientSettings {
     #[serde(default)]
     pub keep_my_accent: bool,
 
+    /// The Find a server page points at the Add server tile once; dismissing it or adding a server ends that.
+    #[serde(default)]
+    pub add_server_hint_done: bool,
+    #[serde(default)]
+    pub hide_channels_panel: bool,
+    #[serde(default)]
+    pub hide_members_panel: bool,
+    #[serde(default)]
+    pub hide_guild_banner: bool,
+
     /// A level that spans servers is a number only this machine can add up, so
     /// publishing it is how anyone else ever sees one. On by default because it
     /// carries no server names — see `nostr::xp`.
@@ -514,6 +524,10 @@ impl Default for ClientSettings {
             camera_device_label: None,
             camera_quality: Default::default(),
             keep_my_accent: false,
+            add_server_hint_done: false,
+            hide_channels_panel: false,
+            hide_members_panel: false,
+            hide_guild_banner: false,
             publish_global_level: true,
             share_activity: default_enabled(),
             detect_games: default_enabled(),

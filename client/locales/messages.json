@@ -2756,5 +2756,19 @@
   "Closing the window keeps it running from the Dock; Quit stops it.": ["Cerrar la ventana lo mantiene activo desde el Dock; Salir lo detiene.", "Fechar a janela o mantém rodando pelo Dock; Sair o encerra.", "关闭窗口后它仍从程序坞运行；退出即可停止。", "ウィンドウを閉じても Dock から動き続けます。「終了」で停止します。"],
   "It runs while Discordia is open.": ["Funciona mientras Discordia esté abierto.", "Funciona enquanto o Discordia estiver aberto.", "Discordia 打开时它就会运行。", "Discordia を開いている間動きます。"],
   "You can change all of this later in Server settings.": ["Puedes cambiar todo esto luego en Ajustes del servidor.", "Você pode mudar tudo isso depois nas Configurações do servidor.", "以后可以在服务器设置中更改这些。", "あとでサーバー設定から変更できます。"],
-  "Start server": ["Iniciar servidor", "Iniciar servidor", "启动服务器", "サーバーを起動"]
+  "Start server": ["Iniciar servidor", "Iniciar servidor", "启动服务器", "サーバーを起動"],
+  "Servers and messages": ["Servidores y mensajes", "Servidores e mensagens", "服务器和消息", "サーバーとメッセージ"],
+  "Not connected": ["Sin conectar", "Não conectado", "未连接", "未接続"],
+  "{0}, not connected": ["{0}, sin conectar", "{0}, não conectado", "{0}，未连接", "{0}（未接続）"],
+  "Remove from rail": ["Quitar de la barra", "Remover da barra", "从侧栏移除", "レールから外す"],
+  "Identity ready · {0}": ["Identidad lista · {0}", "Identidade pronta · {0}", "身份已就绪 · {0}", "ID の準備完了 · {0}"],
+  "Find a server": ["Encuentra un servidor", "Encontre um servidor", "找一个服务器", "サーバーを見つける"],
+  "Servers are run by people, often on their own computer. Join one with a code a friend gave you, pick a public one, or host your own.": ["Los servidores los mantienen personas, a menudo en su propio ordenador. Únete a uno con el código que te dio un amigo, elige uno público o aloja el tuyo.", "Os servidores são mantidos por pessoas, muitas vezes no próprio computador. Entre em um com o código que um amigo te deu, escolha um público ou hospede o seu.", "服务器由人来运行，通常就在他们自己的电脑上。用朋友给你的代码加入，选一个公开的，或者自己托管。", "サーバーは人が動かしていて、多くは自分のコンピューターで動いています。友だちにもらったコードで参加するか、公開サーバーを選ぶか、自分でホストしましょう。"],
+  "A code, a server name or a quic:// address. Press Enter to connect.": ["Un código, el nombre de un servidor o una dirección quic://. Pulsa Intro para conectar.", "Um código, o nome de um servidor ou um endereço quic://. Pressione Enter para conectar.", "代码、服务器名称或 quic:// 地址。按回车连接。", "コード、サーバー名、または quic:// アドレス。Enter で接続します。"],
+  "Messages don't need a server. Find friends by their npub in Messages.": ["Los mensajes no necesitan servidor. Encuentra a tus amigos por su npub en Mensajes.", "As mensagens não precisam de servidor. Encontre amigos pelo npub em Mensagens.", "消息不需要服务器。在消息中通过 npub 找到朋友。", "メッセージにサーバーは要りません。メッセージで npub から友だちを探せます。"],
+  "Open Messages": ["Abrir Mensajes", "Abrir Mensagens", "打开消息", "メッセージを開く"],
+  "Theme, accent, background and layout": ["Tema, acento, fondo y disposición", "Tema, destaque, fundo e layout", "主题、强调色、背景和布局", "テーマ、アクセント、背景、レイアウト"],
+  "Your servers will show up here": ["Tus servidores aparecerán aquí", "Seus servidores aparecerão aqui", "你的服务器会显示在这里", "あなたのサーバーはここに表示されます"],
+  "Your account: {0}": ["Tu cuenta: {0}", "Sua conta: {0}", "你的账户：{0}", "あなたのアカウント: {0}"],
+  "Your account": ["Tu cuenta", "Sua conta", "你的账户", "あなたのアカウント"]
 }

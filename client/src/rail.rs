@@ -5,7 +5,7 @@ use crate::known_servers::{self, KnownServer};
 use crate::net::Reach;
 use crate::protocol::{ClientMessage, Guild, Id, Permission};
 use crate::settings::ClientSettings;
-use crate::state::{AppState, GatewayTx, SessionMode};
+use crate::state::{AppState, GatewayTx};
 use crate::store::{Store, prelude::*};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -308,32 +308,6 @@ pub(crate) fn chip_name(label: &str) -> String {
     }
 }
 
-/// Add a server: an address as typed, else the rendezvous in the list that knows the code.
-pub(crate) async fn added_server(
-    rendezvous: &[String],
-    typed: &str,
-) -> Result<SessionMode, &'static str> {
-    if let Some(mode) = address_mode(typed) {
-        return Ok(mode);
-    }
-    match crate::net::find_code(rendezvous, typed).await {
-        Some(rendezvous_url) => Ok(SessionMode::ByCode {
-            rendezvous_url,
-            code: typed.to_string(),
-        }),
-        None => Err(
-            "No rendezvous in your list knows that code. Check it, or add the rendezvous your friend publishes on from the home screen.",
-        ),
-    }
-}
-
-/// An address is anything with a scheme; everything else is a code or a name.
-fn address_mode(typed: &str) -> Option<SessionMode> {
-    typed.contains("://").then(|| SessionMode::Remote {
-        server_url: typed.to_string(),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -342,7 +316,7 @@ mod tests {
     #[test]
     fn the_rail_lists_every_saved_server_but_the_connected_one_in_order() {
         let server = |code: &str| {
-            KnownServer::new(SessionMode::ByCode {
+            KnownServer::new(crate::state::SessionMode::ByCode {
                 rendezvous_url: "ws://r".into(),
                 code: code.into(),
             })
@@ -365,13 +339,5 @@ mod tests {
         assert_eq!(chip_name("discordia"), "DIS");
         assert_eq!(chip_name("[]"), "?");
         assert_eq!(chip_name("Ñandú Club"), "ÑC");
-    }
-
-    #[test]
-    fn only_a_scheme_makes_an_address() {
-        assert!(address_mode("quic://abc@1.2.3.4:9001").is_some());
-        assert!(address_mode("wss://chat.example").is_some());
-        assert!(address_mode("Friday Game Night").is_none());
-        assert!(address_mode("purple-fox-42").is_none());
     }
 }

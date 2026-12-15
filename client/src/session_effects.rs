@@ -339,34 +339,6 @@ pub(crate) fn remote_mode(typed: &str) -> SessionMode {
     }
 }
 
-/// A code needs no lookup when there is only one rendezvous to ask.
-pub(crate) fn only_rendezvous(rendezvous: &[String]) -> Option<String> {
-    match rendezvous {
-        [only] => Some(only.clone()),
-        _ => None,
-    }
-}
-
-pub(crate) fn code_mode(rendezvous_url: String, code: String) -> SessionMode {
-    SessionMode::ByCode {
-        rendezvous_url,
-        code,
-    }
-}
-
-/// Asks every rendezvous in the list which one knows the code.
-pub(crate) async fn find_code_mode(
-    rendezvous: &[String],
-    typed: String,
-) -> Result<SessionMode, String> {
-    match crate::net::find_code(rendezvous, &typed).await {
-        Some(r) => Ok(code_mode(r, typed)),
-        None => Err(format!(
-            "No rendezvous in your list knows \u{201c}{typed}\u{201d}. Check the code, or add the rendezvous your friend publishes on."
-        )),
-    }
-}
-
 /// Stops this session's media before the gateway closes (trap 17): the native
 /// rooms through the voice service, the webview's through `webview`.
 pub(crate) async fn stop_media(voice: &crate::voice_cmd::VoiceTx, webview: crate::ports::Stopped) {

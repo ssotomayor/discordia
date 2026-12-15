@@ -10,8 +10,8 @@ Work top to bottom. Tick each box when it's done and committed. Paths are relati
 > **Notes (0):** `support.js` was not in the handoff, so the screens were read from the HTML source, not rendered. `--on-accent` is in every theme and replaces `#1a1206` everywhere but the checkbox tick, an SVG data URL that cannot read a variable (its ink matches the dark themes' `--on-accent`). A `--window` role is added beside it for the darker ground behind the panels (2a); it goes transparent under a pattern or picture, like `--bg`.
 
 ## 1. First run and adding a server
-- [ ] **1a, route after identity.** In `app.rs`, after `IdentitySetupView` completes, open the workspace shell directly instead of the connect screen. Keep the saved-session auto-reconnect: if there's a last session, reconnect as today.
-- [ ] **1a, Find a server page.** When no server is saved, the workspace shows only the rail and one main panel with:
+- [x] **1a, route after identity.** In `app.rs`, after `IdentitySetupView` completes, open the workspace shell directly instead of the connect screen. Keep the saved-session auto-reconnect: if there's a last session, reconnect as today.
+- [x] **1a, Find a server page.** When no server is saved, the workspace shows only the rail and one main panel with:
   - the title "Find a server" and the intro text
   - a code field, focused on arrival
   - cards for Browse public servers and Host your own
@@ -44,9 +44,13 @@ Work top to bottom. Tick each box when it's done and committed. Paths are relati
   - "Keep it running in the menu bar when I close the window"
   - footer: Cancel and "Start server"
   - hide "On this computer" in builds without the `selfhost` feature
+> **Notes (1a):** The route was already right: `App` opens `AccountView`, which resumes a saved session or shows Home, so only Home changed. Home is now the shell with no server (`home.rs`, pieces shared with the workspace in `shell.rs`): the title bar, a rail (Messages, one tile per saved server, Add server, your avatar) and Find a server. "Identity ready" shows only while no server is saved. A saved server's tile connects on click and its right-click menu offers Connect and Remove from rail; Home has no reachability check (the workspace rail's probes live in a session), so a server that is down says so on the page after the attempt. The relay chip, Agents and Settings moved into the avatar menu, the account card (rename, sign out, recovery phrase, backups) into that menu on Home only, since the phrase is never shown inside a session (CLAUDE.md trap 23), and Social became the Messages tile. Until 2e, Appearance opens the existing popover.
+>
+> **Old connect screen:** removed with its tabs, `BrowseTab`, `HostRow` and `RendezvousList`, after checking the Section 0 rows for `connect.rs` and `home.rs`: last session → the Find a server page; the rendezvous list → Browse › Rendezvous servers; Join → the code field; Connect by address → the same field; Create → Host your own (give it a join code → Publishing › "Nowhere"); the error panel → the page; the reserved-name 🔑, "via", freshness and Enter of a listed host → Browse rows. `rail::added_server`, `net::find_code` and `session_effects::find_code_mode` had no callers left and went too.
+
 > **Notes (1b–1d):** `features/add_server.rs`, with the lookup's pure parts in `server_lookup.rs`. Every match row and a typed address keep an "Add only" button, the old dialog's add-without-connecting. A listing carries no online count, so rows show freshness ("active now", "quiet 2h") in its place. `SessionMode::SelfHost` publishes on one rendezvous, so Publishing offers radios (one rendezvous, or "Nowhere") instead of checkboxes; the choice is the existing `publish_rendezvous` setting. Closing the window already keeps a host running on macOS (Dock) and Windows (tray) and there is no setting to turn that off, so the "Keep it running" checkbox is a one-line note of what happens instead. A saved server reads "Open" in Browse's footer instead of "Add & connect".
 
-- [ ] Remove the old connect screen and the "Join a server" / "Create a server" tabs only after confirming everything on the Section 0 list for `connect.rs` and `home.rs` is reachable from `1a`–`1d`.
+- [x] Remove the old connect screen and the "Join a server" / "Create a server" tabs only after confirming everything on the Section 0 list for `connect.rs` and `home.rs` is reachable from `1a`–`1d`.
 
 ## 2. Main window
 - [ ] **2a, floating panels.** Keep the rail, channels, chat and members as separate rounded cards: 14px radius, 8px gaps, on the darker window background. They stay in the existing `grid-layout` grid.
