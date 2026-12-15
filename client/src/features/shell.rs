@@ -293,8 +293,9 @@ pub fn AddServerTile(#[props(default)] hint: bool) -> Element {
     });
     rsx! {
         RailTile {
-            label: crate::i18n::text("+ server", &[]),
+            label: "",
             name: crate::i18n::text("Add a server", &[]),
+            tip: crate::i18n::text("Add a server", &[]),
             dashed: true,
             anchor,
             on_click: move |_| {
