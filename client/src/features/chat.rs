@@ -1227,29 +1227,25 @@ fn ReactionChips(
     }
     let self_pubkey = state.read().self_user.as_ref().map(|u| u.pubkey.clone());
     rsx! {
-        div { class: "flex flex-wrap gap-1 mt-1",
+        div { class: "flex flex-wrap gap-1.5 mt-1.5",
             for r in reactions.into_iter() {
                 {
                     let mine = self_pubkey.as_deref().map(|pk| r.users.iter().any(|u| u == pk)).unwrap_or(false);
-                    let cls = if mine {
-                        "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                    } else {
-                        "border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:border-[var(--border-strong)]"
-                    };
                     let emoji = r.emoji.clone();
                     let count = r.users.len();
                     let who = reactors(&state.read(), &r.users, self_pubkey.as_deref());
                     rsx! {
                         button {
                             key: "{r.emoji}",
-                            class: "dxf-pop relative flex items-center gap-1 px-1.5 min-h-6 py-0.5 rounded-lg border text-xs leading-none transition-colors {cls}",
+                            class: "dxf-pop dxf-reaction",
+                            aria_pressed: mine.to_string(),
                             "data-tip": "{who}",
                             "data-tip-side": "top",
                             "data-tip-wrap": "true",
                             aria_label: "{r.emoji} {count}: {who}",
                             onclick: move |_| on_react.call(emoji.clone()),
                             span { class: "flex items-center", EmojiText { text: r.emoji.clone(), guild_id, reaction: true, extra: pictures.clone() } }
-                            span { class: "text-[10px]", "{count}" }
+                            span { class: "dxf-reaction-count", "{count}" }
                         }
                     }
                 }

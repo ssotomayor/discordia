@@ -373,3 +373,20 @@
 @media (prefers-reduced-motion: reduce) { .dxf-disclose > summary .dxf-disclose-chev { transition: none; } }
 .dioxus-grid-item.dxf-panel-hidden { display: none; }
 .dxf-window .dioxus-grid-item .panel-hover { border-radius: 14px; }
+
+/* Reaction chips: a quiet frame so the emoji carries the chip. Yours is tinted, not outlined in full accent. */
+.dxf-reaction {
+  position: relative; display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 3px 8px;
+  border-radius: 9px; border: 1px solid var(--edge-strong); background-color: var(--panel2);
+  color: color-mix(in srgb, var(--text) 75%, var(--text-muted)); line-height: 1;
+  transition: border-color .15s var(--ease), background-color .15s var(--ease);
+}
+.dxf-reaction:hover { border-color: var(--border-strong); background-color: color-mix(in srgb, var(--text) 4%, var(--panel2)); }
+.dxf-reaction[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--edge-strong));
+  background-color: color-mix(in srgb, var(--accent) 9%, var(--panel2));
+}
+.dxf-reaction[aria-pressed='true'] .dxf-reaction-count { color: var(--accent-strong); }
+.dxf-reaction:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+.dxf-reaction-count { font-size: calc(12px * var(--ui-scale, 1)); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+@media (prefers-reduced-motion: reduce) { .dxf-reaction { transition: none; } }
