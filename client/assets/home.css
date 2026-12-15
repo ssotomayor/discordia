@@ -192,10 +192,6 @@
 /* The window: panels float as cards on a darker ground. */
 .dxf-window { background-color: var(--window); }
 .dxf-titlebar { min-height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 4px; }
-.dxf-titlebar-title {
-  font-family: 'Bricolage Grotesque', 'Space Grotesk', sans-serif; font-weight: 700;
-  font-size: calc(14px * var(--ui-scale, 1)); color: var(--text-muted); white-space: nowrap;
-}
 .dxf-pill-btn {
   display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 11px;
   border: 1px solid var(--border); background-color: var(--panel2); color: var(--text-muted);

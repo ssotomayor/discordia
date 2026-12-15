@@ -136,7 +136,6 @@ pub fn TitleBar(children: Element) -> Element {
             // Windows draws its own title bar with the name and icon above ours.
             if !cfg!(target_os = "windows") {
                 crate::app::DiscordiaLogo { class: "w-5 h-5 shrink-0", compact: false }
-                span { class: "dxf-titlebar-title", "Discordia" }
             }
             div { class: "dxf-grow" }
             div {
