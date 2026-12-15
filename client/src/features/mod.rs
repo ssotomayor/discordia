@@ -5,6 +5,8 @@ pub mod account;
 #[cfg(feature = "ui")]
 pub mod activities;
 #[cfg(feature = "ui")]
+pub mod add_server;
+#[cfg(feature = "ui")]
 pub mod agents;
 #[cfg(feature = "ui")]
 pub mod app_notices;
@@ -48,6 +50,8 @@ mod dm_requests;
 mod dm_transfer;
 #[cfg(feature = "ui")]
 mod events;
+#[cfg(feature = "ui")]
+pub(crate) mod focus;
 #[cfg(feature = "ui")]
 mod gif_picker;
 #[cfg(feature = "ui")]
@@ -127,6 +131,8 @@ pub(crate) mod settings_mic_status;
 #[cfg(feature = "ui")]
 mod settings_microphone;
 #[cfg(feature = "ui")]
+pub mod shell;
+#[cfg(feature = "ui")]
 mod social_window;
 #[cfg(feature = "ui")]
 pub mod soundboard;
@@ -165,3 +171,5 @@ mod voice_video_protection;
 pub mod workspace;
 #[cfg(feature = "ui")]
 pub(crate) mod workspace_layout;
+#[cfg(feature = "ui")]
+pub mod workspace_menus;

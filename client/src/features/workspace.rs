@@ -73,7 +73,14 @@ fn default_free_layout() -> Vec<(String, FloatRect)> {
 /// Whole-window arrangements, each covering all four panels and all twelve
 /// columns. A template that left a gap would read as a bug in the drag handles.
 #[allow(clippy::type_complexity)]
-const LAYOUT_TEMPLATES: &[(&str, fn() -> Vec<(String, GridPosition)>, &str)] = &[
+/// A template's name, how to lay it out, and its one-line hint.
+pub(super) type Template = (
+    &'static str,
+    fn() -> Vec<(String, GridPosition)>,
+    &'static str,
+);
+
+const LAYOUT_TEMPLATES: &[Template] = &[
     ("Default", tpl_default, "Rail, channels, chat, members."),
     (
         "Wide chat",
@@ -213,94 +220,34 @@ fn workspace_accent_style(accent: Option<String>) -> String {
         })
 }
 
-/// The layout control: templates, hand-rearranging, and the way back. Its own
-/// popover because the button that used to do this floated over the bottom
-/// right corner of every screen, which is where a chat window's newest message
-/// is.
-#[component]
-fn LayoutButton(
-    layout: dioxus_grid_layout::LayoutStore,
-    settings: Signal<crate::settings::ClientSettings>,
-    edit_mode: Signal<bool>,
-) -> Element {
-    let mut open = use_signal(|| false);
-    let mut edit_mode = edit_mode;
-
-    let apply = move |make: fn() -> Vec<(String, GridPosition)>, name: &str| {
-        let mut layout = layout;
-        let mut settings = settings;
-        let free = if name == "Default" {
-            default_free_layout()
-        } else {
-            Vec::new()
-        };
-        let mut arrangement = super::stream_layout::Arrangement {
-            cells: make(),
-            free,
-        };
-        if layout.get("streams").is_some() {
-            arrangement = super::stream_layout::above_chat(arrangement, 12, GRID_ROWS);
-        }
-        layout.restore(arrangement.cells, arrangement.free);
-        if matches!(name, "Default" | "Even") {
-            settings.write().screen_preview_floating = false;
-        }
-        persist_layout(settings, layout);
+/// Applies one of `LAYOUT_TEMPLATES` by name; Default also brings the screen preview back to its dock.
+pub(super) fn apply_template(
+    mut layout: dioxus_grid_layout::LayoutStore,
+    mut settings: Signal<crate::settings::ClientSettings>,
+    make: fn() -> Vec<(String, GridPosition)>,
+    name: &str,
+) {
+    let free = if name == "Default" {
+        default_free_layout()
+    } else {
+        Vec::new()
     };
-
-    rsx! {
-        div { class: "relative",
-            button {
-                class: if edit_mode() {
-                    "w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--accent)] bg-[var(--panel2)] text-[var(--accent)] transition-colors"
-                } else {
-                    "w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors"
-                },
-                title: crate::i18n::text("Panel layout", &[]),
-                onclick: move |_| open.toggle(),
-                span { class: "block w-4 h-4", dangerous_inner_html: crate::features::icons::LAYOUT }
-            }
-            if open() {
-                div {
-                    class: "fixed inset-0 z-40",
-                    onclick: move |_| open.set(false),
-                }
-                div {
-                    class: "dxf-pop-in absolute right-0 top-10 z-50 w-60 rounded-lg border border-[var(--border)] bg-[var(--panel-solid)] shadow-xl p-2",
-                    onclick: move |e: MouseEvent| e.stop_propagation(),
-                    div { class: "text-[10px] uppercase tracking-wider text-[var(--text-muted)] px-1 mb-1.5",
-                        {crate::i18n::text("Arrangements", &[])}
-                    }
-                    for (name, make, hint) in LAYOUT_TEMPLATES.iter().copied() {
-                        button {
-                            key: "{name}",
-                            class: "w-full text-left px-2 py-1.5 rounded-md hover:bg-white/[0.04] transition-colors",
-                            onclick: move |_| {
-                                apply(make, name);
-                                open.set(false);
-                            },
-                            div { class: "text-xs text-[var(--text)]", "{name}" }
-                            div { class: "text-[10px] text-[var(--text-dim)] leading-snug", {crate::i18n::label(hint)} }
-                        }
-                    }
-                    div { class: "border-t border-[var(--border)] mt-2 pt-2",
-                        button {
-                            class: "w-full text-left px-2 py-1.5 rounded-md hover:bg-white/[0.04] transition-colors text-xs text-[var(--text)]",
-                            onclick: move |_| {
-                                let now = !edit_mode();
-                                edit_mode.set(now);
-                                open.set(false);
-                            },
-                            if edit_mode() { {crate::i18n::text("Stop rearranging", &[])} } else { {crate::i18n::text("Rearrange by hand…", &[])} }
-                        }
-                        div { class: "text-[10px] text-[var(--text-dim)] px-2 pb-1 leading-snug",
-                            {crate::i18n::text("Drag a panel by its top edge, resize from the corner.", &[])}
-                        }
-                    }
-                }
-            }
-        }
+    let mut arrangement = super::stream_layout::Arrangement {
+        cells: make(),
+        free,
+    };
+    if layout.get("streams").is_some() {
+        arrangement = super::stream_layout::above_chat(arrangement, 12, GRID_ROWS);
     }
+    layout.restore(arrangement.cells, arrangement.free);
+    if matches!(name, "Default" | "Even") {
+        settings.write().screen_preview_floating = false;
+    }
+    persist_layout(settings, layout);
+}
+
+pub(super) fn layout_templates() -> &'static [Template] {
+    LAYOUT_TEMPLATES
 }
 
 /// What to call the place we are dialling, from what the session asked for.
@@ -414,6 +361,11 @@ pub fn WorkspaceView(
     provide_context(params.mode.clone());
     let rail = super::server_rail::use_server_rail(&params, state);
     provide_context(rail);
+    super::add_server::use_add_server();
+    super::workspace_menus::use_workspace_menus();
+    let appearance_open = use_signal(|| false);
+    let identity = use_context::<crate::identity::Identity>();
+    let sign_out_after = try_use_context::<super::account::SignOutAfterLeave>();
     super::push::use_mention_push(state, gateway_tx.clone(), params.identity.clone());
     super::push::use_attention(state, gateway_tx.clone());
     super::app_notices::use_app_notices(state);
@@ -587,6 +539,24 @@ pub fn WorkspaceView(
     } else {
         ""
     };
+    // While rearranging every panel shows, so a hidden one can still be moved.
+    let (hide_channels, hide_members) = {
+        let s = settings.read();
+        (
+            s.hide_channels_panel && !edit_mode(),
+            s.hide_members_panel && !edit_mode(),
+        )
+    };
+    let chat_override = {
+        let stored = layout.get_free("chat");
+        let mut rect = stored;
+        for (hidden, id) in [(hide_members, "members"), (hide_channels, "channels")] {
+            if let (true, Some(chat), Some(other)) = (hidden, rect, layout.get_free(id)) {
+                rect = super::workspace_layout::absorb(chat, other).or(rect);
+            }
+        }
+        rect.filter(|r| Some(*r) != stored)
+    };
     let mobile_class = if is_mobile() {
         "dxf-workspace-mobile"
     } else {
@@ -594,7 +564,7 @@ pub fn WorkspaceView(
     };
 
     rsx! {
-        div { class: "h-full w-full min-w-0 flex flex-col bg-[var(--bg)] p-2 gap-2 {mac_top_pad} {mobile_class}",
+        div { class: "h-full w-full min-w-0 flex flex-col dxf-window p-2 gap-2 {mac_top_pad} {mobile_class}",
             style: "{guild_accent_style}; padding-top: max(var(--safe-top), 0.5rem); padding-left: max(var(--safe-left), 0.5rem); padding-right: max(var(--safe-right), 0.5rem);",
             onpointerdown: move |_| {
                 if state.peek().soundboard_open { state.write().soundboard_open = false; }
@@ -621,6 +591,10 @@ pub fn WorkspaceView(
                 Some(Leaving::Confirm) => rsx! {
                     StopHostingDialog {
                         on_answer: move |stop: bool| {
+                            // Keep hosting also keeps you signed in.
+                            if !stop && let Some(super::account::SignOutAfterLeave(mut pending)) = sign_out_after {
+                                pending.set(false);
+                            }
                             leave(if stop { LeaveRequest::Confirmed } else { LeaveRequest::Stay })
                         },
                     }
@@ -673,6 +647,9 @@ pub fn WorkspaceView(
                 }
             }
             crate::features::settings_dialog::SettingsDialog {}
+            if appearance_open() {
+                crate::features::appearance::AppearanceDialog { open: appearance_open, layout, edit_mode }
+            }
             crate::features::agents::AgentsDialog {}
             crate::features::server_settings::ServerSettingsDialog {}
             crate::features::soundboard::SoundboardPanel {}
@@ -681,7 +658,26 @@ pub fn WorkspaceView(
             crate::features::channel_access::LockedChannelNotice {}
             GuildDialogHost {}
             crate::features::guilds::RulesPromptDialog {}
+            super::workspace_menus::MenuHost { on_disconnect: move |_| leave(LeaveRequest::Asked) }
 
+            if !is_mobile() {
+                super::shell::TitleBar {
+                    super::shell::AppearanceToggle { open: appearance_open }
+                    super::shell::AccountButton {
+                        identity: identity.clone(),
+                        on_sign_out: move |_| {
+                            // Only a leave this press starts may end in a sign-out.
+                            if leaving.peek().is_some() {
+                                return;
+                            }
+                            if let Some(super::account::SignOutAfterLeave(mut pending)) = sign_out_after {
+                                pending.set(true);
+                            }
+                            leave(LeaveRequest::Asked);
+                        },
+                    }
+                }
+            } else {
             div { class: "dxf-workspace-header dxf-drag-region flex items-center gap-2 {mac_titlebar_clear}",
                 onmousedown: move |_| crate::app::start_window_drag(),
                 if !cfg!(target_os = "windows") {
@@ -714,9 +710,6 @@ pub fn WorkspaceView(
                 // beside your name: they are about the app, not about you.
                 div { class: "dxf-workspace-tools dxf-no-drag ml-auto shrink-0 flex items-center gap-1.5",
                     onmousedown: move |e| e.stop_propagation(),
-                    if !is_mobile() {
-                        LayoutButton { layout, settings, edit_mode }
-                    }
                     crate::features::appearance::AppearanceButton {}
                     button {
                         class: "dxf-workspace-agents w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors",
@@ -736,6 +729,8 @@ pub fn WorkspaceView(
                         span { class: "block w-4 h-4", dangerous_inner_html: crate::features::icons::GEAR }
                     }
                 }
+            }
+
             }
 
             if is_mobile() {
@@ -782,15 +777,18 @@ pub fn WorkspaceView(
                                 }
                             }
                             GridItem { id: "channels", x: 1, y: 0, w: 2, h: GRID_ROWS, min_w: 2, min_h: 10,
+                                class: if hide_channels { "dxf-panel-hidden" } else { "" },
                                 ChannelsColumn {}
                             }
                             crate::features::screenshare::ScreenWatchWindow {}
                             GridItem { id: "chat", x: 3, y: 0, w: 7, h: GRID_ROWS, min_w: 3, min_h: 4,
+                                rect_override: chat_override,
                                 div { class: "panel-hover w-full h-full flex flex-col bg-[var(--bg)] border border-[var(--border)] rounded-xl overflow-hidden",
                                     ChatView {}
                                 }
                             }
                             GridItem { id: "members", x: 10, y: 0, w: 2, h: GRID_ROWS, min_w: 2, min_h: 10,
+                                class: if hide_members { "dxf-panel-hidden" } else { "" },
                                 div {
                                     class: "relative flex w-full h-full min-h-0 min-w-0",
                                     style: if preview_on_right { "flex-direction: row;" } else { "flex-direction: column;" },
@@ -1042,6 +1040,7 @@ fn StopHostingDialog(on_answer: EventHandler<bool>) -> Element {
             onclick: cancel,
             div {
                 class: "dxf-modal-in w-[26rem] flex flex-col bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl overflow-hidden",
+                "data-dxf-steady": "true",
                 onclick: move |e| e.stop_propagation(),
                 div { class: "px-4 py-3 border-b border-[var(--border)]",
                     h3 { class: "text-sm font-medium text-[var(--warn)]", {crate::i18n::text("This machine is the server", &[])} }
@@ -1074,8 +1073,9 @@ fn StopHostingDialog(on_answer: EventHandler<bool>) -> Element {
     }
 }
 
+/// `stacked` is the server menu's column; the strip is the phone's header.
 #[component]
-fn HostBanner() -> Element {
+pub(super) fn HostBanner(#[props(default)] stacked: bool) -> Element {
     let mut state = use_app_state();
     let snapshot = state.read();
     let Some(info) = snapshot.host_info.clone() else {
@@ -1116,7 +1116,7 @@ fn HostBanner() -> Element {
     };
 
     rsx! {
-        div { class: "dxf-host-banner dxf-no-drag shrink-0 h-8 pl-2.5 pr-1 bg-[var(--panel2)] border border-[var(--border)] rounded-lg flex items-center gap-2 text-xs",
+        div { class: if stacked { "dxf-host-banner flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1.5 text-xs" } else { "dxf-host-banner dxf-no-drag shrink-0 h-8 pl-2.5 pr-1 bg-[var(--panel2)] border border-[var(--border)] rounded-lg flex items-center gap-2 text-xs" },
             onmousedown: move |e| e.stop_propagation(),
             span {
                 class: "w-2 h-2 rounded-full shrink-0",
@@ -1170,7 +1170,9 @@ fn HostBanner() -> Element {
                     {crate::i18n::text("unlisted", &[])}
                 }
             }
-            span { class: "flex-1" }
+            if !stacked {
+                span { class: "flex-1" }
+            }
             Reachability { reachability }
             span { class: "{voice_color}", title: crate::i18n::message(&voice_title), {format!("● {}", crate::i18n::label(voice_label))} }
         }
@@ -1227,6 +1229,20 @@ fn Reachability(reachability: crate::host::Reachability) -> Element {
                 {crate::i18n::text("● local only", &[])}
             }
         },
+    }
+}
+
+/// What the connection is, each part a way into its details.
+#[component]
+pub(super) fn ConnectionBadges() -> Element {
+    let status = use_app_state().read().status;
+    rsx! {
+        TransportBadge {}
+        VoiceRouteBadge {}
+        if status == ConnectionStatus::Reconnecting {
+            span { class: "px-2 text-[10px] text-[var(--warn)]", {crate::i18n::text("Reconnecting…", &[])} }
+        }
+        EncryptionBadge {}
     }
 }
 

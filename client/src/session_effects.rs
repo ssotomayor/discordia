@@ -340,6 +340,7 @@ pub(crate) fn remote_mode(typed: &str) -> SessionMode {
 }
 
 /// A code needs no lookup when there is only one rendezvous to ask.
+#[cfg(feature = "ffi")]
 pub(crate) fn only_rendezvous(rendezvous: &[String]) -> Option<String> {
     match rendezvous {
         [only] => Some(only.clone()),
@@ -347,6 +348,7 @@ pub(crate) fn only_rendezvous(rendezvous: &[String]) -> Option<String> {
     }
 }
 
+#[cfg(feature = "ffi")]
 pub(crate) fn code_mode(rendezvous_url: String, code: String) -> SessionMode {
     SessionMode::ByCode {
         rendezvous_url,
@@ -355,6 +357,7 @@ pub(crate) fn code_mode(rendezvous_url: String, code: String) -> SessionMode {
 }
 
 /// Asks every rendezvous in the list which one knows the code.
+#[cfg(feature = "ffi")]
 pub(crate) async fn find_code_mode(
     rendezvous: &[String],
     typed: String,

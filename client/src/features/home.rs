@@ -1,9 +1,14 @@
 use dioxus::prelude::*;
 
+use crate::features::add_server::{AddServer, AddView};
+use crate::features::icons;
+use crate::features::shell::{self, At};
 use crate::identity::Identity;
+use crate::known_servers::{self, KnownServer};
 use crate::session::SavedSession;
-use crate::state::{DmInfo, GatewayTx, SessionParams, use_app_state};
+use crate::state::{DmInfo, GatewayTx, SessionMode, SessionParams, use_app_state};
 
+/// No server open: the rail, and Find a server as the one main panel (1a).
 #[component]
 pub fn HomeView(
     identity: Identity,
@@ -29,14 +34,32 @@ pub fn HomeView(
 
     let (social, open_social) = super::social_window::use_social_window(state);
     crate::state::use_dm_pane(state, move || *social.read());
+    super::add_server::use_add_server();
+    let mut known = use_signal(known_servers::load);
+    let appearance = use_signal(|| false);
 
+    let go_identity = identity.clone();
+    let connect = move |mode: SessionMode| {
+        on_connect.call(SessionParams {
+            mode,
+            identity: go_identity.clone(),
+        })
+    };
+    let add_only = move |mode: SessionMode| {
+        let mut list = known.write();
+        known_servers::upsert(&mut list, mode, None);
+        known_servers::save(&list);
+    };
+    let saved = crate::rail::other_servers(&known.read(), None);
+    let first_run = saved.is_empty();
     let mac_top_pad = if cfg!(target_os = "macos") {
-        "pt-5"
+        "pt-1"
     } else {
         ""
     };
+
     rsx! {
-        div { class: "h-full w-full flex flex-col bg-[var(--bg)] {mac_top_pad}",
+        div { class: "h-full w-full min-w-0 flex flex-col gap-2 p-2 dxf-window {mac_top_pad}",
             super::bookmarks::BookmarksDialog {}
             if !social() { crate::features::chat::ImageViewer {} }
             if !social() { crate::features::dm_call::CallPanel {} }
@@ -44,227 +67,237 @@ pub fn HomeView(
             crate::features::settings_dialog::SettingsDialog {}
             crate::features::agents::AgentsDialog {}
             if !social() { crate::features::profiles::ProfileCard {} }
-            TopBar { identity: identity.clone(), social, open_social, on_rename, on_sign_out }
-            div { class: "flex-1 flex min-h-0",
-                div { class: "flex-1 min-w-0 flex flex-col",
-                    div { class: "w-full mx-auto flex-1 min-h-0 flex flex-col", style: "max-width: 705.6px;",
-                        div { class: "px-7 pt-5 shrink-0",
-                            h2 { class: "dxf-display text-xl font-semibold tracking-tight text-[var(--text)]",
-                                {crate::i18n::text("Go to a server", &[])}
-                            }
-                            p { class: "mt-1.5 text-[13px] text-[var(--text-muted)] text-pretty",
-                                {crate::i18n::text("Reconnect to your last one, or join with a code from a friend.", &[])}
-                            }
-                        }
-                        crate::features::connect::ConnectForm {
+            super::add_server::AddServerDialog {
+                identity: identity.clone(),
+                known,
+                on_add: add_only,
+                on_go: connect.clone(),
+            }
+            shell::TitleBar {
+                shell::AppearanceToggle { open: appearance }
+                shell::AccountButton { identity: identity.clone(), on_sign_out,
+                    div { class: "dxf-menu-group p-1",
+                        crate::features::connect::IdentityCard {
                             identity: identity.clone(),
-                            error,
-                            last_session,
-                            on_connect,
-
+                            on_rename,
+                            on_sign_out,
                         }
                     }
                 }
-
             }
-            div { class: "shrink-0 px-5 py-2 text-right text-xs text-[var(--text-dim)]",
-                {crate::version::VERSION}
+            div { class: "flex-1 min-h-0 flex gap-2",
+                nav {
+                    class: "dxf-card-panel shrink-0",
+                    style: "width: 76px;",
+                    aria_label: crate::i18n::text("Servers and messages", &[]),
+                    div { class: "dxf-shell-rail",
+                        shell::MessagesTile { pressed: social(), on_open: move |_| open_social.call(()) }
+                        for server in saved.iter().cloned() {
+                            HomeServerTile {
+                                key: "{server.key()}",
+                                server,
+                                identity: identity.clone(),
+                                known,
+                                on_go: connect.clone(),
+                            }
+                        }
+                        div { class: "dxf-rail-spacer" }
+                        shell::AddServerTile { hint: true }
+                    }
+                }
+                main { class: "dxf-card-panel flex-1 min-w-0 flex flex-col", style: "background-color: var(--bg);",
+                    FindServer {
+                        identity: identity.clone(),
+                        first_run,
+                        error,
+                        last_session,
+                        on_connect: connect,
+                        on_add: add_only,
+                        open_social,
+                    }
+                    div { class: "shrink-0 px-5 py-2 text-right text-xs text-[var(--text-dim)]",
+                        {crate::version::VERSION}
+                    }
+                }
+            }
+            if appearance() {
+                crate::features::appearance::AppearanceDialog { open: appearance }
             }
         }
     }
 }
 
+/// A saved server while none is open: a click connects to it.
 #[component]
-fn TopBar(
+fn HomeServerTile(
+    server: KnownServer,
     identity: Identity,
-    social: Signal<bool>,
-    open_social: EventHandler<()>,
-    on_rename: EventHandler<String>,
-    on_sign_out: EventHandler<()>,
+    known: Signal<Vec<KnownServer>>,
+    on_go: EventHandler<SessionMode>,
 ) -> Element {
-    let state = use_app_state();
-    let settings = use_context::<Signal<crate::settings::ClientSettings>>();
-    let configured: Vec<String> = {
-        let saved = settings.read();
-        if saved.dm_relays.is_empty() {
-            crate::nostr::relay::DEFAULT_RELAYS
-                .iter()
-                .map(|s| s.to_string())
-                .collect()
-        } else {
-            saved.dm_relays.clone()
+    let mut menu = use_signal(|| None::<At>);
+    let anchor = shell::use_anchor();
+    let label = server.label();
+    let tip = format!(
+        "{label} · {} · {}",
+        crate::i18n::text("Not connected", &[]),
+        server.route()
+    );
+    let mode = server.mode.clone();
+    let menu_mode = server.mode.clone();
+    let key = server.key();
+    let mut remove = move || {
+        let mut list = known.write();
+        let removed = known_servers::remove(&mut list, &key);
+        known_servers::save(&list);
+        for origin in known_servers::released_origins(&removed, &list, None) {
+            super::push::forget_server(identity.clone(), origin);
         }
     };
-    let up = state.read().nostr_relays_up.clone();
-    let relays = up.len();
-    let total = configured.len();
-    // The count alone hid the interesting half: three of four is one relay
-    // down, and which one is the part `nostr_relays_up` keeps a set for.
-    let relay_detail = {
-        let mut lines: Vec<String> = configured
-            .iter()
-            .map(|r| {
-                let host = r.trim_start_matches("wss://").trim_start_matches("ws://");
-                if up.contains(r) {
-                    crate::i18n::text("· {0} — connected", &[host.to_string()])
-                } else {
-                    crate::i18n::text("· {0} — not connected", &[host.to_string()])
-                }
-            })
-            .collect();
-        lines.insert(
-            0,
-            crate::i18n::text("Direct messages travel over these Nostr relays. One is enough to send and receive.", &[]),
-        );
-        lines.join("\n")
-    };
-    let relay_label = if relays == 0 {
-        crate::i18n::text("No relays connected", &[])
-    } else {
-        crate::i18n::text(
-            "{0} of {1} relays connected",
-            &[relays.to_string(), total.to_string()],
-        )
-    };
-    // Two labels rather than one that truncates: "3 of 4 relays conn…" says
-    // less than "3/4" and takes more room to say it.
-    let relay_short = format!("{relays}/{total}");
-    let dot = if relays == 0 {
-        "var(--danger)"
-    } else if relays < total {
-        "var(--warn)"
-    } else {
-        "var(--up)"
-    };
-    let unread = state.read().dm_unread_total();
-    let social_cls = if social() {
-        "border-[var(--accent)] text-[var(--accent)]"
-    } else {
-        "border-[var(--border-strong)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--accent)]"
-    };
-    let mut open = use_signal(|| false);
-    let npub = identity.npub();
-    let short = format!("{}…{}", &npub[..9.min(npub.len())], &npub[npub.len() - 3..]);
-    let mac_header = if cfg!(target_os = "macos") {
-        "dxf-home-macos"
-    } else {
-        ""
-    };
-
-    let settings_button = rsx! { button {
-        class: "dxf-home-settings dxf-no-drag w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors",
-        title: crate::i18n::text("Settings", &[]),
-        aria_label: crate::i18n::text("Settings", &[]),
-        onmousedown: move |e| e.stop_propagation(),
-        onclick: move |_| {
-            open.set(false);
-            let mut app = state;
-            app.write().audio_settings = true;
-        },
-        span { class: "block w-4 h-4", dangerous_inner_html: crate::features::icons::GEAR }
-    } };
-    let account_button = rsx! { button {
-        class: "dxf-home-account flex items-center gap-2.5 px-2 py-1.5 rounded-lg border border-transparent text-left hover:bg-[var(--panel2)] hover:border-[var(--border-strong)] transition-colors",
-        title: crate::i18n::text("Account", &[]),
-        aria_label: crate::i18n::text("Account", &[]),
-        aria_expanded: "{open()}",
-        onclick: move |e| {
-            e.stop_propagation();
-            let now = open();
-            open.set(!now);
-        },
-        crate::features::profiles::Avatar {
-            account: true,
-            pubkey: identity.pubkey.clone(),
-            name: identity.display_name.clone(),
-            size: "w-8 h-8",
-            text: "text-xs",
-        }
-        div { class: "dxf-home-account-details min-w-0 max-w-40 leading-tight hidden min-[1060px]:block",
-            div { class: "text-sm font-semibold text-[var(--text)] truncate",
-                "{identity.display_name}"
-            }
-            div { class: "text-[10.5px] font-mono tracking-wide text-[var(--text-dim)] truncate",
-                "{short}"
-            }
-        }
-    } };
-
     rsx! {
-        div { class: "dxf-home-bar relative shrink-0 z-50",
-            div {
-                class: "dxf-home-header {mac_header} dxf-drag-region relative z-50 h-[58px] pl-5 pr-2 flex items-center gap-3.5 bg-[var(--panel)] border-b border-[var(--edge)]",
-                onmousedown: move |_| crate::app::start_window_drag(),
-                onclick: move |_| open.set(false),
-                if !cfg!(target_os = "windows") {
-                    div { class: "dxf-home-brand flex items-center shrink-0",
-                        crate::app::DiscordiaLogo { class: "dxf-home-logo w-6 h-6 shrink-0", compact: false }
-                    }
+        shell::RailTile {
+            label: crate::rail::chip_name(&label),
+            name: crate::i18n::text("{0}, not connected", std::slice::from_ref(&label)),
+            tip,
+            tint: crate::identity::signature_accent(&server.key()),
+            dot: "var(--text-dim)".to_string(),
+            expanded: menu().is_some(),
+            anchor,
+            on_click: move |_| on_go.call(mode.clone()),
+            on_menu: move |_| shell::open_at(anchor, menu, true),
+            "{crate::rail::chip_name(&label)}"
+        }
+        if let Some(at) = menu() {
+            shell::Menu {
+                id: "dxf-saved-server-menu",
+                at,
+                label: label.clone(),
+                on_close: move |_| menu.set(None),
+                div { class: "dxf-menu-head",
+                    div { class: "dxf-menu-title", "{label}" }
+                    div { class: "dxf-menu-sub", {crate::i18n::text("Not connected", &[])} }
                 }
-                span {
-                    class: "dxf-home-relays flex items-center gap-2 shrink-0 pl-2.5 pr-3 py-1.5 rounded-full border",
-                    style: "background: color-mix(in srgb, var(--accent) 10%, transparent); border-color: color-mix(in srgb, var(--accent) 28%, transparent);",
-                    title: "{relay_detail}",
-                    span { class: "w-[7px] h-[7px] rounded-full shrink-0", style: "background-color: {dot};" }
-                    span {
-                        class: "text-xs whitespace-nowrap hidden min-[1180px]:inline",
-                        style: "color: color-mix(in srgb, var(--accent) 45%, var(--text));",
-                        "{relay_label}"
-                    }
-                    span {
-                        class: "text-xs whitespace-nowrap min-[1180px]:hidden",
-                        style: "color: color-mix(in srgb, var(--accent) 45%, var(--text));",
-                        "{relay_short}"
-                    }
-                }
-                div { class: "dxf-home-spacer flex-1" }
-                div { class: "dxf-home-tools dxf-no-drag flex items-center gap-3 shrink-0",
-                    onmousedown: move |e| e.stop_propagation(),
-                    button {
-                        class: "dxf-home-agents flex items-center gap-2 px-3.5 py-1.5 rounded-lg border text-[13px] transition-colors border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--accent)]",
-                        aria_label: crate::i18n::text("Agents", &[]),
+                div { class: "dxf-menu-group",
+                    shell::MenuItem {
+                        label: crate::i18n::text("Connect", &[]),
+                        icon: icons::ARROW_RIGHT,
                         onclick: move |_| {
-                            open.set(false);
-                            let mut app = state;
-                            app.write().agents_open = true;
+                            menu.set(None);
+                            on_go.call(menu_mode.clone());
                         },
-                        span {
-                            class: "shrink-0 flex items-center",
-                            dangerous_inner_html: crate::features::icons::BOT,
-                        }
-                        span { class: "dxf-home-agents-label", {crate::i18n::text("Agents", &[])} }
                     }
-                    button {
-                        class: "dxf-home-social flex items-center gap-2 px-3.5 py-1.5 rounded-lg border text-[13px] transition-colors {social_cls}",
-                        aria_label: if unread > 0 { format!("{} {unread}", crate::i18n::text("Social", &[])) } else { crate::i18n::text("Social", &[]) },
-                        aria_expanded: "{social()}",
+                    shell::MenuItem {
+                        label: crate::i18n::text("Remove from rail", &[]),
+                        icon: icons::CLOSE,
+                        tone: "dxf-danger",
                         onclick: move |_| {
-                            open.set(false);
-                            open_social.call(());
+                            menu.set(None);
+                            remove();
                         },
-                        span {
-                            class: "shrink-0 flex items-center",
-                            dangerous_inner_html: crate::features::icons::USERS,
-                        }
-                        span { class: "dxf-home-social-label", {crate::i18n::text("Social", &[])} }
-                        if unread > 0 {
-                            span { class: "text-[var(--accent)] font-semibold", "{unread}" }
-                        }
                     }
-                    {account_button}
-                    {settings_button}
                 }
             }
-            if open() {
-                div {
-                    class: "fixed inset-0 z-40",
-                    onclick: move |_| open.set(false),
+        }
+    }
+}
+
+/// Find a server (1a): the code field first, then the public list and hosting.
+#[component]
+fn FindServer(
+    identity: Identity,
+    first_run: bool,
+    error: Option<String>,
+    last_session: Option<SavedSession>,
+    on_connect: EventHandler<SessionMode>,
+    on_add: EventHandler<SessionMode>,
+    open_social: EventHandler<()>,
+) -> Element {
+    let add = use_context::<AddServer>();
+    let listed = add.listed_count();
+    rsx! {
+        div { class: "dxf-find dxf-no-drag",
+            div { class: "dxf-find-inner",
+                if first_run {
+                    span { class: "dxf-pill",
+                        span { class: "dxf-ico dxf-ico-sm", dangerous_inner_html: icons::CHECK_CIRCLE }
+                        {crate::i18n::text("Identity ready · {0}", std::slice::from_ref(&identity.display_name))}
+                    }
                 }
-                div { class: "dxf-home-account-menu absolute right-5 top-[58px] z-50 w-80",
-                    crate::features::connect::IdentityCard {
-                        identity: identity.clone(),
-                        on_rename,
-                        on_sign_out,
+                div {
+                    h1 { class: "dxf-find-title", {crate::i18n::text("Find a server", &[])} }
+                    p { class: "dxf-find-intro",
+                        {crate::i18n::text("Servers are run by people, often on their own computer. Join one with a code a friend gave you, pick a public one, or host your own.", &[])}
+                    }
+                }
+                if let Some(saved) = last_session {
+                    {
+                        let mode = saved.mode.clone();
+                        rsx! {
+                            button {
+                                r#type: "button",
+                                class: "dxf-route",
+                                onclick: move |_| on_connect.call(mode.clone()),
+                                span { class: "dxf-route-icon",
+                                    span { class: "w-2 h-2 rounded-full", style: "background-color: var(--up);" }
+                                }
+                                span { class: "dxf-grow",
+                                    span { class: "dxf-label block", {crate::i18n::text("Last session", &[])} }
+                                    span { class: "dxf-route-title truncate", "{crate::session::label(&saved)}" }
+                                }
+                                span { class: "dxf-tag dxf-tag-accent", {crate::i18n::text("Reconnect →", &[])} }
+                            }
+                        }
+                    }
+                }
+                if let Some(err) = error {
+                    crate::features::connect::ConnectionErrorPanel { message: err }
+                }
+                super::add_server::CodeLookup {
+                    on_add,
+                    on_go: on_connect,
+                    hint: crate::i18n::text("A code, a server name or a quic:// address. Press Enter to connect.", &[]),
+                }
+                div { class: "dxf-cards",
+                    button {
+                        r#type: "button",
+                        class: "dxf-card",
+                        onclick: move |_| add.open(AddView::Browse),
+                        span { class: "dxf-card-top",
+                            span { class: "dxf-route-icon", dangerous_inner_html: icons::GLOBE }
+                            span { class: "dxf-ico", style: "color: var(--text-dim);", dangerous_inner_html: icons::ARROW_UP_RIGHT }
+                        }
+                        span {
+                            span { class: "dxf-route-title", {crate::i18n::text("Browse public servers", &[])} }
+                            span { class: "dxf-route-sub",
+                                match listed {
+                                    Some(n) => crate::i18n::text("{0} listed right now · list and globe", &[n.to_string()]),
+                                    None => crate::i18n::text("Asking your rendezvous servers…", &[]),
+                                }
+                            }
+                        }
+                    }
+                    button {
+                        r#type: "button",
+                        class: "dxf-card",
+                        onclick: move |_| add.open(AddView::Host),
+                        span { class: "dxf-card-top",
+                            span { class: "dxf-route-icon", dangerous_inner_html: icons::SERVER }
+                            span { class: "dxf-ico", style: "color: var(--text-dim);", dangerous_inner_html: icons::ARROW_UP_RIGHT }
+                        }
+                        span {
+                            span { class: "dxf-route-title", {crate::i18n::text("Host your own", &[])} }
+                            span { class: "dxf-route-sub", {crate::i18n::text("On this computer, or an always-on machine", &[])} }
+                        }
+                    }
+                }
+                div { class: "dxf-note",
+                    span { class: "dxf-ico", style: "color: var(--accent);", dangerous_inner_html: icons::CHAT }
+                    span { class: "dxf-grow", {crate::i18n::text("Messages don't need a server. Find friends by their npub in Messages.", &[])} }
+                    button {
+                        r#type: "button",
+                        class: "dxf-btn-quiet dxf-btn-sm",
+                        onclick: move |_| open_social.call(()),
+                        {crate::i18n::text("Open Messages", &[])}
                     }
                 }
             }
@@ -536,7 +569,7 @@ pub(super) fn SocialPanel(
                                     }
                                 }
                                 if row.unread > 0 && !asking {
-                                    span { class: "shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-[var(--accent)] text-[#1a1206] text-[11.5px] font-bold flex items-center justify-center group-hover:hidden",
+                                    span { class: "shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-[var(--accent)] text-[var(--on-accent)] text-[11.5px] font-bold flex items-center justify-center group-hover:hidden",
                                         "{row.unread}"
                                     }
                                 }
@@ -688,12 +721,7 @@ mod tests {
             });
             provide_context(state);
             use_context_provider(|| Signal::new(crate::settings::ClientSettings::default()));
-            let social = use_signal(|| false);
-            let mut identity =
-                crate::identity::Identity::restore_from_private_key("01".repeat(32), "Test")
-                    .unwrap();
-            identity.pubkey = "self".into();
-            rsx! { super::TopBar { identity, social, open_social: |_| {}, on_rename: |_| {}, on_sign_out: |_| {} } }
+            rsx! { crate::features::shell::MessagesTile { pressed: false, on_open: |_| {} } }
         });
         let edits = dom.rebuild_to_vec().edits;
         assert!(edits.iter().any(|edit| matches!(edit,

@@ -1,44 +1,58 @@
+// The title bar Home and a server share (`shell::TitleBar`), built from the real classes and CSS.
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
-const home = fs.readFileSync('client/src/features/home.rs', 'utf8');
+const shell = fs.readFileSync('client/src/features/shell.rs', 'utf8');
 const app = fs.readFileSync('client/src/app.rs', 'utf8');
 const icons = fs.readFileSync('client/src/features/icons.rs', 'utf8');
-const css = fs.readFileSync('client/assets/tailwind.css', 'utf8') + '\n' + app.match(/const BASE_CSS: &str = "([\s\S]*?)";/)[1].replace(/\\"/g, '"');
-const cls = prefix => home.match(new RegExp('class: "(' + prefix + '[^"]*)"'))[1].replace('{social_cls}', '').replace('{mac_header}', '');
+const css = [
+  fs.readFileSync('client/assets/tailwind.css', 'utf8'),
+  app.match(/const BASE_CSS: &str = "([\s\S]*?)";/)[1].replace(/\\"/g, '"'),
+  fs.readFileSync('client/assets/home.css', 'utf8'),
+].join('\n');
+const cls = prefix => shell.match(new RegExp('class: "(' + prefix + '[^"]*)"'))[1];
+const exact = name => shell.match(new RegExp('class: "(' + name + ')"'))[1];
 const icon = name => icons.match(new RegExp('pub const ' + name + ': &str = r##"([\\s\\S]*?)"##;'))[1];
-const logo = app.match(/const DISCORDIA_LOGO_SVG: &str = r##"([\s\S]*?)"##;/)[1].replace('viewBox="0 0 1024 1024"', 'viewBox="200 190 650 630"');
-const button = (name, svg) => `<button class="${cls(name)}"><span class="block w-4 h-4">${svg}</span></button>`;
-const html = () => `<style>${css}</style><body style="background:var(--bg);color:var(--text)">
-<div class="${cls('dxf-home-bar')}"><div class="${cls('dxf-home-header')}">
-<div class="${cls('dxf-home-brand')}"><div class="dxf-logo ${cls('dxf-home-logo')}">${logo}</div><span class="dxf-wordmark">Discordia</span></div>
-<span class="${cls('dxf-home-relays')}"><span style="width:7px;height:7px;background:var(--up);border-radius:50%"></span><span class="text-xs">4/4</span></span>
-<div class="${cls('dxf-home-spacer')}"></div><div class="${cls('dxf-home-tools')}">
-<button class="${cls('dxf-home-agents')}" aria-label="Agents"><span>${icon('BOT')}</span><span class="dxf-home-agents-label">Agents</span></button>
-<button class="${cls('dxf-home-social')}" aria-expanded="true" aria-label="Social 3"><span>${icon('USERS')}</span><span class="dxf-home-social-label">Social</span><span>3</span></button>
-<button class="${cls('dxf-home-account')}"><div class="dxf-avatar w-8 h-8 border rounded-md flex items-center justify-center"><img alt="Account" style="width:100%;height:100%;object-fit:cover" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Crect width='32' height='32' fill='red'/%3E%3C/svg%3E"></div><div class="${cls('dxf-home-account-details')}">Nombre de usuario</div></button>${button('dxf-home-settings', icon('GEAR'))}
-</div></div></div><p style="padding:16px">Inicio</p>
-<div class="dxf-workspace-mobile p-2" style="padding-top:max(var(--safe-top),.5rem);padding-left:max(var(--safe-left),.5rem);padding-right:max(var(--safe-right),.5rem)">
-<div class="dxf-workspace-header flex items-center gap-2"><div class="dxf-workspace-brand flex items-center"><div class="dxf-logo dxf-workspace-logo w-6 h-6">${logo}</div></div>
-<div class="dxf-connection-controls flex items-center border"><span style="padding:3px 8px;font-size:11px">Servidor · Direct IPv4</span></div>
-<div class="dxf-workspace-tools ml-auto flex items-center gap-1.5">${['PALETTE','GEAR','GEAR'].map((name, i) => `<button class="w-8 h-8 flex items-center justify-center border rounded-lg ${i===1?'server-settings':''}"><span class="block w-4 h-4">${icon(name)}</span></button>`).join('')}</div></div></div><p style="padding:16px">Servidor</p>`;
+const logo = app.match(/const DISCORDIA_LOGO_SVG: &str = r##"([\s\S]*?)"##;/)[1];
+const macClear = shell.match(/"(padding-left: \d+px;)"/)[1];
+const longName = 'Nombre de usuario muy largo que no cabe';
+const html = mac => `<style>${css}
+#logo svg{width:100%;height:100%}</style><body style="margin:0"><div class="dxf-window" style="height:100vh;padding:8px">
+<div id="bar" class="${cls('dxf-titlebar')}" style="${mac ? macClear : ''}">
+<div id="logo" class="w-5 h-5 shrink-0">${logo}</div>
+<div class="dxf-grow"></div>
+<div class="${cls('dxf-no-drag')}">
+<button id="appearance" type="button" class="${exact('dxf-pill-btn')}" aria-pressed="false"><span class="dxf-ico dxf-ico-sm">${icon('PALETTE')}</span>Appearance</button>
+<button id="account" type="button" class="${cls('dxf-pill-btn dxf-account-btn')}" aria-label="Your account: ${longName}" aria-haspopup="menu" aria-expanded="false">
+<div class="w-6 h-6 rounded-md" style="background-color:var(--accent)"></div>
+<span id="name" class="dxf-account-name" aria-hidden="true">${longName}</span>
+<span class="dxf-status-dot" style="background-color:var(--up)" aria-hidden="true"></span></button>
+</div></div><p>Home</p></div>`;
+
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH || undefined, headless: true });
   try {
     const page = await browser.newPage();
-    await page.setViewportSize({width:1280,height:700});
-    await page.setContent(html());
+    await page.setViewportSize({ width: 1024, height: 600 });
+    await page.setContent(html(false));
+
     await page.keyboard.press('Tab');
-    assert.equal(await page.locator(':focus').getAttribute('aria-label'), 'Agents');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'appearance');
     await page.keyboard.press('Tab');
-    assert.equal(await page.locator(':focus').getAttribute('aria-label'), 'Social 3');
-    await page.keyboard.press('Tab');
-    assert.ok((await page.locator(':focus').getAttribute('class')).startsWith('dxf-home-account'));
-    await page.keyboard.press('Tab');
-    assert.ok((await page.locator(':focus').getAttribute('class')).startsWith('dxf-home-settings'));
-    const desktop = await page.locator('.dxf-home-settings').boundingBox();
-    await page.locator('.dxf-home-header').evaluate(node => node.classList.add('dxf-home-macos'));
-    const mac = await page.locator('.dxf-home-settings').boundingBox();
-    assert.equal(mac.y-desktop.y,8);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'account');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), 'solid');
+
+    const bar = await page.locator('#bar').boundingBox();
+    for (const id of ['#appearance', '#account']) {
+      const b = await page.locator(id).boundingBox();
+      assert.ok(b.x + b.width <= 1024, `${id} stays inside the window`);
+      assert.ok(b.y >= bar.y && b.y + b.height <= bar.y + bar.height + 0.5, `${id} sits in the bar`);
+    }
+    // A long name is cut short, not allowed to push the bar wider.
+    assert.ok(await page.locator('#name').evaluate(n => n.scrollWidth > n.clientWidth));
+
+    await page.setContent(html(true));
+    const logoBox = await page.locator('#logo').boundingBox();
+    assert.ok(logoBox.x >= 76, 'the logo clears the macOS window controls');
   } finally { await browser.close(); console.log('Temporary browser closed:', !browser.isConnected()); }
-})().catch(error => { console.error(error); process.exitCode=1; });
+})().catch(error => { console.error(error); process.exitCode = 1; });

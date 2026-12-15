@@ -6,7 +6,7 @@ use futures_util::StreamExt;
 use crate::known_servers::{self, KnownServer};
 use crate::net::Reach;
 use crate::protocol::Id;
-use crate::state::{AppState, ConnectionStatus, SessionMode, SessionParams, use_app_state};
+use crate::state::{AppState, SessionMode, SessionParams, use_app_state};
 
 pub use crate::rail::{Probe, Switch};
 use crate::rail::{Stage, cost_of, learn_name};
@@ -18,7 +18,6 @@ pub struct ServerRail {
     pub known: Signal<Vec<KnownServer>>,
     pub reach: Signal<HashMap<String, Probe>>,
     pub switch: Signal<Option<Switch>>,
-    pub adding: Signal<bool>,
     current: Signal<SessionMode>,
     checks: Coroutine<KnownServer>,
     identity: Signal<crate::identity::Identity>,
@@ -100,7 +99,6 @@ pub fn use_server_rail(params: &SessionParams, state: Signal<AppState>) -> Serve
     let mut known = use_signal(known_servers::load);
     let mut reach = use_signal(HashMap::<String, Probe>::new);
     let switch = use_signal(|| None::<Switch>);
-    let adding = use_signal(|| false);
     let current = use_signal(|| mode.clone());
     let identity = use_signal(|| params.identity.clone());
     let origin = use_memo(move || state.read().server_origin.clone());
@@ -129,7 +127,6 @@ pub fn use_server_rail(params: &SessionParams, state: Signal<AppState>) -> Serve
         known,
         reach,
         switch,
-        adding,
         current,
         checks,
         identity,
@@ -156,161 +153,114 @@ pub fn use_server_rail(params: &SessionParams, state: Signal<AppState>) -> Serve
     rail
 }
 
-/// Where the rail stands on one server, for its dot and its tooltip.
+/// Where the rail stands on a server it is not on, for its tooltip.
 struct Status {
-    color: &'static str,
-    hollow: bool,
     pulse: bool,
     text: String,
 }
 
-fn status_of(rail: &ServerRail, server: &KnownServer, current: Option<ConnectionStatus>) -> Status {
-    let dot = |color, text: &str| Status {
-        color,
-        hollow: false,
-        pulse: false,
+fn status_of(rail: &ServerRail, server: &KnownServer) -> Status {
+    let said = |text: &str, pulse| Status {
+        pulse,
         text: crate::i18n::message(text),
     };
-    if let Some(status) = current {
-        return match status {
-            ConnectionStatus::Ready => dot("var(--up)", "Connected"),
-            ConnectionStatus::Reconnecting => Status {
-                pulse: true,
-                ..dot("var(--warn)", "Reconnecting")
-            },
-            _ => Status {
-                pulse: true,
-                ..dot("var(--warn)", "Connecting")
-            },
-        };
-    }
     match rail.reach.read().get(&server.key()) {
-        Some(Probe::Checking) => Status {
-            pulse: true,
-            ..dot("var(--text-dim)", "Checking…")
-        },
-        Some(Probe::Done(Reach::Up { .. })) => dot("var(--up)", "Up — click a guild to switch"),
-        Some(Probe::Done(Reach::Down(why))) => {
-            dot("var(--danger)", &format!("Not answering: {why}"))
+        Some(Probe::Checking) => said("Checking…", true),
+        Some(Probe::Done(Reach::Up { .. })) => said("Up — click to switch", false),
+        Some(Probe::Done(Reach::Down(why))) => said(&format!("Not answering: {why}"), false),
+        Some(Probe::Done(Reach::Local)) => {
+            said("Yours — opening it starts it on this machine", false)
         }
-        Some(Probe::Done(Reach::Local)) => Status {
-            hollow: true,
-            ..dot(
-                "var(--text-dim)",
-                "Yours — opening it starts it on this machine",
-            )
-        },
-        None => dot("var(--text-dim)", "Not checked yet"),
+        None => said("Not checked yet", false),
     }
 }
 
-/// The strip above a server's guilds: its state, its name, and on hover the
-/// two things you can do to it from here.
-#[component]
-pub fn ServerHeader(server: KnownServer, current: Option<ConnectionStatus>) -> Element {
-    let rail = use_context::<ServerRail>();
-    let status = status_of(&rail, &server, current);
-    let label = server.label();
-    let route = server.route();
-    let mut tip_at = use_signal(|| (0.0f64, 0.0f64));
-    let dot_style = if status.hollow {
-        format!("border: 1.5px solid {};", status.color)
-    } else {
-        format!("background-color: {};", status.color)
-    };
-    let pulse = if status.pulse { "dxf-pending" } else { "" };
-    let other = current.is_none();
-    let to_check = server.clone();
-    let key = server.key();
-    let action = "w-3.5 h-3.5 shrink-0 flex items-center justify-center rounded text-[10px] leading-none text-[var(--text-dim)] opacity-0 group-hover:opacity-100 transition-opacity";
-
-    rsx! {
-        div {
-            class: "dxf-server-header dxf-tip-host dxf-tip-quick group relative w-full flex items-center gap-0.5 px-1 h-4",
-            onmouseenter: move |e: MouseEvent| {
-                let c = e.client_coordinates();
-                tip_at.set((c.x + 18.0, c.y));
-            },
-            span {
-                class: "dxf-tip",
-                style: "left: {tip_at().0}px; top: {tip_at().1}px;",
-                "{label} · {status.text} · {route}"
-            }
-            if other {
-                button {
-                    r#type: "button",
-                    class: "{action} hover:text-[var(--accent)]",
-                    title: crate::i18n::text("Check whether it is up", &[]),
-                    aria_label: crate::i18n::text("Check whether {0} is up", std::slice::from_ref(&(label))),
-                    onclick: move |_| rail.check(to_check.clone()),
-                    "\u{21bb}"
-                }
-            }
-            span { class: "flex-1 min-w-0 flex items-center justify-center gap-1",
-                span { class: "w-1.5 h-1.5 shrink-0 rounded-full {pulse}", style: "{dot_style}" }
-                span { class: "min-w-0 truncate text-[9px] uppercase tracking-wider text-[var(--text-dim)]",
-                    "{label}"
-                }
-            }
-            if other {
-                button {
-                    r#type: "button",
-                    class: "{action} hover:text-[var(--danger)]",
-                    title: crate::i18n::text("Remove from this list", &[]),
-                    aria_label: crate::i18n::text("Remove {0} from this list", std::slice::from_ref(&(label))),
-                    onclick: move |_| rail.remove(&key),
-                    "\u{2715}"
-                }
-            }
-        }
-    }
-}
-
-/// A server this client is not on: its guilds as they were last seen, each a
-/// way to go there.
+/// A saved server this client is not on: one tile, grey until it answers.
+/// A click switches to it; its menu opens one of its guilds, checks it, or removes it.
 #[component]
 pub fn OtherServer(server: KnownServer) -> Element {
     let rail = use_context::<ServerRail>();
+    let mut menu = use_signal(|| None::<super::shell::At>);
+    let anchor = super::shell::use_anchor();
+    let status = status_of(&rail, &server);
     let label = server.label();
     let pending = rail.switching_to() == Some(server.key());
-    let tiles: Vec<_> = if server.guilds.is_empty() {
-        vec![(
-            None,
-            initials(&label),
-            None,
-            format!("{label} — click to connect"),
-            crate::identity::signature_accent(&server.key()),
-        )]
+    let down = matches!(
+        rail.reach.read().get(&server.key()),
+        Some(Probe::Done(Reach::Down(_)))
+    );
+    let dot = if down {
+        "var(--danger)"
     } else {
-        server
-            .guilds
-            .iter()
-            .map(|g| {
-                (
-                    Some(g.id),
-                    g.icon.clone().unwrap_or_else(|| initials(&g.name)),
-                    g.icon_image.clone(),
-                    format!("{} — on {label}, click to switch", g.name),
-                    crate::identity::signature_accent(&g.id.to_string()),
-                )
-            })
-            .collect()
+        "var(--text-dim)"
     };
-
+    let tip = format!("{label} · {} · {}", status.text, server.route());
+    let image = server.guilds.iter().find_map(|g| g.icon_image.clone());
+    let target = server.clone();
+    let to_check = server.clone();
+    let key = server.key();
     rsx! {
-        ServerHeader { server: server.clone(), current: None::<ConnectionStatus> }
-        for (guild, mark, image, tip, tint) in tiles {
-            {
-                let target = server.clone();
-                rsx! {
-                    OtherGuildTile {
-                        key: "{server.key()}-{guild:?}",
-                        mark,
-                        image,
-                        tip,
-                        tint,
-                        pending,
-                        on_click: move |_| rail.request_switch(target.clone(), guild),
+        OtherGuildTile {
+            mark: crate::rail::chip_name(&label),
+            label: crate::rail::chip_name(&label),
+            name: crate::i18n::text("{0}, not connected", std::slice::from_ref(&label)),
+            image,
+            tip: if pending { crate::i18n::text("Checking it is up…", &[]) } else { tip },
+            tint: crate::identity::signature_accent(&server.key()),
+            pending: pending || status.pulse,
+            dot: dot.to_string(),
+            anchor,
+            expanded: menu().is_some(),
+            on_click: move |_| rail.request_switch(target.clone(), None),
+            on_menu: move |_| super::shell::open_at(anchor, menu, true),
+        }
+        if let Some(at) = menu() {
+            super::shell::Menu {
+                id: "dxf-other-server-menu",
+                at,
+                label: label.clone(),
+                on_close: move |_| menu.set(None),
+                div { class: "dxf-menu-head",
+                    div { class: "dxf-menu-title", "{label}" }
+                    div { class: "dxf-menu-sub", "{status.text}" }
+                }
+                if !server.guilds.is_empty() {
+                    div { class: "dxf-menu-group",
+                        for guild in server.guilds.iter().cloned() {
+                            {
+                                let target = server.clone();
+                                rsx! {
+                                    super::shell::MenuItem {
+                                        key: "{guild.id}",
+                                        label: crate::i18n::text("Open {0}", std::slice::from_ref(&guild.name)),
+                                        icon: super::icons::ARROW_RIGHT,
+                                        onclick: move |_| {
+                                            menu.set(None);
+                                            rail.request_switch(target.clone(), Some(guild.id));
+                                        },
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                div { class: "dxf-menu-group",
+                    super::shell::MenuItem {
+                        label: crate::i18n::text("Check whether it is up", &[]),
+                        icon: super::icons::REFRESH,
+                        onclick: move |_| {
+                            menu.set(None);
+                            rail.check(to_check.clone());
+                        },
+                    }
+                    super::shell::MenuItem {
+                        label: crate::i18n::text("Remove from rail", &[]),
+                        icon: super::icons::CLOSE,
+                        tone: "dxf-danger",
+                        onclick: move |_| {
+                            menu.set(None);
+                            rail.remove(&key);
+                        },
                     }
                 }
             }
@@ -326,8 +276,13 @@ fn OtherGuildTile(
     tint: String,
     pending: bool,
     on_click: EventHandler<()>,
+    #[props(default)] label: String,
+    #[props(default)] name: Option<String>,
+    #[props(default)] dot: Option<String>,
+    #[props(default)] anchor: Option<Signal<Option<std::rc::Rc<MountedData>>>>,
+    #[props(default)] expanded: Option<bool>,
+    #[props(default)] on_menu: Option<EventHandler<MouseEvent>>,
 ) -> Element {
-    let mut tip_at = use_signal(|| (0.0f64, 0.0f64));
     let cached = use_resource(use_reactive((&image,), move |(image,)| async move {
         let image = image?;
         let root = crate::identity::config_dir();
@@ -339,69 +294,29 @@ fn OtherGuildTile(
             }
         }
     }));
-    let pulse = if pending { "dxf-pending" } else { "" };
+    let picture = cached.read().as_ref().and_then(|image| image.clone());
     rsx! {
-        div { class: "relative group dxf-tip-host",
-            span {
-                class: "dxf-tip",
-                style: "left: {tip_at().0}px; top: {tip_at().1}px;",
-                if pending { {crate::i18n::text("Checking it is up…", &[])} } else { "{tip}" }
-            }
-            button {
-                r#type: "button",
-                class: "w-11 h-11 rounded-2xl border border-dashed border-[var(--border)] hover:border-[var(--border-strong)] flex items-center justify-center text-xs font-medium opacity-60 group-hover:opacity-100 transition-opacity overflow-hidden {pulse}",
-                style: "color: {tint}; background: color-mix(in srgb, {tint} 10%, transparent);",
-                onmouseenter: move |e: MouseEvent| {
-                    let c = e.client_coordinates();
-                    tip_at.set((c.x + 18.0, c.y));
-                },
-                onclick: move |_| on_click.call(()),
-                if let Some(src) = cached.read().as_ref().and_then(|image| image.as_deref()) {
-                    img { class: "w-full h-full object-cover", src: "{src}", alt: "{tip}", draggable: false, "data-gif-hover": "true" }
-                } else {
-                    "{mark}"
-                }
+        super::shell::RailTile {
+            label,
+            name: name.unwrap_or_else(|| tip.clone()),
+            tip,
+            tint: picture.is_none().then_some(tint),
+            dot,
+            pulse: pending,
+            expanded,
+            anchor,
+            on_click: move |_| on_click.call(()),
+            on_menu,
+            if let Some(src) = picture {
+                img { class: "w-full h-full object-cover rounded-[13px]", src: "{src}", alt: "", draggable: false, "data-gif-hover": "true" }
+            } else {
+                "{mark}"
             }
         }
     }
 }
 
 use crate::rail::cached_icon;
-
-#[component]
-pub fn AddServerButton() -> Element {
-    let mut rail = use_context::<ServerRail>();
-    let mut tip_at = use_signal(|| (0.0f64, 0.0f64));
-    rsx! {
-        div { class: "relative dxf-tip-host dxf-tip-quick",
-            span {
-                class: "dxf-tip",
-                style: "left: {tip_at().0}px; top: {tip_at().1}px;",
-                {crate::i18n::text("Add another server to this list", &[])}
-            }
-            button {
-                r#type: "button",
-                class: "dxf-add-server px-1.5 h-6 rounded-lg border border-dashed border-[var(--border)] text-[9px] whitespace-nowrap text-[var(--text-dim)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors",
-                aria_label: crate::i18n::text("Add a server", &[]),
-                onmouseenter: move |e: MouseEvent| {
-                    let c = e.client_coordinates();
-                    tip_at.set((c.x + 18.0, c.y));
-                },
-                onclick: move |_| rail.adding.set(true),
-                {crate::i18n::text("+ server", &[])}
-            }
-        }
-    }
-}
-
-fn initials(name: &str) -> String {
-    name.split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .filter_map(|w| w.chars().next())
-        .take(2)
-        .collect::<String>()
-        .to_uppercase()
-}
 
 /// Drives a switch from the rail: ask the server, then ask the person if
 /// something would be lost, then hand it to the workspace to leave.
@@ -450,6 +365,7 @@ pub fn SwitchHost(on_go: EventHandler<Switch>) -> Element {
             onclick: cancel,
             div {
                 class: "dxf-modal-in w-[26rem] flex flex-col bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl overflow-hidden",
+                "data-dxf-steady": "true",
                 onclick: move |e| e.stop_propagation(),
                 div { class: "px-4 py-3 border-b border-[var(--border)]",
                     h3 { class: "text-sm font-medium text-[var(--warn)]", {crate::i18n::text("Switch to {0}?", std::slice::from_ref(&(label)))} }
@@ -491,100 +407,36 @@ pub fn SwitchHost(on_go: EventHandler<Switch>) -> Element {
 
 /// A server is added by what a friend would send: a code, a name, or an
 /// address. Adding only lists it; going there is a click on the rail.
+/// Adding a server from inside a session: listed and checked, or listed and switched to.
 #[component]
 pub fn AddServerDialog() -> Element {
-    let mut rail = use_context::<ServerRail>();
-    let settings = use_context::<Signal<crate::settings::ClientSettings>>();
-    let mut draft = use_signal(String::new);
-    let mut busy = use_signal(|| false);
-    let mut note = use_signal(|| None::<String>);
-    if !(rail.adding)() {
-        return rsx! {};
-    }
-
-    let mut close = move || {
-        rail.adding.set(false);
-        draft.set(String::new());
-        note.set(None);
-        busy.set(false);
-    };
-    let mut submit = move || {
-        let typed = draft().trim().to_string();
-        if typed.is_empty() || busy() {
-            return;
+    let rail = use_context::<ServerRail>();
+    let mut known = rail.known;
+    let identity = rail.identity.read().clone();
+    let mut list = move |mode: SessionMode| {
+        let server = KnownServer::new(mode.clone());
+        {
+            let mut list = known.write();
+            known_servers::upsert(&mut list, mode, None);
+            known_servers::save(&list);
         }
-        let rendezvous = settings.read().rendezvous_servers.clone();
-        busy.set(true);
-        note.set(None);
-        spawn(async move {
-            let mode = match crate::rail::added_server(&rendezvous, &typed).await {
-                Ok(mode) => mode,
-                Err(why) => {
-                    busy.set(false);
-                    note.set(Some(why.into()));
+        server
+    };
+    rsx! {
+        super::add_server::AddServerDialog {
+            identity,
+            known,
+            on_add: move |mode| {
+                let server = list(mode);
+                rail.check(server);
+            },
+            on_go: move |mode: SessionMode| {
+                if known_servers::server_key(&mode) == rail.current_key() {
                     return;
                 }
-            };
-            let server = KnownServer::new(mode.clone());
-            {
-                let mut list = rail.known.write();
-                known_servers::upsert(&mut list, mode, None);
-                known_servers::save(&list);
-            }
-            rail.check(server);
-            close();
-        });
-    };
-
-    rsx! {
-        div {
-            class: "dxf-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/50",
-            onclick: move |_| close(),
-            div {
-                class: "dxf-modal-in w-[22rem] flex flex-col bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl overflow-hidden",
-                onclick: move |e| e.stop_propagation(),
-                div { class: "px-4 py-3 border-b border-[var(--border)]",
-                    h3 { class: "text-sm font-medium text-[var(--text)]", {crate::i18n::text("Add a server", &[])} }
-                }
-                div { class: "px-4 py-3 flex flex-col gap-2",
-                    input {
-                        class: "w-full bg-[var(--panel2)] border border-[var(--edge-strong)] rounded-[10px] px-3 py-2 text-[12.5px] text-[var(--text)] focus:outline-none focus:border-[var(--accent)] transition-colors",
-                        r#type: "text",
-                        placeholder: crate::i18n::text("purple-fox-42, a server name, or quic://…", &[]),
-                        value: "{draft}",
-                        autofocus: true,
-                        disabled: busy(),
-                        oninput: move |e| draft.set(e.value()),
-                        onkeydown: move |e| {
-                            if e.key() == Key::Enter {
-                                submit();
-                            } else if e.key() == Key::Escape {
-                                close();
-                            }
-                        },
-                    }
-                    div { class: "text-[11px] text-[var(--text-dim)] leading-relaxed",
-                        if let Some(n) = note() {
-                            span { class: "text-[var(--warn)]", "{n}" }
-                        } else {
-                            {crate::i18n::text("It joins the list beside your guilds; click it there to go. A code is looked up on every rendezvous you have.", &[])}
-                        }
-                    }
-                }
-                div { class: "px-4 py-3 border-t border-[var(--border)] flex items-center justify-end gap-2",
-                    button {
-                        class: "dxf-btn-quiet",
-                        onclick: move |_| close(),
-                        {crate::i18n::text("Cancel", &[])}
-                    }
-                    button {
-                        class: "dxf-cta",
-                        disabled: busy() || draft().trim().is_empty(),
-                        onclick: move |_| submit(),
-                        if busy() { {crate::i18n::text("Looking up…", &[])} } else { {crate::i18n::text("Add", &[])} }
-                    }
-                }
-            }
+                let server = list(mode);
+                rail.request_switch(server, None);
+            },
         }
     }
 }

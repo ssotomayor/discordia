@@ -147,7 +147,6 @@ pub fn ChannelsColumn() -> Element {
     let can_manage_channels = selected_guild
         .map(|gid| snapshot.can(gid, Permission::ManageChannels))
         .unwrap_or(false);
-    let invite_guild = selected_guild.filter(|gid| super::invite::can_invite(&snapshot, *gid));
     let guild_banner = guild
         .as_ref()
         .and_then(|g| g.banner.as_deref())
@@ -161,11 +160,20 @@ pub fn ChannelsColumn() -> Element {
     let mut dm_confirming = use_signal::<Option<Id>>(|| None);
     let mut dm_menu = use_signal::<Option<super::dm_menu::DmMenu>>(|| None);
     let mut show_requests = use_signal(|| false);
-    let mut show_create = use_signal(|| false);
+    // The guild menu opens this form; outside a workspace there is no menu, so it stays shut.
+    let fallback_create = use_signal(|| None::<Id>);
+    let menus = try_consume_context::<super::workspace_menus::WorkspaceMenus>();
+    let mut create_for = menus.map(|m| m.create_channel).unwrap_or(fallback_create);
+    let guild_anchor = super::shell::use_anchor();
+    let guild_menu_open = menus.is_some_and(|m| m.guild.read().is_some());
     let mut dragging = use_signal::<Option<Id>>(|| None);
     let mut drop_at = use_signal::<Option<(Id, Edge)>>(|| None);
 
-    let banner = if dm_mode { None } else { guild_banner };
+    let banner = if dm_mode || settings.read().hide_guild_banner {
+        None
+    } else {
+        guild_banner
+    };
 
     rsx! {
         aside { class: "dxf-channels-panel {PANEL}",
@@ -180,41 +188,44 @@ pub fn ChannelsColumn() -> Element {
             }
             div { class: "dxf-channels-heading {HEADER}",
                 div { class: "flex-1 min-w-0 flex items-center gap-2",
-                    h2 { class: "dxf-display min-w-0 text-[16px] font-bold tracking-tight text-[var(--text)] truncate",
-                        if dm_mode {
-                            {crate::i18n::text("Direct Messages", &[])}
-                        } else {
-                            {guild.as_ref().map(|g| g.name.clone()).unwrap_or_else(|| crate::i18n::text("No guild", &[]))}
+                    if !dm_mode && let (Some(gid), Some(m)) = (selected_guild, menus) {
+                        h2 { class: "min-w-0 flex",
+                            button {
+                                r#type: "button",
+                                class: "dxf-guild-name dxf-display min-w-0 flex items-center gap-1 rounded-md px-1 -mx-1 text-[16px] font-bold tracking-tight text-[var(--text)] hover:bg-[var(--panel2)]",
+                                aria_haspopup: "menu",
+                                aria_expanded: guild_menu_open.to_string(),
+                                title: crate::i18n::text("Guild menu", &[]),
+                                onmounted: move |e| {
+                                    let mut a = guild_anchor;
+                                    a.set(Some(e.data()));
+                                },
+                                onclick: move |_| open_guild_menu(guild_anchor, m, gid),
+                                span { class: "truncate",
+                                    {guild.as_ref().map(|g| g.name.clone()).unwrap_or_else(|| crate::i18n::text("No guild", &[]))}
+                                }
+                                span { class: "dxf-ico dxf-ico-sm shrink-0", style: "color: var(--text-dim);", dangerous_inner_html: super::icons::CHEVRON_DOWN }
+                            }
+                        }
+                    } else {
+                        h2 { class: "dxf-display min-w-0 text-[16px] font-bold tracking-tight text-[var(--text)] truncate",
+                            if dm_mode {
+                                {crate::i18n::text("Direct Messages", &[])}
+                            } else {
+                                {guild.as_ref().map(|g| g.name.clone()).unwrap_or_else(|| crate::i18n::text("No guild", &[]))}
+                            }
                         }
                     }
                     if !dm_mode && let Some(guild_id) = selected_guild {
                         super::events::LiveEventBadge { key: "{guild_id}", guild_id }
                     }
                 }
-                if !dm_mode && let Some(gid) = invite_guild {
-                    button {
-                        class: "w-6 h-6 flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors",
-                        title: crate::i18n::text("Invite people", &[]),
-                        onclick: move |_| state.write().guild_dialog = Some(crate::state::GuildDialog::Invite(gid)),
-                        span { class: "block w-4 h-4", dangerous_inner_html: super::icons::USER_PLUS }
-                    }
-                }
-                if !dm_mode && can_manage_channels {
-                    button {
-                        class: "w-6 h-6 flex items-center justify-center rounded border border-dashed border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] text-sm leading-none transition-colors",
-                        title: crate::i18n::text("Create a channel", &[]),
-                        onclick: move |_| show_create.set(!show_create()),
-                        "+"
-                    }
-                }
             }
 
-            if show_create() {
-                if let Some(gid) = selected_guild {
-                    CreateChannelForm {
-                        guild_id: gid,
-                        on_done: move |_| show_create.set(false),
-                    }
+            if let Some(gid) = selected_guild.filter(|g| !dm_mode && create_for() == Some(*g) && can_manage_channels) {
+                CreateChannelForm {
+                    guild_id: gid,
+                    on_done: move |_| create_for.set(None),
                 }
             }
 
@@ -292,7 +303,7 @@ pub fn ChannelsColumn() -> Element {
                                         }
                                     }
                                     if unread > 0 && !asking {
-                                        span { class: "shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-[var(--accent)] text-[#1a1206] text-[11.5px] font-bold flex items-center justify-center group-hover:hidden",
+                                        span { class: "shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-[var(--accent)] text-[var(--on-accent)] text-[11.5px] font-bold flex items-center justify-center group-hover:hidden",
                                             "{unread}"
                                         }
                                     }
@@ -1938,33 +1949,10 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
                     }
                 }
             }
-            // Always present, so you can arrive already muted; the share and
-            // camera chips join it only once there is a call to point them at.
+            // Camera, share and the soundboard need a call to point at; mute and
+            // deafen sit on your card below, so you can arrive already muted.
+            if show_banner {
             div { class: "dxf-channel-audio px-3 py-2 flex items-center gap-1.5",
-                    button {
-                        class: if muted {
-                            "flex-1 h-9 flex items-center justify-center rounded-lg border transition-colors border-[var(--danger)] text-[var(--danger)]"
-                        } else {
-                            "flex-1 h-9 flex items-center justify-center rounded-lg border transition-colors border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--border-strong)]"
-                        },
-                        title: crate::i18n::label(mute_label),
-                        onclick: move |_| crate::voice_controls::change_mute(state, crate::state::MuteChange::ToggleMute, Some((&g_for_mute, &v_for_mute))),
-                        dangerous_inner_html: if muted { crate::features::icons::MIC_OFF } else { crate::features::icons::MIC },
-                    }
-                    button {
-                        class: if deafened {
-                            "flex-1 h-9 flex items-center justify-center rounded-lg border transition-colors border-[var(--danger)] text-[var(--danger)]"
-                        } else {
-                            "flex-1 h-9 flex items-center justify-center rounded-lg border transition-colors border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--border-strong)]"
-                        },
-                        title: if deafened { crate::i18n::text("undeafen", &[]) } else { crate::i18n::text("deafen", &[]) },
-                        onclick: move |_| crate::voice_controls::change_mute(state, crate::state::MuteChange::ToggleDeafen, Some((&g_for_deafen, &v_for_deafen))),
-                        dangerous_inner_html: if deafened {
-                            crate::features::icons::HEADPHONES_OFF
-                        } else {
-                            crate::features::icons::HEADPHONES
-                        },
-                    }
                     if show_banner {
                         button {
                             class: if camera_on {
@@ -2035,6 +2023,7 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
                         }
                     }
             }
+            }
             if let Some(err) = voice_error {
                 div { class: "px-3 pb-2 text-[10px] text-[var(--danger)] break-all",
                     {crate::i18n::message(&(err).to_string())}
@@ -2067,7 +2056,28 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
                         }
                     }
                 }
-
+                button {
+                    r#type: "button",
+                    class: if muted { "dxf-icon-btn dxf-danger" } else { "dxf-icon-btn" },
+                    aria_label: crate::i18n::label(mute_label),
+                    aria_pressed: muted.to_string(),
+                    title: crate::i18n::label(mute_label),
+                    onclick: move |_| crate::voice_controls::change_mute(state, crate::state::MuteChange::ToggleMute, Some((&g_for_mute, &v_for_mute))),
+                    dangerous_inner_html: if muted { crate::features::icons::MIC_OFF } else { crate::features::icons::MIC },
+                }
+                button {
+                    r#type: "button",
+                    class: if deafened { "dxf-icon-btn dxf-danger" } else { "dxf-icon-btn" },
+                    aria_label: if deafened { crate::i18n::text("undeafen", &[]) } else { crate::i18n::text("deafen", &[]) },
+                    aria_pressed: deafened.to_string(),
+                    title: if deafened { crate::i18n::text("undeafen", &[]) } else { crate::i18n::text("deafen", &[]) },
+                    onclick: move |_| crate::voice_controls::change_mute(state, crate::state::MuteChange::ToggleDeafen, Some((&g_for_deafen, &v_for_deafen))),
+                    dangerous_inner_html: if deafened {
+                        crate::features::icons::HEADPHONES_OFF
+                    } else {
+                        crate::features::icons::HEADPHONES
+                    },
+                }
             }
         }
     }
@@ -2570,4 +2580,25 @@ fn StartDmByKey() -> Element {
             }
         }
     }
+}
+
+/// Below the guild's name, as a menu opened from it reads.
+fn open_guild_menu(
+    anchor: Signal<Option<std::rc::Rc<MountedData>>>,
+    menus: super::workspace_menus::WorkspaceMenus,
+    guild: Id,
+) {
+    spawn(async move {
+        let at = match anchor.peek().clone() {
+            Some(el) => match el.get_client_rect().await {
+                Ok(r) => super::shell::At {
+                    x: r.min_x(),
+                    y: r.max_y() + 6.0,
+                },
+                Err(_) => super::shell::At { x: 8.0, y: 8.0 },
+            },
+            None => super::shell::At { x: 8.0, y: 8.0 },
+        };
+        menus.open_guild(guild, at);
+    });
 }

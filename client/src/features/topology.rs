@@ -154,6 +154,7 @@ pub fn TopologyDialog(on_close: EventHandler<()>) -> Element {
             onclick: move |_| on_close.call(()),
             div {
                 class: "dxf-sheet dxf-modal-in w-[34rem] max-w-full max-h-full flex flex-col bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl overflow-hidden",
+                "data-dxf-steady": "true",
                 role: "dialog",
                 aria_modal: "true",
                 onclick: move |e: MouseEvent| e.stop_propagation(),

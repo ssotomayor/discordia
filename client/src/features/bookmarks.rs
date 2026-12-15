@@ -4,30 +4,11 @@ use crate::bookmarks::{Bookmarks, Conversation};
 use crate::state::use_app_state;
 
 #[derive(Clone, Copy)]
-struct Panel(Signal<bool>);
+pub(super) struct Panel(pub(super) Signal<bool>);
 
 pub(super) fn use_panel() {
     let open = use_signal(|| false);
     use_context_provider(|| Panel(open));
-}
-
-#[component]
-pub(super) fn BookmarksButton() -> Element {
-    let panel = try_consume_context::<Panel>();
-    if let Some(Panel(mut open)) = panel {
-        rsx! {
-            button {
-                r#type: "button",
-                class: "relative w-8 h-8 shrink-0 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)]",
-                "data-tip": crate::i18n::text("Saved messages", &[]),
-                aria_label: crate::i18n::text("Saved messages", &[]),
-                onclick: move |_| open.set(true),
-                span { dangerous_inner_html: super::icons::BOOKMARK }
-            }
-        }
-    } else {
-        rsx! {}
-    }
 }
 
 #[component]

@@ -133,17 +133,44 @@ fn DragPlaceholder() -> Element {
 #[component]
 fn DragOverlay() -> Element {
     let ctx: GridContext = use_context();
-    let mut drag = ctx.drag;
-    let store = ctx.store;
-
-    if drag.read().is_none() {
+    if ctx.drag.read().is_none() {
         return rsx! { Fragment {} };
     }
+    rsx! { ActiveOverlay {} }
+}
+
+/// Mounted for one drag: it holds the layout as the drag found it, so Escape can put it back.
+#[component]
+fn ActiveOverlay() -> Element {
+    let ctx: GridContext = use_context();
+    let mut drag = ctx.drag;
+    let store = ctx.store;
+    let before = use_hook(|| store.map(|s| (s.snapshot(), s.free_snapshot())));
 
     rsx! {
         div {
             class: "dioxus-grid-drag-overlay",
-            style: "position: fixed; inset: 0; cursor: grabbing; z-index: 9999; touch-action: none;",
+            style: "position: fixed; inset: 0; cursor: grabbing; z-index: 9999; touch-action: none; outline: none;",
+            tabindex: "-1",
+            onmounted: move |evt| async move {
+                let _ = evt.set_focus(true).await;
+            },
+            onkeydown: move |evt| {
+                if evt.key() != Key::Escape {
+                    return;
+                }
+                evt.prevent_default();
+                evt.stop_propagation();
+                if let (Some(mut s), Some((cells, free))) = (store, before.clone()) {
+                    for (id, pos) in cells {
+                        s.set(id, pos);
+                    }
+                    for (id, rect) in free {
+                        s.set_free(id, rect);
+                    }
+                }
+                drag.set(None);
+            },
             onpointermove: move |evt| {
                 if !evt.held_buttons().contains(dioxus::html::input_data::MouseButton::Primary) {
                     commit_and_clear(&mut drag, store, ctx.on_change, ctx.is_free());

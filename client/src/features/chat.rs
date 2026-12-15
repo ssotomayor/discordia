@@ -586,6 +586,11 @@ pub fn ChatView() -> Element {
     let gateway = use_gateway();
     let mut drag_over = use_signal(|| false);
     let mut dropped_file = use_signal::<Vec<Dropped>>(Vec::new);
+    let pins_asked = use_signal(|| 0u32);
+    // The members toggle belongs to the desktop workspace: Home and a phone have no Members panel.
+    let is_mobile_shell = try_consume_context::<super::workspace_menus::WorkspaceMenus>().is_none()
+        || try_consume_context::<crate::features::activities::ActivityPicker>()
+            .is_some_and(|a| (a.mobile)());
 
     let snapshot = state.read();
     let selected_channel = snapshot.selected_channel;
@@ -643,6 +648,7 @@ pub fn ChatView() -> Element {
     let channel_topic = channel_meta.as_ref().and_then(|c| c.topic.clone());
     let channel_guild = channel_meta.as_ref().map(|c| c.guild_id);
     let typing_label = typing_label(&typers);
+    let chat_tools_on = !is_dm && state.read().server_chat_tools;
 
     let selected_memo = use_memo(move || state.read().selected_channel);
     // Read in the render that opens the conversation, before anything marks it.
@@ -830,21 +836,23 @@ pub fn ChatView() -> Element {
                         EmojiText { text: topic, guild_id: channel_guild, compact: true }
                     }
                 }
+                div { class: "flex-1" }
                 if !is_dm {
-                    div { class: "flex-1" }
                     crate::features::agents::AgentNotice {}
                     crate::features::activities::OpenActivities {}
-                    crate::features::activities::ActivityButton {}
                     if let Some(guild_id) = channel_guild {
                         super::events::EventsButton { guild_id }
                     }
                 }
-                if !is_dm && state.read().server_chat_tools {
+                if chat_tools_on {
                     for channel_id in selected_channel.into_iter() {
-                        super::chat_tools::ChatTools { key: "{channel_id}", channel_id }
+                        super::chat_tools::ChatTools { key: "{channel_id}", channel_id, pins_asked }
                     }
                 }
-                super::bookmarks::BookmarksButton {}
+                super::chat_tools::ChatMore { pins: chat_tools_on.then_some(pins_asked), is_dm }
+                if !is_mobile_shell {
+                    super::chat_tools::MembersToggle {}
+                }
             }
 
             if let Some(peer) = request {
@@ -1219,29 +1227,25 @@ fn ReactionChips(
     }
     let self_pubkey = state.read().self_user.as_ref().map(|u| u.pubkey.clone());
     rsx! {
-        div { class: "flex flex-wrap gap-1 mt-1",
+        div { class: "flex flex-wrap gap-1.5 mt-1.5",
             for r in reactions.into_iter() {
                 {
                     let mine = self_pubkey.as_deref().map(|pk| r.users.iter().any(|u| u == pk)).unwrap_or(false);
-                    let cls = if mine {
-                        "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                    } else {
-                        "border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:border-[var(--border-strong)]"
-                    };
                     let emoji = r.emoji.clone();
                     let count = r.users.len();
                     let who = reactors(&state.read(), &r.users, self_pubkey.as_deref());
                     rsx! {
                         button {
                             key: "{r.emoji}",
-                            class: "dxf-pop relative flex items-center gap-1 px-1.5 min-h-6 py-0.5 rounded-lg border text-xs leading-none transition-colors {cls}",
+                            class: "dxf-pop dxf-reaction",
+                            aria_pressed: mine.to_string(),
                             "data-tip": "{who}",
                             "data-tip-side": "top",
                             "data-tip-wrap": "true",
                             aria_label: "{r.emoji} {count}: {who}",
                             onclick: move |_| on_react.call(emoji.clone()),
                             span { class: "flex items-center", EmojiText { text: r.emoji.clone(), guild_id, reaction: true, extra: pictures.clone() } }
-                            span { class: "text-[10px]", "{count}" }
+                            span { class: "dxf-reaction-count", "{count}" }
                         }
                     }
                 }

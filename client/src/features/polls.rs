@@ -57,6 +57,7 @@ fn PollForm(channel_id: Id, on_close: EventHandler<()>) -> Element {
             onclick: move |_| on_close.call(()),
             div {
                 class: "dxf-modal-in flex flex-col bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl overflow-hidden",
+                "data-dxf-steady": "true",
                 style: "width: min(26rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem);",
                 role: "dialog",
                 aria_label: crate::i18n::text("Create a poll", &[]),
@@ -257,7 +258,7 @@ pub fn PollCard(
                                 }
                                 div { class: "relative flex items-center gap-2 px-2.5 py-1.5 text-[12.5px]",
                                     span {
-                                        class: if chosen { "w-4 h-4 shrink-0 flex items-center justify-center rounded-full bg-[var(--accent)] text-[#1a1206]" } else { "w-4 h-4 shrink-0 rounded-full border border-[var(--edge-strong)]" },
+                                        class: if chosen { "w-4 h-4 shrink-0 flex items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)]" } else { "w-4 h-4 shrink-0 rounded-full border border-[var(--edge-strong)]" },
                                         if chosen { span { class: "block w-3 h-3", dangerous_inner_html: super::icons::CHECK } }
                                     }
                                     span { class: "flex-1 min-w-0 break-words text-[var(--text)]", "{option}" }

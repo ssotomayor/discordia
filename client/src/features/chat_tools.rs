@@ -8,8 +8,9 @@ use super::image_editor::{CropShape, ImageEditor};
 
 pub(super) use crate::compose::read_file;
 
+/// Search is a field in the header; Pinned messages opens from the ⋮ menu, which bumps `pins_asked`.
 #[component]
-pub(super) fn ChatTools(channel_id: Id) -> Element {
+pub(super) fn ChatTools(channel_id: Id, pins_asked: ReadSignal<u32>) -> Element {
     let mut state = use_app_state();
     let gateway = use_gateway();
     let mut panel = use_signal(|| "");
@@ -75,19 +76,47 @@ pub(super) fn ChatTools(channel_id: Id) -> Element {
         "pins" => "Pinned messages",
         _ => "",
     };
-    let mut toggle = move |name: &'static str| {
-        panel.set(if panel() == name { "" } else { name });
-        error.set(None);
-    };
+    let mut seen_pins = use_signal(|| *pins_asked.peek());
+    {
+        let mut search = search.clone();
+        use_effect(move || {
+            let asked = pins_asked();
+            if asked != *seen_pins.peek() {
+                seen_pins.set(asked);
+                panel.set("pins");
+                error.set(None);
+                search(0, true);
+            }
+        });
+    }
     rsx! {
-        div { class: "relative z-30 ml-auto flex items-center gap-1.5 shrink-0",
-            ToolButton { icon: super::icons::SEARCH, title: crate::i18n::text("Search messages", &[]), active: panel() == "search",
-                on_click: move |_| toggle("search") }
-            ToolButton { icon: super::icons::PIN, title: crate::i18n::text("Pinned messages", &[]), active: panel() == "pins",
-                on_click: { let mut search = search.clone(); move |_| {
-                    toggle("pins");
-                    if panel() == "pins" { search(0, true); }
-                } } }
+        form {
+            class: "dxf-chat-search relative z-30 shrink",
+            role: "search",
+            onsubmit: { let mut search = search.clone(); move |e: FormEvent| {
+                e.prevent_default();
+                panel.set("search");
+                search(0, false);
+            } },
+            span { class: "dxf-ico dxf-ico-sm", dangerous_inner_html: super::icons::SEARCH }
+            input {
+                r#type: "search",
+                aria_label: crate::i18n::text("Search messages", &[]),
+                placeholder: crate::i18n::text("Search", &[]),
+                maxlength: 200,
+                value: text(),
+                oninput: move |e| text.set(e.value()),
+                onfocus: move |_| {
+                    if panel().is_empty() {
+                        panel.set("search");
+                    }
+                },
+                onkeydown: move |e| {
+                    if e.key() == Key::Escape {
+                        panel.set("");
+                    }
+                },
+            }
         }
         if !panel().is_empty() {
             div { class: "fixed inset-0 z-20", onclick: move |_| panel.set("") }
@@ -111,8 +140,6 @@ pub(super) fn ChatTools(channel_id: Id) -> Element {
                     if panel() == "search" {
                         form { class: "flex flex-col gap-2",
                             onsubmit: { let mut search = search.clone(); move |e: FormEvent| { e.prevent_default(); search(0, false); } },
-                            input { class: INPUT, placeholder: crate::i18n::text("Search messages", &[]), maxlength: 200, autofocus: true,
-                                value: text(), oninput: move |e| text.set(e.value()) }
                             select { class: INPUT, value: author(), onchange: move |e| author.set(e.value()),
                                 option { value: "", {crate::i18n::text("Any author", &[])} }
                                 for member in members { option { value: member.user.pubkey.clone(), "{member.user.username}" } }
@@ -334,6 +361,102 @@ pub(super) fn StickerPicker(
 
 const INPUT: &str = "w-full min-w-0 bg-[var(--panel2)] border border-[var(--border)] focus:border-[var(--accent)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text)] outline-none transition-colors";
 const SECONDARY: &str = "shrink-0 rounded-lg px-3 py-1 text-xs text-[var(--text-muted)] border border-[var(--border)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors";
+
+/// The chat header's ⋮: Pinned messages, Saved messages and Start an activity.
+#[component]
+pub(super) fn ChatMore(pins: Option<Signal<u32>>, is_dm: bool) -> Element {
+    let saved = try_consume_context::<super::bookmarks::Panel>();
+    let activity = try_consume_context::<super::activities::ActivityPicker>()
+        .filter(|a| !is_dm && !(a.mobile)());
+    let mut menu = use_signal(|| None::<super::shell::At>);
+    let anchor = super::shell::use_anchor();
+    if pins.is_none() && saved.is_none() && activity.is_none() {
+        return rsx! {};
+    }
+    let label = crate::i18n::text("More", &[]);
+    rsx! {
+        button {
+            r#type: "button",
+            class: "dxf-icon-btn",
+            aria_label: "{label}",
+            title: "{label}",
+            aria_haspopup: "menu",
+            aria_expanded: menu().is_some().to_string(),
+            onmounted: move |e| {
+                let mut a = anchor;
+                a.set(Some(e.data()));
+            },
+            onclick: move |_| super::shell::open_at(anchor, menu, false),
+            span { class: "dxf-ico", dangerous_inner_html: super::icons::MORE_VERTICAL }
+        }
+        if let Some(at) = menu() {
+            super::shell::Menu {
+                id: "dxf-chat-more",
+                at,
+                label: "{label}",
+                on_close: move |_| menu.set(None),
+                if let Some(mut pins) = pins {
+                    super::shell::MenuItem {
+                        label: crate::i18n::text("Pinned messages", &[]),
+                        icon: super::icons::PIN,
+                        onclick: move |_| {
+                            menu.set(None);
+                            pins += 1;
+                        },
+                    }
+                }
+                if let Some(super::bookmarks::Panel(mut open)) = saved {
+                    super::shell::MenuItem {
+                        label: crate::i18n::text("Saved messages", &[]),
+                        icon: super::icons::BOOKMARK,
+                        onclick: move |_| {
+                            menu.set(None);
+                            open.set(true);
+                        },
+                    }
+                }
+                if let Some(super::activities::ActivityPicker { mut open, .. }) = activity {
+                    super::shell::MenuItem {
+                        label: crate::i18n::text("Start an activity", &[]),
+                        icon: super::icons::DICE,
+                        onclick: move |_| {
+                            menu.set(None);
+                            open.set(true);
+                        },
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Shows or hides the Members panel; the chat takes its room (`workspace_layout::absorb`).
+#[component]
+pub(super) fn MembersToggle() -> Element {
+    let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
+    let shown = !settings.read().hide_members_panel;
+    let label = if shown {
+        crate::i18n::text("Hide members", &[])
+    } else {
+        crate::i18n::text("Show members", &[])
+    };
+    rsx! {
+        button {
+            r#type: "button",
+            class: "dxf-icon-btn",
+            aria_label: "{label}",
+            title: "{label}",
+            aria_pressed: shown.to_string(),
+            onclick: move |_| {
+                let mut next = settings.peek().clone();
+                next.hide_members_panel = !next.hide_members_panel;
+                settings.set(next.clone());
+                crate::settings::save(&next);
+            },
+            span { class: "dxf-ico", dangerous_inner_html: super::icons::USERS }
+        }
+    }
+}
 
 #[component]
 fn ToolButton(

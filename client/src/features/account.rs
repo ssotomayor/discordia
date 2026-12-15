@@ -19,6 +19,11 @@ pub(super) fn use_account_state(settings: Signal<ClientSettings>) -> Signal<AppS
 
 pub(crate) use crate::nostr::dm_relays;
 
+/// Set by Sign out inside a server: the session's end then signs out instead of
+/// showing Home, so leaving still goes the one way that stops media (trap 17).
+#[derive(Clone, Copy)]
+pub(crate) struct SignOutAfterLeave(pub(crate) Signal<bool>);
+
 #[component]
 pub fn AccountView(
     identity: Identity,
@@ -185,6 +190,8 @@ pub fn AccountView(
     crate::state::use_saved_emoji_persistence(state);
     crate::state::use_volume_persistence(state);
     let mut fallback = use_signal(|| None::<Fallback>);
+    let mut sign_out_after = use_context_provider(|| SignOutAfterLeave(Signal::new(false))).0;
+    let leaving_identity = use_signal(|| identity.clone());
     // Armed by a switch, disarmed once the new server lets us in: only a server
     // that never did is undone.
     let admitted = use_memo(move || state.read().server_session() == ServerSession::Live);
@@ -203,6 +210,13 @@ pub fn AccountView(
                     params: params.clone(),
                     display_name: identity.display_name.clone(),
                     on_disconnect: move |reason: String| {
+                        if *sign_out_after.peek() {
+                            sign_out_after.set(false);
+                            fallback.set(None);
+                            super::push::sign_out(leaving_identity.peek().clone());
+                            on_sign_out.call(());
+                            return;
+                        }
                         let back = crate::session_effects::session_ended(state, fallback.take(), &reason);
                         if let Some(params) = back {
                             on_connect.call(params);

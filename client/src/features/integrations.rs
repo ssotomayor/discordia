@@ -34,6 +34,7 @@ pub fn IntegrationsDialog(guild_id: Id, on_close: EventHandler<()>) -> Element {
             onclick: move |_| on_close.call(()),
             div {
                 class: "dxf-sheet dxf-modal-in w-[26rem] max-h-[80vh] flex flex-col bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl overflow-hidden",
+                "data-dxf-steady": "true",
                 role: "dialog",
                 aria_modal: "true",
                 onclick: move |e| e.stop_propagation(),

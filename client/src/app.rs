@@ -213,6 +213,7 @@ const BASE_CSS: &str = "
   --up: #6dbf6a; --success: #6dbf6a;
   --violet: #b98cff; --amber: #ffc46b; --warn: #ffc46b;
   --danger: #e8776a;
+  --on-accent: #121110; --window: #0a0908;
   --ease: cubic-bezier(0.4, 0.0, 0.2, 1);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -220,9 +221,6 @@ const BASE_CSS: &str = "
   --safe-right: env(safe-area-inset-right, 0px);
 }
 html, body, #main { height: 100%; margin: 0; }
-.dxf-home-tools { padding-right: 44px; }
-.dxf-home-settings { position: absolute; top: 8px; right: 8px; }
-.dxf-home-macos .dxf-home-settings { top: 16px; }
 .dxf-workspace-mobile .dxf-workspace-header { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 4px; flex-shrink: 0; min-width: 0; }
 .dxf-workspace-mobile .dxf-workspace-brand { grid-column: 1; grid-row: 1; }
 .dxf-workspace-mobile .dxf-workspace-tools { grid-column: 3; grid-row: 1; margin-left: 0; gap: 0; }
@@ -294,7 +292,7 @@ input[type='checkbox']:checked {
                     linear-gradient(135deg, var(--accent-strong), var(--accent));
 }
 input[type='radio']:checked {
-  background-image: radial-gradient(circle, #1a1206 0 2.5px, transparent 3px),
+  background-image: radial-gradient(circle, var(--on-accent) 0 2.5px, transparent 3px),
                     linear-gradient(135deg, var(--accent-strong), var(--accent));
 }
 input:is([type='checkbox'], [type='radio']):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -368,7 +366,7 @@ option:disabled { color: var(--text-dim); }
 @media (prefers-reduced-motion: reduce) { :is(.dxf-cta, .dxf-btn-quiet, .dxf-btn-danger):active:not(:disabled) { transform: none; } }
 .dxf-cta {
   background-image: linear-gradient(100deg, var(--accent-strong), var(--accent));
-  color: #1a1206; font-weight: 700;
+  color: var(--on-accent); font-weight: 700;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent),
               0 4px 16px -4px color-mix(in srgb, var(--accent) 60%, transparent);
 }
@@ -701,21 +699,15 @@ button:active:not(:disabled) { transform: scale(0.985); }
   .dxf-rail-dock .dxf-rail-dock-buttons { flex-direction: row; }
 }
 
-/* Fixed, and placed from the pointer: the guild rail scrolls, and an absolute
-   tip beside a tile is clipped by the column that scrolls it. */
+/* A popover in the top layer, placed beside its tile by `shell::show_tip`: inside the
+   rail's grid panel any tip is clipped by its scroll or covered by the next panel. */
 .dxf-tip {
-  position: fixed; transform: translateY(-50%);
+  position: fixed; inset: auto; margin: 0; transform: translateY(-50%);
   z-index: 40; pointer-events: none; white-space: nowrap; max-width: 15rem; overflow: hidden;
   text-overflow: ellipsis; padding: 4px 8px; border-radius: 6px; font-size: 11px;
   background: var(--panel-solid); color: var(--text);
   border: 1px solid var(--border-strong); box-shadow: 0 6px 18px rgba(0,0,0,.45);
-  opacity: 0; transition: opacity 0.12s var(--ease);
 }
-/* Placed 18px right of the pointer; against the window's right edge that is off-screen. */
-.dxf-guilds-frame[data-dock=right] .dxf-tip { translate: calc(-100% - 36px) 0; }
-.dxf-tip-host:hover .dxf-tip { opacity: 1; transition-delay: 2s; }
-/* Server rail strips explain a state, not a picture, so they answer sooner. */
-.dxf-tip-host.dxf-tip-quick:hover .dxf-tip { transition-delay: .4s; }
 .dxf-pending { animation: dxf-ellipsis 1.2s var(--ease) infinite; }
 
 /* The update bar with no denominator: a silent installer reports nothing, so
@@ -853,7 +845,7 @@ fn desktop_index(language: crate::i18n::Language) -> String {
 fn shell_style(has_image: bool, pattern_class: &str) -> String {
     let mut out = String::new();
     if has_image || !pattern_class.is_empty() {
-        out.push_str("--bg: transparent;");
+        out.push_str("--bg: transparent; --window: transparent;");
     }
     // Panels stay solid for a pattern and go translucent for a photograph. Both
     // let the ground through where the app paints `--bg`, the chat log
@@ -1310,9 +1302,11 @@ pub(crate) fn AppHead() -> Element {
         document::Style { {include_str!("../assets/voice-drag.css")} }
         document::Style { {include_str!("../assets/voice-invite.css")} }
         document::Style { {include_str!("../assets/soundboard.css")} }
+        document::Style { {include_str!("../assets/home.css")} }
         crate::text_menu::TextMenu {}
         crate::i18n::LanguageDocument {}
         document::Script { {include_str!("../assets/backdrop-press.js")} }
+        document::Script { {include_str!("../assets/steady-height.js")} }
         document::Script { {include_str!("../assets/gif-playback.js")} }
         document::Script { {include_str!("../assets/activity-clock.js")} }
         document::Script { {include_str!("../assets/stream-controls.js")} }
@@ -1516,7 +1510,7 @@ mod background_tests {
                 !std::fs::read_to_string(&path)
                     .unwrap()
                     .contains("text-[var(--bg)]"),
-                "{}: ink on the accent is #1a1206; --bg goes transparent under a background",
+                "{}: ink on the accent is --on-accent; --bg goes transparent under a background",
                 path.display()
             );
         }

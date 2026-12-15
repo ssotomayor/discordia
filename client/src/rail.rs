@@ -5,7 +5,7 @@ use crate::known_servers::{self, KnownServer};
 use crate::net::Reach;
 use crate::protocol::{ClientMessage, Guild, Id, Permission};
 use crate::settings::ClientSettings;
-use crate::state::{AppState, GatewayTx, SessionMode};
+use crate::state::{AppState, GatewayTx};
 use crate::store::{Store, prelude::*};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -271,15 +271,16 @@ pub(crate) fn cached_icon(root: &std::path::Path, image: &str) -> Option<String>
 }
 
 /// Add a server: an address as typed, else the rendezvous in the list that knows the code.
+#[cfg(feature = "ffi")]
 pub(crate) async fn added_server(
     rendezvous: &[String],
     typed: &str,
-) -> Result<SessionMode, &'static str> {
+) -> Result<crate::state::SessionMode, &'static str> {
     if let Some(mode) = address_mode(typed) {
         return Ok(mode);
     }
     match crate::net::find_code(rendezvous, typed).await {
-        Some(rendezvous_url) => Ok(SessionMode::ByCode {
+        Some(rendezvous_url) => Ok(crate::state::SessionMode::ByCode {
             rendezvous_url,
             code: typed.to_string(),
         }),
@@ -290,10 +291,51 @@ pub(crate) async fn added_server(
 }
 
 /// An address is anything with a scheme; everything else is a code or a name.
-fn address_mode(typed: &str) -> Option<SessionMode> {
-    typed.contains("://").then(|| SessionMode::Remote {
-        server_url: typed.to_string(),
-    })
+#[cfg(any(feature = "ffi", test))]
+fn address_mode(typed: &str) -> Option<crate::state::SessionMode> {
+    typed
+        .contains("://")
+        .then(|| crate::state::SessionMode::Remote {
+            server_url: typed.to_string(),
+        })
+}
+
+/// Every saved server but the connected one, in saved order: each is one tile.
+#[cfg(feature = "ui")]
+pub(crate) fn other_servers(known: &[KnownServer], current: Option<&str>) -> Vec<KnownServer> {
+    known
+        .iter()
+        .filter(|s| Some(s.key().as_str()) != current)
+        .cloned()
+        .collect()
+}
+
+/// The few letters a server chip or tile has room for: a bracketed tag if
+/// the name has one, else initials, else the start of a single word.
+#[cfg(feature = "ui")]
+pub(crate) fn chip_name(label: &str) -> String {
+    if let Some(tag) = label
+        .split_once('[')
+        .and_then(|(_, rest)| rest.split_once(']'))
+        .map(|(tag, _)| tag.trim())
+        .filter(|tag| !tag.is_empty())
+    {
+        return tag.chars().take(4).collect::<String>().to_uppercase();
+    }
+    let words: Vec<&str> = label
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    match words.as_slice() {
+        [] => "?".into(),
+        [one] => one.chars().take(3).collect::<String>().to_uppercase(),
+        many => many
+            .iter()
+            .filter_map(|w| w.chars().next())
+            .take(3)
+            .collect::<String>()
+            .to_uppercase(),
+    }
 }
 
 #[cfg(test)]
@@ -306,5 +348,34 @@ mod tests {
         assert!(address_mode("wss://chat.example").is_some());
         assert!(address_mode("Friday Game Night").is_none());
         assert!(address_mode("purple-fox-42").is_none());
+    }
+
+    #[cfg(feature = "ui")]
+    #[test]
+    fn the_rail_lists_every_saved_server_but_the_connected_one_in_order() {
+        let server = |code: &str| {
+            KnownServer::new(crate::state::SessionMode::ByCode {
+                rendezvous_url: "ws://r".into(),
+                code: code.into(),
+            })
+        };
+        let known = vec![server("a"), server("b"), server("c")];
+        let here = known[1].key();
+        let keys: Vec<_> = other_servers(&known, Some(&here))
+            .iter()
+            .map(KnownServer::key)
+            .collect();
+        assert_eq!(keys, [known[0].key(), known[2].key()]);
+        assert_eq!(other_servers(&known, None).len(), 3);
+    }
+
+    #[cfg(feature = "ui")]
+    #[test]
+    fn a_chip_prefers_a_tag_then_initials() {
+        assert_eq!(chip_name("[LPW] - Locos Por Warzone"), "LPW");
+        assert_eq!(chip_name("Purple Fox Lounge"), "PFL");
+        assert_eq!(chip_name("discordia"), "DIS");
+        assert_eq!(chip_name("[]"), "?");
+        assert_eq!(chip_name("Ñandú Club"), "ÑC");
     }
 }

@@ -4,27 +4,8 @@ use dioxus_grid_layout::NoDrag;
 use crate::protocol::{ClientMessage, Id};
 use crate::state::{use_app_state, use_gateway};
 
-const SEPARATOR: &str = "dxf-rail-sep w-6 h-px shrink-0 bg-[var(--border)] my-1";
-const SECTION: &str = "dxf-rail-section w-full flex flex-col items-center gap-2.5";
-
 const HEADER: &str =
     "h-7 px-2 flex items-center justify-center border-b border-[var(--border)] shrink-0";
-
-#[derive(Clone, PartialEq)]
-struct GuildMenu {
-    guild_id: Id,
-    name: String,
-    x: f64,
-    y: f64,
-    confirming: Option<ConfirmAction>,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum ConfirmAction {
-    Delete,
-    Leave,
-    Transfer,
-}
 
 const DRAG_THRESHOLD_PX: f64 = 4.0;
 
@@ -56,15 +37,9 @@ pub fn GuildsSidebar() -> Element {
 
     let snapshot = state.read();
     let guilds = crate::rail::rail_order(&snapshot, &order);
-    let owned: Vec<Id> = guilds
-        .iter()
-        .filter(|g| snapshot.is_owner(g.id))
-        .map(|g| g.id)
-        .collect();
     let guild_ids: Vec<Id> = guilds.iter().map(|g| g.id).collect();
     let selected = snapshot.selected_guild;
     let dm_mode = snapshot.dm_mode;
-    let dm_unread = snapshot.dm_unread_total() as usize;
     let unread_guilds: std::collections::HashSet<Id> = guilds
         .iter()
         .filter(|guild| snapshot.guild_has_unread(guild.id))
@@ -76,25 +51,19 @@ pub fn GuildsSidebar() -> Element {
         .filter(|(_, count)| *count > 0)
         .collect();
     let is_operator = snapshot.is_operator;
-    let status = snapshot.status;
     drop(snapshot);
 
     let rail = use_context::<super::server_rail::ServerRail>();
     let here = rail.current_server();
-    let (before, after) = {
-        let known = rail.known.read();
-        match known.iter().position(|s| s.key() == here.key()) {
-            Some(i) => (known[..i].to_vec(), known[i + 1..].to_vec()),
-            None => (known.clone(), Vec::new()),
-        }
-    };
 
-    let mut menu = use_signal::<Option<GuildMenu>>(|| None);
+    let menus = use_context::<super::workspace_menus::WorkspaceMenus>();
+    let others = crate::rail::other_servers(&rail.known.read(), Some(&here.key()));
 
     rsx! {
-        nav { class: "dxf-guilds-panel panel-hover w-full h-full bg-[var(--panel)] border border-[var(--border)] rounded-xl flex flex-col overflow-hidden",
-            // A word here labels a column of pictures that need no label, but the
-            // strip is the panel's drag handle, so it stays as a grip.
+        nav {
+            class: "dxf-guilds-panel panel-hover w-full h-full bg-[var(--panel)] border border-[var(--border)] rounded-xl flex flex-col overflow-hidden",
+            aria_label: crate::i18n::text("Servers and guilds", &[]),
+            // The strip is the panel's drag handle while rearranging, so it stays as a grip.
             div { class: "dxf-guilds-grip {HEADER}",
                 span {
                     class: "block w-4 h-1",
@@ -104,7 +73,7 @@ pub fn GuildsSidebar() -> Element {
 
             NoDrag {
             div {
-                class: "dxf-guilds-list flex-1 overflow-y-auto flex flex-col items-center py-3 gap-2.5",
+                class: "dxf-guilds-list dxf-shell-rail flex-1",
                 // Pointer drag, not HTML5 DnD: on Windows the wry file-drop
                 // handler that attaches dropped files turns HTML5 DnD off.
                 onpointermove: move |e: PointerEvent| {
@@ -142,10 +111,9 @@ pub fn GuildsSidebar() -> Element {
                     drop_target.set(None);
                     drag_offset.set(None);
                 },
-                DmHomeButton {
-                    active: dm_mode,
-                    count: dm_unread,
-                    onclick: move |_| {
+                super::shell::MessagesTile {
+                    pressed: dm_mode,
+                    on_open: move |_| {
                         let tab = try_consume_context::<Signal<super::workspace::MobileTab>>();
                         crate::rail::open_dm_home(&mut state.write(), tab.is_some());
                         if let Some(mut tab) = tab {
@@ -154,23 +122,13 @@ pub fn GuildsSidebar() -> Element {
                     },
                 }
 
-                div { class: SEPARATOR }
-
-                for server in before {
-                    div { key: "{server.key()}", class: SECTION,
-                        super::server_rail::OtherServer { server }
-                        div { class: SEPARATOR }
-                    }
-                }
-
-                super::server_rail::ServerHeader { server: here, current: Some(status) }
+                div { class: "dxf-capsule", role: "group", aria_label: here.label(),
+                    super::workspace_menus::ServerChip {}
 
                 for guild in guilds.iter().cloned() {
                     {
                         let has_menu = !guild.owner_pubkey.is_empty() || is_operator;
-                        let is_mine = owned.contains(&guild.id);
                         let gid = guild.id;
-                        let gname = guild.name.clone();
                         rsx! {
                             div {
                                 key: "{gid}",
@@ -182,7 +140,6 @@ pub fn GuildsSidebar() -> Element {
                                         && e.held_buttons()
                                             .contains(dioxus::html::input_data::MouseButton::Primary)
                                     {
-                                        menu.set(None);
                                         dragging.set(Some(gid));
                                         drop_target.set(Some(gid));
                                         drag_from.set(e.client_coordinates().y);
@@ -201,7 +158,6 @@ pub fn GuildsSidebar() -> Element {
                                 unread: unread_guilds.contains(&guild.id),
                                 mentions: guild_mentions.get(&guild.id).copied().unwrap_or(0),
                                 has_menu,
-                                is_mine,
                                 on_select: {
                                     let gateway = gateway.clone();
                                     move |gid: Id| {
@@ -232,13 +188,7 @@ pub fn GuildsSidebar() -> Element {
                                     }
                                 },
                                 on_menu: move |(gid, x, y): (Id, f64, f64)| {
-                                    menu.set(Some(GuildMenu {
-                                        guild_id: gid,
-                                        name: gname.clone(),
-                                        x,
-                                        y,
-                                        confirming: None,
-                                    }));
+                                    menus.open_guild(gid, super::shell::At { x, y });
                                 },
                             }
                             }
@@ -246,255 +196,23 @@ pub fn GuildsSidebar() -> Element {
                     }
                 }
 
-                button {
-                    class: "dxf-add-guild w-11 h-11 rounded-2xl border border-dashed border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] flex items-center justify-center text-lg leading-none transition-colors",
-                    title: crate::i18n::text("Add a guild on this server", &[]),
-                    aria_label: crate::i18n::text("Add a guild on this server", &[]),
-                    onclick: move |_| state.write().guild_dialog = Some(crate::state::GuildDialog::AddGuild),
-                    "+"
-                }
-
-                for server in after {
-                    div { key: "{server.key()}", class: SECTION,
-                        div { class: SEPARATOR }
-                        super::server_rail::OtherServer { server }
+                    super::shell::RailTile {
+                        label: "",
+                        name: crate::i18n::text("Add a guild on this server", &[]),
+                        tip: crate::i18n::text("New guild", &[]),
+                        dashed: true,
+                        on_click: move |_| state.write().guild_dialog = Some(crate::state::GuildDialog::AddGuild),
+                        span { class: "dxf-ico", dangerous_inner_html: super::icons::PLUS }
                     }
                 }
 
-                div { class: SEPARATOR }
-                super::server_rail::AddServerButton {}
-
-            }
-            }
-
-            if let Some(m) = menu() {
-                div {
-                    class: "fixed inset-0 z-50",
-                    onclick: move |_| menu.set(None),
-                    oncontextmenu: move |e| { e.prevent_default(); menu.set(None); },
-                    div {
-                        class: "dxf-pop-in dxf-ctx-menu min-w-44 bg-[var(--panel-solid)] border border-[var(--border)] rounded-md shadow-lg p-1 text-sm",
-                        style: "--mx: {m.x}px; --my: {m.y}px;",
-                        onclick: move |e| e.stop_propagation(),
-                        {
-                            let s = state.read();
-                            let gid = m.guild_id;
-                            let crate::rail::GuildPowers {
-                                is_owner,
-                                manage_guild: can_manage,
-                                invite: can_invite,
-                                manage_roles: can_roles,
-                                is_system,
-                                can_be_default,
-                                is_default,
-                                can_delete,
-                                ..
-                            } = crate::rail::guild_powers(&s, gid);
-                            let cur_accent = s
-                                .guilds
-                                .iter()
-                                .find(|g| g.id == gid)
-                                .and_then(|g| g.accent.clone());
-                            drop(s);
-                            let gw_default = gateway.clone();
-                            let accent_preview = cur_accent.as_deref().unwrap_or("var(--accent)");
-                            rsx! {
-                                match m.confirming {
-                                    None => rsx! {
-                                        if can_invite {
-                                            button {
-                                                class: "w-full text-left px-3 py-1.5 rounded text-[var(--accent)] hover:bg-white/[0.04] transition-colors",
-                                                onclick: move |_| {
-                                                    state.write().guild_dialog =
-                                                        Some(crate::state::GuildDialog::Invite(gid));
-                                                    menu.set(None);
-                                                },
-                                                {crate::i18n::text("Invite people", &[])}
-                                            }
-                                        }
-                                        if can_manage {
-                                            button {
-                                                class: "w-full flex items-center gap-2 px-3 py-1.5 rounded hover:bg-white/[0.04]",
-                                                onclick: move |_| {
-                                                    state.write().guild_dialog = Some(crate::state::GuildDialog::Accent(gid));
-                                                    menu.set(None);
-                                                },
-                                                span { class: "text-xs text-[var(--text-muted)] flex-1 text-left", {crate::i18n::text("Guild accent", &[])} }
-                                                span {
-                                                    style: "display: block; width: 24px; height: 24px; border: 1px solid var(--border); border-radius: 4px; background-color: {accent_preview};",
-                                                }
-                                            }
-                                            button {
-                                                class: "w-full text-left px-3 py-1.5 rounded text-[var(--text)] hover:bg-white/[0.04] transition-colors",
-                                                onclick: move |_| {
-                                                    state.write().guild_dialog =
-                                                        Some(crate::state::GuildDialog::Settings(gid));
-                                                    menu.set(None);
-                                                },
-                                                {crate::i18n::text("Guild settings", &[])}
-                                            }
-                                            button {
-                                                class: "w-full text-left px-3 py-1.5 rounded text-[var(--text)] hover:bg-white/[0.04] transition-colors",
-                                                onclick: move |_| {
-                                                    state.write().guild_dialog =
-                                                        Some(crate::state::GuildDialog::Integrations(gid));
-                                                    menu.set(None);
-                                                },
-                                                {crate::i18n::text("Integrations", &[])}
-                                            }
-                                        }
-                                        {
-                                            let muted = state.read().guild_muted(gid);
-                                            rsx! {
-                                                button {
-                                                    class: "w-full text-left px-3 py-1.5 rounded text-[var(--text)] hover:bg-white/[0.04] transition-colors",
-                                                    onclick: move |_| {
-                                                        crate::rail::set_guild_muted(state, settings, gid, !muted);
-                                                        menu.set(None);
-                                                    },
-                                                    if muted { {crate::i18n::text("Unmute server", &[])} } else { {crate::i18n::text("Mute server", &[])} }
-                                                }
-                                            }
-                                        }
-                                        if can_be_default {
-                                            button {
-                                                class: "dxf-only w-full text-left px-3 py-1.5 pr-6 rounded text-[var(--text)] hover:bg-white/[0.04] transition-colors",
-                                                title: crate::i18n::text("Newcomers to this server join this guild and open it first", &[]),
-                                                onclick: move |_| {
-                                                    let next = (!is_default).then_some(gid);
-                                                    crate::rail::set_default_guild(state, &gw_default, next);
-                                                    menu.set(None);
-                                                },
-                                                if is_default { {crate::i18n::text("Unset server default", &[])} } else { {crate::i18n::text("Make server default", &[])} }
-                                                super::owner_badge::OnlyBadge { only: super::owner_badge::Only::ServerOwner }
-                                            }
-                                        }
-                                        if can_roles {
-                                            button {
-                                                class: "w-full text-left px-3 py-1.5 rounded text-[var(--text)] hover:bg-white/[0.04] transition-colors",
-                                                onclick: move |_| {
-                                                    state.write().guild_dialog =
-                                                        Some(crate::state::GuildDialog::Roles(gid));
-                                                    menu.set(None);
-                                                },
-                                                {crate::i18n::text("Roles", &[])}
-                                            }
-                                        }
-                                        if is_owner && !is_system {
-                                            button {
-                                                class: "dxf-only w-full text-left px-3 py-1.5 pr-6 rounded text-[var(--warn)] hover:bg-[var(--warn)]/10 transition-colors",
-                                                onclick: move |_| {
-                                                    if let Some(cur) = menu.write().as_mut() {
-                                                        cur.confirming = Some(ConfirmAction::Transfer);
-                                                    }
-                                                },
-                                                {crate::i18n::text("Transfer ownership", &[])}
-                                                super::owner_badge::OnlyBadge { only: super::owner_badge::Only::GuildOwner }
-                                            }
-                                        }
-                                        if can_delete {
-                                            button {
-                                                class: "dxf-only w-full text-left px-3 py-1.5 pr-6 rounded text-[var(--danger)] hover:bg-[var(--danger)]/10 transition-colors",
-                                                onclick: move |_| {
-                                                    if let Some(cur) = menu.write().as_mut() {
-                                                        cur.confirming = Some(ConfirmAction::Delete);
-                                                    }
-                                                },
-                                                {crate::i18n::text("Delete guild", &[])}
-                                                super::owner_badge::OnlyBadge { only: super::owner_badge::Only::GuildOwner }
-                                            }
-                                        } else if !is_owner && !is_system {
-                                            button {
-                                                class: "w-full text-left px-3 py-1.5 rounded text-[var(--danger)] hover:bg-[var(--danger)]/10 transition-colors",
-                                                onclick: move |_| {
-                                                    if let Some(cur) = menu.write().as_mut() {
-                                                        cur.confirming = Some(ConfirmAction::Leave);
-                                                    }
-                                                },
-                                                {crate::i18n::text("Leave guild", &[])}
-                                            }
-                                        }
-                                    },
-                                    Some(ConfirmAction::Delete) => rsx! {
-                                        div { class: "px-3 py-1.5 text-xs text-[var(--text-muted)]",
-                                            {crate::i18n::text("Delete \"{0}\"? This can't be undone.", std::slice::from_ref(&(m . name)))}
-                                        }
-                                        div { class: "flex gap-1 px-1 pb-0.5",
-                                            button {
-                                                class: "dxf-btn-danger dxf-btn-sm flex-1",
-                                                onclick: {
-                                                    let gw = gateway.clone();
-                                                    move |_| {
-                                                        gw.send(ClientMessage::DeleteGuild { guild_id: gid });
-                                                        menu.set(None);
-                                                    }
-                                                },
-                                                {crate::i18n::text("Delete", &[])}
-                                            }
-                                            button {
-                                                class: "dxf-btn-quiet dxf-btn-sm flex-1",
-                                                onclick: move |_| menu.set(None),
-                                                {crate::i18n::text("Cancel", &[])}
-                                            }
-                                        }
-                                    },
-                                    Some(ConfirmAction::Leave) => rsx! {
-                                        div { class: "px-3 py-1.5 text-xs text-[var(--text-muted)]",
-                                            {crate::i18n::text("Leave \"{0}\"? You can rejoin later if it's public (or with an invite).", std::slice::from_ref(&(m . name)))}
-                                        }
-                                        div { class: "flex gap-1 px-1 pb-0.5",
-                                            button {
-                                                class: "dxf-btn-danger dxf-btn-sm flex-1",
-                                                onclick: {
-                                                    let gw = gateway.clone();
-                                                    move |_| {
-                                                        gw.send(ClientMessage::LeaveGuild { guild_id: gid });
-                                                        menu.set(None);
-                                                    }
-                                                },
-                                                {crate::i18n::text("Leave", &[])}
-                                            }
-                                            button {
-                                                class: "dxf-btn-quiet dxf-btn-sm flex-1",
-                                                onclick: move |_| menu.set(None),
-                                                {crate::i18n::text("Cancel", &[])}
-                                            }
-                                        }
-                                    },
-                                    Some(ConfirmAction::Transfer) => rsx! {
-                                        TransferPicker {
-                                            guild_id: gid,
-                                            on_done: move |_| menu.set(None),
-                                        }
-                                    },
-                                }
-                            }
-                        }
-                    }
+                for server in others {
+                    super::server_rail::OtherServer { key: "{server.key()}", server }
                 }
+
+                div { class: "dxf-rail-spacer" }
+                super::shell::AddServerTile {}
             }
-
-
-        }
-    }
-}
-
-#[component]
-fn DmHomeButton(active: bool, count: usize, onclick: EventHandler<()>) -> Element {
-    let cls = if active {
-        "border-[var(--accent)] text-[var(--accent)] bg-[var(--accent-soft)]"
-    } else {
-        "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--border-strong)]"
-    };
-    rsx! {
-        button {
-            class: "dxf-dm-home relative w-11 h-11 rounded-2xl border flex items-center justify-center text-xs font-semibold tracking-wide transition-colors {cls}",
-            aria_pressed: active,
-            title: crate::i18n::text("Direct messages", &[]),
-            onclick: move |_| onclick.call(()),
-            span { {crate::i18n::text("DM", &[])} }
-            if count > 0 {
-                MentionBadge { count: count as u32 }
             }
         }
     }
@@ -523,7 +241,6 @@ fn GuildIcon(
     unread: bool,
     mentions: u32,
     has_menu: bool,
-    is_mine: bool,
     on_select: EventHandler<Id>,
     on_menu: EventHandler<(Id, f64, f64)>,
 ) -> Element {
@@ -541,17 +258,15 @@ fn GuildIcon(
         format!("color: {tint}; background: color-mix(in srgb, {tint} 16%, transparent);")
     };
 
-    let hint = if is_mine {
-        " — yours, click the cog for settings"
-    } else if has_menu {
+    let hint = if has_menu {
         " — right-click for options"
     } else {
         ""
     };
-    let mut tip_at = use_signal(|| (0.0f64, 0.0f64));
+    let tip_id = super::shell::use_tip_id();
 
     rsx! {
-        div { class: "relative group dxf-tip-host",
+        div { class: "relative group",
             if mentions > 0 {
                 MentionBadge { count: mentions }
             } else if unread {
@@ -567,19 +282,15 @@ fn GuildIcon(
                     style: "left:-8px; top:50%; transform:translateY(-50%); width:3px; height:22px; border-radius:0 3px 3px 0; background: var(--accent);",
                 }
             }
-            span {
-                class: "dxf-tip",
-                style: "left: {tip_at().0}px; top: {tip_at().1}px;",
-                "{name}" {crate::i18n::label(hint)}
-            }
+            super::shell::RailTip { id: tip_id.clone(), "{name}" {crate::i18n::label(hint)} }
             button {
                 class: "dxf-guild-icon w-11 h-11 rounded-2xl border flex items-center justify-center text-xs font-medium transition-colors overflow-hidden {cls}",
                 aria_pressed: selected,
                 style: "{tile}",
-                onmouseenter: move |e: MouseEvent| {
-                    let c = e.client_coordinates();
-                    tip_at.set((c.x + 18.0, c.y));
-                },
+                // A guild's name is on the tile already, so its tip waits longer.
+                onmouseenter: { let id = tip_id.clone(); move |_| super::shell::show_tip(&id, 2000) },
+                onmouseleave: { let id = tip_id.clone(); move |_| super::shell::hide_tip(&id) },
+                onpointerdown: { let id = tip_id.clone(); move |_| super::shell::hide_tip(&id) },
                 onclick: move |_| on_select.call(id),
                 oncontextmenu: move |e: MouseEvent| {
                     if has_menu {
@@ -594,28 +305,12 @@ fn GuildIcon(
                     "{label}"
                 }
             }
-            if is_mine {
-                button {
-                    class: "absolute -right-0.5 -bottom-0.5 w-3.5 h-3.5 flex items-center justify-center text-[var(--text-muted)] opacity-80 group-hover:opacity-100 hover:text-[var(--accent)] transition-colors",
-                    style: "filter: drop-shadow(0 0 1.5px var(--panel-solid)) drop-shadow(0 0 1px var(--panel-solid));",
-                    title: crate::i18n::text("Guild settings", &[]),
-                    onclick: move |e: MouseEvent| {
-                        e.stop_propagation();
-                        let c = e.client_coordinates();
-                        on_menu.call((id, c.x, c.y));
-                    },
-                    span {
-                        class: "block w-2.5 h-2.5",
-                        dangerous_inner_html: crate::features::icons::GEAR,
-                    }
-                }
-            }
         }
     }
 }
 
 #[component]
-fn TransferPicker(guild_id: Id, on_done: EventHandler<()>) -> Element {
+pub(super) fn TransferPicker(guild_id: Id, on_done: EventHandler<()>) -> Element {
     let state = use_app_state();
     let gateway = use_gateway();
     let mut chosen = use_signal(|| None::<(String, String)>);
@@ -720,6 +415,7 @@ pub fn RulesPromptDialog() -> Element {
             onclick: decline,
             div {
                 class: "dxf-modal-in w-[26rem] max-h-[80vh] flex flex-col bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl overflow-hidden",
+                "data-dxf-steady": "true",
                 onclick: move |e| e.stop_propagation(),
                 div { class: "px-4 py-3 border-b border-[var(--border)]",
                     h3 { class: "text-sm font-medium text-[var(--accent)]", "{title}" }

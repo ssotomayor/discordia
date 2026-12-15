@@ -2299,6 +2299,7 @@ fn ScreenShareDialog(result: crate::local_share::SourceList) -> Element {
             onclick: close,
             div {
                 class: "dxf-modal-in max-h-[80vh] flex flex-col bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl overflow-hidden",
+                "data-dxf-steady": "true",
                 style: "width: min(52rem, calc(100vw - 2rem));",
                 onclick: move |e| e.stop_propagation(),
                 div { class: "px-4 py-3 border-b border-[var(--border)] flex items-center",

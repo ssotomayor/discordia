@@ -148,6 +148,7 @@ fn EventsPanel(guild_id: Id, on_close: EventHandler<()>) -> Element {
             onclick: move |_| on_close.call(()),
             div {
                 class: "dxf-modal-in flex flex-col bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl overflow-hidden",
+                "data-dxf-steady": "true",
                 style: "width: min(30rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem);",
                 role: "dialog",
                 aria_label: crate::i18n::text("Events", &[]),
