@@ -182,7 +182,7 @@ pub fn RailTile(
     #[props(default)] on_menu: Option<EventHandler<MouseEvent>>,
     children: Element,
 ) -> Element {
-    let mut tip_at = use_signal(|| (0.0f64, 0.0f64));
+    let tip_id = use_tip_id();
     let dashed = if dashed { "dxf-rail-dashed" } else { "" };
     let pulse = if pulse { "dxf-pending" } else { "" };
     let style = tint
@@ -190,9 +190,9 @@ pub fn RailTile(
         .unwrap_or_default();
     let name = name.unwrap_or_else(|| label.clone());
     rsx! {
-        div { class: "dxf-rail-item dxf-tip-host dxf-tip-quick",
+        div { class: "dxf-rail-item",
             if let Some(tip) = tip {
-                span { class: "dxf-tip", style: "left: {tip_at().0}px; top: {tip_at().1}px;", "{tip}" }
+                RailTip { id: tip_id.clone(), "{tip}" }
             }
             button {
                 r#type: "button",
@@ -207,11 +207,11 @@ pub fn RailTile(
                         anchor.set(Some(e.data()));
                     }
                 },
-                onmouseenter: move |e: MouseEvent| {
-                    let c = e.client_coordinates();
-                    tip_at.set((c.x + 18.0, c.y));
-                },
-                onclick: move |_| on_click.call(()),
+                onmouseenter: { let id = tip_id.clone(); move |_| show_tip(&id, 400) },
+                onfocus: { let id = tip_id.clone(); move |_| show_tip(&id, 400) },
+                onmouseleave: { let id = tip_id.clone(); move |_| hide_tip(&id) },
+                onblur: { let id = tip_id.clone(); move |_| hide_tip(&id) },
+                onclick: { let id = tip_id.clone(); move |_| { hide_tip(&id); on_click.call(()) } },
                 oncontextmenu: move |e| {
                     if let Some(menu) = on_menu {
                         e.prevent_default();
@@ -231,6 +231,40 @@ pub fn RailTile(
             }
         }
     }
+}
+
+/// A rail tile's tooltip. It opens in the browser's top layer: a `fixed` tip inside the
+/// rail's grid panel sat under the raised channels panel beside it (trap 22).
+#[component]
+pub fn RailTip(id: String, children: Element) -> Element {
+    rsx! {
+        span { id: "{id}", class: "dxf-tip", "popover": "manual", aria_hidden: "true", {children} }
+    }
+}
+
+pub fn use_tip_id() -> String {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    use_hook(|| format!("dxf-rail-tip-{}", NEXT.fetch_add(1, Ordering::Relaxed)))
+}
+
+/// Shows the tip after `delay_ms` beside the host's first button, on its outer side when the rail is docked right.
+pub fn show_tip(id: &str, delay_ms: u32) {
+    let id = serde_json::to_string(id).unwrap_or_default();
+    document::eval(&format!(
+        "(()=>{{const t=document.getElementById({id});if(!t||!t.showPopover)return;clearTimeout(t.__d);\
+         t.__d=setTimeout(()=>{{const b=t.parentElement&&t.parentElement.querySelector('button');if(!b||!t.isConnected)return;\
+         const r=b.getBoundingClientRect();if(!t.matches(':popover-open'))t.showPopover();\
+         const right=!!t.closest('[data-dock=right]');\
+         t.style.left=(right?Math.max(8,r.left-10-t.offsetWidth):r.right+10)+'px';t.style.top=(r.top+r.height/2)+'px';}},{delay_ms});}})()"
+    ));
+}
+
+pub fn hide_tip(id: &str) {
+    let id = serde_json::to_string(id).unwrap_or_default();
+    document::eval(&format!(
+        "(()=>{{const t=document.getElementById({id});if(!t)return;clearTimeout(t.__d);if(t.matches(':popover-open'))t.hidePopover();}})()"
+    ));
 }
 
 pub fn unread_badge(n: u32) -> Option<String> {

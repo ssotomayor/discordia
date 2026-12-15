@@ -702,21 +702,15 @@ button:active:not(:disabled) { transform: scale(0.985); }
   .dxf-rail-dock .dxf-rail-dock-buttons { flex-direction: row; }
 }
 
-/* Fixed, and placed from the pointer: the guild rail scrolls, and an absolute
-   tip beside a tile is clipped by the column that scrolls it. */
+/* A popover in the top layer, placed beside its tile by `shell::show_tip`: inside the
+   rail's grid panel any tip is clipped by its scroll or covered by the next panel. */
 .dxf-tip {
-  position: fixed; transform: translateY(-50%);
+  position: fixed; inset: auto; margin: 0; transform: translateY(-50%);
   z-index: 40; pointer-events: none; white-space: nowrap; max-width: 15rem; overflow: hidden;
   text-overflow: ellipsis; padding: 4px 8px; border-radius: 6px; font-size: 11px;
   background: var(--panel-solid); color: var(--text);
   border: 1px solid var(--border-strong); box-shadow: 0 6px 18px rgba(0,0,0,.45);
-  opacity: 0; transition: opacity 0.12s var(--ease);
 }
-/* Placed 18px right of the pointer; against the window's right edge that is off-screen. */
-.dxf-guilds-frame[data-dock=right] .dxf-tip { translate: calc(-100% - 36px) 0; }
-.dxf-tip-host:hover .dxf-tip { opacity: 1; transition-delay: 2s; }
-/* Server rail strips explain a state, not a picture, so they answer sooner. */
-.dxf-tip-host.dxf-tip-quick:hover .dxf-tip { transition-delay: .4s; }
 .dxf-pending { animation: dxf-ellipsis 1.2s var(--ease) infinite; }
 
 /* The update bar with no denominator: a silent installer reports nothing, so

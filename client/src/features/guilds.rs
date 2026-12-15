@@ -264,10 +264,10 @@ fn GuildIcon(
     } else {
         ""
     };
-    let mut tip_at = use_signal(|| (0.0f64, 0.0f64));
+    let tip_id = super::shell::use_tip_id();
 
     rsx! {
-        div { class: "relative group dxf-tip-host",
+        div { class: "relative group",
             if mentions > 0 {
                 MentionBadge { count: mentions }
             } else if unread {
@@ -283,19 +283,15 @@ fn GuildIcon(
                     style: "left:-8px; top:50%; transform:translateY(-50%); width:3px; height:22px; border-radius:0 3px 3px 0; background: var(--accent);",
                 }
             }
-            span {
-                class: "dxf-tip",
-                style: "left: {tip_at().0}px; top: {tip_at().1}px;",
-                "{name}" {crate::i18n::label(hint)}
-            }
+            super::shell::RailTip { id: tip_id.clone(), "{name}" {crate::i18n::label(hint)} }
             button {
                 class: "dxf-guild-icon w-11 h-11 rounded-2xl border flex items-center justify-center text-xs font-medium transition-colors overflow-hidden {cls}",
                 aria_pressed: selected,
                 style: "{tile}",
-                onmouseenter: move |e: MouseEvent| {
-                    let c = e.client_coordinates();
-                    tip_at.set((c.x + 18.0, c.y));
-                },
+                // A guild's name is on the tile already, so its tip waits longer.
+                onmouseenter: { let id = tip_id.clone(); move |_| super::shell::show_tip(&id, 2000) },
+                onmouseleave: { let id = tip_id.clone(); move |_| super::shell::hide_tip(&id) },
+                onpointerdown: { let id = tip_id.clone(); move |_| super::shell::hide_tip(&id) },
                 onclick: move |_| on_select.call(id),
                 oncontextmenu: move |e: MouseEvent| {
                     if has_menu {
