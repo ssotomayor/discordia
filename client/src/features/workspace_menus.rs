@@ -52,7 +52,7 @@ pub fn MenuHost(on_disconnect: EventHandler<()>) -> Element {
 }
 
 /// The chip at the top of the connected server's capsule: a server icon carrying the
-/// connection dot, a short name and ⌄, framed like a button so the menu behind it is found.
+/// connection dot and ⌄, framed like a button so the menu behind it is found. No name: none fits.
 #[component]
 pub fn ServerChip() -> Element {
     let state = use_app_state();
@@ -69,7 +69,6 @@ pub fn ServerChip() -> Element {
         .unwrap_or_else(|| server.label());
     let status = state.read().status;
     let (dot, said) = status_dot(status);
-    let short = crate::rail::chip_name(&label);
     let open = menus.server.read().is_some();
     let tip_id = super::shell::use_tip_id();
     let tip = crate::i18n::text(
@@ -101,10 +100,7 @@ pub fn ServerChip() -> Element {
                     span { class: "dxf-ico", dangerous_inner_html: icons::SERVER }
                     span { class: "dxf-rail-dot", style: "background-color: {dot};" }
                 }
-                span { class: "dxf-server-chip-name",
-                    span { "{short}" }
-                    span { class: "dxf-ico dxf-chev", dangerous_inner_html: icons::CHEVRON_DOWN }
-                }
+                span { class: "dxf-ico dxf-chev", dangerous_inner_html: icons::CHEVRON_DOWN }
             }
         }
     }

@@ -236,10 +236,9 @@
 .dxf-server-chip-wrap { width: 100%; display: flex; justify-content: center; }
 /* Framed at rest, unlike the guild tiles under it: it opens a menu, not a guild. */
 .dxf-server-chip {
-  display: flex; flex-direction: column; align-items: center; gap: 4px; width: calc(100% - 8px); min-width: 0;
-  padding: 7px 4px 5px; border-radius: 12px; border: 1px solid var(--border-strong); background-color: var(--panel);
+  display: flex; align-items: center; justify-content: center; gap: 3px; width: calc(100% - 8px); min-width: 0;
+  padding: 7px 4px; border-radius: 12px; border: 1px solid var(--border-strong); background-color: var(--panel);
   color: var(--text); cursor: pointer;
-  font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: calc(10px * var(--ui-scale, 1)); font-weight: 600;
   transition: border-color .15s var(--ease), background-color .15s var(--ease);
 }
 .dxf-server-chip:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border-strong)); background-color: color-mix(in srgb, var(--text) 5%, var(--panel)); }
@@ -247,8 +246,6 @@
 .dxf-server-chip-icon { position: relative; display: inline-flex; color: var(--text-muted); }
 .dxf-server-chip-icon .dxf-ico svg { width: 20px; height: 20px; }
 .dxf-server-chip-icon .dxf-rail-dot { right: -4px; bottom: -3px; width: 10px; height: 10px; }
-.dxf-server-chip-name { display: flex; align-items: center; gap: 1px; max-width: 100%; min-width: 0; }
-.dxf-server-chip-name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dxf-server-chip .dxf-chev { color: var(--text-dim); transition: transform .15s var(--ease); }
 .dxf-server-chip .dxf-chev svg { width: 12px; height: 12px; }
 .dxf-server-chip:hover .dxf-chev, .dxf-server-chip:hover .dxf-server-chip-icon { color: var(--text); }
@@ -267,7 +264,7 @@
   .dxf-shell-rail .dxf-rail-item { width: auto; }
   .dxf-shell-rail .dxf-capsule { flex-direction: row; max-width: none; width: auto; padding: 4px 10px; }
   .dxf-shell-rail .dxf-server-chip-wrap { width: auto; }
-  .dxf-shell-rail .dxf-server-chip { width: auto; flex-direction: row; padding: 4px 8px; }
+  .dxf-shell-rail .dxf-server-chip { width: auto; padding: 4px 8px; }
   .dxf-shell-rail .dxf-rail-spacer { min-width: 8px; min-height: 0; }
   .dxf-shell-rail .dxf-rail-label { display: none; }
 }
