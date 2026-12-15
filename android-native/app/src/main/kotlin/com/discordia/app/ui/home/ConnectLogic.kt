@@ -21,7 +21,7 @@ data class Picked(val rendezvous: String, val code: String)
 
 /**
  * Where [typed] is looked up: the rendezvous it was picked from, or the only one there is.
- * Null means every rendezvous must be asked (as the desktop's code field does).
+ * Null means every rendezvous must be asked (`net::find_code`).
  */
 fun codeRendezvous(typed: String, picked: Picked?, rendezvous: List<String>): String? =
     picked?.takeIf { it.code == typed }?.rendezvous ?: rendezvous.singleOrNull()

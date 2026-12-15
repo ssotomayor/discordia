@@ -576,7 +576,7 @@ fn MatchRow(
             span { class: "dxf-tile", "{initials(&name)}" }
             span { class: "dxf-grow",
                 span { class: "dxf-match-name", "{name}" }
-                span { class: "dxf-meta", title: crate::i18n::text("Listed by {0}", &[via.clone()]), "{route_meta(&found.entry)} · {via}" }
+                span { class: "dxf-meta", title: crate::i18n::text("Listed by {0}", std::slice::from_ref(&via)), "{route_meta(&found.entry)} · {via}" }
             }
             if public {
                 span { class: "dxf-badge", {crate::i18n::text("Public", &[])} }

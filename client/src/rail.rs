@@ -270,6 +270,34 @@ pub(crate) fn cached_icon(root: &std::path::Path, image: &str) -> Option<String>
     }
 }
 
+/// Add a server: an address as typed, else the rendezvous in the list that knows the code.
+#[cfg(feature = "ffi")]
+pub(crate) async fn added_server(
+    rendezvous: &[String],
+    typed: &str,
+) -> Result<crate::state::SessionMode, &'static str> {
+    if let Some(mode) = address_mode(typed) {
+        return Ok(mode);
+    }
+    match crate::net::find_code(rendezvous, typed).await {
+        Some(rendezvous_url) => Ok(crate::state::SessionMode::ByCode {
+            rendezvous_url,
+            code: typed.to_string(),
+        }),
+        None => Err(
+            "No rendezvous in your list knows that code. Check it, or add the rendezvous your friend publishes on from the home screen.",
+        ),
+    }
+}
+
+/// An address is anything with a scheme; everything else is a code or a name.
+#[cfg(any(feature = "ffi", test))]
+fn address_mode(typed: &str) -> Option<crate::state::SessionMode> {
+    typed.contains("://").then(|| crate::state::SessionMode::Remote {
+        server_url: typed.to_string(),
+    })
+}
+
 /// Every saved server but the connected one, in saved order: each is one tile.
 #[cfg(feature = "ui")]
 pub(crate) fn other_servers(known: &[KnownServer], current: Option<&str>) -> Vec<KnownServer> {
@@ -311,6 +339,14 @@ pub(crate) fn chip_name(label: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_scheme_makes_an_address() {
+        assert!(address_mode("quic://abc@1.2.3.4:9001").is_some());
+        assert!(address_mode("wss://chat.example").is_some());
+        assert!(address_mode("Friday Game Night").is_none());
+        assert!(address_mode("purple-fox-42").is_none());
+    }
 
     #[cfg(feature = "ui")]
     #[test]

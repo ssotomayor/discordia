@@ -46,7 +46,7 @@ Work top to bottom. Tick each box when it's done and committed. Paths are relati
   - hide "On this computer" in builds without the `selfhost` feature
 > **Notes (1a):** The route was already right: `App` opens `AccountView`, which resumes a saved session or shows Home, so only Home changed. Home is now the shell with no server (`home.rs`, pieces shared with the workspace in `shell.rs`): the title bar, a rail (Messages, one tile per saved server, Add server, your avatar) and Find a server. "Identity ready" shows only while no server is saved. A saved server's tile connects on click and its right-click menu offers Connect and Remove from rail; Home has no reachability check (the workspace rail's probes live in a session), so a server that is down says so on the page after the attempt. The relay chip, Agents and Settings moved into the avatar menu, the account card (rename, sign out, recovery phrase, backups) into that menu on Home only, since the phrase is never shown inside a session (CLAUDE.md trap 23), and Social became the Messages tile. Until 2e, Appearance opens the existing popover.
 >
-> **Old connect screen:** removed with its tabs, `BrowseTab`, `HostRow` and `RendezvousList`, after checking the Section 0 rows for `connect.rs` and `home.rs`: last session → the Find a server page; the rendezvous list → Browse › Rendezvous servers; Join → the code field; Connect by address → the same field; Create → Host your own (give it a join code → Publishing › "Nowhere"); the error panel → the page; the reserved-name 🔑, "via", freshness and Enter of a listed host → Browse rows. `rail::added_server`, `net::find_code` and `session_effects::find_code_mode` had no callers left and went too.
+> **Old connect screen:** removed with its tabs, `BrowseTab`, `HostRow` and `RendezvousList`, after checking the Section 0 rows for `connect.rs` and `home.rs`: last session → the Find a server page; the rendezvous list → Browse › Rendezvous servers; Join → the code field; Connect by address → the same field; Create → Host your own (give it a join code → Publishing › "Nowhere"); the error panel → the page; the reserved-name 🔑, "via", freshness and Enter of a listed host → Browse rows. `rail::added_server`, `net::find_code` and `session_effects::find_code_mode` are only the native core's now, so they build only with `ffi`.
 
 > **Notes (1b–1d):** `features/add_server.rs`, with the lookup's pure parts in `server_lookup.rs`. Every match row and a typed address keep an "Add only" button, the old dialog's add-without-connecting. A listing carries no online count, so rows show freshness ("active now", "quiet 2h") in its place. `SessionMode::SelfHost` publishes on one rendezvous, so Publishing offers radios (one rendezvous, or "Nowhere") instead of checkboxes; the choice is the existing `publish_rendezvous` setting. Closing the window already keeps a host running on macOS (Dock) and Windows (tray) and there is no setting to turn that off, so the "Keep it running" checkbox is a one-line note of what happens instead. A saved server reads "Open" in Browse's footer instead of "Add & connect".
 
@@ -101,10 +101,12 @@ Work top to bottom. Tick each box when it's done and committed. Paths are relati
 > **Notes (2e):** In a server the panel takes the Members slot, and shows there even when Members is hidden; on Home it docks to the right of Find a server, without the Layout section, since Home has no panels. The title bar's layout button is gone: its templates, Rearrange by hand… and the drag hint are in the Layout section. Reset applies Default and shows Channels, Members and the banner again. The guild banner toggle is the new `hide_guild_banner`. Escape also closes the panel; focus moves into it on open and back to the Appearance toggle on close. The phone keeps the popover.
 
 ## 3. Finish
-- [ ] Go through the Section 0 list and confirm every control is reachable. Note where each one went.
-- [ ] Check every new string has ES, PT, ZH and JA entries in `client/locales/messages.json`.
+- [x] Go through the Section 0 list and confirm every control is reachable. Note where each one went.
+- [x] Check every new string has ES, PT, ZH and JA entries in `client/locales/messages.json`.
 - [ ] Check every screen in Ember, Day and one editor theme. Check every screen at the smallest window size, and with text size at its maximum.
-- [ ] Run the client's tests and fix anything that broke.
+
+> **Notes (3):** Not done here: this checkout has no browser and none is installed to look at the app, so the theme, 1024×600 and largest-text pass is left for a run on the Mac. Every new colour is a role and every font size scales with `--ui-scale`, which is what the pass would catch. The strings were checked by `scripts/test-translations.mjs` and a scan of every `i18n::text` call for keys missing from the catalogue. The client's 1362 tests and the grid widget's pass, and clippy passes with `-D warnings` on the default, `--no-default-features` and `--features ffi` builds. `docs/MAP.md` was re-read against the move: the first-screen, rendezvous, layout, invite, accent, activity and form-navigation rows now name the new files, and new rows cover adding a server and menus.
+- [x] Run the client's tests and fix anything that broke.
 
 ## Section 0 list (fill in)
 
@@ -137,3 +139,47 @@ Every control in the files Section 0 names, plus the ones the later tasks move
 | `channels.rs` · `UserPanel` | voice banner (status, ping, Leave); mute; deafen; camera; share screen; soundboard (click, right-click for volume); voice error; your card → profile editor (name, level, npub, XP bar) |
 | `chat.rs` · header | DM call button; private badge; topic; agent notice; open activities; Start an activity (dice); Events; `ChatTools` (Search messages, Pinned messages); Saved messages |
 | `appearance.rs` · `AppearancePanel` | text, chat emoji and reaction emoji sliders; Reset sizes; theme tiles; background tiles; accent colour, Reset; Keep my accent everywhere; custom image (Choose image, Remove, Dim slider); Done |
+
+## Where each control went (Section 3)
+
+| Was | Now |
+|---|---|
+| `HomeView`: `ConnectForm` | Find a server (1a): Reconnect, the error panel, the code field (also takes an address or `quic://`), Browse and Host cards; the Add a server dialog (1b–1d) holds the rest |
+| `HomeView`: version label, dialogs | unchanged, in the new Home |
+| `TopBar`: relay chip | avatar menu's relay line (count; which relays answer is its tooltip) |
+| `TopBar`: Agents, Settings, account → `IdentityCard` | avatar menu at the foot of the rail; on Home the menu holds `IdentityCard` whole |
+| `TopBar`: Social | Messages tile at the top of the rail, with the unread count |
+| `TopBar`: window drag | the new title bar |
+| `IdentityCard` | unchanged, in the Home avatar menu (recovery phrase stays out of sessions, trap 23) |
+| `ConnectForm`: Join / Create, Browse | Add a server dialog: code view, Browse view, Host view |
+| `ConnectForm`: create options (join code, direct connections, forwarded ports and IPv4, Publish on, name and code preview, `ReservedNames`, description, list publicly, globe) | Host → On this computer: name, description, Who can find it (Code only / Public, globe), code preview, Publishing fold, reserved names, connections fold |
+| `ConnectForm`: submit, disabled hint | Start server; Add & connect / Open; Connect beside a match |
+| `RendezvousList` | Browse → Rendezvous servers fold: rows with reachability, remove (more than one), add (address, port, secure; a pasted URL fills the rest) |
+| `BrowseTab`, `HostRow` | Browse view: filter, ↻, states, rows (pick, Enter / double-click connects, 🔑, meta line, description), globe pins |
+| `AddServerDialog` (rail) | Add a server dialog's code view; Add only beside a match |
+| `ServerHeader` | server chip's status dot; other servers' tile dot and tooltip; ↻ is "Check whether it is up", ✕ is "Remove from rail" in that tile's menu |
+| `OtherServer` | one tile per server; its last-seen guilds are "Open …" in its menu |
+| `AddServerButton` | Add server tile |
+| `SwitchHost` | unchanged |
+| Title bar: `HostBanner`, transport, voice route, Reconnecting…, encryption | server menu (2b); the phone keeps its header |
+| Title bar: Disconnect (→ `StopHostingDialog`) | server menu → Disconnect, same path |
+| `LayoutButton` | Appearance → Layout |
+| `AppearanceButton` | Appearance in the title bar (the phone keeps the old button) |
+| Agents, Settings (workspace) | avatar menu |
+| `ServerSettingsButton` | server menu → Server settings |
+| While rearranging: Done rearranging, `RailDock` | unchanged; also Appearance → Stop rearranging |
+| Rail: DM button | Messages tile |
+| Rail: guild tiles | in the server's capsule: select, drag, right-click → guild menu, unread dot, mention badge |
+| Rail: gear on owned guilds | dropped as a badge; owner-only items carry an Owner badge in the guild menu |
+| Rail: + add a guild | New guild tile in the capsule; also server menu → New guild |
+| Guild menu | 2c menu, every item kept; Mute server is Mute guild |
+| Channels header: guild name, live event badge | unchanged; the name opens the guild menu |
+| Channels header: invite icon, dashed + | guild menu → Invite people, Create channel |
+| `UserPanel`: voice banner, voice error | unchanged |
+| `UserPanel`: mute, deafen | your card |
+| `UserPanel`: camera, share, soundboard | the call row, while in a call |
+| `UserPanel`: your card → profile editor | unchanged |
+| Chat header: call button, private badge, topic, agent notice, open activities, Events | unchanged |
+| Chat header: Search messages | search field |
+| Chat header: Pinned, Saved, Start an activity | ⋮ menu |
+| `AppearancePanel` | Appearance panel (2e); Done is ×; Choose image is the Your image tile; Remove and Dim sit under the tiles |

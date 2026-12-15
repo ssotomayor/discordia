@@ -73,7 +73,10 @@ fn default_free_layout() -> Vec<(String, FloatRect)> {
 /// Whole-window arrangements, each covering all four panels and all twelve
 /// columns. A template that left a gap would read as a bug in the drag handles.
 #[allow(clippy::type_complexity)]
-const LAYOUT_TEMPLATES: &[(&str, fn() -> Vec<(String, GridPosition)>, &str)] = &[
+/// A template's name, how to lay it out, and its one-line hint.
+pub(super) type Template = (&'static str, fn() -> Vec<(String, GridPosition)>, &'static str);
+
+const LAYOUT_TEMPLATES: &[Template] = &[
     ("Default", tpl_default, "Rail, channels, chat, members."),
     (
         "Wide chat",
@@ -239,7 +242,7 @@ pub(super) fn apply_template(
     persist_layout(settings, layout);
 }
 
-pub(super) fn layout_templates() -> &'static [(&'static str, fn() -> Vec<(String, GridPosition)>, &'static str)] {
+pub(super) fn layout_templates() -> &'static [Template] {
     LAYOUT_TEMPLATES
 }
 

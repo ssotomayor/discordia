@@ -356,6 +356,31 @@ async fn probe_tcp(url: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// The first rendezvous to answer for `code`. A code is unique only within
+/// one, so a clash goes to whichever replies first.
+#[cfg(feature = "ffi")]
+pub(crate) async fn find_code(rendezvous: &[String], code: &str) -> Option<String> {
+    use futures_util::StreamExt;
+    let code = code.trim();
+    let typed = crate::protocol::rendezvous::join_code(code);
+    let code = typed.as_deref().unwrap_or(code);
+    let mut asks: futures_util::stream::FuturesUnordered<_> = rendezvous
+        .iter()
+        .map(|base| async move {
+            let base = base.trim().trim_end_matches('/');
+            resolve_host(&ws_scheme(base), code)
+                .await
+                .map(|_| base.to_string())
+        })
+        .collect();
+    while let Some(answer) = asks.next().await {
+        if answer.is_some() {
+            return answer;
+        }
+    }
+    None
+}
+
 /// One rendezvous's answer for a code, telling a host it does not list from one it could not ask.
 #[cfg(feature = "ui")]
 pub(crate) async fn lookup_code(base: &str, code: &str) -> crate::server_lookup::Answer {

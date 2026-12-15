@@ -125,8 +125,11 @@ pub fn TitleBar(children: Element) -> Element {
             class: "dxf-titlebar dxf-drag-region shrink-0",
             style: "{clear}",
             onmousedown: move |_| crate::app::start_window_drag(),
-            crate::app::DiscordiaLogo { class: "w-5 h-5 shrink-0", compact: false }
-            span { class: "dxf-titlebar-title", "Discordia" }
+            // Windows draws its own title bar with the name and icon above ours.
+            if !cfg!(target_os = "windows") {
+                crate::app::DiscordiaLogo { class: "w-5 h-5 shrink-0", compact: false }
+                span { class: "dxf-titlebar-title", "Discordia" }
+            }
             div { class: "dxf-grow" }
             div {
                 class: "dxf-no-drag flex items-center gap-2 shrink-0",

@@ -95,7 +95,7 @@ interface Core : SettingsCore, AppsCore {
     val connection: StateFlow<ConnectionStatus>
     fun connect(serverKey: String)
 
-    /** By code through [rendezvous]; null asks every rendezvous, whose miss is the failure. */
+    /** By code through [rendezvous]; null asks every rendezvous (`find_code`), whose miss is the failure. */
     suspend fun joinByCode(code: String, rendezvous: String?): Result<Unit>
 
     /** `SessionMode::Remote`: a `quic://`, `wss://` or loopback `ws://` address (trap 15). */
