@@ -21,6 +21,9 @@ pub fn GridItem(
     #[props(default = false)] pinned: bool,
     #[props(default = false)] overlay: bool,
     #[props(default = String::new())] class: String,
+    /// Free mode: drawn here instead of its stored rect, which is kept for when the override ends.
+    #[props(default)]
+    rect_override: Option<FloatRect>,
     children: Element,
 ) -> Element {
     let ctx: Option<GridContext> = try_consume_context();
@@ -54,7 +57,7 @@ pub fn GridItem(
         "position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:70;transform:none;".into()
     } else {
         match ctx.filter(|c| c.is_free()) {
-            Some(c) => free_style(&id, c, pos),
+            Some(c) => free_style(&id, c, pos, rect_override),
             None => {
                 format!(
                     "grid-column: {col} / span {w}; grid-row: {row} / span {h}; position: relative;",
@@ -69,6 +72,13 @@ pub fn GridItem(
     let pinned_class = if pinned { " grid-item-pinned" } else { "" };
     let editable = ctx.map(|c| *c.editable.read()).unwrap_or(false);
     let interactive = editable && !pinned && !overlay;
+    let item_id_for_mark = id.clone();
+    let dragging = ctx.is_some_and(|c| {
+        c.drag
+            .read()
+            .as_ref()
+            .is_some_and(|d| d.kind == InteractionKind::Drag && d.item_id == item_id_for_mark)
+    });
 
     let item_id_for_raise = id.clone();
     let onpointerdown_raise = move |_: PointerEvent| {
@@ -187,6 +197,7 @@ pub fn GridItem(
         div {
             class: "dioxus-grid-item{pinned_class} {class}",
             "data-id": "{id}",
+            "data-dragging": if dragging { "true" },
             style: "{cell_style}",
             onpointerdown: onpointerdown_raise,
             {children}
@@ -227,7 +238,7 @@ fn snap_drag_style(id: &str, interaction: Option<&Interaction>) -> String {
     }
 }
 
-fn free_style(id: &str, ctx: GridContext, cell: GridPosition) -> String {
+fn free_style(id: &str, ctx: GridContext, cell: GridPosition, over: Option<FloatRect>) -> String {
     let z = ctx.store.map(|s| s.z_of(id)).unwrap_or(0);
     // Auto avoids trapping fixed children and clears a previous overlay layer.
     let z_rule = if z > 0 {
@@ -236,9 +247,8 @@ fn free_style(id: &str, ctx: GridContext, cell: GridPosition) -> String {
         " z-index: auto;".into()
     };
 
-    let rect = ctx
-        .store
-        .and_then(|s| s.get_free(id))
+    let rect = over
+        .or_else(|| ctx.store.and_then(|s| s.get_free(id)))
         .unwrap_or_else(|| cell_to_frac(ctx, cell));
     let gap = ctx.gap;
     format!(

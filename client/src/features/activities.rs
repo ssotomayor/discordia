@@ -921,32 +921,6 @@ pub struct ActivityPicker {
     pub mobile: Signal<bool>,
 }
 
-#[component]
-pub fn ActivityButton() -> Element {
-    let Some(ActivityPicker { mut open, mobile }) = try_consume_context::<ActivityPicker>() else {
-        return rsx! {};
-    };
-    if mobile() {
-        return rsx! {};
-    }
-    let tip = crate::i18n::text("Start an activity", &[]);
-    rsx! {
-        button {
-            r#type: "button",
-            class: if open() {
-                "relative w-8 h-8 shrink-0 flex items-center justify-center rounded-lg border border-[var(--accent)] bg-[var(--panel2)] text-[var(--accent)] transition-colors"
-            } else {
-                "relative w-8 h-8 shrink-0 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors"
-            },
-            "data-tip": "{tip}",
-            aria_label: "{tip}",
-            aria_pressed: open(),
-            onclick: move |_| open.toggle(),
-            span { class: "block w-4 h-4", dangerous_inner_html: super::icons::DICE }
-        }
-    }
-}
-
 /// The chat header's list of what is running in the guild: a card can be
 /// missed, or gone with a channel switch, and this stays until the game ends.
 #[component]

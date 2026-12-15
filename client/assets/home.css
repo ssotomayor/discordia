@@ -369,3 +369,5 @@
 .dxf-chat-search:focus-within { border-color: var(--accent); }
 .dxf-chat-search input { width: 9rem; min-width: 3rem; background: transparent; border: 0; outline: none; color: var(--text); font: inherit; font-size: calc(12.5px * var(--ui-scale, 1)); }
 @media (prefers-reduced-motion: reduce) { .dxf-fold > summary .dxf-fold-chev { transition: none; } }
+.dioxus-grid-item.dxf-panel-hidden { display: none; }
+.dxf-window .dioxus-grid-item .panel-hover { border-radius: 14px; }

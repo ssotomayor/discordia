@@ -53,36 +53,44 @@ Work top to bottom. Tick each box when it's done and committed. Paths are relati
 - [x] Remove the old connect screen and the "Join a server" / "Create a server" tabs only after confirming everything on the Section 0 list for `connect.rs` and `home.rs` is reachable from `1a`–`1d`.
 
 ## 2. Main window
-- [ ] **2a, floating panels.** Keep the rail, channels, chat and members as separate rounded cards: 14px radius, 8px gaps, on the darker window background. They stay in the existing `grid-layout` grid.
+- [x] **2a, floating panels.** Keep the rail, channels, chat and members as separate rounded cards: 14px radius, 8px gaps, on the darker window background. They stay in the existing `grid-layout` grid.
 - [ ] **2a, title bar.** The title bar keeps only the window controls, the title and one **Appearance** button. Move the other top-right icons:
   - layout and theme → the Appearance panel (`2e`)
   - agents and settings → the menu on your avatar at the foot of the rail
   - the servers icon → the Add server tile and the server menu
   - SERVER: DIRECT · IPV4 and DISCONNECT → the server menu (`2b`)
-- [ ] **2a, rail.** In `features/server_rail.rs`, `features/guilds.rs` and `rail.rs`, build the rail from top to bottom:
+- [x] **2a, rail.** In `features/server_rail.rs`, `features/guilds.rs` and `rail.rs`, build the rail from top to bottom:
   - **Messages tile:** labelled, with an unread badge. It replaces the DM button (`DmHomeButton`).
   - **The connected server:** a capsule with the server chip (status dot, short name, ⌄), then its guilds (keep drag-to-reorder from `guilds.rs`), then a labelled "New guild" tile.
   - **Other saved servers:** one tile each, with a grey dot when not connected. A click switches servers (`SwitchHost`).
   - **Add server:** a labelled tile that opens `1b`.
   - **At the foot:** your avatar.
   - **Gear badges:** removed from the guild tiles. Guild settings are reached from the guild menu or by right-clicking a guild tile.
-- [ ] **2a, channels panel.** Clicking the guild name opens the guild menu, so the invite icon and the dashed + beside the name go. Section headings are left-aligned. Your card puts the avatar, name and npub beside icon buttons for mute and deafen, each with an `aria-label`.
-- [ ] **2a, chat header.** Keep the channel name and topic, Events with its count, and Search as a field. Pins, Saved and the dice move into a ⋮ menu. A members toggle sits at the far right.
-- [ ] **2b, server menu.** Opened from the server chip. It shows:
+- [x] **2a, channels panel.** Clicking the guild name opens the guild menu, so the invite icon and the dashed + beside the name go. Section headings are left-aligned. Your card puts the avatar, name and npub beside icon buttons for mute and deafen, each with an `aria-label`.
+- [x] **2a, chat header.** Keep the channel name and topic, Events with its count, and Search as a field. Pins, Saved and the dice move into a ⋮ menu. A members toggle sits at the far right.
+- [x] **2b, server menu.** Opened from the server chip. It shows:
   - the server's name
   - the connection status (Connected · Direct · IPv4 · latency) and which rendezvous server it came through
   - the invite code with Copy
   - Server settings, Your connection, New guild
   - Remove from rail
   - Disconnect, in the danger colour
-- [ ] **2c, guild menu.** Rebuild the menu in `features/guilds.rs`, in groups:
+- [x] **2c, guild menu.** Rebuild the menu in `features/guilds.rs`, in groups:
   - Invite people (accent colour) and Create channel
   - Guild settings, Roles, Integrations, and Guild accent as swatches plus a custom colour (reuse `accent_palette.rs`)
   - Mute guild
   - Transfer ownership on its own, marked Owner
 
   Items the user has no permission for stay hidden, as today.
-- [ ] **2d, rearranging.** While "Rearrange by hand" is on, the panel being dragged lifts (shadow plus an accent outline), drop zones show a dashed accent outline, and Esc cancels the drag. Reuse `grid-layout` drag. This task is visual only.
+- [x] **2d, rearranging.** While "Rearrange by hand" is on, the panel being dragged lifts (shadow plus an accent outline), drop zones show a dashed accent outline, and Esc cancels the drag. Reuse `grid-layout` drag. This task is visual only.
+> **Notes (2a–2d):** Menus share one frame (`shell::Menu`): focus moves in, Tab and the arrows stay inside, Escape or a click outside closes, and focus returns to the opener. The server and guild menus mount at the workspace root (`workspace_menus.rs`, CLAUDE.md trap 22).
+> - **Rail.** Another saved server is one tile; the guilds it showed before open from that tile's right-click menu ("Open …"), beside Check whether it is up and Remove from rail, which the old strip above them held. Its dot is grey, red when the last check failed; the tooltip says the rest.
+> - **Channels panel.** Dividers already draw their name on the left unless a guild picked "—— Line ——" for one; that per-divider choice stays. Camera, share and the soundboard keep their row while in a call; mute and deafen moved onto your card.
+> - **Chat header.** The search field opens the filter panel as it is focused and searches on Enter. The members toggle sets a saved `hide_members_panel`; the chat takes the hidden panel's room when they share an edge (`workspace_layout::absorb`), and every panel shows again while rearranging.
+> - **2b.** Nothing measures the gateway's latency, so the status line reads "Connected · route" (the voice ping stays in the voice banner). The host strip (`HostBanner`, stacked), the transport and voice-route badges and the debug encryption badge sit in the menu as they were. Remove from rail also disconnects, since the server in use cannot leave the rail while it is open. The phone keeps its old header.
+> - **2c.** Delete guild and Leave guild keep their own group under Transfer ownership; Make server default (operator) sits with Mute. The swatches are each theme's accent; the pipette opens the existing palette dialog.
+> - **2d.** Escape puts back every panel as the drag found it.
+
 - [ ] **2e, Appearance panel.** Replace the `AppearancePanel` popover with a panel that docks where Members was, so the chat stays visible and changes preview live. It has no Done button; × closes it. Sections, in order:
   - **Theme:** two groups, "Discordia" (Ember, Midnight, Violet, Forest, Day) and "Editor classics" (GitHub Dark, One Dark Pro, Dracula, Ayu Mirage, Monokai Pro). Each tile is a small picture of the app in that theme, drawn from its real colours in `themes.rs`.
   - **Accent:** Theme default, swatches and a custom colour. Then "Use my accent in every guild" (the existing "Keep my accent everywhere" setting) with its one-line note.

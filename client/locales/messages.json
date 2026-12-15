@@ -2770,5 +2770,18 @@
   "Theme, accent, background and layout": ["Tema, acento, fondo y disposición", "Tema, destaque, fundo e layout", "主题、强调色、背景和布局", "テーマ、アクセント、背景、レイアウト"],
   "Your servers will show up here": ["Tus servidores aparecerán aquí", "Seus servidores aparecerão aqui", "你的服务器会显示在这里", "あなたのサーバーはここに表示されます"],
   "Your account: {0}": ["Tu cuenta: {0}", "Sua conta: {0}", "你的账户：{0}", "あなたのアカウント: {0}"],
-  "Your account": ["Tu cuenta", "Sua conta", "你的账户", "あなたのアカウント"]
+  "Your account": ["Tu cuenta", "Sua conta", "你的账户", "あなたのアカウント"],
+  "Hide members": ["Ocultar miembros", "Ocultar membros", "隐藏成员", "メンバーを隠す"],
+  "Show members": ["Mostrar miembros", "Mostrar membros", "显示成员", "メンバーを表示"],
+  "Servers and guilds": ["Servidores y comunidades", "Servidores e comunidades", "服务器和社区", "サーバーとコミュニティ"],
+  "Open {0}": ["Abrir {0}", "Abrir {0}", "打开 {0}", "{0} を開く"],
+  "{0}, {1}: server menu": ["{0}, {1}: menú del servidor", "{0}, {1}: menu do servidor", "{0}，{1}：服务器菜单", "{0}（{1}）: サーバーメニュー"],
+  "Hosted here": ["Alojado aquí", "Hospedado aqui", "在本机托管", "ここでホスト中"],
+  "via {0}": ["vía {0}", "via {0}", "经由 {0}", "{0} 経由"],
+  "Server settings": ["Ajustes del servidor", "Configurações do servidor", "服务器设置", "サーバー設定"],
+  "{0} menu": ["Menú de {0}", "Menu de {0}", "{0} 菜单", "{0} のメニュー"],
+  "Custom colour…": ["Color personalizado…", "Cor personalizada…", "自定义颜色…", "カスタムカラー…"],
+  "Unmute guild": ["Reactivar avisos de la comunidad", "Reativar avisos da comunidade", "取消静音社区", "コミュニティのミュートを解除"],
+  "Mute guild": ["Silenciar comunidad", "Silenciar comunidade", "静音社区", "コミュニティをミュート"],
+  "Up — click to switch": ["Activo: haz clic para cambiar", "No ar: clique para trocar", "在线 — 点击切换", "稼働中 — クリックで切り替え"]
 }

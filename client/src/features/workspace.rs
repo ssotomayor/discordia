@@ -415,6 +415,8 @@ pub fn WorkspaceView(
     let rail = super::server_rail::use_server_rail(&params, state);
     provide_context(rail);
     super::add_server::use_add_server();
+    super::workspace_menus::use_workspace_menus();
+    let appearance_open = use_signal(|| false);
     super::push::use_mention_push(state, gateway_tx.clone(), params.identity.clone());
     super::push::use_attention(state, gateway_tx.clone());
     super::app_notices::use_app_notices(state);
@@ -588,6 +590,21 @@ pub fn WorkspaceView(
     } else {
         ""
     };
+    // While rearranging every panel shows, so a hidden one can still be moved.
+    let (hide_channels, hide_members) = {
+        let s = settings.read();
+        (s.hide_channels_panel && !edit_mode(), s.hide_members_panel && !edit_mode())
+    };
+    let chat_override = {
+        let stored = layout.get_free("chat");
+        let mut rect = stored;
+        for (hidden, id) in [(hide_members, "members"), (hide_channels, "channels")] {
+            if let (true, Some(chat), Some(other)) = (hidden, rect, layout.get_free(id)) {
+                rect = super::workspace_layout::absorb(chat, other).or(rect);
+            }
+        }
+        rect.filter(|r| Some(*r) != stored)
+    };
     let mobile_class = if is_mobile() {
         "dxf-workspace-mobile"
     } else {
@@ -595,7 +612,7 @@ pub fn WorkspaceView(
     };
 
     rsx! {
-        div { class: "h-full w-full min-w-0 flex flex-col bg-[var(--bg)] p-2 gap-2 {mac_top_pad} {mobile_class}",
+        div { class: "h-full w-full min-w-0 flex flex-col dxf-window p-2 gap-2 {mac_top_pad} {mobile_class}",
             style: "{guild_accent_style}; padding-top: max(var(--safe-top), 0.5rem); padding-left: max(var(--safe-left), 0.5rem); padding-right: max(var(--safe-right), 0.5rem);",
             onpointerdown: move |_| {
                 if state.peek().soundboard_open { state.write().soundboard_open = false; }
@@ -682,7 +699,17 @@ pub fn WorkspaceView(
             crate::features::channel_access::LockedChannelNotice {}
             GuildDialogHost {}
             crate::features::guilds::RulesPromptDialog {}
+            super::workspace_menus::MenuHost { on_disconnect: move |_| leave(LeaveRequest::Asked) }
 
+            if !is_mobile() {
+                super::shell::TitleBar {
+                    LayoutButton { layout, settings, edit_mode }
+                    super::shell::AppearanceToggle { open: appearance_open }
+                }
+                if appearance_open() {
+                    crate::features::appearance::AppearancePanel { open: appearance_open, at: Some((100_000.0, 30.0)) }
+                }
+            } else {
             div { class: "dxf-workspace-header dxf-drag-region flex items-center gap-2 {mac_titlebar_clear}",
                 onmousedown: move |_| crate::app::start_window_drag(),
                 if !cfg!(target_os = "windows") {
@@ -715,9 +742,6 @@ pub fn WorkspaceView(
                 // beside your name: they are about the app, not about you.
                 div { class: "dxf-workspace-tools dxf-no-drag ml-auto shrink-0 flex items-center gap-1.5",
                     onmousedown: move |e| e.stop_propagation(),
-                    if !is_mobile() {
-                        LayoutButton { layout, settings, edit_mode }
-                    }
                     crate::features::appearance::AppearanceButton {}
                     button {
                         class: "dxf-workspace-agents w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors",
@@ -737,6 +761,8 @@ pub fn WorkspaceView(
                         span { class: "block w-4 h-4", dangerous_inner_html: crate::features::icons::GEAR }
                     }
                 }
+            }
+
             }
 
             if is_mobile() {
@@ -783,15 +809,18 @@ pub fn WorkspaceView(
                                 }
                             }
                             GridItem { id: "channels", x: 1, y: 0, w: 2, h: GRID_ROWS, min_w: 2, min_h: 10,
+                                class: if hide_channels { "dxf-panel-hidden" } else { "" },
                                 ChannelsColumn {}
                             }
                             crate::features::screenshare::ScreenWatchWindow {}
                             GridItem { id: "chat", x: 3, y: 0, w: 7, h: GRID_ROWS, min_w: 3, min_h: 4,
+                                rect_override: chat_override,
                                 div { class: "panel-hover w-full h-full flex flex-col bg-[var(--bg)] border border-[var(--border)] rounded-xl overflow-hidden",
                                     ChatView {}
                                 }
                             }
                             GridItem { id: "members", x: 10, y: 0, w: 2, h: GRID_ROWS, min_w: 2, min_h: 10,
+                                class: if hide_members { "dxf-panel-hidden" } else { "" },
                                 div {
                                     class: "relative flex w-full h-full min-h-0 min-w-0",
                                     style: if preview_on_right { "flex-direction: row;" } else { "flex-direction: column;" },
@@ -1075,8 +1104,9 @@ fn StopHostingDialog(on_answer: EventHandler<bool>) -> Element {
     }
 }
 
+/// `stacked` is the server menu's column; the strip is the phone's header.
 #[component]
-fn HostBanner() -> Element {
+pub(super) fn HostBanner(#[props(default)] stacked: bool) -> Element {
     let mut state = use_app_state();
     let snapshot = state.read();
     let Some(info) = snapshot.host_info.clone() else {
@@ -1117,7 +1147,7 @@ fn HostBanner() -> Element {
     };
 
     rsx! {
-        div { class: "dxf-host-banner dxf-no-drag shrink-0 h-8 pl-2.5 pr-1 bg-[var(--panel2)] border border-[var(--border)] rounded-lg flex items-center gap-2 text-xs",
+        div { class: if stacked { "dxf-host-banner flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1.5 text-xs" } else { "dxf-host-banner dxf-no-drag shrink-0 h-8 pl-2.5 pr-1 bg-[var(--panel2)] border border-[var(--border)] rounded-lg flex items-center gap-2 text-xs" },
             onmousedown: move |e| e.stop_propagation(),
             span {
                 class: "w-2 h-2 rounded-full shrink-0",
@@ -1171,7 +1201,9 @@ fn HostBanner() -> Element {
                     {crate::i18n::text("unlisted", &[])}
                 }
             }
-            span { class: "flex-1" }
+            if !stacked {
+                span { class: "flex-1" }
+            }
             Reachability { reachability }
             span { class: "{voice_color}", title: crate::i18n::message(&voice_title), {format!("● {}", crate::i18n::label(voice_label))} }
         }
@@ -1228,6 +1260,20 @@ fn Reachability(reachability: crate::host::Reachability) -> Element {
                 {crate::i18n::text("● local only", &[])}
             }
         },
+    }
+}
+
+/// What the connection is, each part a way into its details.
+#[component]
+pub(super) fn ConnectionBadges() -> Element {
+    let status = use_app_state().read().status;
+    rsx! {
+        TransportBadge {}
+        VoiceRouteBadge {}
+        if status == ConnectionStatus::Reconnecting {
+            span { class: "px-2 text-[10px] text-[var(--warn)]", {crate::i18n::text("Reconnecting…", &[])} }
+        }
+        EncryptionBadge {}
     }
 }
 

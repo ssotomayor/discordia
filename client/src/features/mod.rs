@@ -171,3 +171,5 @@ mod voice_video_protection;
 pub mod workspace;
 #[cfg(feature = "ui")]
 pub(crate) mod workspace_layout;
+#[cfg(feature = "ui")]
+pub mod workspace_menus;
