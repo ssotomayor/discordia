@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const script = fs.readFileSync('client/assets/steady-height.js', 'utf8');
 const page = (extra = '') => `<style>
+*,::before,::after{box-sizing:border-box}
 body{margin:0}
 #d{display:flex;flex-direction:column;width:300px;max-height:420px;overflow:hidden;border:1px solid}
 #b{flex:1 1 auto;min-height:0;overflow-y:auto}
