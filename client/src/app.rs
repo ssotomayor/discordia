@@ -1125,12 +1125,19 @@ pub fn App() -> Element {
             div { class: "app-shell", style: "{shell}; flex:1; min-height:0; height:auto;",
             match (identity.read().clone(), session.read().clone()) {
                 (None, _) => rsx! {
-                    IdentitySetupView {
-                        notice: load_failure(),
-                        on_done: move |new_id: Identity| {
-                            load_failure.set(None);
-                            identity.set(Some(new_id));
-                        },
+                    div { class: "flex flex-col h-full",
+                        if cfg!(target_os = "windows") {
+                            crate::features::shell::TitleBar {}
+                        }
+                        div { class: "flex-1 min-h-0",
+                            IdentitySetupView {
+                                notice: load_failure(),
+                                on_done: move |new_id: Identity| {
+                                    load_failure.set(None);
+                                    identity.set(Some(new_id));
+                                },
+                            }
+                        }
                     }
                 },
                 (Some(id), active_session) => rsx! {
