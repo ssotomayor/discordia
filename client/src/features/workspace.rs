@@ -661,7 +661,7 @@ pub fn WorkspaceView(
             super::workspace_menus::MenuHost { on_disconnect: move |_| leave(LeaveRequest::Asked) }
 
             if !is_mobile() {
-                super::shell::TitleBar {
+                super::shell::TitleBar { workspace: true,
                     super::shell::AppearanceToggle { open: appearance_open }
                     super::shell::AccountButton {
                         identity: identity.clone(),
@@ -678,6 +678,7 @@ pub fn WorkspaceView(
                     }
                 }
             } else {
+            if cfg!(target_os = "windows") { super::shell::TitleBar {} }
             div { class: "dxf-workspace-header dxf-drag-region flex items-center gap-2 {mac_titlebar_clear}",
                 onmousedown: move |_| crate::app::start_window_drag(),
                 if !cfg!(target_os = "windows") {

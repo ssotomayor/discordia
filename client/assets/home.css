@@ -191,7 +191,24 @@
 
 /* The window: panels float as cards on a darker ground. */
 .dxf-window { background-color: var(--window); }
-.dxf-titlebar { min-height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 4px; }
+.dxf-titlebar { position: relative; min-height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 4px; }
+.dxf-titlebar:has(.dxf-caption) { padding: 0 0 0 12px; min-height: 42px; background: var(--window); }
+.dxf-window > .dxf-titlebar:has(.dxf-caption) { margin: -8px -8px 0; }
+.dxf-brand-name, .dxf-title-context { font-size: calc(13px * var(--ui-scale, 1)); font-weight: 600; color: var(--text-muted); }
+.dxf-title-context {
+  position: absolute; left: 50%; transform: translateX(-50%); max-width: calc(100% - 800px);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; color: var(--text);
+}
+.dxf-caption { display: flex; align-items: center; }
+.dxf-caption::before { content: ""; height: 18px; border-left: 1px solid var(--border); margin-right: 4px; }
+.dxf-caption button { width: 46px; height: 42px; font: 10px "Segoe Fluent Icons", "Segoe MDL2 Assets"; color: var(--text); }
+.dxf-caption button:hover { background: var(--panel2); }
+.dxf-caption .dxf-caption-close:hover { background: #c42b1c; color: white; }
+@media (max-width: 920px) { .dxf-title-context { display: none; } }
+@media (max-width: 640px) {
+  .dxf-brand-name, .dxf-titlebar .dxf-account-name { display: none; }
+  .dxf-caption button { width: 36px; }
+}
 .dxf-pill-btn {
   display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 11px;
   border: 1px solid var(--border); background-color: var(--panel2); color: var(--text-muted);
@@ -200,6 +217,8 @@
 .dxf-pill-btn:hover { color: var(--text); border-color: var(--border-strong); }
 .dxf-pill-btn[aria-pressed='true'], .dxf-pill-btn[aria-expanded='true'] { color: var(--accent); border-color: var(--accent); background-color: var(--accent-soft); }
 .dxf-account-btn { padding-left: 4px; gap: 7px; }
+.dxf-pill-btn.dxf-palette { width: 32px; padding: 0; justify-content: center; }
+.dxf-titlebar .dxf-account-name { max-width: min(16ch, 140px); }
 .dxf-account-name { min-width: 0; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
 .dxf-card-panel { background-color: var(--panel); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
 

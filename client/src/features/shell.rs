@@ -126,7 +126,11 @@ pub fn MenuItem(
 
 /// The window's own bar: the native controls sit over its left end on macOS.
 #[component]
-pub fn TitleBar(children: Element) -> Element {
+pub fn TitleBar(#[props(default)] workspace: bool, children: Element) -> Element {
+    #[cfg(target_os = "windows")]
+    let controls = rsx! { WindowControls {} };
+    #[cfg(not(target_os = "windows"))]
+    let controls = rsx! {};
     let clear = if cfg!(target_os = "macos") {
         "padding-left: 76px;"
     } else {
@@ -137,17 +141,98 @@ pub fn TitleBar(children: Element) -> Element {
             class: "dxf-titlebar dxf-drag-region shrink-0",
             style: "{clear}",
             onmousedown: move |_| crate::app::start_window_drag(),
-            // Windows draws its own title bar with the name and icon above ours.
-            if !cfg!(target_os = "windows") {
-                crate::app::DiscordiaLogo { class: "w-5 h-5 shrink-0", compact: false }
+            crate::app::DiscordiaLogo { class: "w-5 h-5 shrink-0", compact: false }
+            if cfg!(target_os = "windows") {
+                span { class: "dxf-brand-name", {crate::MAIN_WINDOW_TITLE} }
             }
+            if workspace { WorkspaceTitle {} }
             div { class: "dxf-grow" }
             div {
                 class: "dxf-no-drag flex items-center gap-2 shrink-0",
                 onmousedown: move |e| e.stop_propagation(),
                 {children}
+                {controls}
             }
         }
+    }
+}
+
+#[component]
+fn WorkspaceTitle() -> Element {
+    let state = crate::state::use_app_state();
+    let title = use_memo(move || {
+        let s = state.read();
+        if s.dm_mode {
+            return Some(crate::i18n::text("Direct messages", &[]));
+        }
+        s.guilds
+            .iter()
+            .find(|g| Some(g.id) == s.selected_guild)
+            .map(|g| g.name.clone())
+    });
+    rsx! {
+        if let Some(name) = title() {
+            div { class: "dxf-title-context", "{name}" }
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[component]
+fn WindowControls() -> Element {
+    use crate::platform::tao::event::{Event, WindowEvent};
+    let window = crate::platform::use_window();
+    let id = window.window.id();
+    let mut maximized = use_signal(|| window.is_maximized());
+    crate::platform::use_wry_event_handler(move |event, _| {
+        if matches!(event, Event::WindowEvent { window_id, event: WindowEvent::Resized(_), .. } if *window_id == id)
+        {
+            let next = window.is_maximized();
+            if next != *maximized.peek() {
+                maximized.set(next);
+            }
+        }
+    });
+    let size_label = if maximized() {
+        crate::i18n::text("Restore window", &[])
+    } else {
+        crate::i18n::text("Maximize", &[])
+    };
+    rsx! {
+        div { class: "dxf-caption",
+            button {
+                title: crate::i18n::text("Minimize", &[]),
+                aria_label: crate::i18n::text("Minimize", &[]),
+                onclick: move |_| crate::platform::window().set_minimized(true),
+                "\u{e921}"
+            }
+            button {
+                title: "{size_label}", aria_label: "{size_label}",
+                onclick: move |_| crate::platform::window().toggle_maximized(),
+                if maximized() { "\u{e923}" } else { "\u{e922}" }
+            }
+            button {
+                class: "dxf-caption-close",
+                title: crate::i18n::text("Close", &[]),
+                aria_label: crate::i18n::text("Close", &[]),
+                onclick: move |_| request_window_close(),
+                "\u{e8bb}"
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn request_window_close() {
+    use crate::platform::tao::platform::windows::WindowExtWindows;
+    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+    let window = crate::platform::window();
+    let hwnd = HWND(window.window.hwnd() as *mut _);
+    // SAFETY: The live window owns this handle. WM_CLOSE carries no pointers
+    // and follows the same tray and disconnect path as Alt+F4.
+    if let Err(error) = unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) } {
+        tracing::warn!(%error, "could not request window close");
     }
 }
 
@@ -157,12 +242,12 @@ pub fn AppearanceToggle(open: Signal<bool>) -> Element {
         button {
             r#type: "button",
             id: "dxf-appearance-toggle",
-            class: "dxf-pill-btn",
+            class: "dxf-pill-btn dxf-palette",
+            aria_label: crate::i18n::text("Appearance", &[]),
             aria_pressed: open().to_string(),
             title: crate::i18n::text("Theme, accent, background and layout", &[]),
             onclick: move |_| open.toggle(),
             span { class: "dxf-ico dxf-ico-sm", dangerous_inner_html: icons::PALETTE }
-            {crate::i18n::text("Appearance", &[])}
         }
     }
 }

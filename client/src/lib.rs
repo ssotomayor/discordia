@@ -479,6 +479,11 @@ pub fn run() {
             .with_min_inner_size(LogicalSize::new(1024.0, 600.0))
             .with_always_on_top(false)
             .with_window_icon(load_window_icon());
+        #[cfg(target_os = "windows")]
+        let window = {
+            use crate::platform::tao::platform::windows::WindowBuilderExtWindows;
+            window.with_decorations(false).with_undecorated_shadow(true)
+        };
         let window = mac_window(window);
         LaunchBuilder::new()
             .with_cfg(apply_menu(
