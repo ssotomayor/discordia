@@ -31,6 +31,8 @@ mod chat_tools;
 #[cfg(feature = "ui")]
 pub mod connect;
 #[cfg(feature = "ui")]
+mod connections;
+#[cfg(feature = "ui")]
 mod date_picker;
 #[cfg(feature = "ui")]
 pub mod discord_import;

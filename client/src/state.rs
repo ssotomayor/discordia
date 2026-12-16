@@ -879,6 +879,106 @@ impl AppState {
         }
     }
 
+    /// Only the visible session owns the account inbox. Each gateway keeps its
+    /// own guild messages, media, selection and pending server operations.
+    #[cfg(feature = "ui")]
+    pub(crate) fn foreground_server(&mut self, next: &mut Self) {
+        crate::channel_selection::remember_current(self);
+        self.accept_guild_mates();
+        for dm in &self.dms {
+            if let Some(messages) = self.messages.remove(&dm.channel_id) {
+                next.messages.insert(dm.channel_id, messages);
+            }
+        }
+        macro_rules! transfer {
+            ($($field:ident),* $(,)?) => {
+                $(std::mem::swap(&mut self.$field, &mut next.$field);)*
+            };
+        }
+        transfer!(
+            dms,
+            dm_emoji,
+            dm_unread,
+            dm_cleared_at,
+            dm_read_at,
+            dm_clock_offset,
+            nostr_event_ids,
+            dm_deleted_ids,
+            pending_dm_edits,
+            dm_edit_versions,
+            dm_reactions,
+            pending_dm_deletions,
+            dm_delivery,
+            dm_pending,
+            dm_images,
+            dm_call_history,
+            dm_call,
+            contacts,
+            mutes,
+            dm_choices,
+            nostr_relays_up,
+            dm_older,
+            dm_syncing,
+            nostr_names,
+            relay_app_manifests,
+            relay_blocklists,
+            global_xp,
+            dm_notification_open,
+            dm_opened_by_tap,
+            mention_tap,
+            dm_notify_tick,
+        );
+        macro_rules! copy_settings {
+            ($($field:ident),* $(,)?) => {
+                $(next.$field.clone_from(&self.$field);)*
+            };
+        }
+        copy_settings!(
+            identity,
+            profile_synced_at,
+            account_pictures,
+            show_mobile_presence,
+            account_dnd,
+            last_text_channels,
+            muted_channels,
+            muted_guilds,
+            saved_emoji,
+            at_desk,
+            screen_capture_available,
+            camera_capture_available,
+            available_cameras,
+            available_input_devices,
+            available_output_devices,
+            selected_input_device,
+            selected_output_device,
+            mic_sensitivity,
+            mic_volume,
+            mic_processing,
+            auto_gain_control,
+            noise_cancellation,
+            denoise_atten_lim_db,
+            bypass_system_audio_processing,
+            voice_bitrate_kbps,
+            media_diagnostics,
+            user_volumes,
+            user_muted,
+            stream_volumes,
+            stream_muted,
+            soundboard_volume,
+        );
+        next.adopt_read_marks(&self.read_marks());
+        next.read_marks_revision = self.read_marks_revision.wrapping_add(1);
+        next.app_foreground = self.app_foreground;
+        self.app_foreground = false;
+        self.dm_pane_open = false;
+        if next.app_foreground
+            && !next.dm_mode
+            && let Some(channel) = next.selected_channel
+        {
+            next.mark_channel_read(channel);
+        }
+    }
+
     pub fn prepare_server_switch(&mut self, guild: Option<Id>, invite: Option<PendingVoiceInvite>) {
         self.clear_server_session();
         self.open_guild_on_ready = guild;

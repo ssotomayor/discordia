@@ -1068,6 +1068,8 @@
   "Drag a panel by its top edge, resize from the corner.": ["Arrastra los paneles desde el borde superior y cambia su tamaño desde la esquina.", "Arraste os painéis pela borda superior e redimensione pelo canto.", "拖动面板的顶部边缘，从角处调整大小。", "パネルの上端をドラッグし、隅からサイズを変更します。"],
   "Drag the image to reposition it.": ["Arrastra la imagen para moverla.", "Arraste a imagem para reposicioná-la.", "拖动图像以重新定位它。", "画像をドラッグして位置を変更します。"],
   "Drag to reorder guilds": ["Arrastra para reordenar comunidades", "Arraste para reordenar comunidades", "拖动以重新排序社区", "ドラッグしてコミュニティを並べ替えます"],
+  "Collapse communities on {0}": ["Plegar comunidades de {0}", "Recolher comunidades de {0}", "收起 {0} 的社区列表", "{0} のコミュニティ一覧を折りたたむ"],
+  "Expand communities on {0}": ["Desplegar comunidades de {0}", "Expandir comunidades de {0}", "展开 {0} 的社区列表", "{0} のコミュニティ一覧を展開する"],
   "Drag to reorder. The top role is listed first when members are ordered by role.": ["Arrastra para reordenar. El rol superior aparece primero al ordenar miembros por rol.", "Arraste para reordenar. O cargo superior aparece primeiro ao ordenar membros por cargo.", "拖动以重新排序。当成员按角色排序时，最上面的角色会首先列出。", "ドラッグして並べ替えます。メンバーが役割ごとに順序付けされている場合、最上位の役割が最初にリストされます。"],
   "Drag to spin. Click a pin to pick that server.": ["Arrastra para girar. Haz clic en un marcador para elegir ese servidor.", "Arraste para girar. Clique em um marcador para escolher o servidor.", "拖动旋转。单击图钉来选择该服务器。", "ドラッグして回転させます。ピンをクリックしてそのサーバーを選択します。"],
   "Drop an image to attach it": ["Suelta una imagen para adjuntarla", "Solte uma imagem para anexá-la", "拖放图像以附加它", "画像をドロップして添付します"],
