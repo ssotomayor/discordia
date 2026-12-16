@@ -99,6 +99,9 @@ pub fn channel(c: &mut Channel) {
     if !c.kind.is_divider() {
         c.divider = Default::default();
     }
+    if c.kind != crate::protocol::ChannelKind::Voice {
+        c.user_limit = 0;
+    }
     c.markdown &= c.kind == crate::protocol::ChannelKind::Text;
 }
 
@@ -341,6 +344,7 @@ mod tests {
                 kind,
                 topic: None,
                 read_only: false,
+                user_limit: 0,
                 slowmode_secs: 0,
                 markdown: false,
                 position: 0,
@@ -384,6 +388,7 @@ mod tests {
             kind: crate::protocol::ChannelKind::Divider,
             topic: None,
             read_only: false,
+            user_limit: 0,
             slowmode_secs: 0,
             markdown: false,
             position: 0,

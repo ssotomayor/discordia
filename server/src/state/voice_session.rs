@@ -66,7 +66,7 @@ impl AppState {
         guild_id: Id,
         channel_id: Id,
         preferences: Option<VoicePreferences>,
-    ) -> VoiceJoin {
+    ) -> Result<VoiceJoin, String> {
         let mut sessions = self.voice_sessions();
         self.put_in_call(
             &mut sessions,
@@ -135,7 +135,7 @@ impl AppState {
             guild_id,
             channel_id,
             None,
-        );
+        )?;
         Ok((previous, joined))
     }
 
@@ -209,7 +209,27 @@ impl AppState {
         guild_id: Id,
         channel_id: Id,
         preferences: Option<VoicePreferences>,
-    ) -> VoiceJoin {
+    ) -> Result<VoiceJoin, String> {
+        // Check and reserve under the same session lock, before giving up the old room.
+        let limit = self
+            .channels
+            .get(&channel_id)
+            .ok_or("unknown channel")?
+            .user_limit;
+        if limit > 0
+            && sessions
+                .by_key
+                .get(user_pubkey)
+                .is_none_or(|s| s.channel_id != channel_id)
+            && sessions
+                .by_key
+                .values()
+                .filter(|s| s.channel_id == channel_id)
+                .count()
+                >= usize::from(limit)
+        {
+            return Err("This voice channel is full.".into());
+        }
         let previous = self.voice_states.get(user_pubkey).map(|v| v.clone());
         let deafened = preferences
             .map(|p| p.deafened)
@@ -240,11 +260,11 @@ impl AppState {
         sessions.by_key.insert(user_pubkey.to_string(), session);
         self.voice_states
             .insert(user_pubkey.to_string(), state.clone());
-        VoiceJoin {
+        Ok(VoiceJoin {
             previous,
             state,
             call: session.call(user_pubkey),
-        }
+        })
     }
 
     fn take_out_of_call(

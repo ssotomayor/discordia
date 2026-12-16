@@ -333,6 +333,7 @@ impl Store {
             "ALTER TABLE guilds ADD COLUMN leveling TEXT",
             "ALTER TABLE channels ADD COLUMN access TEXT",
             "ALTER TABLE channels ADD COLUMN divider TEXT",
+            "ALTER TABLE channels ADD COLUMN user_limit INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE channels ADD COLUMN markdown INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE bot_installs ADD COLUMN app TEXT",
             "ALTER TABLE bot_installs ADD COLUMN pending TEXT",
@@ -440,7 +441,7 @@ impl Store {
         }
         for r in sqlx::query(
             "SELECT id, guild_id, name, kind, topic, read_only, slowmode_secs, position, access,
-                    divider, markdown
+                    divider, markdown, user_limit
              FROM channels",
         )
         .fetch_all(&self.pool)
@@ -456,6 +457,7 @@ impl Store {
                 read_only: r.get::<i64, _>(5) != 0,
                 slowmode_secs: r.get::<i64, _>(6).max(0) as u32,
                 markdown: r.get::<i64, _>(10) != 0,
+                user_limit: r.get::<u16, _>(11),
                 position: r.get::<i64, _>(7).max(0) as u32,
                 access: r
                     .get::<Option<String>, _>(8)
@@ -718,12 +720,12 @@ impl Store {
     ) -> Result<()> {
         sqlx::query(
             "INSERT INTO channels (id, guild_id, name, kind, topic, read_only,
-                                   slowmode_secs, position, access, divider, markdown)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                   slowmode_secs, position, access, divider, markdown, user_limit)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(id) DO UPDATE SET name=excluded.name, topic=excluded.topic,
                read_only=excluded.read_only, slowmode_secs=excluded.slowmode_secs,
                position=excluded.position, access=excluded.access,
-               divider=excluded.divider, markdown=excluded.markdown",
+               divider=excluded.divider, markdown=excluded.markdown, user_limit=excluded.user_limit",
         )
         .bind(c.id.to_string())
         .bind(c.guild_id.to_string())
@@ -740,6 +742,7 @@ impl Store {
         )
         .bind(divider_str(c.divider))
         .bind(c.markdown as i64)
+        .bind(c.user_limit)
         .execute(executor)
         .await?;
         Ok(())

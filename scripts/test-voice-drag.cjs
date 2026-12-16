@@ -49,6 +49,20 @@ async function clean(page) {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.BROWSER_PATH || undefined });
   try {
     const page = await browser.newPage({ viewport: { width: 700, height: 600 } });
+    await page.setContent('<div data-voice-channel="duo"><button>Duo <span class="dxf-voice-count" data-full="false">0/2</span></button></div>');
+    await page.addStyleTag({ path: 'client/assets/home.css' });
+    const counter = page.locator('.dxf-voice-count');
+    const opacity = () => counter.evaluate(el => getComputedStyle(el).opacity);
+    assert.equal(await opacity(), '0');
+    await page.locator('button').hover();
+    assert.equal(await opacity(), '1');
+    await page.mouse.move(650, 500);
+    await page.keyboard.press('Tab');
+    assert.equal(await opacity(), '1');
+    await page.locator('button').blur();
+    assert.equal(await opacity(), '0');
+    await counter.evaluate(el => { el.dataset.full = 'true'; el.textContent = '2/2'; });
+    assert.equal(await opacity(), '1');
     for (const source of ['#member span', '#member img']) {
       await fixture(page);
       await begin(page, source);

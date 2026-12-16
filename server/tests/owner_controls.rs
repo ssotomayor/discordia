@@ -1140,6 +1140,7 @@ async fn channel_crud_gated_and_broadcast() {
 
     member
         .send(&ClientMessage::CreateChannel {
+            user_limit: 0,
             divider: Default::default(),
             guild_id,
             name: "nope".into(),
@@ -1153,6 +1154,7 @@ async fn channel_crud_gated_and_broadcast() {
 
     owner
         .send(&ClientMessage::CreateChannel {
+            user_limit: 0,
             divider: Default::default(),
             guild_id,
             name: "announcements".into(),
@@ -1177,6 +1179,7 @@ async fn channel_crud_gated_and_broadcast() {
             topic: None,
             read_only: Some(true),
             position: None,
+            user_limit: None,
             slowmode_secs: Some(0),
             markdown: None,
         })
@@ -1225,6 +1228,7 @@ async fn dividers_keep_their_style_and_take_no_messages() {
     let mut create = async |name: &str, kind: ChannelKind| {
         owner
             .send(&ClientMessage::CreateChannel {
+                user_limit: 0,
                 guild_id,
                 name: name.into(),
                 kind,
@@ -1262,6 +1266,7 @@ async fn dividers_keep_their_style_and_take_no_messages() {
                 topic: None,
                 read_only: Some(false),
                 position: None,
+                user_limit: None,
                 slowmode_secs: Some(0),
                 markdown: None,
             })
@@ -1317,6 +1322,7 @@ async fn read_only_channel_gates_posting() {
             topic: None,
             read_only: Some(true),
             position: None,
+            user_limit: None,
             slowmode_secs: Some(0),
             markdown: None,
         })
@@ -2176,6 +2182,7 @@ async fn slowmode_throttles_posting() {
             topic: None,
             read_only: Some(false),
             position: None,
+            user_limit: None,
             slowmode_secs: Some(30),
             markdown: None,
         })
@@ -2410,6 +2417,7 @@ async fn a_rate_limited_channel_update_is_refused_out_loud() {
                 topic: None,
                 read_only: Some(false),
                 position: None,
+                user_limit: None,
                 slowmode_secs: Some(0),
                 markdown: None,
             })
@@ -2578,6 +2586,7 @@ async fn two_edits_in_flight_keep_each_other() {
             topic: None,
             read_only: None,
             position: None,
+            user_limit: None,
             slowmode_secs: None,
             markdown: None,
         },
@@ -2588,6 +2597,7 @@ async fn two_edits_in_flight_keep_each_other() {
             topic: Some("chat here".into()),
             read_only: None,
             position: None,
+            user_limit: None,
             slowmode_secs: None,
             markdown: None,
         },
@@ -2598,6 +2608,7 @@ async fn two_edits_in_flight_keep_each_other() {
             topic: None,
             read_only: Some(true),
             position: None,
+            user_limit: None,
             slowmode_secs: None,
             markdown: None,
         },
@@ -2632,6 +2643,7 @@ async fn two_edits_in_flight_keep_each_other() {
             topic: Some(String::new()),
             read_only: None,
             position: None,
+            user_limit: None,
             slowmode_secs: None,
             markdown: None,
         })
@@ -2660,6 +2672,7 @@ async fn a_reorder_does_not_overwrite_a_concurrent_edit() {
 
     owner
         .send(&ClientMessage::CreateChannel {
+            user_limit: 0,
             divider: Default::default(),
             guild_id,
             name: "second".into(),
@@ -2682,6 +2695,7 @@ async fn a_reorder_does_not_overwrite_a_concurrent_edit() {
             topic: Some("the topic somebody just wrote".into()),
             read_only: Some(false),
             position: None,
+            user_limit: None,
             slowmode_secs: Some(0),
             markdown: None,
         })
@@ -2734,6 +2748,7 @@ async fn reordering_a_whole_guild_costs_one_rate_limit_hit() {
     for i in 0..12 {
         owner
             .send(&ClientMessage::CreateChannel {
+                user_limit: 0,
                 divider: Default::default(),
                 guild_id,
                 name: format!("c{i}"),
@@ -3212,6 +3227,7 @@ async fn a_guild_sets_what_earns_experience_and_where() {
 
     owner
         .send(&ClientMessage::CreateChannel {
+            user_limit: 0,
             divider: Default::default(),
             guild_id,
             name: "unpaid".into(),

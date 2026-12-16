@@ -175,6 +175,7 @@ async fn nobody_else_edits_it_and_a_refusal_puts_the_text_back() {
             topic: None,
             read_only: Some(true),
             position: None,
+            user_limit: None,
             slowmode_secs: Some(0),
             markdown: None,
         })

@@ -49,7 +49,15 @@ async fn world() -> World {
         let by = owner.pubkey.clone();
         async move {
             state
-                .create_channel(gid, name, ChannelKind::Text, None, Default::default(), &by)
+                .create_channel(
+                    gid,
+                    name,
+                    ChannelKind::Text,
+                    None,
+                    Default::default(),
+                    0,
+                    &by,
+                )
                 .await
                 .unwrap()
                 .id
@@ -167,6 +175,7 @@ async fn a_channel_from_another_guild_is_not_kept() {
             ChannelKind::Text,
             None,
             Default::default(),
+            0,
             &w.owner.pubkey,
         )
         .await

@@ -331,6 +331,9 @@ pub struct Channel {
     pub read_only: bool,
     #[serde(default)]
     pub slowmode_secs: u32,
+    /// Maximum voice occupants. Zero means unlimited.
+    #[serde(default)]
+    pub user_limit: u16,
     #[serde(default)]
     pub position: u32,
     /// `None` is everyone. Only `ChannelKind::can_be_hidden` kinds carry one.
@@ -3508,6 +3511,8 @@ pub enum ClientMessage {
         guild_id: Id,
     },
     CreateChannel {
+        #[serde(default)]
+        user_limit: u16,
         guild_id: Id,
         name: String,
         kind: ChannelKind,
@@ -3533,6 +3538,8 @@ pub enum ClientMessage {
         position: Option<u32>,
         #[serde(default)]
         slowmode_secs: Option<u32>,
+        #[serde(default)]
+        user_limit: Option<u16>,
         #[serde(default)]
         markdown: Option<bool>,
     },

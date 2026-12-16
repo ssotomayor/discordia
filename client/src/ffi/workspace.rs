@@ -204,6 +204,7 @@ impl Core {
             &name,
             project::protocol_kind(kind),
             project::protocol_divider(divider),
+            0,
         );
         match create {
             Some(create) => self.send(create).await,
@@ -223,7 +224,13 @@ impl Core {
         let channel = id(&channel_id)?;
         self.channel_update(channel, move |ch| {
             let style = divider.map_or(ch.divider, project::protocol_divider);
-            crate::channel_admin::edit(ch, &name, topic.as_deref().unwrap_or_default(), style)
+            crate::channel_admin::edit(
+                ch,
+                &name,
+                topic.as_deref().unwrap_or_default(),
+                style,
+                ch.user_limit,
+            )
         })
         .await
     }

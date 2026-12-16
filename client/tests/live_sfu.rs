@@ -409,6 +409,7 @@ async fn join_call(gateway: std::net::SocketAddr) -> (discordia_bot::Bot, String
         }
     };
     bot.send(&ClientMessage::CreateChannel {
+        user_limit: 0,
         divider: Default::default(),
         guild_id,
         name: "Room".into(),

@@ -415,3 +415,12 @@
 .dxf-reaction:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
 .dxf-reaction-count { font-size: calc(12px * var(--ui-scale, 1)); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-muted); }
 @media (prefers-reduced-motion: reduce) { .dxf-reaction { transition: none; } }
+
+.dxf-voice-count {
+  flex: none; padding: 1px 6px; border-radius: 6px; font-size: 11px; font-variant-numeric: tabular-nums;
+  color: var(--text-muted); background: var(--panel2);
+}
+@media (hover: hover) {
+  [data-voice-channel]:not(:hover):not(:focus-within) .dxf-voice-count[data-full="false"] { opacity: 0; }
+}
+.dxf-voice-count[data-full="true"] { color: var(--accent); background: var(--accent-soft); }

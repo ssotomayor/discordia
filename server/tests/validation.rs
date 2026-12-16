@@ -260,6 +260,7 @@ async fn names_and_free_text_come_back_clean_over_the_wire() {
 
     owner
         .send(&ClientMessage::CreateChannel {
+            user_limit: 0,
             divider: Default::default(),
             guild_id,
             name: "gen\u{0}eral".into(),

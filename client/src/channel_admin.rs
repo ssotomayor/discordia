@@ -62,9 +62,15 @@ pub(crate) fn create(
     name: &str,
     kind: ChannelKind,
     divider: DividerStyle,
+    user_limit: u16,
 ) -> Option<ClientMessage> {
     let name = name.trim().to_string();
     (!name.is_empty()).then_some(ClientMessage::CreateChannel {
+        user_limit: if kind == ChannelKind::Voice {
+            user_limit
+        } else {
+            0
+        },
         divider,
         guild_id,
         name,
@@ -80,6 +86,7 @@ pub(crate) fn edit(
     name: &str,
     topic: &str,
     style: DividerStyle,
+    limit: u16,
 ) -> Option<ClientMessage> {
     let name = name.trim();
     if name.is_empty() {
@@ -90,7 +97,8 @@ pub(crate) fn edit(
     let topic = (!ch.kind.is_divider() && topic != ch.topic.as_deref().unwrap_or_default())
         .then(|| topic.to_string());
     let divider = (ch.kind.is_divider() && style != ch.divider).then_some(style);
-    if name.is_none() && topic.is_none() && divider.is_none() {
+    let user_limit = (ch.kind == ChannelKind::Voice && limit != ch.user_limit).then_some(limit);
+    if name.is_none() && topic.is_none() && divider.is_none() && user_limit.is_none() {
         return None;
     }
     Some(ClientMessage::UpdateChannel {
@@ -100,6 +108,7 @@ pub(crate) fn edit(
         topic,
         read_only: None,
         position: None,
+        user_limit,
         slowmode_secs: None,
         markdown: None,
     })
@@ -113,6 +122,7 @@ pub(crate) fn read_only(ch: &Channel, on: bool) -> ClientMessage {
         topic: None,
         read_only: Some(on),
         position: None,
+        user_limit: None,
         slowmode_secs: None,
         markdown: None,
     }
@@ -126,6 +136,7 @@ pub(crate) fn markdown(ch: &Channel, on: bool) -> ClientMessage {
         topic: None,
         read_only: None,
         position: None,
+        user_limit: None,
         slowmode_secs: None,
         markdown: Some(on),
     }
@@ -143,6 +154,7 @@ mod tests {
             kind: ChannelKind::Text,
             topic: topic.map(Into::into),
             read_only: true,
+            user_limit: 0,
             slowmode_secs: 30,
             position: 4,
             access: None,
@@ -175,28 +187,61 @@ mod tests {
     }
 
     #[test]
+    fn voice_limit_is_independent_of_other_edits() {
+        let mut ch = text("Duo", None);
+        ch.kind = ChannelKind::Voice;
+        assert!(matches!(
+            create(ch.guild_id, "Duo", ch.kind, ch.divider, 2),
+            Some(ClientMessage::CreateChannel { user_limit: 2, .. })
+        ));
+        assert!(matches!(
+            edit(&ch, "Duo", "", ch.divider, 2),
+            Some(ClientMessage::UpdateChannel {
+                user_limit: Some(2),
+                name: None,
+                ..
+            })
+        ));
+        ch.user_limit = 2;
+        assert!(matches!(
+            edit(&ch, "Team", "", ch.divider, 2),
+            Some(ClientMessage::UpdateChannel {
+                user_limit: None,
+                ..
+            })
+        ));
+        assert!(matches!(
+            edit(&ch, "Duo", "", ch.divider, 0),
+            Some(ClientMessage::UpdateChannel {
+                user_limit: Some(0),
+                ..
+            })
+        ));
+    }
+
+    #[test]
     fn an_edit_sends_only_what_the_form_changed() {
         let ch = text("general", Some("old"));
         assert_eq!(
-            fields(edit(&ch, " general ", "new", ch.divider)),
+            fields(edit(&ch, " general ", "new", ch.divider, ch.user_limit)),
             Some((None, Some("new".into()), None, None, None)),
             "a topic edit made on a form opened before a rename does not send the old name back"
         );
         assert_eq!(
-            fields(edit(&ch, "lounge", "old", ch.divider)),
+            fields(edit(&ch, "lounge", "old", ch.divider, ch.user_limit)),
             Some((Some("lounge".into()), None, None, None, None))
         );
         assert_eq!(
-            fields(edit(&ch, "general", "", ch.divider)),
+            fields(edit(&ch, "general", "", ch.divider, ch.user_limit)),
             Some((None, Some(String::new()), None, None, None))
         );
         assert_eq!(
-            fields(edit(&ch, "general", "old", ch.divider)),
+            fields(edit(&ch, "general", "old", ch.divider, ch.user_limit)),
             None,
             "nothing changed"
         );
         assert_eq!(
-            fields(edit(&ch, "  ", "new", ch.divider)),
+            fields(edit(&ch, "  ", "new", ch.divider, ch.user_limit)),
             None,
             "a blank name"
         );

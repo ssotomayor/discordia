@@ -349,6 +349,7 @@ async fn media_keys_within(session: &mut Bot, wait: Duration) -> Vec<String> {
 async fn voice_channel(w: &mut World) -> Id {
     w.owner
         .send(&ClientMessage::CreateChannel {
+            user_limit: 0,
             divider: Default::default(),
             guild_id: w.guild_id,
             name: "Call".into(),

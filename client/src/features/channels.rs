@@ -582,14 +582,40 @@ pub fn ChannelsColumn() -> Element {
 }
 
 #[component]
+fn VoiceLimitInput(mut limit: Signal<u16>) -> Element {
+    rsx! {
+        label { class: "flex items-center gap-2 text-xs text-[var(--text-muted)]",
+            span { class: "flex-1", {crate::i18n::text("User limit (0 = unlimited)", &[])} }
+            input {
+                class: "w-20 bg-transparent border border-[var(--border)] focus:border-[var(--accent)] rounded px-2 py-1 text-[var(--text)]",
+                r#type: "number",
+                min: 0,
+                max: "{u16::MAX}",
+                step: 1,
+                required: true,
+                value: "{limit}",
+                oninput: move |e| {
+                    if let Ok(value) = e.value().parse::<u16>() {
+                        limit.set(value);
+                    }
+                },
+            }
+        }
+    }
+}
+
+#[component]
 fn CreateChannelForm(guild_id: Id, on_done: EventHandler<()>) -> Element {
     let gateway = use_gateway();
     let mut name = use_signal(String::new);
     let mut kind = use_signal(|| ChannelKind::Text);
     let style = use_signal(DividerStyle::default);
+    let limit = use_signal(|| 0u16);
 
     let mut submit = move || {
-        if let Some(create) = crate::channel_admin::create(guild_id, &name(), kind(), style()) {
+        if let Some(create) =
+            crate::channel_admin::create(guild_id, &name(), kind(), style(), limit())
+        {
             gateway.send(create);
         }
         name.set(String::new());
@@ -623,7 +649,9 @@ fn CreateChannelForm(guild_id: Id, on_done: EventHandler<()>) -> Element {
                     {crate::i18n::text("Add", &[])}
                 }
             }
-            if dividing {
+            if kind() == ChannelKind::Voice {
+                VoiceLimitInput { limit }
+            } else if dividing {
                 DividerStylePicker { style }
             }
         }
@@ -697,6 +725,7 @@ fn ChannelMenuPopover(
     let mut name = use_signal(|| ch.name.clone());
     let mut topic = use_signal(|| ch.topic.clone().unwrap_or_default());
     let style = use_signal(|| ch.divider);
+    let limit = use_signal(|| ch.user_limit);
 
     rsx! {
         div {
@@ -833,7 +862,7 @@ fn ChannelMenuPopover(
                             form {
                                 class: "px-2 py-1.5 flex flex-col gap-1.5 min-w-52",
                                 onsubmit: move |_| {
-                                    if let Some(edit) = crate::channel_admin::edit(&ch2, &name(), &topic(), style()) {
+                                    if let Some(edit) = crate::channel_admin::edit(&ch2, &name(), &topic(), style(), limit()) {
                                         gw.send(edit);
                                     }
                                     on_close.call(());
@@ -844,6 +873,9 @@ fn ChannelMenuPopover(
                                     maxlength: 64,
                                     autofocus: true,
                                     oninput: move |e| name.set(e.value()),
+                                }
+                                if ch.kind == ChannelKind::Voice {
+                                    VoiceLimitInput { limit }
                                 }
                                 if ch.kind.is_divider() {
                                     DividerStylePicker { style }
@@ -1039,6 +1071,9 @@ fn VoiceChannelRow(
     let mut state = use_app_state();
     let users_by_id = state.read();
     let sharers: Vec<String> = users_by_id.screen_sharers_in(channel.id).to_vec();
+    let limit = channel.user_limit;
+    let count = occupants.len();
+    let full = limit > 0 && count >= usize::from(limit);
 
     rsx! {
         div {
@@ -1048,8 +1083,11 @@ fn VoiceChannelRow(
             button {
                 class: "relative flex-1 min-w-0 min-h-8 py-1 flex items-center gap-2 px-2.5 rounded-lg text-left text-[13.5px] transition-colors {row_cls}",
                 style: "{row_style}",
+                aria_disabled: full.to_string(),
                 onclick: move |_| {
-                    if !connected {
+                    if full && !connected {
+                        state.write().error_toast = Some("This voice channel is full.".into());
+                    } else if !connected {
                         on_join.call(());
                     }
                 },
@@ -1066,6 +1104,14 @@ fn VoiceChannelRow(
                             title: "{topic}",
                             crate::features::chat::EmojiText { text: topic.clone(), guild_id: Some(channel.guild_id), compact: true }
                         }
+                    }
+                }
+                if limit > 0 {
+                    span {
+                        class: "dxf-voice-count",
+                        "data-full": "{full}",
+                        aria_label: crate::i18n::text("{0} of {1} places taken", &[count.to_string(), limit.to_string()]),
+                        "{count}/{limit}"
                     }
                 }
                 if channel.is_hidden() {
@@ -2128,6 +2174,7 @@ mod tests {
             read_only: false,
             position,
             access: None,
+            user_limit: 0,
             slowmode_secs: 0,
             markdown: false,
         }

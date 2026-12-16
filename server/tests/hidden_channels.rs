@@ -61,6 +61,7 @@ async fn setup(owner: &mut Bot) -> (Id, Id, Id) {
     };
     owner
         .send(&ClientMessage::CreateChannel {
+            user_limit: 0,
             divider: Default::default(),
             guild_id,
             name: "Staff room".into(),
@@ -140,6 +141,7 @@ async fn voice_states_so_far(session: &mut Bot) -> Vec<VoiceState> {
 async fn voice_channel(owner: &mut Bot, guild_id: Id, name: &str) -> Id {
     owner
         .send(&ClientMessage::CreateChannel {
+            user_limit: 0,
             divider: Default::default(),
             guild_id,
             name: name.into(),
@@ -357,6 +359,7 @@ async fn a_person_can_be_let_in_by_key_and_it_holds_across_a_fresh_connect() {
 
     owner
         .send(&ClientMessage::CreateChannel {
+            user_limit: 0,
             divider: Default::default(),
             guild_id,
             name: "general-2".into(),
@@ -391,6 +394,7 @@ async fn a_hidden_divider_goes_only_to_those_allowed() {
     let (guild_id, _, staff) = setup(&mut owner).await;
     owner
         .send(&ClientMessage::CreateChannel {
+            user_limit: 0,
             divider: Default::default(),
             guild_id,
             name: "Staff only".into(),

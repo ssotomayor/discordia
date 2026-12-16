@@ -189,6 +189,7 @@ mod tests {
             kind,
             topic: None,
             read_only: false,
+            user_limit: 0,
             slowmode_secs: 0,
             position,
             access: None,

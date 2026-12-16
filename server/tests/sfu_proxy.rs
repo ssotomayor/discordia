@@ -141,6 +141,7 @@ async fn in_call(gateway: SocketAddr) -> (Bot, String, Id) {
         }
     };
     bot.send(&ClientMessage::CreateChannel {
+        user_limit: 0,
         divider: Default::default(),
         guild_id,
         name: "Room".into(),
