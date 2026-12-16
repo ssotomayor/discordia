@@ -2062,7 +2062,13 @@ pub(crate) async fn handle_connection_with_route<S>(
                             continue;
                         }
                         let crate::state::VoiceJoin { previous, state: new_state, call } =
-                            ctx.state.join_voice(conn_id, &u.pubkey, guild_id, channel_id, preferences);
+                            match ctx.state.join_voice(conn_id, &u.pubkey, guild_id, channel_id, preferences) {
+                                Ok(join) => join,
+                                Err(message) => {
+                                    let _ = send(&mut ws_tx, &ServerMessage::Error { message }).await;
+                                    continue;
+                                }
+                            };
                         // The flags they left with: the new room's are its own business.
                         let left = |old: &crate::protocol::VoiceState| crate::protocol::VoiceState {
                             channel_id: None,
@@ -2575,7 +2581,7 @@ pub(crate) async fn handle_connection_with_route<S>(
                             }
                         }
                     }
-                    ClientMessage::CreateChannel { guild_id, name, kind, topic, divider } => {
+                    ClientMessage::CreateChannel { guild_id, name, kind, topic, divider, user_limit } => {
                         let Some(u) = phase.user() else {
                             let _ = send(&mut ws_tx, &ServerMessage::Error {
                                 message: "identify first".into(),
@@ -2586,7 +2592,7 @@ pub(crate) async fn handle_connection_with_route<S>(
                             reject_rate_limited(&mut ws_tx).await;
                             continue;
                         }
-                        match ctx.state.create_channel(guild_id, &name, kind, topic, divider, &u.pubkey).await {
+                        match ctx.state.create_channel(guild_id, &name, kind, topic, divider, user_limit, &u.pubkey).await {
                             Ok(channel) => {
                                 tracing::info!(%guild_id, channel = ?channel.name, by = ?u.username, "channel created");
                                 let targets = ctx.state.guild_member_pubkeys(guild_id);
@@ -2670,7 +2676,7 @@ pub(crate) async fn handle_connection_with_route<S>(
                             }
                         }
                     }
-                    ClientMessage::UpdateChannel { channel_id, name, topic, read_only, position, slowmode_secs, divider, markdown } => {
+                    ClientMessage::UpdateChannel { channel_id, name, topic, read_only, position, slowmode_secs, user_limit, divider, markdown } => {
                         let Some(u) = phase.user() else {
                             let _ = send(&mut ws_tx, &ServerMessage::Error {
                                 message: "identify first".into(),
@@ -2681,7 +2687,7 @@ pub(crate) async fn handle_connection_with_route<S>(
                             reject_rate_limited(&mut ws_tx).await;
                             continue;
                         }
-                        match ctx.state.update_channel(channel_id, name.as_deref(), topic, read_only, position, slowmode_secs, divider, markdown, &u.pubkey).await {
+                        match ctx.state.update_channel(channel_id, name.as_deref(), topic, read_only, position, slowmode_secs, user_limit, divider, markdown, &u.pubkey).await {
                             Ok(channel) => {
                                 let targets = viewers_of(&ctx.state, &channel);
                                 ctx.state.deliver(targets, ServerMessage::ChannelUpdate(channel));

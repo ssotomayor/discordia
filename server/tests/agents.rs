@@ -410,6 +410,7 @@ async fn a_scoped_agent_hears_only_its_channels_and_members_see_the_scope() {
     let mut w = world(Limits::default()).await;
     w.owner
         .send(&ClientMessage::CreateChannel {
+            user_limit: 0,
             guild_id: w.guild_id,
             name: "ask-the-bot".into(),
             kind: ChannelKind::Text,

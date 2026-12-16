@@ -4144,6 +4144,7 @@ mod composer_tests {
             kind: crate::protocol::ChannelKind::Text,
             topic: None,
             read_only: false,
+            user_limit: 0,
             slowmode_secs: 0,
             markdown: false,
             position: 0,

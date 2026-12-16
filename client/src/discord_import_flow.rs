@@ -639,6 +639,7 @@ pub async fn run_import(
             done,
         );
         gateway.send(ClientMessage::CreateChannel {
+            user_limit: 0,
             divider: Default::default(),
             guild_id: gid,
             name: c.name.clone(),
@@ -691,6 +692,7 @@ pub async fn run_import(
             topic: None,
             read_only: Some(p.read_only),
             position: None,
+            user_limit: None,
             slowmode_secs: Some(p.slowmode_secs),
             markdown: None,
         });

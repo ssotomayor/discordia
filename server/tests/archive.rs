@@ -318,6 +318,7 @@ async fn a_hostile_archive_is_filtered_on_import() {
             kind: ChannelKind::Text,
             topic: Some("t".repeat(1000)),
             read_only: false,
+            user_limit: 0,
             slowmode_secs: 0,
             markdown: false,
             position: 0,

@@ -1703,6 +1703,7 @@ mod tests {
             kind: ChannelKind::Text,
             topic: None,
             read_only: false,
+            user_limit: 0,
             slowmode_secs: 0,
             position: 0,
             access: None,

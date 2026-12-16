@@ -50,6 +50,7 @@ fn channel(guild_id: Id) -> Channel {
         kind: ChannelKind::Text,
         topic: None,
         read_only: false,
+        user_limit: 0,
         slowmode_secs: 0,
         markdown: false,
         position: 0,

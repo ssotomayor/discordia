@@ -383,6 +383,7 @@ async fn text_channel_of(owner: &mut Bot) -> (Id, Id) {
 async fn create_voice_channel(owner: &mut Bot, guild_id: Id) -> Id {
     owner
         .send(&ClientMessage::CreateChannel {
+            user_limit: 0,
             divider: Default::default(),
             guild_id,
             name: "Voice".into(),
@@ -443,6 +444,7 @@ async fn voice_channel(owner: &mut Bot) -> (Id, Id) {
     };
     owner
         .send(&ClientMessage::CreateChannel {
+            user_limit: 0,
             divider: Default::default(),
             guild_id,
             name: "General".into(),

@@ -108,6 +108,7 @@ async fn livekit_url_for_voice(session: &mut Bot) -> String {
     };
     session
         .send(&ClientMessage::CreateChannel {
+            user_limit: 0,
             divider: Default::default(),
             guild_id,
             name: "General".into(),

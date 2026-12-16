@@ -485,6 +485,7 @@ impl AppState {
             kind: crate::protocol::ChannelKind::Text,
             topic: None,
             read_only: false,
+            user_limit: 0,
             slowmode_secs: 0,
             markdown: false,
             position: 0,
@@ -498,6 +499,7 @@ impl AppState {
             kind: crate::protocol::ChannelKind::Voice,
             topic: None,
             read_only: false,
+            user_limit: 0,
             slowmode_secs: 0,
             markdown: false,
             position: 1,
@@ -1520,6 +1522,7 @@ impl AppState {
                 kind: *kind,
                 topic: None,
                 read_only: *read_only,
+                user_limit: 0,
                 slowmode_secs: 0,
                 markdown: false,
                 position: pos as u32,
@@ -2818,6 +2821,7 @@ impl AppState {
         Ok(cleared)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn create_channel(
         &self,
         guild_id: Id,
@@ -2825,6 +2829,7 @@ impl AppState {
         kind: crate::protocol::ChannelKind,
         topic: Option<String>,
         divider: crate::protocol::DividerStyle,
+        user_limit: u16,
         by_pubkey: &str,
     ) -> Result<Channel, String> {
         let _write = self.durable_writes.lock().await;
@@ -2857,6 +2862,11 @@ impl AppState {
                 .map(|t| crate::protocol::sanitize_line(&t, 120))
                 .filter(|t| !t.is_empty() && !kind.is_divider()),
             read_only: false,
+            user_limit: if kind == crate::protocol::ChannelKind::Voice {
+                user_limit
+            } else {
+                0
+            },
             slowmode_secs: 0,
             markdown: false,
             position: next_pos,
@@ -2922,6 +2932,7 @@ impl AppState {
         read_only: Option<bool>,
         position: Option<u32>,
         slowmode_secs: Option<u32>,
+        user_limit: Option<u16>,
         divider: Option<crate::protocol::DividerStyle>,
         markdown: Option<bool>,
         by_pubkey: &str,
@@ -2948,6 +2959,11 @@ impl AppState {
             if let Some(on) = read_only {
                 channel.read_only =
                     on && matches!(channel.kind, crate::protocol::ChannelKind::Text);
+            }
+            if let Some(limit) = user_limit
+                && channel.kind == crate::protocol::ChannelKind::Voice
+            {
+                channel.user_limit = limit;
             }
             if let Some(secs) = slowmode_secs {
                 channel.slowmode_secs = secs.min(21_600);
@@ -4824,6 +4840,7 @@ mod cooldown_tests {
                 kind: crate::protocol::ChannelKind::Text,
                 topic: None,
                 read_only: false,
+                user_limit: 0,
                 slowmode_secs: 60,
                 position: 0,
                 access: None,

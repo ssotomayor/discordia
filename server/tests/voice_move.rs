@@ -61,6 +61,7 @@ async fn guild_with_voice(owner: &mut Bot, name: &str) -> (Id, Id) {
     };
     owner
         .send(&ClientMessage::CreateChannel {
+            user_limit: 0,
             divider: Default::default(),
             guild_id,
             name: "Voice".into(),
@@ -194,6 +195,7 @@ async fn moving_within_a_guild_also_drops_the_share() {
     let (guild_id, first_voice) = guild_with_voice(&mut mover, "Home").await;
     mover
         .send(&ClientMessage::CreateChannel {
+            user_limit: 0,
             divider: Default::default(),
             guild_id,
             name: "Other".into(),
@@ -433,6 +435,7 @@ async fn a_category_is_a_separator_nobody_can_join_or_post_to() {
 
     owner
         .send(&ClientMessage::CreateChannel {
+            user_limit: 0,
             divider: Default::default(),
             guild_id,
             name: "Gaming Rooms".into(),
@@ -558,6 +561,7 @@ async fn moderator_move_broadcasts_leave_join_and_sends_grants_only_to_the_voice
     let (guild, source) = guild_with_voice(&mut owner, "Move members").await;
     owner
         .send(&ClientMessage::CreateChannel {
+            user_limit: 0,
             divider: Default::default(),
             guild_id: guild,
             name: "Destination".into(),
@@ -637,6 +641,71 @@ async fn moderator_move_broadcasts_leave_join_and_sends_grants_only_to_the_voice
     assert!(
         sibling_grant.is_err(),
         "a chat-only sibling must not join the moved call"
+    );
+    handle.abort();
+}
+
+#[tokio::test]
+async fn duo_rejects_a_third_caller_until_a_seat_opens() {
+    let (url, handle) = spawn_gateway().await;
+    let owner_id = BotIdentity::generate();
+    let mut owner = connect_user(&url, &owner_id, "Owner").await;
+    let (guild_id, _) = guild_with_voice(&mut owner, "Party").await;
+    let second_id = BotIdentity::generate();
+    let mut second = connect_user(&url, &second_id, "Second").await;
+    let third_id = BotIdentity::generate();
+    let mut third = connect_user(&url, &third_id, "Third").await;
+    join_guild(&mut second, guild_id).await;
+    join_guild(&mut third, guild_id).await;
+    owner
+        .send(&ClientMessage::CreateChannel {
+            guild_id,
+            name: "Duo".into(),
+            kind: ChannelKind::Voice,
+            user_limit: 2,
+            topic: None,
+            divider: Default::default(),
+        })
+        .await
+        .unwrap();
+    let duo = loop {
+        if let ServerMessage::ChannelCreate(ch) = next_timeout(&mut third).await
+            && ch.name == "Duo"
+        {
+            assert_eq!(ch.user_limit, 2);
+            break ch.id;
+        }
+    };
+    let join = ClientMessage::JoinVoice {
+        channel_id: duo,
+        preferences: None,
+    };
+    owner.send(&join).await.unwrap();
+    second.send(&join).await.unwrap();
+    for _ in 0..2 {
+        loop {
+            if let ServerMessage::VoiceStateUpdate(v) = next_timeout(&mut third).await
+                && v.channel_id == Some(duo)
+            {
+                break;
+            }
+        }
+    }
+    third.send(&join).await.unwrap();
+    assert_eq!(next_error(&mut third).await, "This voice channel is full.");
+    second.send(&ClientMessage::LeaveVoice).await.unwrap();
+    assert_eq!(
+        next_state_of(&mut third, second_id.pubkey())
+            .await
+            .channel_id,
+        None
+    );
+    third.send(&join).await.unwrap();
+    assert_eq!(
+        next_state_of(&mut third, third_id.pubkey())
+            .await
+            .channel_id,
+        Some(duo)
     );
     handle.abort();
 }

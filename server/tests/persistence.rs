@@ -115,6 +115,7 @@ async fn state_survives_restart_and_media_is_offloaded() {
         ) {}
         owner
             .send(&ClientMessage::CreateChannel {
+                user_limit: 0,
                 guild_id,
                 name: "games".into(),
                 kind: ChannelKind::Divider,
@@ -246,6 +247,7 @@ async fn replies_are_quoted_server_side_and_survive_restart() {
         };
         author
             .send(&ClientMessage::CreateChannel {
+                user_limit: 0,
                 divider: Default::default(),
                 guild_id,
                 name: "other".into(),
@@ -605,6 +607,7 @@ async fn a_markdown_channel_keeps_the_setting_and_only_text_takes_it() {
                         topic: None,
                         read_only: Some(false),
                         position: None,
+                        user_limit: None,
                         slowmode_secs: Some(0),
                         markdown,
                     })

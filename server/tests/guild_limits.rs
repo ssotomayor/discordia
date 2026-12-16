@@ -144,6 +144,7 @@ async fn a_guild_at_every_cap_still_fits_in_its_members_ready() {
                 ChannelKind::Voice,
                 Some(wide(120)),
                 Default::default(),
+                0,
                 by,
             )
             .await;
@@ -156,6 +157,7 @@ async fn a_guild_at_every_cap_still_fits_in_its_members_ready() {
             ChannelKind::Divider,
             None,
             Default::default(),
+            0,
             by,
         )
         .await

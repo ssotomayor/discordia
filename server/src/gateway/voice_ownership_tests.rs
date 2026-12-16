@@ -22,7 +22,9 @@ async fn fixture() -> (Arc<AppContext>, User, Id, Id, u64, u64) {
     state.identify_conn(owner, &user.pubkey).unwrap();
     let (sibling, _) = state.register_conn(None).unwrap();
     state.identify_conn(sibling, &user.pubkey).unwrap();
-    state.join_voice(owner, &user.pubkey, guild.id, channel, None);
+    state
+        .join_voice(owner, &user.pubkey, guild.id, channel, None)
+        .unwrap();
     state.update_screen_share(&user.pubkey, true);
     let ctx = Arc::new(AppContext {
         state: Arc::new(state),
@@ -142,16 +144,18 @@ async fn movable_member(ctx: &AppContext, owner: &User, guild: Id, source: Id) -
         .register_conn(Some("198.51.100.2".parse().unwrap()))
         .unwrap();
     ctx.state.identify_conn(conn, &member.pubkey).unwrap();
-    ctx.state.join_voice(
-        conn,
-        &member.pubkey,
-        guild,
-        source,
-        Some(crate::protocol::VoicePreferences {
-            muted: true,
-            deafened: true,
-        }),
-    );
+    ctx.state
+        .join_voice(
+            conn,
+            &member.pubkey,
+            guild,
+            source,
+            Some(crate::protocol::VoicePreferences {
+                muted: true,
+                deafened: true,
+            }),
+        )
+        .unwrap();
     ctx.state.update_screen_share(&member.pubkey, true);
     ctx.state.update_camera(&member.pubkey, true);
     let destination = ctx
@@ -162,6 +166,7 @@ async fn movable_member(ctx: &AppContext, owner: &User, guild: Id, source: Id) -
             crate::protocol::ChannelKind::Voice,
             None,
             Default::default(),
+            0,
             &owner.pubkey,
         )
         .await
@@ -244,6 +249,7 @@ async fn invalid_moderator_moves_leave_the_original_call_untouched() {
             crate::protocol::ChannelKind::Text,
             None,
             Default::default(),
+            0,
             &owner.pubkey,
         )
         .await

@@ -36,6 +36,7 @@ async fn fixture() -> Fixture {
             ChannelKind::Voice,
             None,
             Default::default(),
+            0,
             &user.pubkey,
         )
         .await
@@ -89,7 +90,8 @@ impl Fixture {
         match step {
             Step::Join(conn, room) => {
                 self.state
-                    .join_voice(conn, pk, self.guild, self.room(room), None);
+                    .join_voice(conn, pk, self.guild, self.room(room), None)
+                    .unwrap();
             }
             Step::Leave(conn) => {
                 self.state.leave_voice(pk, conn);
@@ -167,10 +169,18 @@ async fn every_transition_moves_membership_and_ownership_together() {
 async fn a_grant_is_current_only_for_the_join_it_was_minted_for() {
     let f = fixture().await;
     let pk = f.pubkey.as_str();
-    let first = f.state.join_voice(f.a, pk, f.guild, f.first, None).call;
+    let first = f
+        .state
+        .join_voice(f.a, pk, f.guild, f.first, None)
+        .unwrap()
+        .call;
     assert!(f.state.is_current_call(&first));
     f.state.leave_voice(pk, f.a);
-    let again = f.state.join_voice(f.a, pk, f.guild, f.first, None).call;
+    let again = f
+        .state
+        .join_voice(f.a, pk, f.guild, f.first, None)
+        .unwrap()
+        .call;
     assert!(
         !f.state.is_current_call(&first),
         "a leave and a rejoin of the same room"
@@ -200,8 +210,10 @@ async fn a_grant_is_current_only_for_the_join_it_was_minted_for() {
 async fn an_ending_decided_about_one_call_spares_the_next() {
     let f = fixture().await;
     let pk = f.pubkey.as_str();
-    f.state.join_voice(f.a, pk, f.guild, f.first, None);
-    f.state.join_voice(f.a, pk, f.guild, f.second, None);
+    f.state.join_voice(f.a, pk, f.guild, f.first, None).unwrap();
+    f.state
+        .join_voice(f.a, pk, f.guild, f.second, None)
+        .unwrap();
     assert!(
         f.state
             .end_voice(pk, |v| v.channel_id == Some(f.first))
@@ -212,4 +224,81 @@ async fn an_ending_decided_about_one_call_spares_the_next() {
     assert_eq!(ended.previous.channel_id, Some(f.second));
     assert_eq!(ended.cleared.channel_id, None);
     assert!(f.state.voice_session(pk).is_none());
+}
+
+#[tokio::test]
+async fn voice_limit_protects_the_last_seat_and_preserves_the_old_call() {
+    let f = fixture().await;
+    let s = &f.state;
+    let duo = s
+        .create_channel(
+            f.guild,
+            "Duo",
+            ChannelKind::Voice,
+            None,
+            Default::default(),
+            2,
+            &f.pubkey,
+        )
+        .await
+        .unwrap()
+        .id;
+    let saved = s.store.load_all().await.unwrap();
+    assert_eq!(
+        saved
+            .channels
+            .iter()
+            .find(|c| c.id == duo)
+            .unwrap()
+            .user_limit,
+        2
+    );
+    s.join_voice(f.a, &f.pubkey, f.guild, duo, None).unwrap();
+    let barrier = std::sync::Barrier::new(2);
+    let compete = |key: &str| {
+        barrier.wait();
+        s.join_voice(f.b, key, f.guild, duo, None).is_ok()
+    };
+    let (one, two) = std::thread::scope(|scope| {
+        let first = scope.spawn(|| compete("one"));
+        let second = scope.spawn(|| compete("two"));
+        (first.join().unwrap(), second.join().unwrap())
+    });
+    assert_ne!(one, two);
+    s.join_voice(f.a, &f.pubkey, f.guild, duo, None).unwrap();
+    let other = if one { "two" } else { "one" };
+    s.join_voice(f.b, other, f.guild, f.first, None).unwrap();
+    let before = s.voice_session(other);
+    assert!(s.join_voice(f.b, other, f.guild, duo, None).is_err());
+    assert!(s.move_voice_session(other, f.guild, f.first, duo).is_err());
+    assert_eq!(s.voice_session(other), before);
+    s.leave_voice(&f.pubkey, f.a).unwrap();
+    s.move_voice_session(other, f.guild, f.first, duo).unwrap();
+    s.update_channel(
+        duo,
+        None,
+        None,
+        None,
+        None,
+        None,
+        Some(0),
+        None,
+        None,
+        &f.pubkey,
+    )
+    .await
+    .unwrap();
+    s.join_voice(f.a, &f.pubkey, f.guild, duo, None).unwrap();
+    assert_eq!(
+        s.store
+            .load_all()
+            .await
+            .unwrap()
+            .channels
+            .iter()
+            .find(|c| c.id == duo)
+            .unwrap()
+            .user_limit,
+        0
+    );
 }
