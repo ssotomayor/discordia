@@ -4,7 +4,7 @@ use crate::account_state::initial_state;
 use crate::identity::Identity;
 use crate::session::SavedSession;
 use crate::settings::ClientSettings;
-use crate::state::{AppState, ServerSession, SessionParams};
+use crate::state::{AppState, SessionParams};
 
 #[derive(Clone, Copy)]
 pub(super) struct RenameAccount(pub Callback<String, Result<(), String>>);
@@ -189,55 +189,26 @@ pub fn AccountView(
     );
     crate::state::use_saved_emoji_persistence(state);
     crate::state::use_volume_persistence(state);
-    let mut fallback = use_signal(|| None::<Fallback>);
     let mut sign_out_after = use_context_provider(|| SignOutAfterLeave(Signal::new(false))).0;
     let leaving_identity = use_signal(|| identity.clone());
-    // Armed by a switch, disarmed once the new server lets us in: only a server
-    // that never did is undone.
-    let admitted = use_memo(move || state.read().server_session() == ServerSession::Live);
-    use_effect(move || {
-        if admitted() && fallback.peek().is_some() {
-            fallback.set(None);
-        }
-    });
     rsx! {
         super::sounds::MessageSounds {}
         super::dm_call::CallAlert {}
         if let Some(params) = session {
-            for params in std::iter::once(params) {
-                super::workspace::WorkspaceView {
-                    key: "{crate::app::session_key(&params)}",
-                    params: params.clone(),
-                    display_name: identity.display_name.clone(),
-                    on_disconnect: move |reason: String| {
-                        if *sign_out_after.peek() {
-                            sign_out_after.set(false);
-                            fallback.set(None);
-                            super::push::sign_out(leaving_identity.peek().clone());
-                            on_sign_out.call(());
-                            return;
-                        }
-                        let back = crate::session_effects::session_ended(state, fallback.take(), &reason);
-                        if let Some(params) = back {
-                            on_connect.call(params);
-                            return;
-                        }
-                        on_disconnect.call(reason);
-                    },
-                    on_switch: move |target: super::server_rail::Switch| {
-                        fallback.set(Some(crate::session_effects::begin_switch(
-                            state,
-                            &params,
-                            &target.server,
-                            target.guild,
-                            target.voice_invite,
-                        )));
-                        on_connect.call(SessionParams {
-                            mode: target.server.mode,
-                            identity: params.identity.clone(),
-                        });
-                    },
-                }
+            super::connections::Connections {
+                params,
+                display_name: identity.display_name.clone(),
+                on_connect,
+                on_disconnect: move |reason: String| {
+                    if *sign_out_after.peek() {
+                        sign_out_after.set(false);
+                        super::push::sign_out(leaving_identity.peek().clone());
+                        on_sign_out.call(());
+                        return;
+                    }
+                    crate::session_effects::session_ended(state, None, &reason);
+                    on_disconnect.call(reason);
+                },
             }
         } else {
             super::home::HomeView { identity: identity.clone(), error, last_session, on_connect,
@@ -255,7 +226,6 @@ pub fn AccountView(
     }
 }
 
-use crate::session_effects::Fallback;
 #[cfg(test)]
 use crate::session_effects::undo_switch;
 

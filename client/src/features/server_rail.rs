@@ -8,11 +8,11 @@ use crate::net::Reach;
 use crate::protocol::Id;
 use crate::state::{AppState, SessionMode, SessionParams, use_app_state};
 
+use super::connections::ConnectionsState;
 pub use crate::rail::{Probe, Switch};
 use crate::rail::{Stage, cost_of, learn_name};
 
-/// The servers beside the connected one. Lives in `WorkspaceView`, so it is
-/// re-read from disk on every session and never outlives one.
+/// All live sessions share the saved list, while each rail owns its menus.
 #[derive(Clone, Copy)]
 pub struct ServerRail {
     pub known: Signal<Vec<KnownServer>>,
@@ -96,7 +96,9 @@ impl ServerRail {
 
 pub fn use_server_rail(params: &SessionParams, state: Signal<AppState>) -> ServerRail {
     let mode = params.mode.clone();
-    let mut known = use_signal(known_servers::load);
+    let pool = try_use_context::<ConnectionsState>();
+    let mut known =
+        use_hook(|| pool.map_or_else(|| Signal::new(known_servers::load()), |p| p.known));
     let mut reach = use_signal(HashMap::<String, Probe>::new);
     let switch = use_signal(|| None::<Switch>);
     let current = use_signal(|| mode.clone());
@@ -136,7 +138,9 @@ pub fn use_server_rail(params: &SessionParams, state: Signal<AppState>) -> Serve
     use_hook(move || {
         let here = known_servers::server_key(&current.peek());
         for server in known.peek().iter() {
-            if crate::rail::probe_at_start(server, &here) {
+            if pool.is_none_or(|p| p.server(&server.key()).is_none())
+                && crate::rail::probe_at_start(server, &here)
+            {
                 rail.check(server.clone());
             }
         }
@@ -175,21 +179,99 @@ fn status_of(rail: &ServerRail, server: &KnownServer) -> Status {
     }
 }
 
-/// A saved server this client is not on: one tile, grey until it answers.
+#[component]
+pub(super) fn GuildList(
+    server_key: String,
+    label: String,
+    total: usize,
+    current: bool,
+    #[props(default)] unread: bool,
+    #[props(default)] mentions: u32,
+    children: Element,
+) -> Element {
+    let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
+    let open = settings
+        .read()
+        .guild_lists_open
+        .get(&server_key)
+        .copied()
+        .unwrap_or(current);
+    let action = if open {
+        crate::i18n::text("Collapse communities on {0}", &[label])
+    } else {
+        crate::i18n::text("Expand communities on {0}", &[label])
+    };
+    rsx! {
+        button {
+            class: "dxf-guild-toggle",
+            r#type: "button",
+            aria_expanded: open.to_string(),
+            aria_label: "{action}",
+            title: "{action}",
+            onclick: move |_| {
+                let mut next = settings.write();
+                next.guild_lists_open.insert(server_key.clone(), !open);
+                crate::settings::save_soon(&next);
+            },
+            span { aria_hidden: "true", class: "dxf-ico dxf-ico-sm",
+                dangerous_inner_html: if open { super::icons::CHEVRON_DOWN } else { super::icons::CHEVRON_RIGHT }
+            }
+            span { "{total}" }
+            if !open && (unread || mentions > 0) {
+                span { class: "dxf-rail-count",
+                    if mentions > 0 { "{mentions}" } else { "•" }
+                }
+            }
+        }
+        if open { {children} }
+    }
+}
+
+/// A saved server other than the foreground one.
 /// A click switches to it; its menu opens one of its guilds, checks it, or removes it.
 #[component]
 pub fn OtherServer(server: KnownServer) -> Element {
     let rail = use_context::<ServerRail>();
     let mut menu = use_signal(|| None::<super::shell::At>);
     let anchor = super::shell::use_anchor();
-    let status = status_of(&rail, &server);
+    let live = try_use_context::<ConnectionsState>().and_then(|p| p.server(&server.key()));
+    let mut server = server;
+    if let Some(state) = live
+        && let Some(guilds) = crate::session_effects::seen_guilds(&state.read())
+    {
+        server.guilds = guilds;
+    }
+    let mut status = status_of(&rail, &server);
+    let mut count = None;
+    if let Some(state) = live {
+        let s = state.read();
+        status.pulse = s.status != crate::state::ConnectionStatus::Ready;
+        status.text = if status.pulse {
+            crate::i18n::text("Reconnecting…", &[])
+        } else if s.voice.channel_id().is_some() {
+            crate::i18n::text("In voice", &[])
+        } else {
+            crate::i18n::text("Connected", &[])
+        };
+        count = match s.app_badge() {
+            crate::state::AppBadge::Count(n) => Some(n.to_string()),
+            crate::state::AppBadge::Unread => Some("•".to_string()),
+            crate::state::AppBadge::None => None,
+        };
+    }
     let label = server.label();
     let pending = rail.switching_to() == Some(server.key());
     let down = matches!(
         rail.reach.read().get(&server.key()),
         Some(Probe::Done(Reach::Down(_)))
     );
-    let dot = if down {
+    let dot = if live.is_some() {
+        if status.pulse {
+            "var(--warn)"
+        } else {
+            "var(--up)"
+        }
+    } else if down {
         "var(--danger)"
     } else {
         "var(--text-dim)"
@@ -200,10 +282,12 @@ pub fn OtherServer(server: KnownServer) -> Element {
     let to_check = server.clone();
     let key = server.key();
     rsx! {
+        div { class: "dxf-capsule dxf-other-server", role: "group", aria_label: "{label}",
         OtherGuildTile {
             mark: crate::rail::chip_name(&label),
             label: crate::rail::chip_name(&label),
-            name: crate::i18n::text("{0}, not connected", std::slice::from_ref(&label)),
+            name: if live.is_some() { tip.clone() } else { crate::i18n::text("{0}, not connected", std::slice::from_ref(&label)) },
+            count,
             image,
             tip: if pending { crate::i18n::text("Checking it is up…", &[]) } else { tip },
             tint: crate::identity::signature_accent(&server.key()),
@@ -213,6 +297,39 @@ pub fn OtherServer(server: KnownServer) -> Element {
             expanded: menu().is_some(),
             on_click: move |_| rail.request_switch(target.clone(), None),
             on_menu: move |_| super::shell::open_at(anchor, menu, true),
+        }
+        if !server.guilds.is_empty() {
+            GuildList { server_key: server.key(), label: label.clone(), total: server.guilds.len(), current: false,
+                for guild in &server.guilds {
+                    {
+                        let target = server.clone();
+                        let id = guild.id;
+                        let count = live.and_then(|state| {
+                            let s = state.read();
+                            let mentions = s.guild_mention_count(id);
+                            if mentions > 0 {
+                                Some(mentions.to_string())
+                            } else {
+                                s.guild_has_unread(id).then(|| "•".to_string())
+                            }
+                        });
+                        rsx! {
+                            OtherGuildTile {
+                                key: "{id}",
+                                mark: crate::rail::chip_name(&guild.name),
+                                label: guild.name.clone(),
+                                image: guild.icon_image.clone(),
+                                tip: crate::i18n::text("Open {0}", std::slice::from_ref(&guild.name)),
+                                tint: crate::identity::signature_accent(&id.to_string()),
+                                pending,
+                                count,
+                                on_click: move |_| rail.request_switch(target.clone(), Some(id)),
+                            }
+                        }
+                    }
+                }
+            }
+        }
         }
         if let Some(at) = menu() {
             super::shell::Menu {
@@ -244,6 +361,7 @@ pub fn OtherServer(server: KnownServer) -> Element {
                         }
                     }
                 }
+                if live.is_none() {
                 div { class: "dxf-menu-group",
                     super::shell::MenuItem {
                         label: crate::i18n::text("Check whether it is up", &[]),
@@ -263,6 +381,7 @@ pub fn OtherServer(server: KnownServer) -> Element {
                         },
                     }
                 }
+                }
             }
         }
     }
@@ -278,6 +397,7 @@ fn OtherGuildTile(
     on_click: EventHandler<()>,
     #[props(default)] label: String,
     #[props(default)] name: Option<String>,
+    #[props(default)] count: Option<String>,
     #[props(default)] dot: Option<String>,
     #[props(default)] anchor: Option<Signal<Option<std::rc::Rc<MountedData>>>>,
     #[props(default)] expanded: Option<bool>,
@@ -302,6 +422,7 @@ fn OtherGuildTile(
             tip,
             tint: picture.is_none().then_some(tint),
             dot,
+            count,
             pulse: pending,
             expanded,
             anchor,
@@ -321,10 +442,11 @@ use crate::rail::cached_icon;
 /// Drives a switch from the rail: ask the server, then ask the person if
 /// something would be lost, then hand it to the workspace to leave.
 #[component]
-pub fn SwitchHost(on_go: EventHandler<Switch>) -> Element {
+pub fn SwitchHost(on_go: EventHandler<Switch>, on_browse: EventHandler<Switch>) -> Element {
     let rail = use_context::<ServerRail>();
     let state = use_app_state();
     let mut switch = rail.switch;
+    let pool = use_context::<ConnectionsState>();
 
     use_effect(move || {
         let Some(asked) = switch() else { return };
@@ -332,8 +454,24 @@ pub fn SwitchHost(on_go: EventHandler<Switch>) -> Element {
             return;
         }
         spawn(async move {
-            let answer = crate::net::probe(&asked.server.mode).await;
             let key = asked.server.key();
+            if pool.server(&key).is_some() {
+                if switch.peek().as_ref() != Some(&asked) {
+                    return;
+                }
+                let cost = crate::rail::cost_of(&state.peek());
+                if cost.call.is_some() || cost.hosting.is_some() {
+                    switch.set(Some(Switch {
+                        stage: Stage::Confirm,
+                        ..asked
+                    }));
+                } else {
+                    switch.set(None);
+                    on_browse.call(asked);
+                }
+                return;
+            }
+            let answer = crate::net::probe(&asked.server.mode).await;
             if switch.peek().as_ref() != Some(&asked) {
                 return;
             }
@@ -346,7 +484,10 @@ pub fn SwitchHost(on_go: EventHandler<Switch>) -> Element {
                     stage: Stage::Confirm,
                     ..asked
                 })),
-                crate::rail::Verdict::Go => on_go.call(asked),
+                crate::rail::Verdict::Go => {
+                    switch.set(None);
+                    on_browse.call(asked);
+                }
             }
         });
     });
@@ -445,6 +586,53 @@ pub fn AddServerDialog() -> Element {
 mod tests {
     use super::*;
     use crate::render_check::Checked;
+
+    #[test]
+    fn community_lists_toggle_independently_and_survive_reload() {
+        use dioxus::core::{AttributeValue, Mutation};
+        use std::{any::Any, rc::Rc};
+        let _root = crate::identity::test_config_dir();
+        dioxus::html::set_event_converter(Box::new(dioxus::html::SerializedHtmlEventConverter));
+        let mount = || {
+            let mut dom = VirtualDom::new(|| {
+                use_context_provider(|| Signal::new(crate::settings::load_or_default()));
+                rsx! {
+                    GuildList { server_key: "a", label: "A", total: 3, current: true, "Alpha" }
+                    GuildList { server_key: "b", label: "B", total: 2, current: false, "Beta" }
+                }
+            });
+            let buttons = dom
+                .rebuild_to_vec()
+                .edits
+                .into_iter()
+                .filter_map(|edit| match edit {
+                    Mutation::SetAttribute {
+                        name: "aria-expanded",
+                        value: AttributeValue::Text(value),
+                        id,
+                        ..
+                    } => Some((id, value)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            (dom, buttons)
+        };
+        let (mut dom, buttons) = mount();
+        assert_eq!(buttons.len(), 2);
+        assert_eq!(buttons[0].1, "true");
+        assert_eq!(buttons[1].1, "false");
+        for (id, _) in buttons {
+            let event: Rc<dyn Any> = Rc::new(dioxus::html::PlatformEventData::new(Box::new(
+                dioxus::html::SerializedMouseData::default(),
+            )));
+            dom.runtime()
+                .handle_event("click", Event::new(event, true), id);
+            dom.render_checked();
+        }
+        let (_, saved) = mount();
+        assert_eq!(saved[0].1, "false");
+        assert_eq!(saved[1].1, "true");
+    }
 
     #[test]
     fn disconnected_community_photos_use_disk_cache_and_misses_have_no_image() {

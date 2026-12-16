@@ -284,6 +284,7 @@ pub(crate) fn undo_switch<T>(back: Option<T>, got_in: bool, reason: &str) -> Opt
 }
 
 /// Armed by a switch, disarmed once the new server lets us in.
+#[cfg(not(feature = "ui"))]
 pub(crate) fn begin_switch(
     mut state: Store<AppState>,
     from: &SessionParams,

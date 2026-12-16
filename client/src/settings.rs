@@ -52,6 +52,8 @@ pub struct ClientSettings {
     #[serde(default)]
     pub guild_order: Vec<crate::protocol::Id>,
     #[serde(default)]
+    pub guild_lists_open: std::collections::BTreeMap<String, bool>,
+    #[serde(default)]
     pub last_text_channels: Vec<RememberedTextChannel>,
     /// The guild rail's thickness in pixels, set by resizing it by hand.
     #[serde(default = "default_rail_size")]
@@ -464,6 +466,7 @@ impl Default for ClientSettings {
             emoji_size_percent: default_ui_size(),
             reaction_size_percent: default_ui_size(),
             guild_order: Vec::new(),
+            guild_lists_open: Default::default(),
             last_text_channels: Vec::new(),
             rail_size: default_rail_size(),
             channel_read_at: Default::default(),
@@ -1075,6 +1078,7 @@ mod tests {
             emoji_size_percent: 200,
             reaction_size_percent: 70,
             guild_order: vec![uuid::Uuid::new_v4(), uuid::Uuid::new_v4()],
+            guild_lists_open: [("remote:a".into(), false), ("remote:b".into(), true)].into(),
             ..ClientSettings::default()
         };
         let loaded = parse(&file(serde_json::to_value(&settings).unwrap())).unwrap();
@@ -1126,6 +1130,7 @@ mod tests {
             "emoji_size_percent",
             "reaction_size_percent",
             "guild_order",
+            "guild_lists_open",
         ] {
             old.as_object_mut().unwrap().remove(field);
         }
@@ -1144,6 +1149,7 @@ mod tests {
         assert_eq!(loaded.emoji_size_percent, 100);
         assert_eq!(loaded.reaction_size_percent, 100);
         assert!(loaded.guild_order.is_empty());
+        assert!(loaded.guild_lists_open.is_empty());
         assert!(!loaded.auto_gain_control);
         assert!(loaded.user_volumes.is_empty());
         assert_eq!(loaded.screenshare_codec, crate::sysvideo::Codec::Auto);

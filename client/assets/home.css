@@ -252,6 +252,15 @@
   display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; max-width: 62px;
   padding: 6px 0 10px; border-radius: 18px; border: 1px solid var(--border); background-color: var(--panel2);
 }
+.dxf-shell-rail > .dxf-capsule { flex: none; }
+.dxf-other-server { background-color: transparent; }
+.dxf-guild-toggle {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 2px;
+  width: calc(100% - 8px); min-height: 22px; margin-block: -5px -3px; border-radius: 8px;
+  font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-muted);
+}
+.dxf-guild-toggle:hover, .dxf-guild-toggle:focus-visible { color: var(--accent); background-color: var(--accent-soft); }
+.dxf-guild-toggle .dxf-rail-count { top: -6px; right: -6px; }
 .dxf-server-chip-wrap { width: 100%; display: flex; justify-content: center; }
 /* Framed at rest, unlike the guild tiles under it: it opens a menu, not a guild. */
 .dxf-server-chip {
@@ -281,6 +290,7 @@
   .dxf-shell-rail .dxf-rail-item { width: auto; }
   .dxf-shell-rail .dxf-capsule { flex-direction: row; max-width: none; width: auto; padding: 4px 10px; }
   .dxf-shell-rail .dxf-server-chip-wrap { width: auto; }
+  .dxf-shell-rail .dxf-guild-toggle { width: auto; min-width: 32px; min-height: 36px; margin: 0; }
   .dxf-shell-rail .dxf-server-chip { width: auto; padding: 4px 8px; }
   .dxf-shell-rail .dxf-rail-spacer { min-width: 8px; min-height: 0; }
   .dxf-shell-rail .dxf-rail-label { display: none; }

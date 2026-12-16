@@ -5,9 +5,7 @@ use dioxus_grid_layout::{
 
 use crate::features::{
     channels::ChannelsColumn, chat::ChatView, guilds::GuildsSidebar, members::MembersPanel,
-    voice::spawn_voice_service,
 };
-use crate::net::spawn_gateway;
 use crate::protocol::ClientMessage;
 use crate::state::{ConnectionStatus, SessionParams, use_app_state, use_gateway};
 
@@ -298,6 +296,7 @@ pub fn WorkspaceView(
     display_name: String,
     on_disconnect: EventHandler<String>,
     on_switch: EventHandler<super::server_rail::Switch>,
+    on_browse: EventHandler<super::server_rail::Switch>,
 ) -> Element {
     super::bookmarks::use_panel();
     let mut state = use_app_state();
@@ -320,13 +319,16 @@ pub fn WorkspaceView(
         }
     });
 
-    let (gateway_tx, gateway_shutdown, voice_tx) = use_hook(|| {
-        let voice_tx = spawn_voice_service(state);
-        let (gateway_tx, gateway_shutdown) =
-            spawn_gateway(params.clone(), state, voice_tx.clone(), move |reason| {
-                leave(LeaveRequest::Lost(reason));
-            });
-        (gateway_tx, gateway_shutdown, voice_tx)
+    let super::connections::Runtime {
+        gateway_tx,
+        gateway_shutdown,
+        voice_tx,
+        lost,
+    } = use_context::<super::connections::Runtime>();
+    use_effect(move || {
+        if let Some(reason) = lost() {
+            leave(LeaveRequest::Lost(reason));
+        }
     });
     provide_context(gateway_tx.clone());
     let presence_gateway = gateway_tx.clone();
@@ -366,8 +368,6 @@ pub fn WorkspaceView(
     let appearance_open = use_signal(|| false);
     let identity = use_context::<crate::identity::Identity>();
     let sign_out_after = try_use_context::<super::account::SignOutAfterLeave>();
-    super::push::use_mention_push(state, gateway_tx.clone(), params.identity.clone());
-    super::push::use_attention(state, gateway_tx.clone());
     super::app_notices::use_app_notices(state);
     super::push::use_mention_open(
         state,
@@ -614,6 +614,7 @@ pub fn WorkspaceView(
                     // The host's own confirmation is the rail's dialog, not StopHostingDialog.
                     super::server_rail::SwitchHost {
                         on_go: move |target| leave(LeaveRequest::Switch(Box::new(target))),
+                        on_browse,
                     }
                     super::server_rail::AddServerDialog {}
                 },

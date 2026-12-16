@@ -124,6 +124,13 @@ pub fn GuildsSidebar() -> Element {
 
                 div { class: "dxf-capsule", role: "group", aria_label: here.label(),
                     super::workspace_menus::ServerChip {}
+                    super::server_rail::GuildList {
+                        server_key: here.key(),
+                        label: here.label(),
+                        total: guilds.len(),
+                        current: true,
+                        unread: !unread_guilds.is_empty(),
+                        mentions: guild_mentions.values().copied().sum::<u32>(),
 
                 for guild in guilds.iter().cloned() {
                     {
@@ -203,6 +210,7 @@ pub fn GuildsSidebar() -> Element {
                         dashed: true,
                         on_click: move |_| state.write().guild_dialog = Some(crate::state::GuildDialog::AddGuild),
                         span { class: "dxf-ico", dangerous_inner_html: super::icons::PLUS }
+                    }
                     }
                 }
 

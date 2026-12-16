@@ -21,13 +21,27 @@ pub(crate) fn use_foreground(mut state: Signal<AppState>) {
     use_effect(move || crate::account_state::read_on_screen(state, unread_on_screen()));
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct BackgroundBadge(pub Signal<AppBadge>);
+
+pub(crate) fn combine(a: AppBadge, b: AppBadge) -> AppBadge {
+    use AppBadge::*;
+    match (a, b) {
+        (Count(x), Count(y)) => Count(x.saturating_add(y)),
+        (Count(n), _) | (_, Count(n)) => Count(n),
+        (Unread, _) | (_, Unread) => Unread,
+        _ => None,
+    }
+}
+
 pub(crate) fn use_badge(state: Signal<AppState>) {
+    let background = use_context_provider(|| BackgroundBadge(Signal::new(AppBadge::None))).0;
     let window = crate::platform::use_window();
     // Focus is in here only to re-apply: Windows forgets an overlay set while
     // the taskbar button is missing, as it is in the tray or before first show.
     let badge = use_memo(move || {
         let s = state.read();
-        (s.app_badge(), s.app_foreground)
+        (combine(s.app_badge(), background()), s.app_foreground)
     });
     let shown = window.clone();
     use_effect(move || show(&shown, badge().0));
