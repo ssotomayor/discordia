@@ -387,6 +387,23 @@ pub fn WorkspaceView(
     let appearance_open = use_signal(|| false);
     let identity = use_context::<crate::identity::Identity>();
     let sign_out_after = try_use_context::<super::account::SignOutAfterLeave>();
+    let edit_profile = use_signal(|| 0_u64);
+    let my_status = use_memo(move || {
+        crate::profile_editor::saved_fields(&state.read(), || None)
+            .map_or_else(|| "online".to_string(), |d| d.status)
+    });
+    let set_status = {
+        let nostr = use_context::<crate::nostr::service::NostrTx>();
+        let gateway = gateway_tx.clone();
+        let owner = params.identity.pubkey.clone();
+        use_callback(move |status: &'static str| {
+            if let Err(message) =
+                crate::profile_editor::save_status(state, &nostr, &gateway, &owner, status)
+            {
+                tracing::warn!("status not saved: {message}");
+            }
+        })
+    };
     super::app_notices::use_app_notices(state);
     super::push::use_mention_open(
         state,
@@ -674,6 +691,7 @@ pub fn WorkspaceView(
             crate::features::channel_access::LockedChannelNotice {}
             GuildDialogHost {}
             crate::features::guilds::RulesPromptDialog {}
+            crate::features::profiles::ProfileEditor { class: "hidden", request: Some(edit_profile) }
             super::workspace_menus::MenuHost { on_disconnect: move |_| leave(LeaveRequest::Asked) }
 
             if !is_mobile() {
@@ -681,6 +699,11 @@ pub fn WorkspaceView(
                     super::shell::AppearanceToggle { open: appearance_open }
                     super::shell::AccountButton {
                         identity: identity.clone(),
+                        status: Some((my_status(), set_status)),
+                        on_edit_profile: move |_| {
+                            let mut edit_profile = edit_profile;
+                            edit_profile += 1;
+                        },
                         on_sign_out: move |_| {
                             // Only a leave this press starts may end in a sign-out.
                             if leaving.peek().is_some() {

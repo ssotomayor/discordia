@@ -538,7 +538,11 @@ pub fn ProfileCard(
 /// The trigger is whatever the caller puts inside: the account row is the one
 /// place your own name, face and key are already on screen, so it opens itself
 /// rather than growing an icon beside it.
-pub fn ProfileEditor(class: String, children: Element) -> Element {
+pub fn ProfileEditor(
+    class: String,
+    #[props(default)] request: Option<Signal<u64>>,
+    children: Element,
+) -> Element {
     let identity = use_context::<crate::identity::Identity>();
     let identity_name = identity.display_name.clone();
     let rename = try_use_context::<super::account::RenameAccount>();
@@ -571,7 +575,7 @@ pub fn ProfileEditor(class: String, children: Element) -> Element {
         open.set(false);
     });
 
-    let mut load_current = move || {
+    let load_current = use_callback(move |()| {
         reset_images();
         let owner = profile_owner.peek().clone();
         let s = state.read();
@@ -589,7 +593,7 @@ pub fn ProfileEditor(class: String, children: Element) -> Element {
             show_crown.set(saved.show_crown);
             show_operator.set(saved.show_operator);
         }
-    };
+    });
 
     let mut save = move || {
         let draft = crate::profile_editor::Draft {
@@ -622,6 +626,22 @@ pub fn ProfileEditor(class: String, children: Element) -> Element {
         }
     };
 
+    let mut seen = use_signal(|| 0_u64);
+    use_effect(move || {
+        let Some(asked) = request.map(|r| r()) else {
+            return;
+        };
+        if asked > *seen.peek() {
+            seen.set(asked);
+            // Opened from a task so the effect tracks only the request, not what loading reads.
+            spawn(async move {
+                load_current(());
+                err.set(None);
+                open.set(true);
+            });
+        }
+    });
+
     let (owns_a_guild, is_operator) = crate::profile_editor::visibility(&state.read());
 
     rsx! {
@@ -629,7 +649,7 @@ pub fn ProfileEditor(class: String, children: Element) -> Element {
             class: "{class}",
             title: crate::i18n::text("Edit your profile", &[]),
             aria_label: crate::i18n::text("Edit your profile", &[]),
-            onclick: move |_| { load_current(); err.set(None); open.set(true); },
+            onclick: move |_| { load_current(()); err.set(None); open.set(true); },
             {children}
         }
 

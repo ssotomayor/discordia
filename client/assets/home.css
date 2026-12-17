@@ -38,6 +38,14 @@
 .dxf-icon-btn.dxf-icon-btn-quiet { border-color: transparent; background-color: transparent; }
 .dxf-icon-btn.dxf-danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
 .dxf-icon-btn svg { width: 17px; height: 17px; }
+.dxf-status-pick { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 10px 8px; }
+.dxf-status-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 8px;
+  border: 1px solid var(--border); color: var(--text-muted); font-size: calc(11.5px * var(--ui-scale, 1));
+}
+.dxf-status-chip:hover { color: var(--text); border-color: var(--border-strong); }
+.dxf-status-chip[aria-pressed='true'] { color: var(--text); border-color: var(--accent); background-color: var(--accent-soft); }
+.dxf-status-chip:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 1px; }
 
 /* Dialog: the header and footer stay put while the body scrolls. */
 .dxf-dialog-backdrop {
