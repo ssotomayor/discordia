@@ -96,6 +96,8 @@ mod i18n;
 mod identity;
 mod identity_backup;
 mod identity_flow;
+#[cfg(not(target_os = "android"))]
+mod legacy_folder;
 #[cfg(feature = "ui")]
 mod image_assets;
 mod image_edit;
@@ -420,9 +422,17 @@ pub fn run() {
             }
         }
     }
-    identity::migrate_legacy_config_dir();
+    // SAFETY: before the app starts any thread.
+    let adopted = unsafe { protocol::legacy::adopt_legacy_env() };
+    let moved = identity::migrate_legacy_config_dir();
     register_ports();
     init_logging();
+    if let Some(line) = moved {
+        tracing::info!("{line}");
+    }
+    if !adopted.is_empty() {
+        tracing::info!("read old DISCORDIA_* variables as {}", adopted.join(", "));
+    }
     voice_record::start_from_env();
 
     #[cfg(target_os = "windows")]
@@ -454,7 +464,7 @@ pub fn run() {
             format!("{base_args} {existing}")
         };
         #[cfg(debug_assertions)]
-        let arguments = match std::env::var("DISCORDIA_WEBVIEW_DEBUG_PORT")
+        let arguments = match crate::protocol::legacy::var("GROMI_WEBVIEW_DEBUG_PORT")
             .ok()
             .and_then(|value| value.parse::<std::num::NonZeroU16>().ok())
         {
@@ -583,7 +593,7 @@ mod logging_tests {
     #[test]
     #[ignore = "launched by macOS Launch Services with an isolated config directory"]
     fn bundle_stderr_reaches_the_log() {
-        assert!(std::env::var_os("DISCORDIA_CONFIG_DIR").is_some());
+        assert!(crate::protocol::legacy::var_os("GROMI_CONFIG_DIR").is_some());
         let _sink = super::Sink::open_file().expect("open the bundle log");
         super::redirect_std_handles();
         eprintln!("stderr from Launch Services");
