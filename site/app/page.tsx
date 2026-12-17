@@ -189,6 +189,7 @@ export default function Page() {
         <div className="hero-bg" aria-hidden="true" />
         <div className="wrap hero-grid">
           <div className="hero-copy">
+            <img className="hero-mark" src="/gromi-mark-on-dark.svg" alt="" width={111} height={120} />
             <a className="chip caption-2" href="#download">
               <span className="live-dot" aria-hidden="true" />
               <LatestRelease />

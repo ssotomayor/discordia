@@ -137,8 +137,8 @@ export default function Globe() {
     const sphereGeo = new THREE.SphereGeometry(1, 72, 72);
     const sphereMat = new THREE.ShaderMaterial({
       uniforms: {
-        base: { value: new THREE.Color("#15120d") },
-        rim: { value: new THREE.Color("#4a3418") },
+        base: { value: new THREE.Color("#241828") },
+        rim: { value: new THREE.Color("#55405C") },
       },
       vertexShader: SPHERE_VERT,
       fragmentShader: SPHERE_FRAG,
@@ -149,7 +149,7 @@ export default function Globe() {
     dotsGeo.setAttribute("position", new THREE.BufferAttribute(landDots(), 3));
     const disc = discTexture();
     const dotsMat = new THREE.PointsMaterial({
-      color: "#857d72",
+      color: "#A48FA2",
       size: 0.0165,
       map: disc,
       transparent: true,
@@ -160,15 +160,15 @@ export default function Globe() {
     globe.add(new THREE.Points(dotsGeo, dotsMat));
 
     const pinGeo = new THREE.SphereGeometry(0.014, 12, 12);
-    const pinMat = new THREE.MeshBasicMaterial({ color: "#f5ab5c" });
+    const pinMat = new THREE.MeshBasicMaterial({ color: "#F2809A" });
     const ringGeo = new THREE.RingGeometry(0.028, 0.034, 40);
     const me = toVec(ME, 1.008);
-    const meMat = new THREE.MeshBasicMaterial({ color: "#b98cff" });
+    const meMat = new THREE.MeshBasicMaterial({ color: "#C79BE8" });
     const meMesh = new THREE.Mesh(new THREE.SphereGeometry(0.022, 16, 16), meMat);
     meMesh.position.copy(me);
     globe.add(meMesh);
     const meRingMat = new THREE.MeshBasicMaterial({
-      color: "#b98cff",
+      color: "#C79BE8",
       transparent: true,
       side: THREE.DoubleSide,
       depthWrite: false,
@@ -185,7 +185,7 @@ export default function Globe() {
       globe.add(pin);
 
       const ringMaterial = new THREE.MeshBasicMaterial({
-        color: "#f5ab5c",
+        color: "#F2809A",
         transparent: true,
         opacity: 0,
         side: THREE.DoubleSide,
@@ -199,7 +199,7 @@ export default function Globe() {
       const curve = arcCurve(me, p);
       const geometry = new THREE.BufferGeometry().setFromPoints(curve.getPoints(ARC_SEGMENTS));
       const material = new THREE.LineBasicMaterial({
-        color: "#e8933a",
+        color: "#C4174E",
         transparent: true,
         opacity: reduce ? 0.5 : 0,
         blending: THREE.AdditiveBlending,

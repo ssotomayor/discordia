@@ -80,7 +80,7 @@ Work top to bottom. Paths are from the repo root, using today's names. Many of t
 - [x] **5.1 Speaking:** a small wine hat bobs on the avatar of whoever is talking, in voice channels and the voice bar. Off when reduce motion is on.
 - [x] **5.2 Loading and typing:** three small hats hop in turn, in place of the dots.
 - [x] **5.3 Empty states:** the small mark peeks from behind a toadstool (no servers, no messages, nothing pinned).
-- [ ] **5.4 Splash and website hero:** the full mark.
+- [x] **5.4 Splash and website hero:** the full mark.
 
 ## 6. Finish
 - [ ] `git grep -n -i discordia`: only `LEGACY_…` constants, the migration code and its tests, and the OPS note are left.
@@ -154,4 +154,5 @@ Grouped by pattern, not one row per hit: at 5,733 hits, a per-line table would b
 | 5.1 | The desktop voice bar shows no avatars, so the hat is on the voice-channel rows only (desktop `channels.rs`, Android `VoiceRows.kt`), shown exactly when the talk ring is. It is `--accent` because it is an icon on a coloured ring, not text. Reduce motion: `prefers-reduced-motion` on desktop and "Remove animations" (`ANIMATOR_DURATION_SCALE` 0) on Android stop the bob and the hops. |
 | 5.2 | Neither app drew loading dots: the hats go before "is typing…" on both, and replace the spinner on the desktop startup page. The message history keeps its skeleton rows, which show the shape of what's coming, and the Android progress bars stay, since they show how far along something is. |
 | 5.3 | The gnome peeks over a toadstool for no messages (channels and DMs), the Home screen with no conversation open, and nothing pinned. "No servers" is Find a server, which task 3.2 gives the full mark, so it keeps that. The toadstool is `--warn` with `--on-accent` spots, the brand page's yellow cap and cream dots, so it follows the theme. |
+| 5.4 | The desktop and Android splashes have had the full mark since 3.2. The site hero now opens with it (111px tall, 148px from 1024px up), and the site moved from Ember to Burrow: tokens, glows, the globe, the pixel sprites' palette, `themeColor`, and accent-coloured text to `--accent-strong` (as in 4.3). `.claude/skills/site-design` now describes Burrow, Fredoka and Figtree. The site wasn't built here because Turbopack refuses a symlinked `node_modules`; `site.yml` builds it. |
 | 2.2 | The Android release keystore's key alias is still `discordia`, because it lives in the GitHub secret, and `sign_release.py --alias` keeps that as its default. |
