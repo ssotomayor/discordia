@@ -12,7 +12,7 @@ for (const [input, builds, images] of [
   ['client/src/features/chat.rs', ['windows', 'macos'], []],
   ['client/src/features/dm_call_actor.rs', ['android', 'windows', 'macos'], []],
   ['client/src/version.rs', ['android', 'windows', 'macos'], []],
-  ['server/src/bin/discordia-server/main.rs', ['server'], ['server']],
+  ['server/src/bin/gromi-server/main.rs', ['server'], ['server']],
   ['server/src/media.rs', ['windows', 'macos', 'server'], ['server']],
   ['rendezvous/src/lib.rs', ['server'], ['server', 'rendezvous']],
   ['push-relay/src/lib.rs', [], ['push-relay']],
@@ -47,7 +47,7 @@ test('combine platform changes and track Docker deployments independently', () =
 });
 
 test('stage exactly the selected outputs and fail closed on missing, empty or duplicate files', t => {
-  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'discordia-plan-'));
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'gromi-plan-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const files = plan(['Cargo.lock']).files;
   function artifact(platform, file, data = 'binary') {
@@ -55,10 +55,10 @@ test('stage exactly the selected outputs and fail closed on missing, empty or du
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, file), data);
   }
-  artifact('linux', 'discordia-server');
-  artifact('macos', 'discordia-server');
-  artifact('windows', 'discordia-server.exe');
-  for (const file of files.filter(f => f.startsWith('Discordia-'))) artifact(file.split('-')[1], file);
+  artifact('linux', 'gromi-server');
+  artifact('macos', 'gromi-server');
+  artifact('windows', 'gromi-server.exe');
+  for (const file of files.filter(f => f.startsWith('Gromi-'))) artifact(file.split('-')[1], file);
   const output = name => path.join(root, name);
   stage(files, root, output('full'));
   assert.deepEqual(fs.readdirSync(output('full')).sort(), [...files].sort());
@@ -73,7 +73,7 @@ test('stage exactly the selected outputs and fail closed on missing, empty or du
         : name.endsWith('.apk') ? 'android' : 'windows';
       const dir = path.join(source, 'prerelease-' + os, 'target', 'release');
       fs.mkdirSync(dir, { recursive: true });
-      const raw = name.startsWith('discordia-server-') ? 'discordia-server' : name;
+      const raw = name.startsWith('gromi-server-') ? 'gromi-server' : name;
       fs.writeFileSync(path.join(dir, raw), name);
     }
     const dest = output('release-' + mask);

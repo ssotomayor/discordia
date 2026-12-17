@@ -509,13 +509,13 @@ pub(crate) mod tests {
     use std::net::SocketAddr;
     use std::sync::Arc;
 
-    use discordia_push_relay::limits::Limits;
-    use discordia_push_relay::sender::RecordingSender;
-    use discordia_push_relay::store::{Caps, Store};
-    use discordia_push_relay::{Config, Relay, router};
+    use gromi_push_relay::limits::Limits;
+    use gromi_push_relay::sender::RecordingSender;
+    use gromi_push_relay::store::{Caps, Store};
+    use gromi_push_relay::{Config, Relay, router};
 
     pub(crate) fn sandbox() -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("discordia-push-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("gromi-push-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -686,7 +686,7 @@ pub(crate) mod tests {
             &client,
             &me,
             "token-1",
-            "com.discordia.app",
+            "com.gromi.app",
             true,
             vec!["wss://relay.example".into()],
         )
@@ -714,17 +714,9 @@ pub(crate) mod tests {
             Some(("origin-a", key))
         );
 
-        register_device(
-            &dir,
-            &client,
-            &me,
-            "token-2",
-            "com.discordia.app",
-            true,
-            vec![],
-        )
-        .await
-        .unwrap();
+        register_device(&dir, &client, &me, "token-2", "com.gromi.app", true, vec![])
+            .await
+            .unwrap();
         assert!(
             relay
                 .store
@@ -763,17 +755,9 @@ pub(crate) mod tests {
         let dir = sandbox();
         let me = identity(5);
         assert_eq!(client.hold_attention(&me).await, Ok(false));
-        register_device(
-            &dir,
-            &client,
-            &me,
-            "token-1",
-            "com.discordia.app",
-            true,
-            vec![],
-        )
-        .await
-        .unwrap();
+        register_device(&dir, &client, &me, "token-1", "com.gromi.app", true, vec![])
+            .await
+            .unwrap();
         assert_eq!(client.hold_attention(&me).await, Ok(true));
         assert!(relay.attended(&me.pubkey, now_unix()));
         client.release_attention(&me).await.unwrap();
@@ -786,17 +770,9 @@ pub(crate) mod tests {
         let (client, relay) = spawn_relay().await;
         let dir = sandbox();
         let me = identity(6);
-        register_device(
-            &dir,
-            &client,
-            &me,
-            "token-1",
-            "com.discordia.app",
-            true,
-            vec![],
-        )
-        .await
-        .unwrap();
+        register_device(&dir, &client, &me, "token-1", "com.gromi.app", true, vec![])
+            .await
+            .unwrap();
         let (focus, focused) = tokio::sync::watch::channel(true);
         let settled = Lease::new(true, tokio::time::Instant::now() - HOLD_AFTER);
         let keeper = tokio::spawn(run_lease(settled, client, me.clone(), focused));
@@ -824,7 +800,7 @@ pub(crate) mod tests {
         let me = identity(4);
         let device = RegisterDevice {
             token: "token-x".into(),
-            package: "com.discordia.app".into(),
+            package: "com.gromi.app".into(),
             dm: false,
             relays: vec![],
             replaces: None,
@@ -844,17 +820,9 @@ pub(crate) mod tests {
         let (client, _relay) = spawn_relay().await;
         let dir = sandbox();
         let (first, second) = (identity(5), identity(6));
-        register_device(
-            &dir,
-            &client,
-            &first,
-            "tok",
-            "com.discordia.app",
-            false,
-            vec![],
-        )
-        .await
-        .unwrap();
+        register_device(&dir, &client, &first, "tok", "com.gromi.app", false, vec![])
+            .await
+            .unwrap();
         ensure_handle(&dir, &client, &first, "origin")
             .await
             .unwrap();
@@ -863,7 +831,7 @@ pub(crate) mod tests {
             &client,
             &second,
             "tok",
-            "com.discordia.app",
+            "com.gromi.app",
             false,
             vec![],
         )

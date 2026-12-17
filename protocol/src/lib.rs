@@ -13,7 +13,7 @@ pub const MAX_IMAGE_BYTES: usize = 2 * 1024 * 1024;
 pub const MAX_STICKER_SIDE: u32 = 160;
 pub const MAX_GUILD_UPLOAD_BYTES: usize = 10_000_000;
 pub const MAX_GUILD_UPLOAD_DATA_LEN: usize = MAX_GUILD_UPLOAD_BYTES.div_ceil(3) * 4 + 128;
-/// `discordia_image_policy::MAX_OUTPUT_BYTES`, which the server asserts it equals.
+/// `gromi_image_policy::MAX_OUTPUT_BYTES`, which the server asserts it equals.
 pub const MAX_CHAT_PREVIEW_BYTES: usize = 2 * 1024 * 1024;
 // A 10 MB original and its bounded base64 preview must fit in one SendMessage.
 pub const MAX_CHAT_IMAGE_PREVIEW_DATA_LEN: usize = MAX_CHAT_PREVIEW_BYTES.div_ceil(3) * 4 + 128;
@@ -2260,7 +2260,7 @@ pub struct ServerSettingPins {
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum LaunchSource {
-    /// Environment variables, flags or the config file of `discordia-server`.
+    /// Environment variables, flags or the config file of `gromi-server`.
     #[default]
     Config,
     /// The form this machine's app hosts from.

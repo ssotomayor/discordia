@@ -96,8 +96,6 @@ mod i18n;
 mod identity;
 mod identity_backup;
 mod identity_flow;
-#[cfg(not(target_os = "android"))]
-mod legacy_folder;
 #[cfg(feature = "ui")]
 mod image_assets;
 mod image_edit;
@@ -105,6 +103,8 @@ mod invites;
 mod keyvault;
 mod known_servers;
 mod left_off;
+#[cfg(not(target_os = "android"))]
+mod legacy_folder;
 mod leveling;
 #[cfg(test)]
 #[path = "../../vendor/livekit/src/rtc_engine/start_bitrate.rs"]
@@ -197,7 +197,7 @@ use crate::platform::{Config, WindowBuilder, tao::dpi::LogicalSize};
 use dioxus::LaunchBuilder;
 
 pub fn log_crate_root() -> &'static str {
-    module_path!().split("::").next().unwrap_or("discordia")
+    module_path!().split("::").next().unwrap_or("gromi")
 }
 
 fn init_logging() {
@@ -214,7 +214,7 @@ fn init_logging() {
     tracing::info!(
         version = version::VERSION,
         pid = std::process::id(),
-        "Discordia starting"
+        "Gromi starting"
     );
 }
 
@@ -260,7 +260,7 @@ const LOG_MAX_BYTES: u64 = 5 * 1024 * 1024;
 
 /// The second launch uses this title to grant the primary foreground permission.
 #[cfg(feature = "ui")]
-pub(crate) const MAIN_WINDOW_TITLE: &str = "Discordia";
+pub(crate) const MAIN_WINDOW_TITLE: &str = "Gromi";
 
 /// Set on the process the updater spawns to replace a running one: the
 /// single-instance guard waits for the old process instead of focusing it.
@@ -270,7 +270,7 @@ static LOG_FILE: std::sync::OnceLock<std::sync::Arc<std::sync::Mutex<std::fs::Fi
     std::sync::OnceLock::new();
 
 fn log_path() -> std::path::PathBuf {
-    identity::config_dir().join("logs").join("discordia.log")
+    identity::config_dir().join("logs").join("gromi.log")
 }
 
 #[derive(Clone)]
@@ -345,7 +345,7 @@ mod logcat {
             let Ok(text) = std::ffi::CString::new(chunk.replace('\0', "")) else {
                 continue;
             };
-            unsafe { __android_log_write(priority, c"Discordia".as_ptr(), text.as_ptr()) };
+            unsafe { __android_log_write(priority, c"Gromi".as_ptr(), text.as_ptr()) };
         }
     }
 
@@ -404,7 +404,7 @@ fn default_filter() -> tracing_subscriber::EnvFilter {
     use tracing_subscriber::EnvFilter;
     EnvFilter::try_from_default_env().unwrap_or_else(|_| {
         EnvFilter::new(format!(
-            "warn,{}=info,discordia=info,Discordia=info,discordia_server=info,dioxus_desktop=info",
+            "warn,{}=info,gromi=info,Gromi=info,gromi_server=info,dioxus_desktop=info",
             log_crate_root()
         ))
     })
@@ -439,7 +439,7 @@ pub fn run() {
     init_windows_identity();
 
     // The installer runs this binary with `--ensure-webview2` while a user's
-    // Discordia may be open, so that probe must not be mistaken for a launch.
+    // Gromi may be open, so that probe must not be mistaken for a launch.
     #[cfg(target_os = "windows")]
     if !std::env::args().any(|arg| arg == webview2::ENSURE_FLAG) && !single_instance::acquire() {
         return;
@@ -535,13 +535,13 @@ fn init_windows_identity() {
     // SAFETY: Windows receives a static, NUL-terminated UTF-16 application identifier.
     if let Err(error) = unsafe {
         windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(windows::core::w!(
-            "com.discordia.app"
+            "com.gromi.app"
         ))
     } {
-        tracing::warn!(%error, "could not set Discordia's Windows application identity");
+        tracing::warn!(%error, "could not set Gromi's Windows application identity");
     }
     if let Err(error) = windows_notifications::register_identity() {
-        tracing::warn!(%error, "could not register Discordia's notification shortcut");
+        tracing::warn!(%error, "could not register Gromi's notification shortcut");
     }
 }
 
@@ -661,8 +661,8 @@ mod logging_tests {
         let dir = std::env::temp_dir().join("dxf-log-rotate-test");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("discordia.log");
-        let rolled = dir.join("discordia.log.1");
+        let path = dir.join("gromi.log");
+        let rolled = dir.join("gromi.log.1");
 
         std::fs::write(&path, b"0123456789").unwrap();
         super::rotate(&path, 100);

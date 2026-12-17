@@ -1,10 +1,10 @@
-use discordia_server::media::{DEFAULT_MAX_BYTES, MediaStore};
-use discordia_server::protocol::{GuildVisibility, Id, MAX_EMOJIS_PER_GUILD, User};
-use discordia_server::state::AppState;
-use discordia_server::store::Store;
+use gromi_server::media::{DEFAULT_MAX_BYTES, MediaStore};
+use gromi_server::protocol::{GuildVisibility, Id, MAX_EMOJIS_PER_GUILD, User};
+use gromi_server::state::AppState;
+use gromi_server::store::Store;
 
 async fn fixture() -> (AppState, User, Id) {
-    let dir = std::env::temp_dir().join(format!("discordia-boundaries-{}", Id::new_v4()));
+    let dir = std::env::temp_dir().join(format!("gromi-boundaries-{}", Id::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let store = Store::open(&dir.join("store.sqlite")).await.unwrap();
     let media = MediaStore::open(dir.join("media"), DEFAULT_MAX_BYTES).unwrap();

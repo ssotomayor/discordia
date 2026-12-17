@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Instant;
 
 use chrono::Utc;
-use discordia_agent::{
+use gromi_agent::{
     AgentConfig, Harness, HarnessError, Ledger, Prompt, Reply, Role, Slot, Status, Turn,
     system_prompt,
 };

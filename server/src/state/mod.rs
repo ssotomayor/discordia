@@ -3696,9 +3696,7 @@ impl AppState {
                     return Err(error());
                 }
                 if let Some(preview) = image_preview.as_deref() {
-                    if preview.len()
-                        > discordia_image_policy::MAX_OUTPUT_BYTES.div_ceil(3) * 4 + 128
-                    {
+                    if preview.len() > gromi_image_policy::MAX_OUTPUT_BYTES.div_ceil(3) * 4 + 128 {
                         return Err("image preview is too large".into());
                     }
                     crate::media::validate_chat_preview(preview)
@@ -3779,7 +3777,7 @@ impl AppState {
             return Err("message must be at most 2000 chars".into());
         }
         self.check_everyone(guild_id, &author.pubkey, &content)?;
-        if preview.len() > discordia_image_policy::MAX_OUTPUT_BYTES.div_ceil(3) * 4 + 128 {
+        if preview.len() > gromi_image_policy::MAX_OUTPUT_BYTES.div_ceil(3) * 4 + 128 {
             return Err("image preview is too large".into());
         }
         crate::media::validate_chat_preview(&preview)
@@ -3808,7 +3806,7 @@ impl AppState {
         self.charge_upload(&author.pubkey, preview.len() as u64)?;
         let preview_address = self
             .media
-            .store_chat_image(&preview, discordia_image_policy::MAX_OUTPUT_BYTES)
+            .store_chat_image(&preview, gromi_image_policy::MAX_OUTPUT_BYTES)
             .map_err(|error| error.to_string())?;
         let created_at = chrono::Utc::now();
         let reply_ref = match reply_to {
@@ -3987,7 +3985,7 @@ impl AppState {
     /// A link is refused: every viewer's webview would fetch it, handing the
     /// viewer's IP to whoever set it.
     pub fn image_reference(&self, by_pubkey: &str, img: &str) -> Result<String, String> {
-        self.image_reference_with_limit(by_pubkey, img, discordia_protocol::MAX_IMAGE_BYTES)
+        self.image_reference_with_limit(by_pubkey, img, gromi_protocol::MAX_IMAGE_BYTES)
     }
 
     pub fn image_reference_with_limit(
@@ -4005,7 +4003,7 @@ impl AppState {
                 .stored_size(&address)
                 .is_none_or(|size| size > limit as u64)
             {
-                let msg = if limit == discordia_protocol::MAX_IMAGE_BYTES {
+                let msg = if limit == gromi_protocol::MAX_IMAGE_BYTES {
                     "an image must be at most 2 MiB (2,097,152 bytes)".to_string()
                 } else {
                     format!("an image must be at most {limit} bytes")
@@ -4017,7 +4015,7 @@ impl AppState {
         if img.starts_with("data:image/") {
             let max_data_len = limit.div_ceil(3) * 4 + 128;
             if img.len() > max_data_len {
-                let msg = if limit == discordia_protocol::MAX_IMAGE_BYTES {
+                let msg = if limit == gromi_protocol::MAX_IMAGE_BYTES {
                     "an image must be at most 2 MiB (2,097,152 bytes)".to_string()
                 } else {
                     format!("an image must be at most {limit} bytes")
@@ -4026,7 +4024,7 @@ impl AppState {
             }
             return self.store_upload_with_limit(by_pubkey, img, limit);
         }
-        let msg = if limit == discordia_protocol::MAX_IMAGE_BYTES {
+        let msg = if limit == gromi_protocol::MAX_IMAGE_BYTES {
             "must be an image file (PNG, JPEG, GIF, WebP or AVIF) up to 2 MiB, not a link"
                 .to_string()
         } else {
@@ -4820,7 +4818,7 @@ mod cooldown_tests {
 
     #[tokio::test]
     async fn slowmode_reservation_only_consumes_the_window_after_commit() {
-        let directory = std::env::temp_dir().join(format!("discordia-slowmode-{}", Id::new_v4()));
+        let directory = std::env::temp_dir().join(format!("gromi-slowmode-{}", Id::new_v4()));
         let store = crate::store::Store::open_in(&directory).await.unwrap();
         let media = crate::media::MediaStore::open(
             directory.join("media"),

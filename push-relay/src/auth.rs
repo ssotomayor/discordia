@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use axum::http::HeaderMap;
-use discordia_protocol::push::{
+use gromi_protocol::push::{
     LEGACY_PUBKEY_HEADER, LEGACY_SIGNATURE_HEADER, LEGACY_TIME_HEADER, PUBKEY_HEADER,
     SIGNATURE_HEADER, SIGNED_REQUEST_WINDOW_SECS, TIME_HEADER, legacy_request_payload,
     request_payload,
@@ -63,7 +63,7 @@ pub fn verify(
     let pubkey = header(headers, PUBKEY_HEADER, LEGACY_PUBKEY_HEADER)?;
     let time = header(headers, TIME_HEADER, LEGACY_TIME_HEADER)?;
     let signature = header(headers, SIGNATURE_HEADER, LEGACY_SIGNATURE_HEADER)?;
-    if !discordia_protocol::is_canonical_pubkey(pubkey) {
+    if !gromi_protocol::is_canonical_pubkey(pubkey) {
         return Err(AuthError::BadPubkey);
     }
     let time: u64 = time.parse().map_err(|_| AuthError::BadTime)?;

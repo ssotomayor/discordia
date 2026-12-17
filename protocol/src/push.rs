@@ -336,7 +336,7 @@ mod tests {
     fn relay_dtos_round_trip_and_optional_fields_default() {
         let full = RegisterDevice {
             token: "tok".into(),
-            package: "com.discordia.app".into(),
+            package: "com.gromi.app".into(),
             dm: true,
             relays: vec!["wss://relay.example".into()],
             replaces: Some("old".into()),

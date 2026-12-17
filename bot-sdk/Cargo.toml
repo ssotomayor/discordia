@@ -1,13 +1,13 @@
 [package]
-name = "discordia-bot"
+name = "gromi-bot"
 version = "0.1.0"
 edition = "2024"
-description = "Async client SDK for writing discordia bots (Tier 1 external bots, over WebSocket or QUIC)."
+description = "Async client SDK for writing gromi bots (Tier 1 external bots, over WebSocket or QUIC)."
 
 [dependencies]
-discordia-protocol = { workspace = true }
+gromi-protocol = { workspace = true }
 # NIP-59, to open the notice that says where an app was installed (`hosted`).
-discordia-nostr = { path = "../nostr" }
+gromi-nostr = { path = "../nostr" }
 serde = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util", "fs"] }
 tokio-tungstenite = { workspace = true }

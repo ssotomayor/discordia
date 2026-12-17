@@ -83,11 +83,11 @@ pub struct Store {
 
 type Result<T> = std::result::Result<T, sqlx::Error>;
 
-pub const DB_FILE: &str = "discordia.db";
+pub const DB_FILE: &str = "gromi.db";
 
 impl Store {
     /// The only way to reach a data directory's database. `export`/`import`
-    /// spent a release opening `db.sqlite` beside the server's `discordia.db`.
+    /// spent a release opening `db.sqlite` beside the server's `gromi.db`.
     pub async fn open_in(data_dir: &Path) -> Result<Store> {
         Store::open(&data_dir.join(DB_FILE)).await
     }

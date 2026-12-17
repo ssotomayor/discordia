@@ -171,7 +171,11 @@ impl LiveKitConfig {
     }
 
     pub fn from_env(data_dir: &Path) -> Self {
-        let env = |name| discordia_protocol::legacy::var(name).ok().filter(|v| !v.trim().is_empty());
+        let env = |name| {
+            gromi_protocol::legacy::var(name)
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+        };
         let ice_servers = env("GROMI_ICE_SERVERS")
             .map(|json| {
                 serde_json::from_str::<Vec<IceServer>>(&json).unwrap_or_else(|e| {

@@ -1,6 +1,6 @@
 (() => {
-  if (window.__discordiaBackdropPress) return;
-  window.__discordiaBackdropPress = true;
+  if (window.__gromiBackdropPress) return;
+  window.__gromiBackdropPress = true;
   let pressed = null;
   addEventListener('mousedown', e => { pressed = e.target; }, true);
   // A click goes to the nearest common ancestor of press and release, so choosing a <select>

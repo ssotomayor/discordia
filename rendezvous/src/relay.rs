@@ -2,8 +2,8 @@ use std::net::IpAddr;
 use std::sync::Arc;
 
 use axum::extract::ws::{Message, WebSocket};
-use discordia_protocol::rendezvous::{HostToRendezvous, MAX_NAME_CHARS, Proof, RendezvousToHost};
 use futures_util::{SinkExt, StreamExt};
+use gromi_protocol::rendezvous::{HostToRendezvous, MAX_NAME_CHARS, Proof, RendezvousToHost};
 
 use crate::Config;
 use crate::registry::{ClaimError, HostEntry, Registry, ReleaseError, validate_name};
@@ -11,7 +11,7 @@ use crate::shortcode;
 use crate::verify;
 
 const MAX_CLAIM_ATTEMPTS: usize = 10;
-use discordia_protocol::rendezvous::MAX_DESCRIPTION_CHARS;
+use gromi_protocol::rendezvous::MAX_DESCRIPTION_CHARS;
 
 /// A LAN or loopback address reaches nobody a friend could not already reach
 /// from where they stand; a public one has to be the registrant's own.
@@ -216,7 +216,7 @@ pub async fn handle_host_control(
     transport_addrs.dedup();
     transport_addrs.truncate(MAX_TRANSPORT_ADDRS);
     let description = description
-        .map(|d| discordia_protocol::sanitize_line(&d, MAX_DESCRIPTION_CHARS))
+        .map(|d| gromi_protocol::sanitize_line(&d, MAX_DESCRIPTION_CHARS))
         .filter(|d| !d.is_empty());
     let location = location.and_then(|p| p.coarse());
 
@@ -260,7 +260,7 @@ pub async fn handle_host_control(
                 send_err(&mut tx, &format!("name ownership rejected: {e}")).await;
                 return;
             }
-            let display = discordia_protocol::sanitize_line(raw, MAX_NAME_CHARS);
+            let display = gromi_protocol::sanitize_line(raw, MAX_NAME_CHARS);
             (slug, Some(display))
         }
         None => match claim_anonymous_shortcode(&registry).await {

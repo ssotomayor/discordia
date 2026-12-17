@@ -1,8 +1,8 @@
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
-use discordia_server::quic::{Coordination, GATEWAY_ALPN};
 use futures_util::StreamExt;
+use gromi_server::quic::{Coordination, GATEWAY_ALPN};
 use iroh::endpoint::presets;
 use iroh::{Endpoint, EndpointAddr, EndpointId, TransportAddr};
 use tokio_tungstenite::tungstenite::Message;
@@ -69,8 +69,8 @@ async fn main() {
 
 async fn listen(coordination: Coordination) {
     let dir = fresh_dir().expect("scratch data dir");
-    let router = discordia_server::build_router(discordia_server::ServerConfig {
-        livekit: discordia_server::livekit::LiveKitConfig::from_env(&dir),
+    let router = gromi_server::build_router(gromi_server::ServerConfig {
+        livekit: gromi_server::livekit::LiveKitConfig::from_env(&dir),
         operators: Default::default(),
         identities: Default::default(),
         launch: Default::default(),
@@ -81,7 +81,7 @@ async fn listen(coordination: Coordination) {
     .expect("build router");
 
     let endpoint =
-        discordia_server::quic::bind_quic(None, &coordination, discordia_server::quic::RANDOM_PORT)
+        gromi_server::quic::bind_quic(None, &coordination, gromi_server::quic::RANDOM_PORT)
             .await
             .expect("bind quic");
 
@@ -105,13 +105,13 @@ async fn listen(coordination: Coordination) {
     }
 
     let key = endpoint.id();
-    let handle = discordia_server::quic::serve_on_with(endpoint, router, coordination.clone())
+    let handle = gromi_server::quic::serve_on_with(endpoint, router, coordination.clone())
         .expect("serve quic");
     println!("\nlistening as {key}\n");
     if coordination.is_coordinated() {
         println!("  dial from anywhere:  reach --coordinated <relay-url> --key {key}");
     } else {
-        for addr in discordia_server::quic::dialable_addrs(&handle.sockets) {
+        for addr in gromi_server::quic::dialable_addrs(&handle.sockets) {
             println!(
                 "  reach --key {key} <this-machine's-address>:{}",
                 addr.port()
@@ -228,7 +228,7 @@ fn fresh_dir() -> std::io::Result<std::path::PathBuf> {
         .take(16)
         .map(char::from)
         .collect();
-    let dir = std::env::temp_dir().join(format!("discordia-reach-{name}"));
+    let dir = std::env::temp_dir().join(format!("gromi-reach-{name}"));
     #[allow(unused_mut)]
     let mut create = std::fs::DirBuilder::new();
     #[cfg(unix)]

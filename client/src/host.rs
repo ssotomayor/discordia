@@ -6,7 +6,7 @@ mod run;
 pub use run::{HostHandle, start_self_host};
 /// What a self-host session watches for the connections its server holds.
 #[cfg(feature = "selfhost")]
-pub type HostMonitor = discordia_server::GatewayShutdown;
+pub type HostMonitor = gromi_server::GatewayShutdown;
 #[cfg(not(feature = "selfhost"))]
 pub use no_host::{HostHandle, HostMonitor};
 
@@ -14,7 +14,7 @@ pub use no_host::{HostHandle, HostMonitor};
 /// the session code keeps one shape either way (#450).
 #[cfg(not(feature = "selfhost"))]
 mod no_host {
-    use discordia_gateway_common::host::{HostConnection, HostUpdate};
+    use gromi_gateway_common::host::{HostConnection, HostUpdate};
 
     pub enum HostHandle {}
 
@@ -55,8 +55,8 @@ pub enum Reachability {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostInfo {
-    pub offered_routes: Vec<discordia_gateway_common::host::GatewayRoute>,
-    pub connections: Vec<discordia_gateway_common::host::HostConnection>,
+    pub offered_routes: Vec<gromi_gateway_common::host::GatewayRoute>,
+    pub connections: Vec<gromi_gateway_common::host::HostConnection>,
     pub gateway_addr: SocketAddr,
     pub livekit_url: String,
     /// Plain WebSocket, loopback only: what this machine's own client dials.

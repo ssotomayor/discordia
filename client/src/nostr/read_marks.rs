@@ -1,6 +1,6 @@
 //! Kind 30078 `gromi:read`: read marks follow the key across devices,
 //! encrypted to ourselves, since who we talk to and when we read is no relay's
-//! business. No Discordia server ever holds them.
+//! business. No Gromi server ever holds them.
 
 use std::collections::BTreeMap;
 use std::time::Instant;

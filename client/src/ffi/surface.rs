@@ -92,7 +92,7 @@ impl FrameSink for WindowSink {
 
 /// `VideoSurfaces.nativeAttach`: 0 when there is no surface or no session to draw.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_discordia_app_platform_VideoSurfaces_nativeAttach(
+pub extern "system" fn Java_com_gromi_app_platform_VideoSurfaces_nativeAttach(
     mut env: JNIEnv<'_>,
     _class: JObject<'_>,
     surface: JObject<'_>,
@@ -130,7 +130,7 @@ pub extern "system" fn Java_com_discordia_app_platform_VideoSurfaces_nativeAttac
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_discordia_app_platform_VideoSurfaces_nativeResize(
+pub extern "system" fn Java_com_gromi_app_platform_VideoSurfaces_nativeResize(
     _env: JNIEnv<'_>,
     _class: JObject<'_>,
     id: jlong,
@@ -151,7 +151,7 @@ pub extern "system" fn Java_com_discordia_app_platform_VideoSurfaces_nativeResiz
 
 /// Returns once the sink is gone, so the `Surface` may be released after it.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_discordia_app_platform_VideoSurfaces_nativeDetach(
+pub extern "system" fn Java_com_gromi_app_platform_VideoSurfaces_nativeDetach(
     _env: JNIEnv<'_>,
     _class: JObject<'_>,
     id: jlong,

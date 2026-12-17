@@ -115,7 +115,7 @@ pub(super) async fn token(
         .is_some_and(|scopes| scopes.split(' ').any(|s| s == SCOPE));
     if !granted {
         return Err(
-            "Discordia needs access to its own Google Drive folder. Sign in again and leave that box ticked."
+            "Gromi needs access to its own Google Drive folder. Sign in again and leave that box ticked."
                 .into(),
         );
     }
@@ -228,7 +228,7 @@ async fn respond(stream: &mut TcpStream, status: &str, text: &str) {
         .replace('<', "&lt;")
         .replace('>', "&gt;");
     let body = format!(
-        "<!doctype html><meta charset=utf-8><title>Discordia</title>\
+        "<!doctype html><meta charset=utf-8><title>Gromi</title>\
          <body style=\"font:16px system-ui;display:grid;place-items:center;height:90vh\">\
          <p>{escaped}</p>"
     );

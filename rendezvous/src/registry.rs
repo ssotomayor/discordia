@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use dashmap::{DashMap, mapref::entry::Entry};
-use discordia_protocol::rendezvous::{
+use gromi_protocol::rendezvous::{
     DiscoverEntry, GeoPoint, MAX_NAME_CHARS, ReservedName, join_code,
 };
 use rusqlite::{Connection, OptionalExtension, params};

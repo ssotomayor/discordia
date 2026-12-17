@@ -237,7 +237,7 @@ pub fn spawn_nostr(
         let mut history = super::older::History::new(relays.clone());
 
         pool.publish(nip17::dm_relay_list(&secret, &relays, now()));
-        // Without kind 0 two Discordia clients read each other as keys. It waits
+        // Without kind 0 two Gromi clients read each other as keys. It waits
         // for the synced profile: this device's name may be another's old one.
         let mut own_name = OwnName {
             pending: Some(identity.display_name.clone()),
@@ -702,7 +702,7 @@ pub fn spawn_nostr(
                         }
                     }
                     Some(NostrCmd::TellApp { app, relays, notice }) => {
-                        match discordia_nostr::app_notice::wrap(&secret, &app, &notice, now()) {
+                        match gromi_nostr::app_notice::wrap(&secret, &app, &notice, now()) {
                             Ok(gift) => {
                                 let delivery = senders.publish(gift, relays);
                                 spawn(async move {

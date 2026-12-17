@@ -822,8 +822,15 @@ mod tests {
             assert_eq!(load_or_default().theme, new);
             let on_disk = std::fs::read_to_string(dir.join("settings.json")).unwrap();
             assert_eq!(parse(&on_disk).unwrap().theme, new, "written back");
-            assert_eq!(load_or_default().theme, new, "a second load changes nothing");
-            assert_eq!(std::fs::read_to_string(dir.join("settings.json")).unwrap(), on_disk);
+            assert_eq!(
+                load_or_default().theme,
+                new,
+                "a second load changes nothing"
+            );
+            assert_eq!(
+                std::fs::read_to_string(dir.join("settings.json")).unwrap(),
+                on_disk
+            );
         }
         assert_eq!(retired_theme("solarized"), None);
         assert_eq!(ClientSettings::default().theme, "burrow");

@@ -150,7 +150,8 @@ async fn benchmark_selective_ui() {
 #[ignore = "isolated-process RAM benchmark; sample process memory at UI_RAM stages"]
 async fn benchmark_ram_ui() {
     use std::io::Write;
-    let scenario = crate::protocol::legacy::var("GROMI_UI_RAM_SCENARIO").unwrap_or_else(|_| "messages".into());
+    let scenario =
+        crate::protocol::legacy::var("GROMI_UI_RAM_SCENARIO").unwrap_or_else(|_| "messages".into());
     let export = Rc::new(RefCell::new(None));
     let mut dom = VirtualDom::new_with_props(benchmark_view, export.clone());
     dom.rebuild_checked();

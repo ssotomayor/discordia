@@ -18,7 +18,7 @@ fs.mkdirSync(out, { recursive: true });
 fs.mkdirSync(path.dirname(durableFile), { recursive: true });
 const result = fs.existsSync(resultFile) ? JSON.parse(fs.readFileSync(resultFile)) : {
   sourceCommit: spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim(),
-  scope: 'Real Dioxus/ImageAssets/WebView2 component fixture; not full Discordia or network transfer; GPU process private commit is not VRAM',
+  scope: 'Real Dioxus/ImageAssets/WebView2 component fixture; not full Gromi or network transfer; GPU process private commit is not VRAM',
   fixtures: fs.readdirSync(fixtures).sort().map(name => { const bytes = fs.readFileSync(path.join(fixtures, name)); return { name, bytes: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex') }; }),
   binaries: {}, samples: [],
 };

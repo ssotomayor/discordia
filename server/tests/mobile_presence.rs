@@ -1,7 +1,7 @@
-use discordia_bot::BotIdentity;
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::{ClientMessage, Id, Member, ServerMessage};
 use futures_util::{SinkExt, StreamExt};
+use gromi_bot::BotIdentity;
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::{ClientMessage, Id, Member, ServerMessage};
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 type Socket =
@@ -16,7 +16,7 @@ async fn connect(url: &str, identity: &BotIdentity, mobile: bool) -> (Socket, Ve
             break nonce;
         }
     };
-    let origin = discordia_server::protocol::dial_origin(url).unwrap();
+    let origin = gromi_server::protocol::dial_origin(url).unwrap();
     let identify = ClientMessage::Identify {
         username: "image-test".into(),
         pubkey: identity.pubkey().into(),
@@ -84,8 +84,8 @@ async fn presence(socket: &mut Socket, key: &str, guild_id: Id, mobile: bool) {
 
 #[tokio::test]
 async fn mobile_presence_follows_all_live_sessions_and_survives_member_updates() {
-    let dir = std::env::temp_dir().join(format!("discordia-mobile-{}", Id::new_v4()));
-    let cfg = discordia_server::ServerConfig {
+    let dir = std::env::temp_dir().join(format!("gromi-mobile-{}", Id::new_v4()));
+    let cfg = gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators: Default::default(),
         identities: Default::default(),
@@ -93,7 +93,7 @@ async fn mobile_presence_follows_all_live_sessions_and_survives_member_updates()
         data_dir: dir,
         admission: Default::default(),
     };
-    let handle = discordia_server::spawn("127.0.0.1:0".parse().unwrap(), 100, cfg)
+    let handle = gromi_server::spawn("127.0.0.1:0".parse().unwrap(), 100, cfg)
         .await
         .unwrap();
     let url = format!("ws://{}/gateway", handle.addr);
@@ -228,8 +228,8 @@ async fn mobile_presence_follows_all_live_sessions_and_survives_member_updates()
 
 #[tokio::test]
 async fn joining_and_creating_a_guild_from_mobile_advertises_the_phone() {
-    let dir = std::env::temp_dir().join(format!("discordia-mobile-{}", Id::new_v4()));
-    let cfg = discordia_server::ServerConfig {
+    let dir = std::env::temp_dir().join(format!("gromi-mobile-{}", Id::new_v4()));
+    let cfg = gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators: Default::default(),
         identities: Default::default(),
@@ -237,7 +237,7 @@ async fn joining_and_creating_a_guild_from_mobile_advertises_the_phone() {
         data_dir: dir,
         admission: Default::default(),
     };
-    let handle = discordia_server::spawn("127.0.0.1:0".parse().unwrap(), 100, cfg)
+    let handle = gromi_server::spawn("127.0.0.1:0".parse().unwrap(), 100, cfg)
         .await
         .unwrap();
     let url = format!("ws://{}/gateway", handle.addr);

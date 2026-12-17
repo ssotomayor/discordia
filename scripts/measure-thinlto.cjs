@@ -31,7 +31,7 @@ async function run(profile, run) {
   const folder = path.join(out, tag);
   if (fs.existsSync(folder)) throw new Error(`Preserve the incomplete attempt before retrying: ${folder}`);
   fs.mkdirSync(folder, { recursive: true });
-  const exe = path.join(root, 'target', profile, 'Discordia.exe');
+  const exe = path.join(root, 'target', profile, 'Gromi.exe');
   const port = 19347;
   try {
     await fetch(`http://127.0.0.1:${port}/json/version`);
@@ -123,11 +123,11 @@ async function run(profile, run) {
   if (process.platform !== 'win32') throw new Error('Windows required');
   if (results.length < 10) {
     const active = spawnSync('powershell.exe', ['-NoProfile', '-Command',
-      `@(Get-CimInstance Win32_Process -Filter "Name='Discordia.exe'") | Select-Object ProcessId,ExecutablePath | ConvertTo-Json`], { encoding: 'utf8' });
+      `@(Get-CimInstance Win32_Process -Filter "Name='Gromi.exe'") | Select-Object ProcessId,ExecutablePath | ConvertTo-Json`], { encoding: 'utf8' });
     if (active.status !== 0) throw new Error(`Process preflight failed: ${active.stderr || active.error}`);
-    if (active.stdout.trim()) throw new Error(`Discordia's single-instance guard requires closing existing instances first: ${active.stdout}`);
+    if (active.stdout.trim()) throw new Error(`Gromi's single-instance guard requires closing existing instances first: ${active.stdout}`);
     for (const profile of ['release', 'release-lto']) {
-      if (!fs.existsSync(path.join(root, 'target', profile, 'Discordia.exe'))) throw new Error(`Build ${profile} first`);
+      if (!fs.existsSync(path.join(root, 'target', profile, 'Gromi.exe'))) throw new Error(`Build ${profile} first`);
     }
   }
   for (let n = 1; n <= 5; n++) {

@@ -1,9 +1,9 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::{
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::{
     ChannelKind, ClientMessage, Id, Intent, Member, Permission, ServerMessage, XpChange,
 };
 
@@ -33,7 +33,7 @@ async fn member_update(session: &mut Bot, pubkey: &str) -> Member {
 }
 
 struct World {
-    _handle: discordia_server::ServerHandle,
+    _handle: gromi_server::ServerHandle,
     url: String,
     owner: Bot,
     member: Bot,
@@ -46,11 +46,11 @@ async fn world() -> World {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "discordia-bot-powers-{}-{}",
+        "gromi-bot-powers-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
-    let config = discordia_server::ServerConfig {
+    let config = gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators: Default::default(),
         identities: Default::default(),
@@ -59,7 +59,7 @@ async fn world() -> World {
         admission: Default::default(),
     };
     let preferred: SocketAddr = "127.0.0.1:19700".parse().unwrap();
-    let handle = discordia_server::spawn(preferred, 100, config)
+    let handle = gromi_server::spawn(preferred, 100, config)
         .await
         .expect("spawn server");
     let url = format!("ws://{}", handle.addr);

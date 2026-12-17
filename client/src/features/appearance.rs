@@ -284,14 +284,12 @@ pub fn AppearancePanel(mut open: Signal<bool>, at: Option<(f64, f64)>) -> Elemen
     }
 }
 
-/// The themes drawn under "Discordia"; every other one is an editor classic.
+/// The themes drawn under "Gromi"; every other one is an editor classic.
 const GROMI_THEMES: [&str; 5] = ["ember", "midnight", "violet", "forest", "daylight"];
 
 fn theme_groups() -> [(&'static str, Vec<&'static crate::themes::ThemeDef>); 2] {
-    let (ours, classics) = THEMES
-        .iter()
-        .partition(|t| GROMI_THEMES.contains(&t.id));
-    [("Discordia", ours), ("Editor classics", classics)]
+    let (ours, classics) = THEMES.iter().partition(|t| GROMI_THEMES.contains(&t.id));
+    [("Gromi", ours), ("Editor classics", classics)]
 }
 
 /// `layout` is the workspace's; Home has no panels to arrange and leaves it out.

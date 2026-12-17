@@ -2,9 +2,9 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use base64::Engine as _;
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::{ChannelKind, ClientMessage, GuildSound, Id, ServerMessage};
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::{ChannelKind, ClientMessage, GuildSound, Id, ServerMessage};
 
 async fn next_timeout(session: &mut Bot) -> ServerMessage {
     tokio::time::timeout(Duration::from_secs(5), session.next_event())
@@ -13,15 +13,15 @@ async fn next_timeout(session: &mut Bot) -> ServerMessage {
         .expect("connection closed unexpectedly")
 }
 
-fn test_config() -> discordia_server::ServerConfig {
+fn test_config() -> gromi_server::ServerConfig {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "discordia-sound-test-{}-{}",
+        "gromi-sound-test-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
-    discordia_server::ServerConfig {
+    gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators: Default::default(),
         identities: Default::default(),
@@ -31,9 +31,9 @@ fn test_config() -> discordia_server::ServerConfig {
     }
 }
 
-async fn spawn_gateway() -> (String, discordia_server::ServerHandle) {
+async fn spawn_gateway() -> (String, gromi_server::ServerHandle) {
     let preferred: SocketAddr = "127.0.0.1:19270".parse().unwrap();
-    let handle = discordia_server::spawn(preferred, 100, test_config())
+    let handle = gromi_server::spawn(preferred, 100, test_config())
         .await
         .expect("spawn server");
     (format!("ws://{}", handle.addr), handle)

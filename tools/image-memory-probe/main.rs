@@ -3,7 +3,7 @@ use dioxus::prelude::*;
 use std::{path::Path, sync::Arc};
 
 pub(crate) use dioxus_desktop as platform;
-pub(crate) use discordia_protocol as protocol;
+pub(crate) use gromi_protocol as protocol;
 #[allow(dead_code)]
 #[path = "../../client/src/chat_image.rs"]
 mod chat_image;
@@ -432,7 +432,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_cfg(
             dioxus_desktop::Config::new().with_menu(None).with_window(
                 dioxus_desktop::WindowBuilder::new()
-                    .with_title("Discordia image probe")
+                    .with_title("Gromi image probe")
                     .with_inner_size(dioxus_desktop::tao::dpi::LogicalSize::new(1440., 900.)),
             ),
         )

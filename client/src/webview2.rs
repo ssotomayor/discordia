@@ -30,7 +30,7 @@ pub fn gate() {
             tracing::error!("[webview2] {problem}");
             if !installer_mode {
                 alert(&format!(
-                    "Discordia needs the Microsoft Edge WebView2 runtime, and it \
+                    "Gromi needs the Microsoft Edge WebView2 runtime, and it \
                      could not be installed.\n\n{problem}"
                 ));
             }
@@ -47,7 +47,7 @@ fn ensure() -> Result<Outcome, String> {
     let bootstrapper = bootstrapper_path().ok_or_else(|| {
         format!(
             "No WebView2 runtime is installed, and {BOOTSTRAPPER} is not next to the \
-             application. Install the runtime from Microsoft, then start Discordia again."
+             application. Install the runtime from Microsoft, then start Gromi again."
         )
     })?;
 
@@ -93,8 +93,7 @@ fn run_bootstrapper(path: &PathBuf) -> Result<(), String> {
         .status()
         .map_err(|e| {
             if e.raw_os_error() == Some(1223) {
-                "The WebView2 installation was cancelled. Start Discordia again to retry."
-                    .to_string()
+                "The WebView2 installation was cancelled. Start Gromi again to retry.".to_string()
             } else {
                 format!("Could not start the WebView2 installer: {e}")
             }
@@ -117,7 +116,7 @@ fn alert(text: &str) {
     use windows::core::HSTRING;
 
     let body = HSTRING::from(text);
-    let title = HSTRING::from("Discordia — WebView2 runtime required");
+    let title = HSTRING::from("Gromi — WebView2 runtime required");
     unsafe {
         MessageBoxW(None, &body, &title, MB_OK | MB_ICONERROR);
     }

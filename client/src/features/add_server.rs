@@ -506,9 +506,9 @@ pub fn CodeLookup(
                             div { class: "dxf-status",
                                 span { class: "dxf-grow",
                                     if on > 0 {
-                                        {crate::i18n::text("Found on {0} of {1} rendezvous servers", &[on.to_string(), of.to_string()])}
+                                        {crate::i18n::text("Found on {0} of {1} Signposts", &[on.to_string(), of.to_string()])}
                                     } else {
-                                        {crate::i18n::text("Similar names on your rendezvous servers", &[])}
+                                        {crate::i18n::text("Similar names on your Signposts", &[])}
                                     }
                                 }
                                 span { class: "dxf-kbd", "Enter" }
@@ -531,13 +531,13 @@ pub fn CodeLookup(
                         },
                         Outcome::NoMatch { .. } => rsx! {
                             div { class: "dxf-status dxf-warn",
-                                span { {crate::i18n::text("Nothing on your rendezvous servers matches {0}", &[code])} }
+                                span { {crate::i18n::text("Nothing on your Signposts matches {0}", &[code])} }
                                 RendezvousLink {}
                             }
                         },
                         Outcome::Unreachable { .. } => rsx! {
                             div { class: "dxf-status dxf-warn",
-                                span { {crate::i18n::text("None of your rendezvous servers answered.", &[])} }
+                                span { {crate::i18n::text("None of your Signposts answered.", &[])} }
                                 RendezvousLink {}
                             }
                         },
@@ -559,7 +559,7 @@ fn RendezvousLink() -> Element {
                 add.open(AddView::Browse);
                 add.rendezvous_open.set(true);
             },
-            {crate::i18n::text("Browse › Rendezvous servers", &[])}
+            {crate::i18n::text("Browse › Signposts", &[])}
         }
     }
 }
@@ -670,9 +670,9 @@ fn BrowseView(known_keys: Memo<Vec<String>>, on_go: EventHandler<SessionMode>) -
             id: "dxf-add-title-browse",
             title: crate::i18n::text("Public servers", &[]),
             sub: if loading {
-                crate::i18n::text("Asking your rendezvous servers…", &[])
+                crate::i18n::text("Asking your Signposts…", &[])
             } else {
-                crate::i18n::text("{0} listed, gathered from your {1} rendezvous servers", &[all.len().to_string(), total.to_string()])
+                crate::i18n::text("{0} listed, gathered from your {1} Signposts", &[all.len().to_string(), total.to_string()])
             },
             on_back: move |_| add.show(AddView::Code),
             tools: rsx! {
@@ -878,7 +878,7 @@ fn RendezvousServers(
                 onclick: move |_| open.toggle(),
                 span { class: "dxf-ico", style: "color: var(--accent);", dangerous_inner_html: icons::HUB }
                 span { class: "dxf-grow",
-                    span { class: "dxf-route-title", {crate::i18n::text("Rendezvous servers", &[])} }
+                    span { class: "dxf-route-title", {crate::i18n::text("Signposts", &[])} }
                     span { class: "dxf-route-sub", {crate::i18n::text("{0} reachable", &[count])} }
                 }
                 span { class: "dxf-ico dxf-disclose-chev", dangerous_inner_html: if open() { icons::CHEVRON_UP } else { icons::CHEVRON_DOWN } }
@@ -905,7 +905,7 @@ fn RendezvousServers(
                                             r#type: "button",
                                             class: "dxf-icon-btn dxf-icon-btn-sm dxf-icon-btn-quiet",
                                             aria_label: crate::i18n::text("Forget {0}", &[crate::settings::rendezvous_label(&url)]),
-                                            title: crate::i18n::text("Forget this rendezvous", &[]),
+                                            title: crate::i18n::text("Forget this Signpost", &[]),
                                             onclick: move |_| {
                                                 let mut next = settings.read().clone();
                                                 next.remove_rendezvous(&forget);
@@ -920,7 +920,7 @@ fn RendezvousServers(
                     }
                     div { class: "flex gap-2 items-end flex-wrap",
                         label { class: "flex-1 min-w-[10rem]",
-                            span { class: "dxf-label dxf-field-label", {crate::i18n::text("Add a rendezvous server", &[])} }
+                            span { class: "dxf-label dxf-field-label", {crate::i18n::text("Add a Signpost", &[])} }
                             input {
                                 class: "dxf-input dxf-mono",
                                 r#type: "text",
@@ -973,7 +973,7 @@ fn RendezvousServers(
                     }
                     label {
                         class: "dxf-toggle-row",
-                        title: crate::i18n::text("Only for a rendezvous behind a TLS proxy. Most are not, so leave this off unless its owner says otherwise.", &[]),
+                        title: crate::i18n::text("Only for a Signpost behind a TLS proxy. Most are not, so leave this off unless its owner says otherwise.", &[]),
                         input {
                             r#type: "checkbox",
                             checked: secure(),
@@ -1042,7 +1042,7 @@ fn HostView(identity: Identity, on_go: EventHandler<SessionMode>) -> Element {
                             span { class: "dxf-ico dxf-ico-lg", dangerous_inner_html: icons::COMPUTER }
                             span { class: "dxf-grow",
                                 span { class: "dxf-route-title", {crate::i18n::text("On this computer", &[])} }
-                                span { class: "dxf-route-sub", {crate::i18n::text("Runs while Discordia is open. Good for a small group or trying it out.", &[])} }
+                                span { class: "dxf-route-sub", {crate::i18n::text("Runs while Gromi is open. Good for a small group or trying it out.", &[])} }
                             }
                         }
                     }
@@ -1092,7 +1092,7 @@ fn AlwaysOnSteps() -> Element {
             ol { class: "dxf-steps",
                 li { {crate::i18n::text("On a Linux x86_64 machine, run the installer. It checks the download's signature and sets the server up as a service.", &[])} }
                 li { pre { class: "dxf-pre", "curl -fsSL https://discordia.world/install.sh | sh" } }
-                li { {crate::i18n::text("Setup asks for the public address, who owns it, and which rendezvous to publish its name on.", &[])} }
+                li { {crate::i18n::text("Setup asks for the public address, who owns it, and which Signpost to publish its name on.", &[])} }
                 li { {crate::i18n::text("At the end it prints the server's code and its quic:// address. Bring either one back here.", &[])} }
             }
             p { class: "dxf-hint",
@@ -1241,7 +1241,7 @@ fn HostHereFields(identity: Identity, form: HostForm) -> Element {
     let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
     let rendezvous = settings.read().rendezvous_servers.clone();
     let publish_target = settings.read().publish_rendezvous();
-    let media = discordia_server::livekit_bundle::ports();
+    let media = gromi_server::livekit_bundle::ports();
     let HostForm {
         mut name,
         mut description,
@@ -1443,7 +1443,7 @@ fn HostHereFields(identity: Identity, form: HostForm) -> Element {
                         }
                     }
                     p { class: "dxf-small",
-                        {crate::i18n::text("Detected automatically. If people can't reach you directly, they're relayed through the rendezvous server.", &[])}
+                        {crate::i18n::text("Detected automatically. If people can't reach you directly, they're relayed through the Signpost.", &[])}
                     }
                 }
             }
@@ -1453,7 +1453,7 @@ fn HostHereFields(identity: Identity, form: HostForm) -> Element {
                 } else if cfg!(target_os = "macos") {
                     {crate::i18n::text("Closing the window keeps it running from the Dock; Quit stops it.", &[])}
                 } else {
-                    {crate::i18n::text("It runs while Discordia is open.", &[])}
+                    {crate::i18n::text("It runs while Gromi is open.", &[])}
                 }
             }
     }

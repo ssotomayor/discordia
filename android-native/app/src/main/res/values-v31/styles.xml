@@ -1,7 +1,7 @@
 <resources>
-    <style name="AppTheme" parent="DiscordiaTheme">
-        <item name="android:windowSplashScreenBackground">@color/discordia_background</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/discordia_launcher_foreground</item>
+    <style name="AppTheme" parent="GromiTheme">
+        <item name="android:windowSplashScreenBackground">@color/gromi_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/gromi_launcher_foreground</item>
         <item name="android:windowSplashScreenAnimationDuration">0</item>
     </style>
 </resources>

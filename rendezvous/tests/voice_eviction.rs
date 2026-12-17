@@ -3,8 +3,8 @@ use std::sync::Arc;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::post;
-use discordia_protocol::rendezvous::VoiceEvictRequest;
-use discordia_rendezvous::{AppCtx, Config, registry::Registry, router};
+use gromi_protocol::rendezvous::VoiceEvictRequest;
+use gromi_rendezvous::{AppCtx, Config, registry::Registry, router};
 
 async fn serve(app: axum::Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -181,7 +181,7 @@ async fn media_grants_are_short_lived_scoped_and_reject_unknown_authority() {
     assert!(claims.video.room_join && claims.video.can_subscribe);
     assert!(!claims.video.can_publish && !claims.video.can_publish_data);
     assert!(claims.exp > claims.nbf);
-    assert!(claims.exp - claims.nbf <= discordia_protocol::MEDIA_TOKEN_TTL.as_secs() as usize + 5);
+    assert!(claims.exp - claims.nbf <= gromi_protocol::MEDIA_TOKEN_TTL.as_secs() as usize + 5);
     let mut forged = request;
     forged["grant"] = "unknown-grant".into();
     let response = client

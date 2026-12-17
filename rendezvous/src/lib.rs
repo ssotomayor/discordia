@@ -17,12 +17,12 @@ use axum::extract::{ConnectInfo, Path, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::get;
-use discordia_protocol::rendezvous::DiscoverEntry;
+use gromi_protocol::rendezvous::DiscoverEntry;
 use tower_http::cors::{Any, CorsLayer};
 
 use crate::registry::Registry;
 
-use discordia_protocol::rendezvous::CONTROL_FRAME_BYTES;
+use gromi_protocol::rendezvous::CONTROL_FRAME_BYTES;
 
 #[derive(Clone)]
 pub struct Config {
@@ -114,7 +114,7 @@ pub fn router(ctx: AppCtx) -> Router {
 }
 
 async fn root() -> &'static str {
-    "discordia-rendezvous. Endpoints: /config, /discover, /resolve/:code, /voice-token, /voice-evict, /control"
+    "gromi-rendezvous. Endpoints: /config, /discover, /resolve/:code, /voice-token, /voice-evict, /control"
 }
 
 async fn config(State(ctx): State<AppCtx>) -> Json<serde_json::Value> {
@@ -146,7 +146,7 @@ async fn resolve(
         return Err(StatusCode::TOO_MANY_REQUESTS);
     }
     ctx.registry
-        .lookup(&discordia_protocol::rendezvous::join_code(&code).unwrap_or_default())
+        .lookup(&gromi_protocol::rendezvous::join_code(&code).unwrap_or_default())
         .map(|mut entry| {
             entry.relay_url = ctx.config.relay_url.clone();
             Json(entry)
@@ -193,7 +193,7 @@ async fn voice_token(
     };
     let room = format!("{shortcode}--{}", req.room);
     let token = AccessToken::with_api_key(key, secret)
-        .with_ttl(discordia_protocol::MEDIA_TOKEN_TTL)
+        .with_ttl(gromi_protocol::MEDIA_TOKEN_TTL)
         .with_identity(&req.identity)
         .with_name(&req.name)
         .with_grants(grants_for(room, req.can_publish))
@@ -217,7 +217,7 @@ fn grants_for(room: String, can_publish: bool) -> livekit_api::access_token::Vid
 
 async fn voice_evict(
     State(ctx): State<AppCtx>,
-    Json(req): Json<discordia_protocol::rendezvous::VoiceEvictRequest>,
+    Json(req): Json<gromi_protocol::rendezvous::VoiceEvictRequest>,
 ) -> Result<StatusCode, (StatusCode, String)> {
     let shortcode = ctx
         .registry

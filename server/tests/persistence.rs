@@ -2,9 +2,9 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::{ChannelKind, ClientMessage, Id, ServerMessage};
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::{ChannelKind, ClientMessage, Id, ServerMessage};
 
 async fn next_timeout(session: &mut Bot) -> ServerMessage {
     tokio::time::timeout(Duration::from_secs(5), session.next_event())
@@ -17,7 +17,7 @@ fn temp_data_dir() -> PathBuf {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     std::env::temp_dir().join(format!(
-        "discordia-persist-{}-{}-{n}",
+        "gromi-persist-{}-{}-{n}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -26,9 +26,9 @@ fn temp_data_dir() -> PathBuf {
     ))
 }
 
-async fn spawn_on(dir: &Path) -> (String, discordia_server::ServerHandle) {
+async fn spawn_on(dir: &Path) -> (String, gromi_server::ServerHandle) {
     let preferred: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let cfg = discordia_server::ServerConfig {
+    let cfg = gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(dir),
         operators: Default::default(),
         identities: Default::default(),
@@ -36,7 +36,7 @@ async fn spawn_on(dir: &Path) -> (String, discordia_server::ServerHandle) {
         data_dir: dir.to_path_buf(),
         admission: Default::default(),
     };
-    let handle = discordia_server::spawn(preferred, 100, cfg)
+    let handle = gromi_server::spawn(preferred, 100, cfg)
         .await
         .expect("spawn");
     (format!("ws://{}", handle.addr), handle)
@@ -120,7 +120,7 @@ async fn state_survives_restart_and_media_is_offloaded() {
                 name: "games".into(),
                 kind: ChannelKind::Divider,
                 topic: None,
-                divider: discordia_server::protocol::DividerStyle::Centered,
+                divider: gromi_server::protocol::DividerStyle::Centered,
             })
             .await
             .unwrap();
@@ -136,7 +136,7 @@ async fn state_survives_restart_and_media_is_offloaded() {
         .filter_map(|e| e.ok())
         .collect();
     assert!(!blobs.is_empty(), "image was offloaded to the blob store");
-    assert!(dir.join("discordia.db").exists(), "sqlite file exists");
+    assert!(dir.join("gromi.db").exists(), "sqlite file exists");
 
     let (url, handle) = spawn_on(&dir).await;
     let mut owner = Bot::connect_as_user(&url, &owner_id, "Owner")
@@ -155,7 +155,7 @@ async fn state_survives_restart_and_media_is_offloaded() {
     };
     assert!(
         channels.iter().any(|c| c.kind == ChannelKind::Divider
-            && c.divider == discordia_server::protocol::DividerStyle::Centered),
+            && c.divider == gromi_server::protocol::DividerStyle::Centered),
         "a divider and its style survived the restart"
     );
     assert!(
@@ -442,7 +442,7 @@ async fn every_kind_of_blob_reference_is_found() {
         hex::encode(sha2::Sha256::digest(page))
     };
     let app = BotIdentity::generate();
-    let manifest = discordia_server::protocol::AppManifest {
+    let manifest = gromi_server::protocol::AppManifest {
         name: "Bundle".into(),
         description: String::new(),
         icon: String::new(),
@@ -451,7 +451,7 @@ async fn every_kind_of_blob_reference_is_found() {
         intents: Vec::new(),
         commands: Vec::new(),
         agent: None,
-        activity: Some(discordia_server::protocol::ActivityManifest {
+        activity: Some(gromi_server::protocol::ActivityManifest {
             sha256: sha,
             capabilities: Vec::new(),
             max_players: 1,
@@ -477,7 +477,7 @@ async fn every_kind_of_blob_reference_is_found() {
                 use base64::Engine;
                 format!(
                     "data:{};base64,{}",
-                    discordia_server::protocol::BUNDLE_MIME,
+                    gromi_server::protocol::BUNDLE_MIME,
                     base64::engine::general_purpose::STANDARD.encode(page)
                 )
             },
@@ -491,7 +491,7 @@ async fn every_kind_of_blob_reference_is_found() {
             guild_id,
             bot_pubkey: app.pubkey().to_string(),
             name: String::new(),
-            look: discordia_server::protocol::GuildLook {
+            look: gromi_server::protocol::GuildLook {
                 avatar: Some(LOOK_PNG.into()),
                 ..Default::default()
             },
@@ -501,7 +501,7 @@ async fn every_kind_of_blob_reference_is_found() {
 
     tokio::time::sleep(Duration::from_millis(400)).await;
 
-    let store = discordia_server::store::Store::open(&dir.join("discordia.db"))
+    let store = gromi_server::store::Store::open(&dir.join("gromi.db"))
         .await
         .expect("open the store the server just wrote");
     let referenced = store.referenced_media().await.expect("scan references");
@@ -541,7 +541,7 @@ async fn every_kind_of_blob_reference_is_found() {
 async fn concurrent_redemptions_cannot_lose_each_other() {
     let dir = temp_data_dir();
     std::fs::create_dir_all(&dir).unwrap();
-    let store = discordia_server::store::Store::open(&dir.join("discordia.db"))
+    let store = gromi_server::store::Store::open(&dir.join("gromi.db"))
         .await
         .expect("open store");
 
@@ -598,7 +598,7 @@ async fn a_markdown_channel_keeps_the_setting_and_only_text_takes_it() {
         text = t.id;
 
         let mut update =
-            async |c: &discordia_server::protocol::Channel, name: &str, markdown: Option<bool>| {
+            async |c: &gromi_server::protocol::Channel, name: &str, markdown: Option<bool>| {
                 owner
                     .send(&ClientMessage::UpdateChannel {
                         channel_id: c.id,
@@ -652,7 +652,7 @@ async fn a_guild_s_look_for_an_app_survives_a_restart() {
     let dir = temp_data_dir();
     let owner_id = BotIdentity::generate();
     let app = BotIdentity::generate();
-    let look = discordia_server::protocol::GuildLook {
+    let look = gromi_server::protocol::GuildLook {
         avatar: None,
         banner: None,
         bio: Some("Dressed by this guild".into()),
@@ -680,7 +680,7 @@ async fn a_guild_s_look_for_an_app_survives_a_restart() {
                 guild_id,
                 bot_pubkey: app.pubkey().to_string(),
                 name: "Plain".into(),
-                permissions: vec![discordia_server::protocol::Permission::SendMessages],
+                permissions: vec![gromi_server::protocol::Permission::SendMessages],
                 intents: Vec::new(),
                 manifest: None,
             })

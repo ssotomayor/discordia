@@ -24,7 +24,7 @@ pub(super) async fn fetch_verified(
     signature_url: &str,
     mut progress: impl FnMut(u64, Option<u64>),
 ) -> Result<PathBuf, String> {
-    if asset != "Discordia-android-arm64.apk" {
+    if asset != "Gromi-android-arm64.apk" {
         return Err("Unexpected Android update asset.".into());
     }
     let client = super::download_client(super::DOWNLOAD_IDLE_TIMEOUT)
@@ -44,8 +44,8 @@ pub(super) async fn fetch_verified(
         signature.extend_from_slice(&chunk);
     }
     let signature = std::str::from_utf8(&signature).map_err(|e| e.to_string())?;
-    let (key, signature) =
-        super::signing_material(signature, tag, asset).map_err(|e| e.to_string())?;
+    let (key, signature) = super::signing_material(signature, &super::trusted_comment(tag, asset))
+        .map_err(|e| e.to_string())?;
     let response = client
         .get(asset_url)
         .send()
@@ -91,7 +91,7 @@ async fn download_response(
         }
     }
     let partial = Partial(directory.join(format!("{}.partial", uuid::Uuid::new_v4())));
-    let path = directory.join("Discordia-android-arm64.apk");
+    let path = directory.join("Gromi-android-arm64.apk");
     let mut file = tokio::fs::File::create(&partial.0)
         .await
         .map_err(|e| e.to_string())?;
@@ -133,14 +133,14 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     const DATA: &[u8] = b"APK download test fixture";
-    const KEY: &str = "RWR1cGRhdGVzdAOhB7/zzhC+HXDdGOdLwJln5NYwm6UNXx3chmQSVTG4";
-    const SIGNATURE: &str = "untrusted comment: disposable test fixture\nRUR1cGRhdGVzdNtV8uCHWxm/L7B3uB3hJRjWwMh3G7B5tMD5YMQ527YWBPkZVnG/53mSmzHfRqV8sHUy8ork+rPbxvODODoc+wo=\ntrusted comment: discordia v0.1.0-pre.999 Discordia-android-arm64.apk\n1AW5xx7yJQWtcEhT52SE5hGkpfxlIezIFuIjZ6ZAW6orTyf6vSCccSxi5KGQIdhsUPCoHsm09fqLadURclcrCg==";
+    const KEY: &str = "RWR1cGRhdGVzdOfjrCH1YvSK6knio0u7XPf15spi/MJSRwQXSsI0U3Vt";
+    const SIGNATURE: &str = "untrusted comment: disposable test fixture\nRUR1cGRhdGVzdBEoXicK7S2fTpCjiWOHDlHP2Mlm/Un3O2ozM/57vbuW3l11ltJkq+knJdKjYZS+WjkrW7xk9yWmNxq8GoIhPAY=\ntrusted comment: gromi v0.1.0-pre.999 Gromi-android-arm64.apk\ngTq3xbq6Ds3OCz5MDscwoT7V6RZeshf0JGukuE53pdlA1xZkW8NLLKApR47o3RHxqaP/nk59Fb3t/sHyqu75Ag==";
 
     struct Directory(PathBuf);
     impl Directory {
         fn new() -> Self {
-            let path = std::env::temp_dir()
-                .join(format!("discordia-update-test-{}", uuid::Uuid::new_v4()));
+            let path =
+                std::env::temp_dir().join(format!("gromi-update-test-{}", uuid::Uuid::new_v4()));
             std::fs::create_dir(&path).unwrap();
             Self(path)
         }
@@ -341,7 +341,7 @@ mod tests {
         assert!(
             fetch_verified(
                 "v0.1.0-pre.999",
-                "Discordia-windows-setup.exe",
+                "Gromi-windows-setup.exe",
                 "invalid",
                 "invalid",
                 |_, _| {}

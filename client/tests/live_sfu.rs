@@ -128,28 +128,28 @@ async fn alternate_endpoint_delivers_audio(
     let _ = tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::from_default_env()
-                .add_directive("discordia_server::livekit_bundle=info".parse().unwrap()),
+                .add_directive("gromi_server::livekit_bundle=info".parse().unwrap()),
         )
         .with_test_writer()
         .try_init();
-    let creds = discordia_server::livekit_bundle::Credentials::generate();
-    let data_dir = std::env::temp_dir().join(format!("discordia-direct-{}", uuid::Uuid::new_v4()));
-    let _sfu = discordia_server::livekit_bundle::spawn_livekit(
-        discordia_server::livekit_bundle::Advertise::Local,
+    let creds = gromi_server::livekit_bundle::Credentials::generate();
+    let data_dir = std::env::temp_dir().join(format!("gromi-direct-{}", uuid::Uuid::new_v4()));
+    let _sfu = gromi_server::livekit_bundle::spawn_livekit(
+        gromi_server::livekit_bundle::Advertise::Local,
         &creds,
         &data_dir,
     )
     .await
     .unwrap();
-    let port = discordia_server::livekit_bundle::ports().ws;
+    let port = gromi_server::livekit_bundle::ports().ws;
     let gateway = if through_gateway {
-        let config = discordia_server::ServerConfig {
-            livekit: discordia_server::livekit::LiveKitConfig {
+        let config = gromi_server::ServerConfig {
+            livekit: gromi_server::livekit::LiveKitConfig {
                 explicit_url: None,
                 port,
                 api_key: creds.key.clone(),
                 api_secret: creds.secret.clone(),
-                ..discordia_server::livekit::LiveKitConfig::from_env(&data_dir)
+                ..gromi_server::livekit::LiveKitConfig::from_env(&data_dir)
             },
             operators: Default::default(),
             identities: Default::default(),
@@ -158,7 +158,7 @@ async fn alternate_endpoint_delivers_audio(
             admission: Default::default(),
         };
         Some(
-            discordia_server::spawn("127.0.0.1:0".parse().unwrap(), 0, config)
+            gromi_server::spawn("127.0.0.1:0".parse().unwrap(), 0, config)
                 .await
                 .unwrap(),
         )
@@ -384,14 +384,14 @@ async fn alternate_endpoint_delivers_audio(
     publisher.close().await.unwrap();
 }
 
-async fn join_call(gateway: std::net::SocketAddr) -> (discordia_bot::Bot, String, uuid::Uuid) {
-    use discordia_server::protocol::{ChannelKind, ClientMessage, ServerMessage};
-    let id = discordia_bot::BotIdentity::generate();
+async fn join_call(gateway: std::net::SocketAddr) -> (gromi_bot::Bot, String, uuid::Uuid) {
+    use gromi_server::protocol::{ChannelKind, ClientMessage, ServerMessage};
+    let id = gromi_bot::BotIdentity::generate();
     let mut bot =
-        discordia_bot::Bot::connect_as_user(&format!("ws://{gateway}/gateway"), &id, "Caller")
+        gromi_bot::Bot::connect_as_user(&format!("ws://{gateway}/gateway"), &id, "Caller")
             .await
             .unwrap();
-    let next = async |bot: &mut discordia_bot::Bot| {
+    let next = async |bot: &mut gromi_bot::Bot| {
         tokio::time::timeout(Duration::from_secs(5), bot.next_event())
             .await
             .unwrap()
@@ -1060,17 +1060,17 @@ async fn media_encryption_carries_audio_only_when_the_keys_agree() {
 #[tokio::test]
 #[ignore = "starts the bundled SFU; verifies RED survives E2EE"]
 async fn audio_red_survives_end_to_end_encryption() {
-    let creds = discordia_server::livekit_bundle::Credentials {
+    let creds = gromi_server::livekit_bundle::Credentials {
         key: env_or("LIVEKIT_API_KEY", "devkey"),
         secret: env_or(
             "LIVEKIT_API_SECRET",
             "secret-must-be-at-least-32-chars-long",
         ),
     };
-    let data_dir = std::env::temp_dir().join(format!("discordia-red-{}", uuid::Uuid::new_v4()));
+    let data_dir = std::env::temp_dir().join(format!("gromi-red-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&data_dir).unwrap();
-    let _sfu = discordia_server::livekit_bundle::spawn_livekit(
-        discordia_server::livekit_bundle::Advertise::Mapped(std::net::IpAddr::V4(
+    let _sfu = gromi_server::livekit_bundle::spawn_livekit(
+        gromi_server::livekit_bundle::Advertise::Mapped(std::net::IpAddr::V4(
             std::net::Ipv4Addr::LOCALHOST,
         )),
         &creds,
@@ -1285,11 +1285,11 @@ async fn the_server_evicts_every_seat_a_person_holds_in_a_call() {
     let url = env_or("LIVEKIT_URL", "ws://127.0.0.1:7880");
     let channel = uuid::Uuid::new_v4();
     let who = format!("evictee-{}", uuid::Uuid::new_v4().simple());
-    let voice_room = discordia_server::livekit::room_name(channel);
-    let screen_room = discordia_server::livekit::screen_room_name(channel);
-    let audio_identity = discordia_server::livekit::screen_audio_identity(&who);
-    let video_identity = discordia_server::livekit::screen_video_identity(&who);
-    let viewer_identity = discordia_server::livekit::screen_viewer_identity(&who);
+    let voice_room = gromi_server::livekit::room_name(channel);
+    let screen_room = gromi_server::livekit::screen_room_name(channel);
+    let audio_identity = gromi_server::livekit::screen_audio_identity(&who);
+    let video_identity = gromi_server::livekit::screen_video_identity(&who);
+    let viewer_identity = gromi_server::livekit::screen_viewer_identity(&who);
 
     let mut seats = Vec::new();
     for (room, identity) in [
@@ -1306,7 +1306,7 @@ async fn the_server_evicts_every_seat_a_person_holds_in_a_call() {
         seats.push((identity, joined, events));
     }
 
-    let cfg = discordia_server::livekit::LiveKitConfig {
+    let cfg = gromi_server::livekit::LiveKitConfig {
         explicit_url: Some(url.clone()),
         port: 7880,
         lan_host: None,
@@ -1322,7 +1322,7 @@ async fn the_server_evicts_every_seat_a_person_holds_in_a_call() {
         ice_servers: Default::default(),
         local_sfu: Default::default(),
     };
-    discordia_server::livekit::evict(&cfg, channel, &who).await;
+    gromi_server::livekit::evict(&cfg, channel, &who).await;
 
     for (identity, _room, mut events) in seats {
         wait_for(&mut events, &identity, |ev| {
@@ -1344,17 +1344,17 @@ async fn the_server_evicts_every_seat_a_person_holds_in_a_call() {
 #[tokio::test]
 #[ignore = "starts the bundled SFU; verifies a mid-call rekey is heard again once the listener has the key"]
 async fn a_rekeyed_talker_is_heard_again_once_the_listener_has_the_key() {
-    let creds = discordia_server::livekit_bundle::Credentials {
+    let creds = gromi_server::livekit_bundle::Credentials {
         key: env_or("LIVEKIT_API_KEY", "devkey"),
         secret: env_or(
             "LIVEKIT_API_SECRET",
             "secret-must-be-at-least-32-chars-long",
         ),
     };
-    let data_dir = std::env::temp_dir().join(format!("discordia-rekey-{}", uuid::Uuid::new_v4()));
+    let data_dir = std::env::temp_dir().join(format!("gromi-rekey-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&data_dir).unwrap();
-    let _sfu = discordia_server::livekit_bundle::spawn_livekit(
-        discordia_server::livekit_bundle::Advertise::Mapped(std::net::IpAddr::V4(
+    let _sfu = gromi_server::livekit_bundle::spawn_livekit(
+        gromi_server::livekit_bundle::Advertise::Mapped(std::net::IpAddr::V4(
             std::net::Ipv4Addr::LOCALHOST,
         )),
         &creds,
@@ -1506,8 +1506,8 @@ async fn rekey_round_trip(delay: Duration) -> Heard {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "starts a bundled SFU and forces publisher reconnects"]
 async fn encrypted_screen_media_survives_publisher_reconnects() {
-    use discordia_server::livekit_bundle::{self, Advertise, Credentials};
     use futures_util::StreamExt;
+    use gromi_server::livekit_bundle::{self, Advertise, Credentials};
     use livekit::SimulateScenario;
     use livekit::webrtc::audio_stream::native::NativeAudioStream;
     use livekit::webrtc::video_frame::{I420Buffer, VideoFrame, VideoRotation};

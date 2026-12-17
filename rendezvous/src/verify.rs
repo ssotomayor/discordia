@@ -1,4 +1,4 @@
-use discordia_protocol::rendezvous::{Proof, legacy_ownership_payload, ownership_payload};
+use gromi_protocol::rendezvous::{Proof, legacy_ownership_payload, ownership_payload};
 use rand::RngCore;
 use secp256k1::schnorr::Signature;
 use secp256k1::{Message, Secp256k1, XOnlyPublicKey};

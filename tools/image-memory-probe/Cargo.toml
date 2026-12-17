@@ -1,5 +1,5 @@
 [package]
-name = "discordia-image-probe"
+name = "gromi-image-probe"
 version = "0.1.0"
 edition = "2024"
 publish = false
@@ -14,7 +14,7 @@ progressive-viewer = ["unified-policy"]
 [dependencies]
 dioxus = { version = "=0.7.10", default-features = false, features = ["launch", "lib", "desktop"] }
 dioxus-desktop = { version = "=0.7.10", default-features = false }
-discordia-protocol = { path = "../../protocol" }
+gromi-protocol = { path = "../../protocol" }
 base64 = "0.22"
 parking_lot = "0.12"
 uuid = { version = "1", features = ["v4"] }
@@ -23,11 +23,11 @@ serde_json = "1"
 tracing = { version = "0.1", optional = true }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 arboard = { version = "3", default-features = false, features = ["image-data"] }
-discordia-image-policy = { path = "../../image-policy" }
+gromi-image-policy = { path = "../../image-policy" }
 
 [patch.crates-io]
 dioxus-desktop = { path = "../../vendor/dioxus-desktop" }
 
 [[bin]]
-name = "DiscordiaImageProbe"
+name = "GromiImageProbe"
 path = "main.rs"

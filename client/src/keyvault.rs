@@ -167,12 +167,14 @@ fn read_vault_key(keychain: &impl Keychain) -> Stored {
     let Stored::Found(old) = keychain.get(LEGACY_SERVICE) else {
         return Stored::Empty;
     };
-    let copied = keychain.set(SERVICE, &old).and_then(|()| match keychain.get(SERVICE) {
-        Stored::Found(back) if back.as_str() == old.as_str() => Ok(()),
-        Stored::Found(_) => Err("the copy read back different bytes".into()),
-        Stored::Empty => Err("the copy read back empty".into()),
-        Stored::Unavailable(e) => Err(e),
-    });
+    let copied = keychain
+        .set(SERVICE, &old)
+        .and_then(|()| match keychain.get(SERVICE) {
+            Stored::Found(back) if back.as_str() == old.as_str() => Ok(()),
+            Stored::Found(_) => Err("the copy read back different bytes".into()),
+            Stored::Empty => Err("the copy read back empty".into()),
+            Stored::Unavailable(e) => Err(e),
+        });
     match copied {
         Ok(()) => tracing::info!("copied the vault key from {LEGACY_SERVICE} to {SERVICE}"),
         Err(error) => {
@@ -450,7 +452,9 @@ mod tests {
     impl FakeKeychain {
         fn with(service: &str, value: &str) -> Self {
             let fake = Self::default();
-            fake.entries.borrow_mut().insert(service.into(), value.into());
+            fake.entries
+                .borrow_mut()
+                .insert(service.into(), value.into());
             fake
         }
 
@@ -471,7 +475,11 @@ mod tests {
             if self.refuse_writes {
                 return Err("denied".into());
             }
-            let value = if self.garble_writes { format!("{value}!") } else { value.into() };
+            let value = if self.garble_writes {
+                format!("{value}!")
+            } else {
+                value.into()
+            };
             self.entries.borrow_mut().insert(service.into(), value);
             Ok(())
         }
@@ -487,7 +495,9 @@ mod tests {
     #[test]
     fn the_new_service_is_read_first() {
         let fake = FakeKeychain::with(SERVICE, "new");
-        fake.entries.borrow_mut().insert(LEGACY_SERVICE.into(), "old".into());
+        fake.entries
+            .borrow_mut()
+            .insert(LEGACY_SERVICE.into(), "old".into());
         assert_eq!(found(read_vault_key(&fake)).as_deref(), Some("new"));
     }
 

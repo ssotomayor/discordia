@@ -271,7 +271,7 @@ fn FindServer(
                             span { class: "dxf-route-sub",
                                 match listed {
                                     Some(n) => crate::i18n::text("{0} listed right now · list and globe", &[n.to_string()]),
-                                    None => crate::i18n::text("Asking your rendezvous servers…", &[]),
+                                    None => crate::i18n::text("Asking your Signposts…", &[]),
                                 }
                             }
                         }
@@ -625,7 +625,7 @@ pub(super) fn TalkPane() -> Element {
                     div {
                         class: "w-14 h-14 rounded-2xl border border-[var(--edge-strong)] flex items-center justify-center",
                         style: "background: linear-gradient(150deg, color-mix(in srgb, var(--accent) 12%, var(--panel2)), var(--panel2));",
-                        crate::app::DiscordiaLogo { class: "w-[22px] h-[22px]" }
+                        crate::app::GromiLogo { class: "w-[22px] h-[22px]" }
                     }
                     if any_dms {
                         div { class: "mt-5 dxf-display text-xl font-semibold tracking-tight text-[var(--text)]",

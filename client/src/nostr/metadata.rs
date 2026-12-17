@@ -135,7 +135,7 @@ mod tests {
     }
 
     /// The loop has to close: what we publish must be what `name_from` reads,
-    /// or two Discordia clients each read the other as a truncated key.
+    /// or two Gromi clients each read the other as a truncated key.
     #[test]
     fn what_we_publish_is_what_we_read() {
         let secret = secp256k1::SecretKey::from_slice(&[7; 32]).expect("valid key");

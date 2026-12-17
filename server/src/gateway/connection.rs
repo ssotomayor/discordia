@@ -609,7 +609,7 @@ pub(crate) async fn handle_connection_with_route<S>(
                             }
                         if let Some(preview) = &image_preview
                             && (!preview.starts_with("data:image/")
-                                || preview.len() > discordia_image_policy::MAX_OUTPUT_BYTES.div_ceil(3) * 4 + 128)
+                                || preview.len() > gromi_image_policy::MAX_OUTPUT_BYTES.div_ceil(3) * 4 + 128)
                         {
                             let _ = send(&mut ws_tx, &ServerMessage::Error {
                                 message: "image preview must be a bounded data:image/* URL".into(),
@@ -3251,7 +3251,7 @@ const IDENTIFY_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_IDENTIFY_ATTEMPTS: u32 = 5;
 pub use crate::protocol::MAX_FRAME_BYTES;
 const _: () =
-    assert!(crate::protocol::MAX_CHAT_PREVIEW_BYTES == discordia_image_policy::MAX_OUTPUT_BYTES);
+    assert!(crate::protocol::MAX_CHAT_PREVIEW_BYTES == gromi_image_policy::MAX_OUTPUT_BYTES);
 
 /// The socket enforces the cap and the handler enforces the image size, so a
 /// cap under it would kill the connection before anything could explain why.
@@ -3646,10 +3646,8 @@ mod preview_admission_tests {
     use super::*;
     #[tokio::test]
     async fn queued_previews_are_globally_bounded_and_cancellation_releases_slots() {
-        let dir = std::env::temp_dir().join(format!(
-            "discordia-preview-admission-{}",
-            uuid::Uuid::new_v4()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("gromi-preview-admission-{}", uuid::Uuid::new_v4()));
         let media =
             crate::media::MediaStore::open(dir.clone(), crate::media::DEFAULT_MAX_BYTES).unwrap();
         let blocked = PREVIEW_CONVERSIONS.acquire_many(2).await.unwrap();
@@ -4566,8 +4564,7 @@ mod tests {
         use crate::state::AppState;
         use crate::store::Store;
 
-        let dir =
-            std::env::temp_dir().join(format!("discordia-join-name-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("gromi-join-name-{}", uuid::Uuid::new_v4()));
         let store = Store::open_in(&dir).await.unwrap();
         let media = MediaStore::open(dir.join("media"), DEFAULT_MAX_BYTES).unwrap();
         let state = AppState::load_or_seed(store, media, Default::default())

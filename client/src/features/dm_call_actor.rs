@@ -732,13 +732,14 @@ struct ServerConfig {
 fn ice_configuration() -> Result<RtcConfiguration, String> {
     let raw = crate::protocol::legacy::var("GROMI_DM_ICE_SERVERS")
         .unwrap_or_else(|_| "[{\"urls\":[\"stun:stun.cloudflare.com:3478\"]}]".into());
-    let relay_only = crate::protocol::legacy::var("GROMI_DM_RELAY_ONLY").is_ok_and(|value| value == "1");
+    let relay_only =
+        crate::protocol::legacy::var("GROMI_DM_RELAY_ONLY").is_ok_and(|value| value == "1");
     parse_ice_configuration(&raw, relay_only)
 }
 
 fn parse_ice_configuration(raw: &str, relay_only: bool) -> Result<RtcConfiguration, String> {
-    let servers: Vec<ServerConfig> = serde_json::from_str(raw)
-        .map_err(|_| "Invalid GROMI_DM_ICE_SERVERS JSON".to_string())?;
+    let servers: Vec<ServerConfig> =
+        serde_json::from_str(raw).map_err(|_| "Invalid GROMI_DM_ICE_SERVERS JSON".to_string())?;
     if servers.len() > 8
         || servers.iter().any(|s| {
             s.urls.is_empty()

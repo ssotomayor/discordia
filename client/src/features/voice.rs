@@ -5234,7 +5234,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "starts a bundled SFU; needs local media ports and a native encoder"]
     async fn native_screen_codecs_reach_a_real_decoder() {
-        use discordia_server::livekit_bundle::{Credentials, ports, spawn_livekit};
+        use gromi_server::livekit_bundle::{Credentials, ports, spawn_livekit};
         use livekit::webrtc::video_frame::I420Buffer;
         use livekit::webrtc::video_stream::native::NativeVideoStream;
         use livekit_api::access_token::{AccessToken, VideoGrants};
@@ -5322,7 +5322,7 @@ mod tests {
         let data_dir = crate::protocol::legacy::var_os("GROMI_TEST_SFU_DATA_DIR")
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| {
-                std::env::temp_dir().join(format!("discordia-video-test-{}", uuid::Uuid::new_v4()))
+                std::env::temp_dir().join(format!("gromi-video-test-{}", uuid::Uuid::new_v4()))
             });
         let audit_url = crate::protocol::legacy::var("GROMI_TEST_SFU_URL").ok();
         if let Some(raw) = &audit_url {
@@ -5335,7 +5335,7 @@ mod tests {
         }
         let credentials = if audit_url.is_some() {
             Credentials {
-                key: "discordia-audit".into(),
+                key: "gromi-audit".into(),
                 secret: crate::protocol::legacy::var("GROMI_TEST_SFU_SECRET")
                     .expect("isolated audit SFU secret"),
             }
@@ -5345,7 +5345,7 @@ mod tests {
         let _sfu = if audit_url.is_none() {
             Some(
                 spawn_livekit(
-                    discordia_server::livekit_bundle::Advertise::Mapped(
+                    gromi_server::livekit_bundle::Advertise::Mapped(
                         "127.0.0.1".parse().expect("loopback"),
                     ),
                     &credentials,

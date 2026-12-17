@@ -436,7 +436,7 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "needs an interactive Windows desktop"]
-    async fn own_window_can_share_video_without_discordia_audio() {
+    async fn own_window_can_share_video_without_gromi_audio() {
         use windows::Win32::Foundation::HWND;
         use windows::Win32::UI::WindowsAndMessaging::{
             CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
@@ -453,7 +453,7 @@ mod tests {
             CreateWindowExW(
                 WINDOW_EX_STYLE::default(),
                 w!("STATIC"),
-                w!("Discordia capture regression"),
+                w!("Gromi capture regression"),
                 WS_OVERLAPPEDWINDOW | WS_VISIBLE,
                 20,
                 20,

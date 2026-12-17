@@ -39,7 +39,7 @@ async fn log_request(req: Request<axum::body::Body>, next: Next) -> impl IntoRes
 }
 
 async fn root() -> &'static str {
-    "discordia-server. Connect a WebSocket to /gateway."
+    "gromi-server. Connect a WebSocket to /gateway."
 }
 
 /// A browser always sends `Origin` and the native client never does, so the

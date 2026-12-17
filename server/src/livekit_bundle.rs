@@ -21,7 +21,7 @@ const LIVEKIT_DIGEST: &str = include_str!(concat!(env!("OUT_DIR"), "/livekit-ser
 
 const LEGACY_BIN_STEM: &str = "livekit-server";
 #[cfg(target_os = "windows")]
-const LIVEKIT_BIN_STEM: &str = "Discordia-RTC";
+const LIVEKIT_BIN_STEM: &str = "Gromi-RTC";
 #[cfg(not(target_os = "windows"))]
 const LIVEKIT_BIN_STEM: &str = LEGACY_BIN_STEM;
 
@@ -63,7 +63,13 @@ pub fn ports_from(raw: Option<&str>) -> LivekitPorts {
 
 pub fn ports() -> LivekitPorts {
     static PORTS: std::sync::OnceLock<LivekitPorts> = std::sync::OnceLock::new();
-    *PORTS.get_or_init(|| ports_from(discordia_protocol::legacy::var(LIVEKIT_PORT_ENV).ok().as_deref()))
+    *PORTS.get_or_init(|| {
+        ports_from(
+            gromi_protocol::legacy::var(LIVEKIT_PORT_ENV)
+                .ok()
+                .as_deref(),
+        )
+    })
 }
 
 pub const DEFAULT_LIVEKIT_TCP_PORT: u16 = 7881;
@@ -229,7 +235,7 @@ fn sweep_stale(dir: &Path, keep: &str) {
         let Some(name) = name.to_str() else { continue };
         #[cfg(windows)]
         if name != keep && bundle_directory_name(name) && entry.path().is_dir() {
-            let _ = fs::remove_file(entry.path().join("Discordia-RTC.exe"));
+            let _ = fs::remove_file(entry.path().join("Gromi-RTC.exe"));
             let _ = fs::remove_dir(entry.path());
         }
         if bundled_image_name(name) && name != keep && !name.ends_with(".pid") {
@@ -296,12 +302,17 @@ fn pid_file_name_for(port: u16) -> String {
 }
 
 fn bundled_image_name(name: &str) -> bool {
-    [LIVEKIT_BIN_STEM, LEGACY_BIN_STEM, "Discordia-media"]
-        .iter()
-        .any(|stem| {
-            name.strip_prefix(stem)
-                .is_some_and(|rest| rest.starts_with('-'))
-        })
+    [
+        LIVEKIT_BIN_STEM,
+        LEGACY_BIN_STEM,
+        "Discordia-media",
+        "Discordia-RTC",
+    ]
+    .iter()
+    .any(|stem| {
+        name.strip_prefix(stem)
+            .is_some_and(|rest| rest.starts_with('-'))
+    })
 }
 
 fn parse_pid_record(contents: &str) -> Option<(u32, &str)> {
@@ -312,7 +323,7 @@ fn parse_pid_record(contents: &str) -> Option<(u32, &str)> {
     if Path::new(image).is_absolute()
         && Path::new(image)
             .file_name()
-            .is_some_and(|name| name == "Discordia-RTC.exe")
+            .is_some_and(|name| name == "Gromi-RTC.exe")
     {
         return Some((pid, image));
     }
@@ -330,7 +341,7 @@ fn bundled_binary_path(dir: &Path) -> PathBuf {
     #[cfg(windows)]
     {
         dir.join(format!("rtc-{}", LIVEKIT_DIGEST.trim()))
-            .join("Discordia-RTC.exe")
+            .join("Gromi-RTC.exe")
     }
     #[cfg(not(windows))]
     dir.join(format!(
@@ -977,7 +988,7 @@ mod tests {
         private_dir(&dir).unwrap();
         let path = ensure_binary(
             &dir,
-            "Discordia-media-test.exe",
+            "Gromi-media-test.exe",
             LIVEKIT_BIN,
             LIVEKIT_SHA256,
             LIVEKIT_SIZE.trim().parse().unwrap(),
@@ -1145,7 +1156,7 @@ mod tests {
     }
 
     fn scratch(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("discordia-{tag}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("gromi-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         dir
     }
@@ -1435,20 +1446,20 @@ mod tests {
         private_dir(&second).unwrap();
         fs::write(&path, b"test").unwrap();
         let image = path.canonicalize().unwrap().to_string_lossy().into_owned();
-        assert_eq!(path.file_name().unwrap(), "Discordia-RTC.exe");
+        assert_eq!(path.file_name().unwrap(), "Gromi-RTC.exe");
         assert_eq!(
             parse_pid_record(&format!("42\n{image}\n")),
             Some((42, image.as_str()))
         );
         assert!(image_belongs_to(&first, &image));
         assert!(!image_belongs_to(&second, &image));
-        assert!(parse_pid_record("42\nDiscordia-media-deadbeef.exe\n").is_some());
+        assert!(parse_pid_record("42\nGromi-media-deadbeef.exe\n").is_some());
         let old = first.join("rtc-0123456789abcdef");
         private_dir(&old).unwrap();
-        fs::write(old.join("Discordia-RTC.exe"), b"old").unwrap();
+        fs::write(old.join("Gromi-RTC.exe"), b"old").unwrap();
         let unrelated = first.join("rtc-not-a-bundle");
         private_dir(&unrelated).unwrap();
-        fs::write(unrelated.join("Discordia-RTC.exe"), b"unrelated").unwrap();
+        fs::write(unrelated.join("Gromi-RTC.exe"), b"unrelated").unwrap();
         sweep_stale(
             &first,
             path.parent()
@@ -1478,7 +1489,7 @@ mod tests {
             bundled_binary_path(&dir.join("livekit"))
                 .file_name()
                 .unwrap(),
-            "Discordia-RTC.exe"
+            "Gromi-RTC.exe"
         );
         let access = crate::livekit::LocalSfu::new(true);
         let mut sfu = sfu.watch(access.clone());

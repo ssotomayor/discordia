@@ -2,9 +2,9 @@ use std::collections::HashSet;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::{
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::{
     AgentProvider, AppsPolicy, ClientMessage, Id, Intent, Permission, ServerAgentSpec,
     ServerMessage,
 };
@@ -25,7 +25,7 @@ async fn next_error(session: &mut Bot) -> String {
 }
 
 struct World {
-    _handle: discordia_server::ServerHandle,
+    _handle: gromi_server::ServerHandle,
     operator: Bot,
     operator_guild: Id,
     /// Owns a guild of their own; not an operator.
@@ -58,12 +58,12 @@ async fn world() -> World {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "discordia-server-apps-{}-{}",
+        "gromi-server-apps-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
     let operator_id = BotIdentity::generate();
-    let config = discordia_server::ServerConfig {
+    let config = gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators: HashSet::from([operator_id.pubkey().to_string()]),
         identities: Default::default(),
@@ -72,7 +72,7 @@ async fn world() -> World {
         admission: Default::default(),
     };
     let preferred: SocketAddr = "127.0.0.1:19700".parse().unwrap();
-    let handle = discordia_server::spawn(preferred, 100, config)
+    let handle = gromi_server::spawn(preferred, 100, config)
         .await
         .expect("spawn server");
     let url = format!("ws://{}", handle.addr);

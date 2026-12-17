@@ -184,7 +184,7 @@ pub fn AgentsDialog() -> Element {
                             None => rsx! {
                                 div { class: "text-xs text-[var(--text-dim)] space-y-2",
                                     p { {crate::i18n::text("An agent is an app whose replies come from an AI model you choose. It answers when someone mentions it, replies to it, or uses /ask.", &[])} }
-                                    p { {crate::i18n::text("It runs on this device while Discordia is open, with your API key, which never leaves this device. A guild admin adds it from that guild's Integrations.", &[])} }
+                                    p { {crate::i18n::text("It runs on this device while Gromi is open, with your API key, which never leaves this device. A guild admin adds it from that guild's Integrations.", &[])} }
                                     if operator() {
                                         p { {crate::i18n::text("As this server's operator you can also run agents inside the server, so they stay online when your app is closed.", &[])} }
                                     }
@@ -302,7 +302,7 @@ fn AgentFields(
         }
         if f.preset == Preset::Acp {
             div { class: "rounded border border-[var(--danger)]/40 p-2 text-[11px] text-[var(--danger)] space-y-1",
-                p { {crate::i18n::text("This starts a coding agent on this computer, in an empty folder of its own. It is given no file or terminal access by Discordia and every permission it asks for is refused, but it can still read what its own program can.", &[])} }
+                p { {crate::i18n::text("This starts a coding agent on this computer, in an empty folder of its own. It is given no file or terminal access by Gromi and every permission it asks for is refused, but it can still read what its own program can.", &[])} }
                 p { {crate::i18n::text("Only you can trigger it: everyone else is ignored, in guilds and in direct messages. Use the program's full path; apps opened from the dock don't see your shell's PATH.", &[])} }
             }
         }

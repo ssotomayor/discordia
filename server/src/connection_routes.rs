@@ -1,6 +1,6 @@
 use std::net::IpAddr;
 
-pub use discordia_gateway_common::host::{GatewayRoute, HostConnection};
+pub use gromi_gateway_common::host::{GatewayRoute, HostConnection};
 
 #[derive(Clone)]
 pub(crate) enum RouteSource {

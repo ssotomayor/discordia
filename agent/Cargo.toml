@@ -1,12 +1,12 @@
 [package]
-name = "discordia-agent"
+name = "gromi-agent"
 version = "0.1.0"
 edition = "2024"
-description = "Runs an LLM agent as a discordia app: triggers, context, limits and provider harnesses."
+description = "Runs an LLM agent as a gromi app: triggers, context, limits and provider harnesses."
 
 [dependencies]
-discordia-bot = { path = "../bot-sdk" }
-discordia-protocol = { workspace = true }
+gromi-bot = { path = "../bot-sdk" }
+gromi-protocol = { workspace = true }
 tokio = { workspace = true, features = ["rt", "macros", "time", "sync", "process", "io-util", "fs"] }
 reqwest = { workspace = true }
 serde_json = { workspace = true }

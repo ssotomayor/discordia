@@ -1317,9 +1317,9 @@ const DICE_HTML: &str = r##"<!doctype html><html><head><meta charset="utf-8"><st
     /* BUILTIN_TRANSLATIONS */
     const tr = (key, ...args) => (translations[key] || key).replace(/\{(\d+)\}/g, (token, i) => args[i] === undefined ? token : String(args[i]));
     const dxf = {
-      getUser: function () { return discordia.call('user.get'); },
-      getChannel: function () { return discordia.call('channel.get'); },
-      sendMessage: function (content) { return discordia.call('message.send', { content: content }); }
+      getUser: function () { return gromi.call('user.get'); },
+      getChannel: function () { return gromi.call('channel.get'); },
+      sendMessage: function (content) { return gromi.call('message.send', { content: content }); }
     };
 
     const dieEl = document.getElementById('die');
@@ -1438,7 +1438,7 @@ const RPS_HTML: &str = r##"<!doctype html><html><head><meta charset="utf-8"><sty
       const ps = players();
       if (revealing || ps.length < 2 || !ps.every(p => committed[p.pubkey])) return;
       revealing = true;
-      if (amPlayer()) discordia.call('instance.reveal', { round: String(round) }).catch(() => {});
+      if (amPlayer()) gromi.call('instance.reveal', { round: String(round) }).catch(() => {});
       if (mine) revealed[info.me] = mine;
       deadline = setTimeout(() => {
         const missing = players().find(p => !revealed[p.pubkey]);
@@ -1462,18 +1462,18 @@ const RPS_HTML: &str = r##"<!doctype html><html><head><meta charset="utf-8"><sty
       if (mine || !amPlayer()) return;
       mine = b.dataset.pick;
       render(tr('You picked {0} — waiting for {1}', FACE[mine], nameOf(opponent())));
-      discordia.call('instance.commit', { round: String(round), value: mine })
+      gromi.call('instance.commit', { round: String(round), value: mine })
         .then(() => { committed[info.me] = true; maybeReveal(); })
         .catch(() => { mine = null; render(); });
     }));
 
-    discordia.on('instance.commit', (e) => {
+    gromi.on('instance.commit', (e) => {
       if (e.round !== String(round)) return;
       committed[e.from] = true;
       if (!amPlayer()) render(tr('{0} has picked', nameOf(e.from)));
       maybeReveal();
     });
-    discordia.on('instance.reveal', (e) => {
+    gromi.on('instance.reveal', (e) => {
       if (e.round !== String(round)) return;
       if (!e.valid || !FACE[e.value]) {
         const other = players().find(p => p.pubkey !== e.from);
@@ -1483,20 +1483,20 @@ const RPS_HTML: &str = r##"<!doctype html><html><head><meta charset="utf-8"><sty
       revealed[e.from] = e.value;
       maybeResolve();
     });
-    discordia.on('instance.message', (e) => {
+    gromi.on('instance.message', (e) => {
       const d = e.data || {};
       if (d.type === 'snapshot' && info && e.from === info.host) {
         score = d.score || {}; round = d.round || 1; render();
       }
     });
-    discordia.on('instance.update', (next) => {
+    gromi.on('instance.update', (next) => {
       const before = info;
       info = next;
       if (before) {
         const gone = before.participants.filter(p => p.role === 'player' && !next.participants.some(q => q.pubkey === p.pubkey));
         const arrived = next.participants.filter(p => !before.participants.some(q => q.pubkey === p.pubkey));
         if (next.host === next.me) {
-          arrived.forEach(p => discordia.call('instance.send', { to: p.pubkey, data: { type: 'snapshot', score: score, round: round } }).catch(() => {}));
+          arrived.forEach(p => gromi.call('instance.send', { to: p.pubkey, data: { type: 'snapshot', score: score, round: round } }).catch(() => {}));
         }
         if (gone.length && Object.keys(committed).length && !settled) {
           const stayer = players()[0];
@@ -1507,7 +1507,7 @@ const RPS_HTML: &str = r##"<!doctype html><html><head><meta charset="utf-8"><sty
       if (!settled) render();
     });
 
-    discordia.call('instance.info').then((i) => { info = i; render(); })
+    gromi.call('instance.info').then((i) => { info = i; render(); })
       .catch((e) => { $('status').textContent = tr('This game has ended.'); });
   </script>
 </body></html>"##;

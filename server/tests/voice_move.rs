@@ -1,9 +1,9 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::{
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::{
     ChannelKind, ClientMessage, Id, Permission, ServerMessage, VoiceState,
 };
 
@@ -14,15 +14,15 @@ async fn next_timeout(session: &mut Bot) -> ServerMessage {
         .expect("connection closed unexpectedly")
 }
 
-async fn spawn_gateway() -> (String, discordia_server::ServerHandle) {
+async fn spawn_gateway() -> (String, gromi_server::ServerHandle) {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "discordia-voice-move-{}-{}",
+        "gromi-voice-move-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
-    let cfg = discordia_server::ServerConfig {
+    let cfg = gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators: Default::default(),
         identities: Default::default(),
@@ -31,7 +31,7 @@ async fn spawn_gateway() -> (String, discordia_server::ServerHandle) {
         admission: Default::default(),
     };
     let preferred: SocketAddr = "127.0.0.1:19290".parse().unwrap();
-    let handle = discordia_server::spawn(preferred, 100, cfg)
+    let handle = gromi_server::spawn(preferred, 100, cfg)
         .await
         .expect("spawn server");
     (format!("ws://{}", handle.addr), handle)
@@ -414,11 +414,11 @@ async fn a_category_is_a_separator_nobody_can_join_or_post_to() {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "discordia-category-{}-{}",
+        "gromi-category-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
-    let cfg = discordia_server::ServerConfig {
+    let cfg = gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators: Default::default(),
         identities: Default::default(),
@@ -426,7 +426,7 @@ async fn a_category_is_a_separator_nobody_can_join_or_post_to() {
         data_dir: dir.clone(),
         admission: Default::default(),
     };
-    let handle = discordia_server::spawn("127.0.0.1:19291".parse().unwrap(), 100, cfg)
+    let handle = gromi_server::spawn("127.0.0.1:19291".parse().unwrap(), 100, cfg)
         .await
         .expect("spawn server");
     let url = format!("ws://{}", handle.addr);
@@ -478,7 +478,7 @@ async fn a_category_is_a_separator_nobody_can_join_or_post_to() {
     assert!(next_error(&mut owner).await.contains("can't post"));
 
     tokio::time::sleep(Duration::from_millis(300)).await;
-    let store = discordia_server::store::Store::open(&dir.join("discordia.db"))
+    let store = gromi_server::store::Store::open(&dir.join("gromi.db"))
         .await
         .expect("open the store");
     let loaded = store.load_all().await.expect("load");
@@ -582,7 +582,7 @@ async fn moderator_move_broadcasts_leave_join_and_sends_grants_only_to_the_voice
     target
         .send(&ClientMessage::JoinVoice {
             channel_id: source,
-            preferences: Some(discordia_server::protocol::VoicePreferences {
+            preferences: Some(gromi_server::protocol::VoicePreferences {
                 muted: true,
                 deafened: true,
             }),

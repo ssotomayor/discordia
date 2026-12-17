@@ -56,7 +56,7 @@ pub fn init_tray_quit_bridge() {
 
     crate::platform::trayicon::menu::MenuEvent::set_event_handler(Some(
         move |event: crate::platform::trayicon::menu::MenuEvent| {
-            if event.id.0.as_str() == "discordia-quit" {
+            if event.id.0.as_str() == "gromi-quit" {
                 tracing::info!("Received exit request from tray menu");
                 if quit_sender.send(()).is_err() {
                     tracing::warn!("Tray quit request could not reach the app");
@@ -82,7 +82,7 @@ pub fn init_tray_quit_bridge() {
     ));
 }
 
-const GROMI_LOGO_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Discordia">
+const GROMI_LOGO_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Gromi">
   <defs>
     <linearGradient id="dxfYellowGrad" x1="250" y1="325" x2="565" y2="760" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#ffd21a"/>
@@ -166,10 +166,7 @@ fn openable(url: &str) -> Option<Url> {
 }
 
 #[component]
-pub fn DiscordiaLogo(
-    #[props(into)] class: String,
-    #[props(default = false)] compact: bool,
-) -> Element {
+pub fn GromiLogo(#[props(into)] class: String, #[props(default = false)] compact: bool) -> Element {
     static COMPACT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
         GROMI_LOGO_SVG.replace("viewBox=\"0 0 1024 1024\"", "viewBox=\"200 190 650 630\"")
     });
@@ -728,7 +725,7 @@ button:active:not(:disabled) { transform: scale(0.985); }
 .dxf-drag-region { -webkit-app-region: drag; user-select: none; }
 .dxf-no-drag { -webkit-app-region: no-drag; }
 
-/* Inline SVG (see DiscordiaLogo) so the halves and splatter are real DOM
+/* Inline SVG (see GromiLogo) so the halves and splatter are real DOM
    nodes this stylesheet can drive. */
 @keyframes dxf-logo-bob {
   0%, 100% { transform: translateY(0); }
@@ -826,8 +823,8 @@ fn desktop_index(language: crate::i18n::Language) -> String {
         .replace("__LANGUAGE__", language.tag())
         .replace("<!-- STARTUP_LOGO -->", include_str!("../assets/icon.svg"))
         .replace(
-            "Loading Discordia…",
-            &crate::i18n::translate(language, "Loading Discordia…", &[]),
+            "Loading Gromi…",
+            &crate::i18n::translate(language, "Loading Gromi…", &[]),
         )
         .replace("/* STARTUP_SCRIPT */", include_str!("../assets/startup.js"))
 }
@@ -983,9 +980,8 @@ pub fn App() -> Element {
             }
         });
 
-        let tray_exit = use_hook(|| {
-            MenuItem::with_id("discordia-quit", crate::i18n::label("Exit"), true, None)
-        });
+        let tray_exit =
+            use_hook(|| MenuItem::with_id("gromi-quit", crate::i18n::label("Exit"), true, None));
         let exit = tray_exit.clone();
         use_effect(move || tray_exit.set_text(crate::i18n::label("Exit")));
         let tray_icon = use_hook(move || {
@@ -1342,11 +1338,11 @@ mod tests {
     fn startup_document_uses_the_selected_language_before_mounting() {
         use crate::i18n::Language;
         for (language, tag, loading) in [
-            (Language::English, "en", "Loading Discordia…"),
-            (Language::Spanish, "es", "Cargando Discordia…"),
-            (Language::Portuguese, "pt-BR", "Carregando Discordia…"),
-            (Language::ChineseSimplified, "zh-CN", "正在加载 Discordia…"),
-            (Language::Japanese, "ja", "Discordia を読み込み中…"),
+            (Language::English, "en", "Loading Gromi…"),
+            (Language::Spanish, "es", "Cargando Gromi…"),
+            (Language::Portuguese, "pt-BR", "Carregando Gromi…"),
+            (Language::ChineseSimplified, "zh-CN", "正在加载 Gromi…"),
+            (Language::Japanese, "ja", "Gromi を読み込み中…"),
         ] {
             let html = super::desktop_index(language);
             assert!(html.contains(&format!("<html lang=\"{tag}\">")));

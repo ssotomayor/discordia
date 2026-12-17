@@ -4,13 +4,13 @@ $repo=Split-Path $PSScriptRoot -Parent
 Set-Location $repo
 $output=Join-Path $repo 'target/stream-network'
 New-Item -ItemType Directory -Force $output | Out-Null
-$build=& cargo test -p discordia --lib --no-run --message-format=json 2> (Join-Path $output 'build.log')
+$build=& cargo test -p gromi --lib --no-run --message-format=json 2> (Join-Path $output 'build.log')
 if($LASTEXITCODE -ne 0){throw 'Video test build failed; see target/stream-network/build.log'}
-$testExe=$build | ForEach-Object {try{$_|ConvertFrom-Json}catch{}} | Where-Object {$_.reason -eq 'compiler-artifact' -and $_.executable -and $_.profile.test -and $_.target.name -eq 'discordia'} | Select-Object -Last 1 -ExpandProperty executable
+$testExe=$build | ForEach-Object {try{$_|ConvertFrom-Json}catch{}} | Where-Object {$_.reason -eq 'compiler-artifact' -and $_.executable -and $_.profile.test -and $_.target.name -eq 'gromi'} | Select-Object -Last 1 -ExpandProperty executable
 if(-not $testExe){throw 'Native video test executable not found'}
-$archive=Get-ChildItem target/debug/build -Filter 'discordia-server-*' -Directory | ForEach-Object {Get-Item (Join-Path $_.FullName 'out/livekit-server.gz') -ErrorAction SilentlyContinue} | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$archive=Get-ChildItem target/debug/build -Filter 'gromi-server-*' -Directory | ForEach-Object {Get-Item (Join-Path $_.FullName 'out/livekit-server.gz') -ErrorAction SilentlyContinue} | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if(-not $archive){throw 'Build the bundled SFU first'}
-$sfuExe=Join-Path $output 'Discordia-RTC.exe'
+$sfuExe=Join-Path $output 'Gromi-RTC.exe'
 $inputFile=[IO.File]::OpenRead($archive.FullName)
 try {
  $gzip=[IO.Compression.GZipStream]::new($inputFile,[IO.Compression.CompressionMode]::Decompress)
@@ -87,7 +87,7 @@ rtc:
   ips:
     includes: ["$cidr"]
 keys:
-  discordia-audit: $secret
+  gromi-audit: $secret
 logging:
   level: warn
 $turn

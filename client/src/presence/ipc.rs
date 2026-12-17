@@ -40,7 +40,7 @@ pub fn socket_names(discord_compatible: bool) -> Vec<String> {
     let stem = if discord_compatible && discord_compatible_supported() {
         "discord-ipc"
     } else {
-        "discordia-ipc"
+        "gromi-ipc"
     };
     (0..SLOTS).map(|n| format!("{stem}-{n}")).collect()
 }
@@ -283,7 +283,7 @@ mod tests {
         use std::time::Duration;
         use tokio::net::windows::named_pipe::ClientOptions;
 
-        let name = format!("discordia-presence-test-{}", uuid::Uuid::new_v4());
+        let name = format!("gromi-presence-test-{}", uuid::Uuid::new_v4());
         let path = format!(r"\\.\pipe\{name}");
         for _ in 0..3 {
             let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
@@ -392,7 +392,7 @@ mod tests {
                 ours, theirs,
                 "saved Discord compatibility must not claim Discord's pipes"
             );
-            assert!(theirs.iter().all(|n| n.starts_with("discordia-ipc-")));
+            assert!(theirs.iter().all(|n| n.starts_with("gromi-ipc-")));
         }
     }
 }

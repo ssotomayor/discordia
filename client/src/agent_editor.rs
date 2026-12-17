@@ -4,8 +4,8 @@
 
 use std::collections::HashMap;
 
-use discordia_agent::{ApiKey, Harness, Http, Prompt, Role, Status, Turn};
-use discordia_bot::BotIdentity;
+use gromi_agent::{ApiKey, Harness, Http, Prompt, Role, Status, Turn};
+use gromi_bot::BotIdentity;
 use zeroize::Zeroizing;
 
 use crate::agents::service::RunKey;
@@ -126,7 +126,7 @@ impl LookDraft {
     }
 }
 
-/// The kinds a bot may send as its picture (`discordia_bot::Bot::set_profile`).
+/// The kinds a bot may send as its picture (`gromi_bot::Bot::set_profile`).
 pub fn picture_mime(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         Some("image/png")
@@ -317,7 +317,7 @@ pub async fn try_reply(
     let key = api_key_for(owner, draft.pubkey.clone(), typed, draft.preset.needs_key()).await?;
     let config = draft.config(ApiKey::new(key));
     let prompt = Prompt {
-        system: discordia_agent::system_prompt(&config),
+        system: gromi_agent::system_prompt(&config),
         turns: vec![Turn {
             role: Role::User,
             text: format!("{me}: {question}"),
@@ -325,9 +325,9 @@ pub async fn try_reply(
     };
     let reply = if draft.preset == Preset::Acp {
         let dir = store::work_dir(&owner_key, &draft.pubkey);
-        match discordia_agent::Acp::new(&draft.acp_command, dir) {
+        match gromi_agent::Acp::new(&draft.acp_command, dir) {
             Ok(acp) => acp.reply(prompt).await,
-            Err(e) => Err(discordia_agent::HarnessError::Network(e)),
+            Err(e) => Err(gromi_agent::HarnessError::Network(e)),
         }
     } else {
         Http::new(config.model.clone()).reply(prompt).await

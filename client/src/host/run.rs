@@ -1,18 +1,18 @@
 //! Running the server inside the client: only a self-host build has one (#450).
 
 use super::*;
-use discordia_server::ServerHandle;
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::livekit_bundle::{self, Advertise, WatchedSfu};
+use gromi_server::ServerHandle;
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::livekit_bundle::{self, Advertise, WatchedSfu};
 
 pub struct HostHandle {
     pub info: HostInfo,
     /// What the rendezvous link does after start: lost, restored, renamed.
     pub updates:
-        Option<tokio::sync::mpsc::UnboundedReceiver<discordia_gateway_common::host::HostUpdate>>,
+        Option<tokio::sync::mpsc::UnboundedReceiver<gromi_gateway_common::host::HostUpdate>>,
     gateway: Option<ServerHandle>,
-    quic: Option<discordia_server::quic::QuicHandle>,
-    shutdown: Option<discordia_server::GatewayShutdown>,
+    quic: Option<gromi_server::quic::QuicHandle>,
+    shutdown: Option<gromi_server::GatewayShutdown>,
     livekit: Option<WatchedSfu>,
     rendezvous_task: Option<tokio::task::JoinHandle<()>>,
     runtime: tokio::runtime::Handle,
@@ -27,8 +27,7 @@ impl HostHandle {
 
     pub fn take_updates(
         &mut self,
-    ) -> Option<tokio::sync::mpsc::UnboundedReceiver<discordia_gateway_common::host::HostUpdate>>
-    {
+    ) -> Option<tokio::sync::mpsc::UnboundedReceiver<gromi_gateway_common::host::HostUpdate>> {
         self.updates.take()
     }
 }
@@ -83,7 +82,7 @@ pub async fn start_self_host(
     let data_dir = crate::identity::config_dir().join("host-data");
     let data_lease = livekit_bundle::HostLease::claim(&data_dir)?;
 
-    let listener = discordia_server::bind_with_fallback(
+    let listener = gromi_server::bind_with_fallback(
         SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 9000),
         20,
     )
@@ -105,20 +104,20 @@ pub async fn start_self_host(
     let quic_setup = async {
         let coordination = match rendezvous_url.as_deref() {
             Some(url) => crate::rendezvous::coordination_offered(url).await,
-            None => discordia_server::quic::Coordination::None,
+            None => gromi_server::quic::Coordination::None,
         };
         let quic_endpoint = if !open_to_others {
             eprintln!("[host] nobody but this machine may connect — not opening the QUIC door");
             None
         } else {
             let transport_secret = crate::quic::secret_for(&identity);
-            match discordia_server::quic::bind_quic(
+            match gromi_server::quic::bind_quic(
                 Some(transport_secret),
                 &coordination,
                 if manual_ip.is_some() {
-                    discordia_server::quic::DEFAULT_PORT
+                    gromi_server::quic::DEFAULT_PORT
                 } else {
-                    discordia_server::quic::RANDOM_PORT
+                    gromi_server::quic::RANDOM_PORT
                 },
             )
             .await
@@ -427,7 +426,7 @@ pub async fn start_self_host(
                     }
                     None => {
                         voice_reason = format!(
-                            "The local voice server failed to start: {e}; no rendezvous voice is available."
+                            "The local voice server failed to start: {e}; no Signpost voice is available."
                         );
                         eprintln!("[host] livekit unavailable: {e}");
                         tracing::warn!(error = %e, "self-host voice unavailable");
@@ -451,7 +450,7 @@ pub async fn start_self_host(
         .then(|| turn.clone())
         .flatten()
         .map(|creds| (creds.ice_servers(), creds));
-    let ice_servers = discordia_server::livekit::shared_ice_servers(
+    let ice_servers = gromi_server::livekit::shared_ice_servers(
         relay_ice
             .as_ref()
             .map(|(servers, _)| servers.clone())
@@ -476,13 +475,13 @@ pub async fn start_self_host(
         minter: rendezvous_minter
             .clone()
             .filter(|_| !voice_bundled)
-            .map(|m| m as std::sync::Arc<dyn discordia_server::livekit::VoiceTokenMinter>),
+            .map(|m| m as std::sync::Arc<dyn gromi_server::livekit::VoiceTokenMinter>),
         fallback: if voice_bundled {
             shared_offer
                 .clone()
                 .zip(rendezvous_minter.clone())
                 .map(|(url, minter)| {
-                    std::sync::Arc::new(discordia_server::livekit::VoiceFallback::new(url, minter))
+                    std::sync::Arc::new(gromi_server::livekit::VoiceFallback::new(url, minter))
                 })
         } else {
             None
@@ -491,7 +490,7 @@ pub async fn start_self_host(
         public_host: advertise_ip.map(|ip| ip.to_string()),
         alternate_hosts: voice_hosts,
         ice_servers: ice_servers.clone(),
-        local_sfu: discordia_server::livekit::LocalSfu::new(voice_bundled),
+        local_sfu: gromi_server::livekit::LocalSfu::new(voice_bundled),
     };
     let livekit = livekit.map(|child| child.watch(livekit_cfg.local_sfu.clone()));
     tracing::info!(
@@ -509,19 +508,19 @@ pub async fn start_self_host(
 
     // Every way a friend can reach this gateway, because a login signed for
     // an address not in this set is refused (see server auth.rs).
-    let mut identities = discordia_server::local_identities(gateway_addr.port());
+    let mut identities = gromi_server::local_identities(gateway_addr.port());
     if let Some(key) = transport_key.as_deref() {
         identities.insert(crate::protocol::quic_origin(key));
     }
 
     let operators = std::collections::HashSet::from([operator_pubkey]);
-    let cfg = discordia_server::ServerConfig {
+    let cfg = gromi_server::ServerConfig {
         livekit: livekit_cfg,
         operators,
         data_dir,
         identities,
         // The host form is this machine's launch configuration, so it pins the identity.
-        launch: discordia_server::server_settings::LaunchSettings {
+        launch: gromi_server::server_settings::LaunchSettings {
             name: Some(publish.publish_name.clone()),
             description: Some(publish.description.clone()),
             listed_public: Some(publish.publish_public),
@@ -533,12 +532,12 @@ pub async fn start_self_host(
         },
         admission: Default::default(),
     };
-    let (router, shutdown) = discordia_server::build_gateway(cfg)
+    let (router, shutdown) = gromi_server::build_gateway(cfg)
         .await
         .map_err(|e| format!("embedded server: {e}"))?;
 
     let quic = quic_endpoint.and_then(|ep| {
-        match discordia_server::quic::serve_on_with(ep, router.clone(), coordination.clone()) {
+        match gromi_server::quic::serve_on_with(ep, router.clone(), coordination.clone()) {
             Ok(handle) => {
                 eprintln!("[host] quic gateway at key {}", handle.endpoint_id);
                 Some(handle)
@@ -551,7 +550,7 @@ pub async fn start_self_host(
         }
     });
 
-    let gateway = discordia_server::serve_router(listener, router);
+    let gateway = gromi_server::serve_router(listener, router);
     shutdown.start_agents(gateway.addr);
     let local_url = format!("ws://127.0.0.1:{}", gateway_addr.port());
 
@@ -588,7 +587,7 @@ pub async fn start_self_host(
     Ok(HostHandle {
         info: HostInfo {
             offered_routes: {
-                use discordia_server::connection_routes::GatewayRoute;
+                use gromi_server::connection_routes::GatewayRoute;
                 let mut routes = Vec::new();
                 if mapped.as_ref().is_some_and(|mapping| mapping.quic) {
                     routes.push(GatewayRoute::Ipv4);
@@ -634,10 +633,10 @@ pub async fn start_self_host(
     })
 }
 
-fn embedded_push(relay: &str) -> discordia_server::push::PushConfig {
-    discordia_server::push::PushConfig::from_setting(Some(relay)).unwrap_or_else(|error| {
+fn embedded_push(relay: &str) -> gromi_server::push::PushConfig {
+    gromi_server::push::PushConfig::from_setting(Some(relay)).unwrap_or_else(|error| {
         tracing::warn!(%error, "embedded server runs without mention push");
-        discordia_server::push::PushConfig::off()
+        gromi_server::push::PushConfig::off()
     })
 }
 

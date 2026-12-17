@@ -1,15 +1,15 @@
 <#
 .SYNOPSIS
-    Discordia Windows RAM Profiler and Process Topology Analyzer (Native PowerShell).
+    Gromi Windows RAM Profiler and Process Topology Analyzer (Native PowerShell).
 
 .DESCRIPTION
-    Measures the Discordia application and dynamically discovers all associated
+    Measures the Gromi application and dynamically discovers all associated
     WebView2 processes without assuming a fixed process count.
     Captures Private Bytes (committed non-shared memory), Working Set (resident memory),
     Page Faults, and CPU utilization across a defined duration.
 
 .PARAMETER TargetPid
-    Optional PID of Discordia.exe. If omitted, the script discovers the running instance.
+    Optional PID of Gromi.exe. If omitted, the script discovers the running instance.
 
 .PARAMETER DurationSeconds
     Sampling duration in seconds for CPU delta calculations (default: 3).
@@ -18,7 +18,7 @@
     Optional path to write the structured JSON report.
 
 .PARAMETER DescendantsOnly
-    Exclude name-associated WebViews belonging to other Discordia sessions.
+    Exclude name-associated WebViews belonging to other Gromi sessions.
 #>
 
 param(
@@ -31,24 +31,24 @@ param(
 Set-StrictMode -Off
 $ErrorActionPreference = "SilentlyContinue"
 
-# 1. Discover Discordia Process Topology
+# 1. Discover Gromi Process Topology
 $allProcs = Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name, CommandLine
 
 $hostProc = $null
 if ($TargetPid -gt 0) {
     $hostProc = $allProcs | Where-Object { $_.ProcessId -eq $TargetPid }
 } else {
-    $hostProc = $allProcs | Where-Object { $_.Name -like "Discordia.exe" } | Select-Object -First 1
+    $hostProc = $allProcs | Where-Object { $_.Name -like "Gromi.exe" } | Select-Object -First 1
 }
 
 if (-not $hostProc) {
-    Write-Error "No active Discordia instance found. Please launch Discordia first."
+    Write-Error "No active Gromi instance found. Please launch Gromi first."
     exit 1
 }
 
 $hostPid = $hostProc.ProcessId
-$discordiaPids = [System.Collections.Generic.HashSet[int]]::new()
-[void]$discordiaPids.Add($hostPid)
+$gromiPids = [System.Collections.Generic.HashSet[int]]::new()
+[void]$gromiPids.Add($hostPid)
 
 # Recursive child process discovery
 $changed = $true
@@ -57,10 +57,10 @@ while ($changed) {
     foreach ($p in $allProcs) {
         $pidNum = [int]$p.ProcessId
         $parentNum = [int]$p.ParentProcessId
-        if ($discordiaPids.Contains($parentNum) -and -not $discordiaPids.Contains($pidNum)) {
+        if ($gromiPids.Contains($parentNum) -and -not $gromiPids.Contains($pidNum)) {
             $nameLower = ($p.Name + "").ToLower()
-            if ($nameLower -like "*webview*" -or $nameLower -like "*discordia*") {
-                [void]$discordiaPids.Add($pidNum)
+            if ($nameLower -like "*webview*" -or $nameLower -like "*gromi*") {
+                [void]$gromiPids.Add($pidNum)
                 $changed = $true
             }
         }
@@ -71,12 +71,12 @@ while ($changed) {
 foreach ($p in $allProcs) {
     if ($DescendantsOnly) { break }
     $pidNum = [int]$p.ProcessId
-    if ($discordiaPids.Contains($pidNum)) { continue }
+    if ($gromiPids.Contains($pidNum)) { continue }
     $cl = ($p.CommandLine + "").ToLower()
     $nameLower = ($p.Name + "").ToLower()
     if ($nameLower -like "*msedgewebview2*") {
-        if ($cl -like "*discordia\ebwebview*" -or $cl -like "*discordia.exe*") {
-            [void]$discordiaPids.Add($pidNum)
+        if ($cl -like "*gromi\ebwebview*" -or $cl -like "*gromi.exe*") {
+            [void]$gromiPids.Add($pidNum)
         }
     }
 }
@@ -84,7 +84,7 @@ foreach ($p in $allProcs) {
 # Function to classify process role
 function Get-ProcessRole([string]$name, [string]$commandLine) {
     $nameLower = $name.ToLower()
-    if ($nameLower -like "discordia.exe") {
+    if ($nameLower -like "gromi.exe") {
         return "Host (Rust / Dioxus)"
     }
     $cl = $commandLine.ToLower()
@@ -99,7 +99,7 @@ function Get-ProcessRole([string]$name, [string]$commandLine) {
 }
 
 # Initial CPU sample
-$pidsList = @($discordiaPids)
+$pidsList = @($gromiPids)
 $beforeSamples = @{}
 $t0 = [DateTime]::UtcNow
 foreach ($pidNum in $pidsList) {
@@ -124,7 +124,7 @@ $totalCpu = 0.0
 
 foreach ($p in $allProcs) {
     $pidNum = [int]$p.ProcessId
-    if (-not $discordiaPids.Contains($pidNum)) { continue }
+    if (-not $gromiPids.Contains($pidNum)) { continue }
     
     $gp = Get-Process -Id $pidNum -ErrorAction SilentlyContinue
     if (-not $gp) { continue }
@@ -178,7 +178,7 @@ try {
 
 # Display Console Table
 Write-Host ("=" * 90) -ForegroundColor Cyan
-Write-Host " DISCORDIA LIVE PROCESS TOPOLOGY & MEMORY PROFILER" -ForegroundColor Cyan
+Write-Host " GROMI LIVE PROCESS TOPOLOGY & MEMORY PROFILER" -ForegroundColor Cyan
 Write-Host " Commit: $commitSha | WebView2 Runtime: $wvVersion | Duration: $([Math]::Round($elapsedSeconds, 1))s"
 Write-Host ("=" * 90) -ForegroundColor Cyan
 

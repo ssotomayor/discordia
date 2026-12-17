@@ -70,7 +70,7 @@ pub(crate) fn StreamQualityNotice(
         }
         "local-voice" => "Your video bitrate was reduced to protect the voice call.",
         "waiting-video" => {
-            "No playable video has arrived yet. Discordia is retrying the connection automatically."
+            "No playable video has arrived yet. Gromi is retrying the connection automatically."
         }
         "unstable" => {
             "Playback is interrupted. There is not enough information to identify the cause."
@@ -2317,7 +2317,7 @@ fn ScreenShareDialog(result: crate::local_share::SourceList) -> Element {
                         div { class: "text-xs text-[var(--danger)]", {crate::i18n::message(error)} }
                         if cfg!(target_os = "macos") {
                             p { class: "text-xs text-[var(--text-muted)]",
-                                {crate::i18n::text("Allow Screen Recording in System Settings › Privacy & Security, then reopen Discordia.", &[])}
+                                {crate::i18n::text("Allow Screen Recording in System Settings › Privacy & Security, then reopen Gromi.", &[])}
                             }
                         }
                     } else if sources.is_empty() {
@@ -2439,14 +2439,14 @@ fn ScreenShareDialog(result: crate::local_share::SourceList) -> Element {
                     }
                     if crate::sysaudio::supported() && !crate::sysaudio::supported_for(target()) {
                         p { class: "text-[10px] text-[var(--text-dim)]",
-                            {crate::i18n::text("This window is shared without audio to prevent Discordia call echoes.", &[])}
+                            {crate::i18n::text("This window is shared without audio to prevent Gromi call echoes.", &[])}
                         }
                     } else if audio() {
                         p { class: "text-[10px] text-[var(--text-dim)]",
                             if crate::sysaudio::captures_application(target()) {
-                                {crate::i18n::text("Shares audio from the selected application. Other windows or tabs of that application may be included. Discordia audio is excluded.", &[])}
+                                {crate::i18n::text("Shares audio from the selected application. Other windows or tabs of that application may be included. Gromi audio is excluded.", &[])}
                             } else {
-                                {crate::i18n::text("Shares computer audio from other applications. Discordia audio is excluded.", &[])}
+                                {crate::i18n::text("Shares computer audio from other applications. Gromi audio is excluded.", &[])}
                             }
                         }
                     }

@@ -510,7 +510,7 @@ fn WindowsNotificationSettings() -> Element {
     rsx! {
         h3 { class: "dxf-display text-[17px] font-bold tracking-tight text-[var(--text)]", {crate::i18n::text("Tray notifications", &[])} }
         p { class: "mt-0.5 mb-4 text-[12.5px] text-[var(--text-dim)]",
-            {crate::i18n::text("Notify about incoming calls and private messages while Discordia is minimized to the system tray.", &[])}
+            {crate::i18n::text("Notify about incoming calls and private messages while Gromi is minimized to the system tray.", &[])}
         }
         div { class: "mb-3",
             label { class: "flex items-center gap-2 cursor-pointer select-none",

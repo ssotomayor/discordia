@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# Discordia development container. Everything the workspace needs to fmt, lint
+# Gromi development container. Everything the workspace needs to fmt, lint
 # and test on Linux — so an agent can run with --dangerously-skip-permissions
 # against a filesystem that holds nothing but this repo.
 #
@@ -57,8 +57,8 @@ RUN install -d -o vscode -g vscode \
 # hatch is a large part of what the allowlist is protecting.
 RUN rm -f /etc/sudoers.d/vscode \
     && echo 'vscode ALL=(root) NOPASSWD: /usr/local/bin/init-firewall.sh, /usr/local/bin/prepare-mounts.sh' \
-        > /etc/sudoers.d/discordia-devcontainer \
-    && chmod 0440 /etc/sudoers.d/discordia-devcontainer
+        > /etc/sudoers.d/gromi-devcontainer \
+    && chmod 0440 /etc/sudoers.d/gromi-devcontainer
 
 # dx is not optional tooling here: trap 13 says a new Tailwind class only
 # reaches client/assets/tailwind.css through `dx build`, and that file is

@@ -503,7 +503,7 @@ pub struct ControlStream {
     >,
 }
 
-pub use discordia_gateway_common::host::HostUpdate;
+pub use gromi_gateway_common::host::HostUpdate;
 
 /// Everything a second registration needs; the frame is signed afresh each time.
 pub struct Registration {
@@ -782,14 +782,14 @@ mod name_tests {
     use super::*;
 
     async fn rendezvous() -> String {
-        let ctx = discordia_rendezvous::AppCtx {
-            registry: Arc::new(discordia_rendezvous::registry::Registry::new()),
-            config: Arc::new(discordia_rendezvous::Config::default()),
+        let ctx = gromi_rendezvous::AppCtx {
+            registry: Arc::new(gromi_rendezvous::registry::Registry::new()),
+            config: Arc::new(gromi_rendezvous::Config::default()),
         };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         tokio::spawn(async move {
-            axum::serve(listener, discordia_rendezvous::router(ctx))
+            axum::serve(listener, gromi_rendezvous::router(ctx))
                 .await
                 .unwrap();
         });

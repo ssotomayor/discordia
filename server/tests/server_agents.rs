@@ -2,9 +2,9 @@ use std::collections::HashSet;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::{
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::{
     AgentLook, AgentProvider, ChannelKind, ClientMessage, Id, ServerAgentSpec, ServerAgentView,
     ServerMessage,
 };
@@ -39,7 +39,7 @@ async fn mock_provider() -> String {
 const SECRET_KEY: &str = "gsk-never-shown-1234";
 
 struct World {
-    handle: discordia_server::ServerHandle,
+    handle: gromi_server::ServerHandle,
     dir: std::path::PathBuf,
     operator: Bot,
     operator_id: BotIdentity,
@@ -49,8 +49,8 @@ struct World {
     provider: String,
 }
 
-fn config(dir: &std::path::Path, operator: &str) -> discordia_server::ServerConfig {
-    discordia_server::ServerConfig {
+fn config(dir: &std::path::Path, operator: &str) -> gromi_server::ServerConfig {
+    gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(dir),
         operators: HashSet::from([operator.to_string()]),
         identities: Default::default(),
@@ -70,13 +70,13 @@ async fn world() -> World {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "discordia-server-agents-{}-{}",
+        "gromi-server-agents-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
     let operator_id = BotIdentity::generate();
     let preferred: SocketAddr = "127.0.0.1:19700".parse().unwrap();
-    let handle = discordia_server::spawn(preferred, 100, config(&dir, operator_id.pubkey()))
+    let handle = gromi_server::spawn(preferred, 100, config(&dir, operator_id.pubkey()))
         .await
         .expect("spawn server");
     let url = format!("ws://{}", handle.addr);
@@ -369,7 +369,7 @@ async fn deleting_an_agent_takes_its_seat_and_a_restart_brings_the_rest_back() {
 
     w.handle.abort();
     tokio::time::sleep(Duration::from_millis(200)).await;
-    let handle = discordia_server::spawn(
+    let handle = gromi_server::spawn(
         "127.0.0.1:19700".parse().unwrap(),
         100,
         config(&w.dir, w.operator_id.pubkey()),

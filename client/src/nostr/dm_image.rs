@@ -167,7 +167,7 @@ impl Descriptor {
             }
             if !matches!(preview.mime.as_str(), "image/jpeg" | "image/png")
                 || preview.size < 17
-                || preview.size > discordia_image_policy::MAX_OUTPUT_BYTES + 16
+                || preview.size > gromi_image_policy::MAX_OUTPUT_BYTES + 16
             {
                 return Err("Invalid encrypted image preview metadata.".into());
             }
@@ -390,7 +390,7 @@ impl Descriptor {
 
     pub fn decrypt_preview(&self, ciphertext: &[u8]) -> Result<String, String> {
         let (plain, image) = self.decrypt_raw(ciphertext)?;
-        discordia_image_policy::validate_preview(&plain)?;
+        gromi_image_policy::validate_preview(&plain)?;
         Ok(image)
     }
 
@@ -442,7 +442,7 @@ pub fn encrypt(data_url: &str) -> Result<(Descriptor, Vec<u8>), String> {
         }
         crate::chat_image::from_bytes_with_limit(&bytes, MAX_BYTES)?;
         let (width, height) =
-            discordia_image_policy::shown_size(&bytes).ok_or("Could not read image dimensions.")?;
+            gromi_image_policy::shown_size(&bytes).ok_or("Could not read image dimensions.")?;
         (Some(width), Some(height))
     };
     let mut key = Zeroizing::new([0u8; 32]);
@@ -1199,7 +1199,7 @@ pub(super) fn prepare(secret: &secp256k1::SecretKey, input: PrepareImage) -> Res
             if !matches!(mime.as_str(), "image/jpeg" | "image/png") {
                 return Err("Image previews must be static JPEG or PNG files.".into());
             }
-            discordia_image_policy::validate_preview(&raw)?;
+            gromi_image_policy::validate_preview(&raw)?;
             let (descriptor, ciphertext) = encrypt(&preview)?;
             image.preview = Some(Box::new(descriptor));
             Some(ciphertext)

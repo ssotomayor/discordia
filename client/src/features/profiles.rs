@@ -681,7 +681,7 @@ pub fn ProfileEditor(class: String, children: Element) -> Element {
                                     value: "{display_name}",
                                     oninput: move |e| display_name.set(crate::protocol::truncate_username(&e.value())),
                                 }
-                                span { class: "block mt-1 text-[10px] text-[var(--text-dim)]", {crate::i18n::text("This changes your account name across Discordia.", &[])} }
+                                span { class: "block mt-1 text-[10px] text-[var(--text-dim)]", {crate::i18n::text("This changes your account name across Gromi.", &[])} }
                             }
                         }
 

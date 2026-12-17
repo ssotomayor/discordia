@@ -207,7 +207,7 @@ impl Core {
         }
         let (jobs, mut queue) = mpsc::unbounded_channel::<Job>();
         let thread = std::thread::Builder::new()
-            .name("discordia-core".into())
+            .name("gromi-core".into())
             .spawn(move || {
                 #[cfg(test)]
                 crate::identity::see_process_dirs();

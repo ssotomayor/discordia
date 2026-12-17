@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-use discordia_nostr::event::Event;
-use discordia_nostr::relay::{Filter, RelayEvent, RelayPool};
+use gromi_nostr::event::Event;
+use gromi_nostr::relay::{Filter, RelayEvent, RelayPool};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
 use tokio::time::Instant;

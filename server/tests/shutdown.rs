@@ -8,22 +8,22 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::ServerMessage;
 use futures_util::StreamExt;
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::ServerMessage;
 
 /// Generous next to the close, which is immediate, and short enough that a
 /// socket left running fails the test rather than hanging the suite.
 const CLOSE_WITHIN: Duration = Duration::from_secs(3);
 
-fn test_config() -> discordia_server::ServerConfig {
+fn test_config() -> gromi_server::ServerConfig {
     let dir = std::env::temp_dir().join(format!(
-        "discordia-shutdown-{}-{}",
+        "gromi-shutdown-{}-{}",
         std::process::id(),
         uuid::Uuid::new_v4()
     ));
-    discordia_server::ServerConfig {
+    gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators: Default::default(),
         identities: Default::default(),
@@ -35,21 +35,21 @@ fn test_config() -> discordia_server::ServerConfig {
 
 async fn spawn_gateway() -> (
     String,
-    discordia_server::ServerHandle,
-    discordia_server::GatewayShutdown,
+    gromi_server::ServerHandle,
+    gromi_server::GatewayShutdown,
 ) {
     let preferred: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let listener = discordia_server::bind_with_fallback(preferred, 100)
+    let listener = gromi_server::bind_with_fallback(preferred, 100)
         .await
         .expect("bind");
     let addr = listener.local_addr().expect("addr");
     let mut cfg = test_config();
     cfg.identities
-        .extend(discordia_server::local_identities(addr.port()));
-    let (router, shutdown) = discordia_server::build_gateway(cfg)
+        .extend(gromi_server::local_identities(addr.port()));
+    let (router, shutdown) = gromi_server::build_gateway(cfg)
         .await
         .expect("build gateway");
-    let handle = discordia_server::serve_router(listener, router);
+    let handle = gromi_server::serve_router(listener, router);
     (format!("ws://{addr}"), handle, shutdown)
 }
 
@@ -117,10 +117,7 @@ async fn the_close_frame_says_the_host_stopped_it() {
     .await
     .expect("timed out waiting for the close frame");
 
-    assert_eq!(
-        closed.as_deref(),
-        Some(discordia_server::gateway::HOST_STOPPED)
-    );
+    assert_eq!(closed.as_deref(), Some(gromi_server::gateway::HOST_STOPPED));
 }
 
 /// A socket that arrives after the switch was thrown must not sleep through

@@ -285,7 +285,7 @@ pub(crate) async fn added_server(
             code: typed.to_string(),
         }),
         None => Err(
-            "No rendezvous in your list knows that code. Check it, or add the rendezvous your friend publishes on from the home screen.",
+            "No Signpost in your list knows that code. Check it, or add the Signpost your friend publishes on from the home screen.",
         ),
     }
 }
@@ -374,7 +374,7 @@ mod tests {
     fn a_chip_prefers_a_tag_then_initials() {
         assert_eq!(chip_name("[LPW] - Locos Por Warzone"), "LPW");
         assert_eq!(chip_name("Purple Fox Lounge"), "PFL");
-        assert_eq!(chip_name("discordia"), "DIS");
+        assert_eq!(chip_name("gromi"), "GRO");
         assert_eq!(chip_name("[]"), "?");
         assert_eq!(chip_name("Ñandú Club"), "ÑC");
     }

@@ -1,4 +1,4 @@
-pub use discordia_server::rendezvous::*;
+pub use gromi_server::rendezvous::*;
 
 impl Signer for crate::identity::Identity {
     fn pubkey(&self) -> String {

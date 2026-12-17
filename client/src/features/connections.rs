@@ -461,17 +461,17 @@ mod tests {
     use crate::state::{ConnectionStatus, DmInfo, SessionMode};
     use std::time::Duration;
 
-    async fn server() -> (KnownServer, discordia_server::ServerHandle) {
-        let dir = std::env::temp_dir().join(format!("discordia-parallel-{}", Id::new_v4()));
-        let config = discordia_server::ServerConfig {
-            livekit: discordia_server::livekit::LiveKitConfig::from_env(&dir),
+    async fn server() -> (KnownServer, gromi_server::ServerHandle) {
+        let dir = std::env::temp_dir().join(format!("gromi-parallel-{}", Id::new_v4()));
+        let config = gromi_server::ServerConfig {
+            livekit: gromi_server::livekit::LiveKitConfig::from_env(&dir),
             operators: Default::default(),
             identities: Default::default(),
             launch: Default::default(),
             data_dir: dir,
             admission: Default::default(),
         };
-        let handle = discordia_server::spawn("127.0.0.1:0".parse().unwrap(), 100, config)
+        let handle = gromi_server::spawn("127.0.0.1:0".parse().unwrap(), 100, config)
             .await
             .unwrap();
         let server = KnownServer::new(SessionMode::Remote {

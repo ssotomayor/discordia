@@ -13,17 +13,17 @@ use crate::store::{Store, StoreOwner};
 
 const PATIENCE: Duration = Duration::from_secs(20);
 
-pub(crate) async fn start_server() -> (String, discordia_server::ServerHandle) {
+pub(crate) async fn start_server() -> (String, gromi_server::ServerHandle) {
     start_server_with(Default::default()).await
 }
 
 /// `operators` own the server's system guild.
 pub(crate) async fn start_server_with(
     operators: std::collections::HashSet<String>,
-) -> (String, discordia_server::ServerHandle) {
-    let dir = std::env::temp_dir().join(format!("discordia-headless-{}", uuid::Uuid::new_v4()));
-    let cfg = discordia_server::ServerConfig {
-        livekit: discordia_server::livekit::LiveKitConfig::from_env(&dir),
+) -> (String, gromi_server::ServerHandle) {
+    let dir = std::env::temp_dir().join(format!("gromi-headless-{}", uuid::Uuid::new_v4()));
+    let cfg = gromi_server::ServerConfig {
+        livekit: gromi_server::livekit::LiveKitConfig::from_env(&dir),
         operators,
         identities: Default::default(),
         launch: Default::default(),
@@ -31,7 +31,7 @@ pub(crate) async fn start_server_with(
         admission: Default::default(),
     };
     let preferred: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let handle = discordia_server::spawn(preferred, 100, cfg)
+    let handle = gromi_server::spawn(preferred, 100, cfg)
         .await
         .expect("spawn server");
     (format!("ws://{}", handle.addr), handle)

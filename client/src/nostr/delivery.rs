@@ -675,10 +675,8 @@ mod tests {
         .unwrap();
         assert!(!serialized.contains(&record.call_id.to_string()));
         assert!(!serialized.contains("Missed"));
-        let path = std::env::temp_dir().join(format!(
-            "discordia-call-outbox-{}.json",
-            uuid::Uuid::new_v4()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("gromi-call-outbox-{}.json", uuid::Uuid::new_v4()));
         crate::identity::write_private(&path, &serialized).unwrap();
         let reloaded = load_from(path.clone());
         std::fs::remove_file(path).unwrap();

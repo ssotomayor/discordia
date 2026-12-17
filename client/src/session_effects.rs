@@ -366,7 +366,7 @@ pub(crate) async fn find_code_mode(
     match crate::net::find_code(rendezvous, &typed).await {
         Some(r) => Ok(code_mode(r, typed)),
         None => Err(format!(
-            "No rendezvous in your list knows \u{201c}{typed}\u{201d}. Check the code, or add the rendezvous your friend publishes on."
+            "No Signpost in your list knows \u{201c}{typed}\u{201d}. Check the code, or add the Signpost your friend publishes on."
         )),
     }
 }
@@ -383,7 +383,7 @@ pub(crate) async fn stop_media(voice: &crate::voice_cmd::VoiceTx, webview: crate
         let _ = done_rx.await;
     };
     if tokio::time::timeout(LEAVE_TIMEOUT, teardown).await.is_err() {
-        eprintln!("[discordia] media teardown timed out; leaving anyway");
+        eprintln!("[gromi] media teardown timed out; leaving anyway");
     }
 }
 

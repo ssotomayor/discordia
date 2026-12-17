@@ -149,9 +149,9 @@ pub async fn run(opts: Options) -> Result<(), String> {
     for host in set(opts.public_hosts).iter().flat_map(|l| l.split(',')) {
         let host = host.trim();
         let parsed = if host.contains("://") {
-            discordia_protocol::rendezvous::rendezvous_audience(host)
+            gromi_protocol::rendezvous::rendezvous_audience(host)
         } else {
-            discordia_protocol::rendezvous::rendezvous_audience(&format!("ws://{host}"))
+            gromi_protocol::rendezvous::rendezvous_audience(&format!("ws://{host}"))
         };
         match parsed {
             Some(a) => {
@@ -199,7 +199,7 @@ pub async fn run(opts: Options) -> Result<(), String> {
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .map_err(|e| format!("cannot bind {addr}: {e}"))?;
-    tracing::info!(%addr, "discordia-rendezvous listening");
+    tracing::info!(%addr, "gromi-rendezvous listening");
     axum::serve(
         listener,
         router(ctx).into_make_service_with_connect_info::<SocketAddr>(),
@@ -264,7 +264,7 @@ mod tests {
     fn a_misspelt_key_is_refused_and_other_tables_ignored() {
         let dir = std::env::temp_dir().join(format!("rv-opts-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("discordia.toml");
+        let path = dir.join("gromi.toml");
         std::fs::write(
             &path,
             "[server]\nquic_port = 9001\n[rendezvous]\nturn_url = \"turn:x:7702\"\n",

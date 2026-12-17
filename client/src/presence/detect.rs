@@ -230,7 +230,7 @@ mod tests {
     #[test]
     fn xbox_titles_are_detected_and_custom_game_names_still_take_priority() {
         let mut detector = Detector::new(&[]);
-        let exe = std::env::temp_dir().join("discordia-xbox-game.exe");
+        let exe = std::env::temp_dir().join("gromi-xbox-game.exe");
         detector.xbox_games.insert(
             exe.clone(),
             Some(super::super::xbox::Game {
@@ -239,7 +239,7 @@ mod tests {
             }),
         );
         let process = Process {
-            name: "discordia-xbox-game.exe".into(),
+            name: "gromi-xbox-game.exe".into(),
             exe: Some(exe),
             started: 0,
         };

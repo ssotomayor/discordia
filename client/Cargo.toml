@@ -1,5 +1,5 @@
 [package]
-name = "discordia"
+name = "gromi"
 version = "0.1.0"
 edition = "2024"
 repository = "https://github.com/ssotomayor/discordia"
@@ -46,19 +46,19 @@ rand = "0.8"
 base64 = "0.22"
 
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
-discordia-image-policy = { path = "../image-policy" }
-discordia-nostr = { path = "../nostr" }
+gromi-image-policy = { path = "../image-policy" }
+gromi-nostr = { path = "../nostr" }
 
 rubato = "=5.0.1"
 symphonia = { version = "0.6.1", default-features = false, features = ["mp3", "ogg", "vorbis", "wav", "pcm", "all-meta"] }
 
-discordia-protocol = { workspace = true }
-discordia-bot = { path = "../bot-sdk" }
-discordia-agent = { path = "../agent" }
+gromi-protocol = { workspace = true }
+gromi-bot = { path = "../bot-sdk" }
+gromi-agent = { path = "../agent" }
 bs58 = { workspace = true }
 # Only a self-host runs a server in-process; the native core never does (#450).
-discordia-server = { workspace = true, optional = true }
-discordia-gateway-common = { workspace = true }
+gromi-server = { workspace = true, optional = true }
+gromi-gateway-common = { workspace = true }
 dioxus-grid-layout = { path = "../grid-layout", optional = true }
 
 serde = { workspace = true }
@@ -86,7 +86,7 @@ async-trait = { version = "=0.1.89", optional = true }
 default = ["desktop"]
 ui = ["dep:dioxus", "dep:dioxus-grid-layout", "dep:rfd", "dep:arboard", "dep:webview2-com-sys", "dep:webkit2gtk", "dep:objc2-web-kit"]
 desktop = ["ui", "dioxus/desktop", "dep:dioxus-desktop", "selfhost"]
-selfhost = ["dep:discordia-server"]
+selfhost = ["dep:gromi-server"]
 devtools = ["ui", "dioxus/devtools", "dioxus-desktop?/devtools"]
 mobile = ["ui", "dioxus/mobile"]
 web = ["ui", "dioxus/web"]
@@ -94,12 +94,12 @@ web = ["ui", "dioxus/web"]
 ffi = ["dep:uniffi", "dep:async-trait", "dep:ndk"]
 
 [lib]
-name = "discordia"
+name = "gromi"
 path = "src/lib.rs"
 crate-type = ["cdylib", "rlib"]
 
 [[bin]]
-name = "Discordia"
+name = "Gromi"
 path = "src/main.rs"
 required-features = ["ui"]
 
@@ -169,15 +169,15 @@ ignored = ["libwebrtc", "webrtc-sys", "webrtc-sys-build", "livekit-common", "liv
 
 [dev-dependencies]
 # Tests drive the core against an in-process server.
-discordia-server = { workspace = true }
+gromi-server = { workspace = true }
 tempfile = "3"
 log = "0.4"
 rubato-legacy = { package = "rubato", version = "=0.16.2" }
 axum = { workspace = true }
 # A caller in a gateway call, which a `/sfu` tunnel needs.
-discordia-rendezvous = { path = "../rendezvous" }
+gromi-rendezvous = { path = "../rendezvous" }
 # The phone's signatures are tested against the relay's own router.
-discordia-push-relay = { path = "../push-relay" }
+gromi-push-relay = { path = "../push-relay" }
 livekit-api = { workspace = true }
 uuid = { workspace = true }
 

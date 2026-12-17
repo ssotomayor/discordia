@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 
 use crate::protocol::GATEWAY_ALPN;
-pub use discordia_gateway_common::Coordination;
+pub use gromi_gateway_common::Coordination;
 use iroh::endpoint::presets;
 use iroh::{Endpoint, EndpointAddr, EndpointId, SecretKey, TransportAddr};
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fails unless an APK is the release build of the app at the expected version.
 
-The updater installs an APK only as `com.discordia.app` at a higher version code, so a debug
+The updater installs an APK only as `com.gromi.app` at a higher version code, so a debug
 build, a wrong package or a default version would ship an update nobody's phone accepts.
 """
 import argparse
@@ -11,8 +11,8 @@ import sys
 import zipfile
 from pathlib import Path
 
-PACKAGE = "com.discordia.app"
-CORE = "lib/arm64-v8a/libdiscordia.so"
+PACKAGE = "com.gromi.app"
+CORE = "lib/arm64-v8a/libgromi.so"
 
 
 def problems(badging: str, names: set[str], version_code: str, version_name: str) -> list[str]:

@@ -24,9 +24,9 @@ warn: GROMI_SIGNING_IDENTITY unset — building ad-hoc signed.
       The bundle will run, but macOS will treat it as a different app from your
       last build, so Screen Recording, Microphone and Camera grants will not
       carry over. Reset them with:
-        tccutil reset ScreenCapture com.discordia.app
-        tccutil reset Microphone    com.discordia.app
-        tccutil reset Camera        com.discordia.app
+        tccutil reset ScreenCapture com.gromi.app
+        tccutil reset Microphone    com.gromi.app
+        tccutil reset Camera        com.gromi.app
       Each prints one line per copy of the app registered under that bundle id,
       so several lines is normal and means several copies exist, not an error.
 WARN
@@ -36,8 +36,8 @@ fi
 
 target=$(cargo metadata --format-version 1 --no-deps 2>/dev/null \
   | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')
-app=$(find "${target:-target}/dx" -maxdepth 6 -name 'Discordia.app' -path '*bundle/macos*' 2>/dev/null | head -1)
-[[ -n "$app" ]] || { echo "error: built, but no Discordia.app found" >&2; exit 1; }
+app=$(find "${target:-target}/dx" -maxdepth 6 -name 'Gromi.app' -path '*bundle/macos*' 2>/dev/null | head -1)
+[[ -n "$app" ]] || { echo "error: built, but no Gromi.app found" >&2; exit 1; }
 
 if [[ -n "$identity" ]]; then
   echo "signing bundle with: $identity"
@@ -54,8 +54,8 @@ codesign --verify --deep --strict --verbose=2 "$app"
 echo "signature verified"
 
 output_dir="$PWD/client/build/macos"
-output_app="$output_dir/Discordia.app"
-dmg="$output_dir/Discordia_0.1.0_aarch64.dmg"
+output_app="$output_dir/Gromi.app"
+dmg="$output_dir/Gromi_0.1.0_aarch64.dmg"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 cp -R "$app" "$stage/"
@@ -67,7 +67,7 @@ rm -f "$dmg"
 # hdiutil's own estimate from -srcfolder can undershoot, and it then reports
 # "No space left on device" about the image, not the disk.
 size_mb=$(( $(du -sm "$stage" | cut -f1) * 5 / 4 + 32 ))
-hdiutil create -srcfolder "$stage" -volname Discordia -size "${size_mb}m" -ov -format UDZO "$dmg" >/dev/null
+hdiutil create -srcfolder "$stage" -volname Gromi -size "${size_mb}m" -ov -format UDZO "$dmg" >/dev/null
 [[ -n "$identity" ]] && codesign --force --sign "$identity" "$dmg" >/dev/null 2>&1 || true
 
 echo

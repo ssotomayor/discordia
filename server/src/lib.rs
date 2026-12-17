@@ -18,9 +18,9 @@ pub mod server_settings;
 pub mod sfu_proxy;
 pub mod state;
 pub mod store;
-pub use discordia_gateway_common::watchdog;
+pub use gromi_gateway_common::watchdog;
 
-pub use discordia_protocol as protocol;
+pub use gromi_protocol as protocol;
 
 use std::collections::HashSet;
 use std::net::SocketAddr;
@@ -278,7 +278,7 @@ pub fn serve_router_with(
     let addr = listener
         .local_addr()
         .unwrap_or_else(|_| SocketAddr::from(([0, 0, 0, 0], 0)));
-    tracing::info!(%addr, "discordia-server listening");
+    tracing::info!(%addr, "gromi-server listening");
     let admission = admission.clone();
     let limits = admission.limits.clone();
     let pending = admission::Budget::new(limits.pending_per_origin, limits.pending);

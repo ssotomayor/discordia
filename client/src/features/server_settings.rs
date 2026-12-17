@@ -167,14 +167,14 @@ fn SettingsForm(section: Section, view: ServerSettingsView) -> Element {
         Section::Identity => rsx! {
             if !view.publishes {
                 div { class: "{HINT} mb-3",
-                    {crate::i18n::text("This server is not published on a rendezvous, so the name only labels it in members' server list.", &[])}
+                    {crate::i18n::text("This server is not published on a Signpost, so the name only labels it in members' server list.", &[])}
                 }
             }
             div {
                 div { class: LABEL, {crate::i18n::text("Server name", &[])} }
                 {text_field(f.name.clone(), pinned.name, |f, v| f.name = v)}
                 div { class: HINT,
-                    if pinned.name { "{pin_hint}" } else { {crate::i18n::text("What friends type to find it, and what the server list calls it. Blank asks the rendezvous for a random code.", &[])} }
+                    if pinned.name { "{pin_hint}" } else { {crate::i18n::text("What friends type to find it, and what the server list calls it. Blank asks the Signpost for a random code.", &[])} }
                 }
             }
             div {

@@ -3,10 +3,10 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const artifacts = {
-  android: ['Discordia-android-arm64.apk'],
-  windows: ['Discordia-windows-portable.zip', 'Discordia-windows-setup.exe'],
-  macos: ['Discordia-macos-arm64.dmg'],
-  server: ['discordia-server-linux', 'discordia-server.exe', 'discordia-server-macos'],
+  android: ['Gromi-android-arm64.apk'],
+  windows: ['Gromi-windows-portable.zip', 'Gromi-windows-setup.exe'],
+  macos: ['Gromi-macos-arm64.dmg'],
+  server: ['gromi-server-linux', 'gromi-server.exe', 'gromi-server-macos'],
 };
 const images = { server: 'Dockerfile', rendezvous: 'Dockerfile.rendezvous', 'push-relay': 'Dockerfile.push-relay' };
 const desktop = ['windows', 'macos'];
@@ -84,7 +84,7 @@ function stage(expected, root = 'artifacts', destination = 'release') {
     const platform = name.endsWith('.apk') ? 'android' : name.endsWith('-linux') ? 'linux'
       : name.endsWith('-macos') || name.endsWith('.dmg') ? 'macos' : 'windows';
     const dir = path.join(root, 'prerelease-' + platform);
-    const source = /^discordia-server-(linux|macos)$/.test(name) ? 'discordia-server' : name;
+    const source = /^gromi-server-(linux|macos)$/.test(name) ? 'gromi-server' : name;
     const matches = fs.readdirSync(dir, { recursive: true, withFileTypes: true })
       .filter(e => e.isFile() && e.name === source);
     if (matches.length !== 1) throw new Error('Expected one copy of ' + name);

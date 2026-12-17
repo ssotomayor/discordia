@@ -370,7 +370,7 @@ mod tests {
 
     #[test]
     fn encrypted_bookmarks_survive_restart_and_reject_other_accounts_and_corruption() {
-        let directory = std::env::temp_dir().join(format!("discordia-bookmarks-{}", Id::new_v4()));
+        let directory = std::env::temp_dir().join(format!("gromi-bookmarks-{}", Id::new_v4()));
         let path = directory.join("owner.sealed");
         let mut store = load(&path, "owner", "owner-key").unwrap();
         let id = Id::new_v4();

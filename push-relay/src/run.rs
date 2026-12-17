@@ -87,7 +87,7 @@ impl Options {
             } else {
                 format!("https://{host}")
             };
-            let audience = discordia_protocol::push::push_audience(&url)
+            let audience = gromi_protocol::push::push_audience(&url)
                 .ok_or_else(|| format!("not a host name: {host}"))?;
             audiences.insert(audience);
         }
@@ -169,7 +169,7 @@ pub async fn run(opts: Options) -> Result<(), String> {
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .map_err(|e| format!("cannot bind {addr}: {e}"))?;
-    tracing::info!(%addr, "discordia-push-relay listening");
+    tracing::info!(%addr, "gromi-push-relay listening");
     let watcher = Watcher::spawn(
         relay.clone(),
         WatcherConfig::new(relay.config.dm_allow_list()),
@@ -188,7 +188,7 @@ pub async fn run(opts: Options) -> Result<(), String> {
 /// Opens the running relay's database beside it: SQLite in WAL mode with a
 /// busy timeout serialises the one write a ping may make (a dead token's row).
 pub async fn ping(opts: Options, pubkey: &str) -> Result<(), String> {
-    if !discordia_protocol::is_canonical_pubkey(pubkey) {
+    if !gromi_protocol::is_canonical_pubkey(pubkey) {
         return Err("the key must be 64 lowercase hex characters".into());
     }
     let (sender, live) = opts.sender()?;
@@ -269,7 +269,7 @@ mod tests {
     fn a_misspelt_key_is_refused_and_other_tables_ignored() {
         let dir = std::env::temp_dir().join(format!("push-opts-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("discordia.toml");
+        let path = dir.join("gromi.toml");
         std::fs::write(
             &path,
             "[server]\nquic_port = 9001\n[push_relay]\npublic_hosts = \"push.example\"\n",

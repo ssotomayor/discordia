@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-Discordia Windows RAM Benchmark & Memory Profiler.
+Gromi Windows RAM Benchmark & Memory Profiler.
 
 Supports two distinct modes:
 1. 'benchmark': Headless VirtualDOM benchmark executing `benchmark_ram_ui`
    scenarios (messages, speaking, game_details) across repeated samples.
-2. 'live': Real Discordia application profiling with WebView2 subsystem
+2. 'live': Real Gromi application profiling with WebView2 subsystem
    process discovery, classifying each process role, and capturing Private Bytes,
    Working Set, Peak Commit, Page Faults, and CPU utilization.
 """
@@ -174,12 +174,12 @@ def run_benchmark(binary, count):
 
 
 # ============================================================================
-# Mode 2: Live Discordia Real App & WebView2 Measurement
+# Mode 2: Live Gromi Real App & WebView2 Measurement
 # ============================================================================
 
 def classify_role(name, command_line):
     name_lower = name.lower()
-    if "discordia" in name_lower and not "webview" in name_lower:
+    if "gromi" in name_lower and not "webview" in name_lower:
         return "Host (Rust / Dioxus)"
     if "webview" in name_lower or "msedge" in name_lower:
         cl = command_line.lower()
@@ -228,21 +228,21 @@ def query_windows_processes():
         return []
 
 
-def discover_discordia_topology(target_pid=None):
+def discover_gromi_topology(target_pid=None):
     """
-    Dynamically discover Discordia.exe and all associated WebView2 processes.
+    Dynamically discover Gromi.exe and all associated WebView2 processes.
     Does not assume a fixed process count.
     """
     all_procs = query_windows_processes()
     
-    # 1. Identify Discordia Host PID
+    # 1. Identify Gromi Host PID
     host_pid = None
     if target_pid:
         host_pid = int(target_pid)
     else:
         for p in all_procs:
             name = (p.get("Name") or "").lower()
-            if name == "discordia.exe":
+            if name == "gromi.exe":
                 host_pid = p.get("ProcessId")
                 break
 
@@ -254,7 +254,7 @@ def discover_discordia_topology(target_pid=None):
     access_denied = []
 
     # 2. Build graph of associated PIDs
-    discordia_pids = {host_pid}
+    gromi_pids = {host_pid}
     
     # Trace children iteratively (tree)
     changed = True
@@ -263,27 +263,27 @@ def discover_discordia_topology(target_pid=None):
         for p in all_procs:
             pid = p.get("ProcessId")
             parent_pid = p.get("ParentProcessId")
-            if parent_pid in discordia_pids and pid not in discordia_pids:
+            if parent_pid in gromi_pids and pid not in gromi_pids:
                 name = (p.get("Name") or "").lower()
-                if "webview" in name or "discordia" in name:
-                    discordia_pids.add(pid)
+                if "webview" in name or "gromi" in name:
+                    gromi_pids.add(pid)
                     changed = True
 
     # Also match by command line user-data-dir and webview-exe-name
     for p in all_procs:
         pid = p.get("ProcessId")
-        if pid in discordia_pids:
+        if pid in gromi_pids:
             continue
         cl = (p.get("CommandLine") or "").lower()
         name = (p.get("Name") or "").lower()
         if "msedgewebview2" in name:
-            if "discordia\\ebwebview" in cl or "discordia.exe" in cl:
-                discordia_pids.add(pid)
+            if "gromi\\ebwebview" in cl or "gromi.exe" in cl:
+                gromi_pids.add(pid)
 
     # 3. Categorize discovered processes
     for p in all_procs:
         pid = p.get("ProcessId")
-        if pid in discordia_pids:
+        if pid in gromi_pids:
             name = p.get("Name") or ""
             cl = p.get("CommandLine") or ""
             role = classify_role(name, cl)
@@ -341,9 +341,9 @@ def sample_process_memory(pid):
 
 
 def run_live_measurement(target_pid=None, duration=5.0, interval=0.5):
-    host_pid, identified, uncertain, access_denied = discover_discordia_topology(target_pid)
+    host_pid, identified, uncertain, access_denied = discover_gromi_topology(target_pid)
     if not host_pid or not identified:
-        raise RuntimeError("No active Discordia instance found. Please launch Discordia or provide --pid.")
+        raise RuntimeError("No active Gromi instance found. Please launch Gromi or provide --pid.")
 
     num_cores = os.cpu_count() or 1
     pids = [proc["pid"] for proc in identified]
@@ -433,7 +433,7 @@ def run_live_measurement(target_pid=None, duration=5.0, interval=0.5):
 def format_live_table(report):
     lines = []
     lines.append("=" * 88)
-    lines.append(f" DISCORDIA LIVE MEMORY TOPOLOGY REPORT — Commit: {report['commit_sha'][:8]}")
+    lines.append(f" GROMI LIVE MEMORY TOPOLOGY REPORT — Commit: {report['commit_sha'][:8]}")
     lines.append(f" OS: {report['os']} | WebView2 Runtime: {report['webview2_version']}")
     lines.append(f" Timestamp: {report['timestamp']} | Duration: {report['duration_seconds']}s")
     lines.append("=" * 88)
@@ -461,15 +461,15 @@ def format_live_table(report):
 # ============================================================================
 
 def main():
-    parser = argparse.ArgumentParser(description="Discordia Windows RAM Profiler")
-    parser.add_argument("binary", nargs="?", help="Windows Discordia unit-test executable or app")
+    parser = argparse.ArgumentParser(description="Gromi Windows RAM Profiler")
+    parser.add_argument("binary", nargs="?", help="Windows Gromi unit-test executable or app")
     parser.add_argument(
         "--mode",
         choices=["benchmark", "live"],
         default="benchmark",
-        help="Mode: 'benchmark' for headless VirtualDOM, 'live' for real Discordia app + WebView2",
+        help="Mode: 'benchmark' for headless VirtualDOM, 'live' for real Gromi app + WebView2",
     )
-    parser.add_argument("--pid", type=int, help="Target PID of running Discordia.exe for live mode")
+    parser.add_argument("--pid", type=int, help="Target PID of running Gromi.exe for live mode")
     parser.add_argument("--duration", type=float, default=3.0, help="Sampling duration in seconds for live mode")
     parser.add_argument("--samples", type=int, default=3, help="Number of samples for benchmark mode")
     parser.add_argument("--output", default="target/ui-memory.json", help="Output path for JSON report")
@@ -487,7 +487,7 @@ def main():
         print(f"\nJSON report saved to: {args.output}")
     else:
         if not args.binary:
-            parser.error("Binary path required for benchmark mode (e.g. target/release/deps/discordia-*.exe)")
+            parser.error("Binary path required for benchmark mode (e.g. target/release/deps/gromi-*.exe)")
         if args.samples < 1:
             parser.error("Samples must be positive")
         report = run_benchmark(args.binary, args.samples)

@@ -1059,7 +1059,7 @@ mod store_tests {
     /// scan sees only what the test put there.
     fn sandbox(name: &str) -> PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("discordia-identity-{}-{name}", std::process::id()));
+            std::env::temp_dir().join(format!("gromi-identity-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("sandbox");
         TEST_CONFIG_DIR.with(|d| {
@@ -1470,7 +1470,7 @@ mod tests {
     #[test]
     fn signing_round_trips() {
         let id = Identity::create("alice").unwrap();
-        let msg = b"hello discordia";
+        let msg = b"hello gromi";
         let sig_hex = id.sign_hex(msg);
 
         let secp = Secp256k1::new();

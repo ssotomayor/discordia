@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use discordia_bot::{Bot, BotIdentity};
+use gromi_bot::{Bot, BotIdentity};
 
 use crate::config::AgentConfig;
 use crate::harness::Harness;

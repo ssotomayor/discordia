@@ -1,7 +1,7 @@
 use super::*;
 
 async fn fixture() -> (Arc<AppContext>, User, Id, Id, u64, u64) {
-    let dir = std::env::temp_dir().join(format!("discordia-voice-owner-{}", Id::new_v4()));
+    let dir = std::env::temp_dir().join(format!("gromi-voice-owner-{}", Id::new_v4()));
     let store = crate::store::Store::open_in(&dir).await.unwrap();
     let media =
         crate::media::MediaStore::open(dir.join("media"), crate::media::DEFAULT_MAX_BYTES).unwrap();

@@ -33,7 +33,7 @@ use crate::event::Event;
 /// Relays used when the user has not chosen any.
 ///
 /// Deliberately several and deliberately unaffiliated: a single default would
-/// make one operator able to see every Discordia user's DM metadata, which is
+/// make one operator able to see every Gromi user's DM metadata, which is
 /// the shape of the problem moving off the host was meant to solve.
 pub const DEFAULT_RELAYS: &[&str] = &[
     "wss://relay.damus.io",

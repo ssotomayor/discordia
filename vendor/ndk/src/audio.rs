@@ -10,7 +10,7 @@
 
 use std::{
     borrow::Cow,
-    ffi::{c_void, CStr},
+    ffi::{CStr, c_void},
     fmt,
     mem::MaybeUninit,
     num::NonZeroI32,
@@ -1421,7 +1421,7 @@ impl Drop for AudioStream {
     }
 }
 
-// Discordia: a call's streams as voice communication, set through symbols looked up at run time
+// Gromi: a call's streams as voice communication, set through symbols looked up at run time
 // so the library still loads below API 28, where these setters do not exist (#445).
 thread_local! {
     static VOICE_COMMUNICATION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -1460,8 +1460,20 @@ mod voice_communication {
     }
 
     pub(super) unsafe fn apply(builder: *mut ffi::AAudioStreamBuilder) {
-        set(builder, c"AAudioStreamBuilder_setUsage", ffi::AAUDIO_USAGE_VOICE_COMMUNICATION as i32);
-        set(builder, c"AAudioStreamBuilder_setContentType", ffi::AAUDIO_CONTENT_TYPE_SPEECH as i32);
-        set(builder, c"AAudioStreamBuilder_setInputPreset", ffi::AAUDIO_INPUT_PRESET_VOICE_COMMUNICATION as i32);
+        set(
+            builder,
+            c"AAudioStreamBuilder_setUsage",
+            ffi::AAUDIO_USAGE_VOICE_COMMUNICATION as i32,
+        );
+        set(
+            builder,
+            c"AAudioStreamBuilder_setContentType",
+            ffi::AAUDIO_CONTENT_TYPE_SPEECH as i32,
+        );
+        set(
+            builder,
+            c"AAudioStreamBuilder_setInputPreset",
+            ffi::AAUDIO_INPUT_PRESET_VOICE_COMMUNICATION as i32,
+        );
     }
 }

@@ -3,10 +3,10 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use base64::Engine as _;
-use discordia_bot::BotIdentity;
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::{ChannelKind, ClientMessage, Id, ServerMessage};
 use futures_util::{SinkExt, StreamExt};
+use gromi_bot::BotIdentity;
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::{ChannelKind, ClientMessage, Id, ServerMessage};
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 
 type Socket =
@@ -23,7 +23,7 @@ async fn connect(url: &str, identity: &BotIdentity, progressive: bool) -> Socket
             break nonce;
         }
     };
-    let origin = discordia_server::protocol::dial_origin(url).unwrap();
+    let origin = gromi_server::protocol::dial_origin(url).unwrap();
     let identify = ClientMessage::Identify {
         username: "image-test".into(),
         pubkey: identity.pubkey().into(),
@@ -78,8 +78,8 @@ fn original_image() -> String {
 
 #[tokio::test]
 async fn progressive_upload_updates_one_message_and_only_opted_in_sessions_see_preview() {
-    let dir = std::env::temp_dir().join(format!("discordia-progressive-{}", Id::new_v4()));
-    let cfg = discordia_server::ServerConfig {
+    let dir = std::env::temp_dir().join(format!("gromi-progressive-{}", Id::new_v4()));
+    let cfg = gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators: Default::default(),
         identities: Default::default(),
@@ -87,7 +87,7 @@ async fn progressive_upload_updates_one_message_and_only_opted_in_sessions_see_p
         data_dir: dir,
         admission: Default::default(),
     };
-    let handle = discordia_server::spawn("127.0.0.1:0".parse::<SocketAddr>().unwrap(), 100, cfg)
+    let handle = gromi_server::spawn("127.0.0.1:0".parse::<SocketAddr>().unwrap(), 100, cfg)
         .await
         .expect("server starts");
     let url = format!("ws://{}/gateway", handle.addr);

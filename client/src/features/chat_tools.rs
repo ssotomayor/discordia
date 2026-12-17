@@ -682,8 +682,7 @@ mod tests {
 
     #[test]
     fn executable_downloads_only_reveal_their_parent_folder() {
-        let folder =
-            std::env::temp_dir().join(format!("discordia download {}", uuid::Uuid::new_v4()));
+        let folder = std::env::temp_dir().join(format!("gromi download {}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&folder).unwrap();
         let file = folder.join("untrusted & payload.exe");
         assert_eq!(download_folder(&file).unwrap(), folder);

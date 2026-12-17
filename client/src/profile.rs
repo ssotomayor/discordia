@@ -253,8 +253,7 @@ mod tests {
     #[test]
     fn reconnect_reuses_existing_large_profile_images_without_changing_metadata() {
         let root = std::env::temp_dir().join(format!("profile-reconnect-{}", uuid::Uuid::new_v4()));
-        let media =
-            discordia_server::media::MediaStore::open(root.clone(), 8 * 1024 * 1024).unwrap();
+        let media = gromi_server::media::MediaStore::open(root.clone(), 8 * 1024 * 1024).unwrap();
         let mut bytes = base64::engine::general_purpose::STANDARD
             .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
             .unwrap();

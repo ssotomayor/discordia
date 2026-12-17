@@ -10,7 +10,7 @@
 # directory from the first one. Hence `..` for the repo root.
 
 # Pinned so the volumes below keep their names when the checkout is renamed.
-name: discordia
+name: gromi
 
 services:
   dev:

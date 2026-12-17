@@ -2,12 +2,12 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::{
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::{
     BoxFuture, LiveKitConfig, MintRequest, VoiceTokenMinter, screen_audio_identity,
     screen_room_name, screen_video_identity, screen_viewer_identity,
 };
-use discordia_server::protocol::{ChannelKind, ClientMessage, Id, ServerMessage};
+use gromi_server::protocol::{ChannelKind, ClientMessage, Id, ServerMessage};
 use livekit_api::access_token::TokenVerifier;
 
 const API_KEY: &str = "devkey";
@@ -21,7 +21,7 @@ fn local_with_fallback() -> LiveKitConfig {
             "203.0.113.5".parse().unwrap(),
             "2800:810::123".parse().unwrap(),
         ],
-        fallback: Some(Arc::new(discordia_server::livekit::VoiceFallback::new(
+        fallback: Some(Arc::new(gromi_server::livekit::VoiceFallback::new(
             "wss://last-option".into(),
             Arc::new(ScriptedMinter {
                 fail_when: Box::new(|_| false),
@@ -31,20 +31,20 @@ fn local_with_fallback() -> LiveKitConfig {
     }
 }
 
-async fn remote_gateway(cfg: LiveKitConfig) -> (String, discordia_server::ServerHandle) {
+async fn remote_gateway(cfg: LiveKitConfig) -> (String, gromi_server::ServerHandle) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let mut config = test_config(cfg);
     config
         .identities
-        .extend(discordia_server::local_identities(addr.port()));
-    let (router, _shutdown) = discordia_server::build_gateway(config).await.unwrap();
+        .extend(gromi_server::local_identities(addr.port()));
+    let (router, _shutdown) = gromi_server::build_gateway(config).await.unwrap();
     let router = router.layer(axum::Extension(axum::extract::ConnectInfo(
         "198.51.100.9:45000"
             .parse::<std::net::SocketAddr>()
             .unwrap(),
     )));
-    let handle = discordia_server::serve_router(listener, router);
+    let handle = gromi_server::serve_router(listener, router);
     (format!("ws://{addr}"), handle)
 }
 
@@ -266,15 +266,15 @@ async fn next_timeout(session: &mut Bot) -> ServerMessage {
         .expect("connection closed unexpectedly")
 }
 
-fn test_config(livekit: LiveKitConfig) -> discordia_server::ServerConfig {
+fn test_config(livekit: LiveKitConfig) -> gromi_server::ServerConfig {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "discordia-voice-test-{}-{}",
+        "gromi-voice-test-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
-    discordia_server::ServerConfig {
+    gromi_server::ServerConfig {
         livekit,
         operators: Default::default(),
         identities: Default::default(),
@@ -410,9 +410,9 @@ fn delegated(fail_when: impl Fn(&MintRequest) -> bool + Send + Sync + 'static) -
     }
 }
 
-async fn spawn_gateway(livekit: LiveKitConfig) -> (String, discordia_server::ServerHandle) {
+async fn spawn_gateway(livekit: LiveKitConfig) -> (String, gromi_server::ServerHandle) {
     let preferred: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let handle = discordia_server::spawn(preferred, 100, test_config(livekit))
+    let handle = gromi_server::spawn(preferred, 100, test_config(livekit))
         .await
         .expect("spawn server");
     let url = format!("ws://{}", handle.addr);
@@ -516,13 +516,13 @@ fn has_voice_token(frames: &[ServerMessage]) -> bool {
 
 #[tokio::test]
 async fn ice_servers_ride_with_both_grants() {
-    let ice = vec![discordia_server::protocol::IceServer {
+    let ice = vec![gromi_server::protocol::IceServer {
         urls: vec!["turn:relay.example:7702".into()],
         username: "1700000000".into(),
         credential: "hmac".into(),
     }];
     let cfg = LiveKitConfig {
-        ice_servers: discordia_server::livekit::shared_ice_servers(ice.clone()),
+        ice_servers: gromi_server::livekit::shared_ice_servers(ice.clone()),
         ..local_signing()
     };
     let (url, _handle) = spawn_gateway(cfg).await;
@@ -562,7 +562,7 @@ async fn the_first_join_state_respects_preferences_and_legacy_moves_keep_them() 
         for deafened in [false, true] {
             user.send(&ClientMessage::JoinVoice {
                 channel_id: voice,
-                preferences: Some(discordia_server::protocol::VoicePreferences { muted, deafened }),
+                preferences: Some(gromi_server::protocol::VoicePreferences { muted, deafened }),
             })
             .await
             .unwrap();
@@ -831,10 +831,7 @@ async fn a_failed_audio_mint_is_not_reported_to_the_user() {
     );
 }
 
-async fn join_guild(
-    session: &mut Bot,
-    guild_id: Id,
-) -> Vec<discordia_server::protocol::VoiceState> {
+async fn join_guild(session: &mut Bot, guild_id: Id) -> Vec<gromi_server::protocol::VoiceState> {
     session
         .send(&ClientMessage::JoinGuild {
             guild_id,
@@ -856,10 +853,7 @@ async fn join_guild(
     }
 }
 
-async fn next_voice_state(
-    session: &mut Bot,
-    pubkey: &str,
-) -> discordia_server::protocol::VoiceState {
+async fn next_voice_state(session: &mut Bot, pubkey: &str) -> gromi_server::protocol::VoiceState {
     loop {
         if let ServerMessage::VoiceStateUpdate(vs) = next_timeout(session).await
             && vs.user_pubkey == pubkey
@@ -1492,8 +1486,8 @@ async fn heartbeat_closes_a_session_that_stops_reading_probes() {
     let mut idle = connect_user(&url, &identity, "idle").await;
     // Reading flushes automatic pongs, so wait past the server's next deadline check.
     tokio::time::sleep(
-        discordia_server::protocol::GATEWAY_HEARTBEAT_TIMEOUT
-            + 2 * discordia_server::protocol::GATEWAY_HEARTBEAT_INTERVAL,
+        gromi_server::protocol::GATEWAY_HEARTBEAT_TIMEOUT
+            + 2 * gromi_server::protocol::GATEWAY_HEARTBEAT_INTERVAL,
     )
     .await;
     tokio::time::timeout(Duration::from_secs(3), async {
@@ -1506,9 +1500,9 @@ async fn heartbeat_closes_a_session_that_stops_reading_probes() {
 async fn renewed_token(
     user: &mut Bot,
     channel: Id,
-    kind: discordia_server::protocol::MediaTokenKind,
+    kind: gromi_server::protocol::MediaTokenKind,
     id: u64,
-) -> (String, Vec<discordia_server::protocol::IceServer>) {
+) -> (String, Vec<gromi_server::protocol::IceServer>) {
     user.send(&ClientMessage::RefreshMediaToken {
         channel_id: channel,
         route_revision: 0,
@@ -1544,7 +1538,7 @@ async fn renewed_token(
 
 #[tokio::test]
 async fn media_renewal_preserves_each_identity_room_and_publish_permission() {
-    use discordia_server::protocol::MediaTokenKind::*;
+    use gromi_server::protocol::MediaTokenKind::*;
     let cfg = local_signing();
     let ice = cfg.ice_servers.clone();
     let (url, handle) = spawn_gateway(cfg).await;
@@ -1552,7 +1546,7 @@ async fn media_renewal_preserves_each_identity_room_and_publish_permission() {
     let mut user = connect_user(&url, &id, "member").await;
     let (_, channel) = voice_channel(&mut user).await;
     let initial = join_voice(&mut user, channel).await;
-    let latest_ice = vec![discordia_server::protocol::IceServer {
+    let latest_ice = vec![gromi_server::protocol::IceServer {
         urls: vec!["turn:relay.test:3478".into()],
         username: "fresh".into(),
         credential: "fresh-credential".into(),
@@ -1569,7 +1563,7 @@ async fn media_renewal_preserves_each_identity_room_and_publish_permission() {
     let initial_claims = verifier.verify(initial_voice).unwrap();
     assert!(
         initial_claims.exp - initial_claims.nbf
-            <= discordia_server::protocol::MEDIA_TOKEN_TTL.as_secs() as usize + 5
+            <= gromi_server::protocol::MEDIA_TOKEN_TTL.as_secs() as usize + 5
     );
     for (kind, identity, publish) in [
         (Screen, id.pubkey().to_string(), true),
@@ -1582,8 +1576,7 @@ async fn media_renewal_preserves_each_identity_room_and_publish_permission() {
         let claims = verifier.verify(&token).unwrap();
         assert!(claims.exp > claims.nbf);
         assert!(
-            claims.exp - claims.nbf
-                <= discordia_server::protocol::MEDIA_TOKEN_TTL.as_secs() as usize
+            claims.exp - claims.nbf <= gromi_server::protocol::MEDIA_TOKEN_TTL.as_secs() as usize
         );
         assert_eq!(claims.sub, identity);
         assert_eq!(claims.video.room, screen_room_name(channel));
@@ -1598,7 +1591,7 @@ async fn renewal_denied(user: &mut Bot, channel: Id, route: u32) {
     user.send(&ClientMessage::RefreshMediaToken {
         channel_id: channel,
         route_revision: route,
-        kind: discordia_server::protocol::MediaTokenKind::Screen,
+        kind: gromi_server::protocol::MediaTokenKind::Screen,
         request_id: 7,
     })
     .await
@@ -1672,7 +1665,7 @@ async fn media_renewals_are_bounded_and_a_slow_mint_cannot_survive_a_rejoin() {
         user.send(&ClientMessage::RefreshMediaToken {
             channel_id: channel,
             route_revision: 0,
-            kind: discordia_server::protocol::MediaTokenKind::Screen,
+            kind: gromi_server::protocol::MediaTokenKind::Screen,
             request_id,
         })
         .await

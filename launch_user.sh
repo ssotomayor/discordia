@@ -25,9 +25,9 @@ fi
 
 mkdir -p "$CONFIG_DIR"
 
-echo "▶ launching Discordia as '${USERNAME}'"
+echo "▶ launching Gromi as '${USERNAME}'"
 echo "  config dir: ${CONFIG_DIR}"
 
-( cd "$REPO_DIR" && cargo build -p discordia )
+( cd "$REPO_DIR" && cargo build -p gromi )
 
-GROMI_CONFIG_DIR="$CONFIG_DIR" exec "$REPO_DIR/target/debug/Discordia" "$@"
+GROMI_CONFIG_DIR="$CONFIG_DIR" exec "$REPO_DIR/target/debug/Gromi" "$@"

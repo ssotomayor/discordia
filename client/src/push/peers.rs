@@ -262,7 +262,7 @@ mod tests {
 
     #[test]
     fn the_file_round_trips_and_belongs_to_one_account() {
-        let dir = std::env::temp_dir().join(format!("discordia-peers-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("gromi-peers-{}", uuid::Uuid::new_v4()));
         let peers = PushPeers {
             account: key(1),
             peers: vec![Peer {

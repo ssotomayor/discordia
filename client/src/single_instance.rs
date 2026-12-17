@@ -17,8 +17,8 @@ use windows::core::PCWSTR;
 
 use crate::{MAIN_WINDOW_TITLE, RESTART_FLAG};
 
-const MUTEX_NAME: &str = "Local\\com.discordia.app";
-const RESTORE_EVENT_NAME: &str = "Local\\com.discordia.app.restore";
+const MUTEX_NAME: &str = "Local\\com.gromi.app";
+const RESTORE_EVENT_NAME: &str = "Local\\com.gromi.app.restore";
 
 /// How long an updater-launched replacement waits for the mutex the old process
 /// still holds through its teardown. Bounded so a hung primary cannot wedge it.
@@ -173,7 +173,7 @@ mod tests {
 
     #[test]
     fn a_named_mutex_is_claimed_once() {
-        let name = format!("Local\\discordia-test-{}", std::process::id());
+        let name = format!("Local\\gromi-test-{}", std::process::id());
         assert!(matches!(try_claim_named(&name, false), Claim::Primary));
         assert!(matches!(
             try_claim_named(&name, false),
@@ -183,7 +183,7 @@ mod tests {
 
     #[test]
     fn restore_requests_reach_the_primary_repeatedly() {
-        let name = format!("Local\\discordia-restore-test-{}", std::process::id());
+        let name = format!("Local\\gromi-restore-test-{}", std::process::id());
         let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
         let worker_name = name.clone();
         let worker = std::thread::spawn(move || listen_for_restore(&worker_name, sender));

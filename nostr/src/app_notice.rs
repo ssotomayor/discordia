@@ -1,9 +1,7 @@
 //! The one message an admin's client sends an app after installing it: where
 //! to dial. Gift-wrapped, so a relay sees the app's key and nothing else.
 
-use discordia_protocol::{
-    APP_INSTALL_NOTICE_KIND, APP_RELAY_TAG, AppInstallNotice, MAX_APP_RELAYS,
-};
+use gromi_protocol::{APP_INSTALL_NOTICE_KIND, APP_RELAY_TAG, AppInstallNotice, MAX_APP_RELAYS};
 use secp256k1::SecretKey;
 
 use crate::event::{self, Event};
@@ -127,7 +125,7 @@ mod tests {
     fn notice() -> AppInstallNotice {
         AppInstallNotice {
             server: "wss://chat.example".into(),
-            guild_id: discordia_protocol::Id::nil(),
+            guild_id: gromi_protocol::Id::nil(),
         }
     }
 

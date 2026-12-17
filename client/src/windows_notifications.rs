@@ -7,7 +7,7 @@ use windows::core::{HSTRING, PCWSTR};
 
 mod identity;
 
-const APP_ID: &str = "com.discordia.app";
+const APP_ID: &str = "com.gromi.app";
 pub(crate) const REGISTER_FLAG: &str = "--register-notifications";
 static ACTIVE_CALL_TOAST: Mutex<Option<ToastNotification>> = Mutex::new(None);
 

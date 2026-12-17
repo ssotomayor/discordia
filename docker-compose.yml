@@ -1,6 +1,6 @@
 
 services:
-  discordia:
+  gromi:
     build: .
     restart: unless-stopped
     ports:
@@ -20,7 +20,7 @@ services:
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET in .env}
       GROMI_OPERATORS: ${GROMI_OPERATORS:-${DISCORDIA_OPERATORS:-}}
     volumes:
-      - discordia-data:/data
+      - gromi-data:/data
 
   rendezvous:
     build:
@@ -82,6 +82,6 @@ services:
       - ./deploy/livekit.yaml:/etc/livekit.yaml:ro
 
 volumes:
-  discordia-data:
+  gromi-data:
   rendezvous-data:
   push-relay-data:

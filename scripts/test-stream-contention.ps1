@@ -14,9 +14,9 @@ if(-not $vs){throw 'MSVC C++ tools required'}
 $probe=Join-Path $output 'gpu-contention-probe.exe'
 & cl.exe /nologo /O2 /std:c++17 /EHsc /W4 /WX scripts/gpu-contention-probe.cpp "/Fo:$output/gpu-contention-probe.obj" "/Fe:$probe" /link d3d11.lib dxgi.lib d3dcompiler.lib
 if($LASTEXITCODE -ne 0){throw 'GPU probe compilation failed'}
-$build=& cargo test -p discordia --lib --no-run --message-format=json 2> (Join-Path $output 'build.log')
+$build=& cargo test -p gromi --lib --no-run --message-format=json 2> (Join-Path $output 'build.log')
 if($LASTEXITCODE -ne 0){throw 'Native video test compilation failed'}
-$testExe=$build | ForEach-Object {try{$_|ConvertFrom-Json}catch{}} | Where-Object {$_.reason -eq 'compiler-artifact' -and $_.executable -and $_.profile.test -and $_.target.name -eq 'discordia'} | Select-Object -Last 1 -ExpandProperty executable
+$testExe=$build | ForEach-Object {try{$_|ConvertFrom-Json}catch{}} | Where-Object {$_.reason -eq 'compiler-artifact' -and $_.executable -and $_.profile.test -and $_.target.name -eq 'gromi'} | Select-Object -Last 1 -ExpandProperty executable
 if(-not $testExe){throw 'Native video test executable not found'}
 $values=@{
  LIVEKIT_PREFERRED_HW_ENCODER='nvenc'

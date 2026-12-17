@@ -241,7 +241,7 @@ mod tests {
     fn an_alert_line_is_one_bounded_line_and_names_what_is_not_text() {
         let english = |key: &'static str| key.to_string();
         let long = "x".repeat(crate::push::DM_ALERT_CHARS + 50);
-        let invite = "discordia://voice/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002";
+        let invite = "gromi://voice/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002";
         for (content, show, expected) in [
             ("hello", true, "hello".to_string()),
             ("hello", false, "New private message".to_string()),

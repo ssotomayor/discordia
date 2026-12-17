@@ -42,10 +42,10 @@ pub fn IdentitySetupView(notice: Option<String>, on_done: EventHandler<Identity>
                     style: "background: linear-gradient(160deg, var(--panel2), var(--bg2)); \
                             border: 1px solid var(--edge); \
                             box-shadow: 0 0 60px -12px color-mix(in srgb, var(--accent) 45%, transparent);",
-                    crate::app::DiscordiaLogo { class: "w-16 h-16" }
+                    crate::app::GromiLogo { class: "w-16 h-16" }
                 }
                 h1 { class: "dxf-display dxf-wordmark text-6xl font-extrabold tracking-tight",
-                    {crate::i18n::text("Discordia", &[])}
+                    {crate::i18n::text("Gromi", &[])}
                 }
                 p { class: "text-[15px] text-[var(--text-muted)] mt-5 text-center max-w-[320px] leading-relaxed",
                     {crate::i18n::text("Your keys are your account. No email, no phone number, no company in the middle.", &[])}

@@ -272,7 +272,7 @@ fn ConnectingOverlay(target: String) -> Element {
             div { class: "dxf-crt-roll absolute inset-x-0 top-0 pointer-events-none" }
 
             div { class: "dxf-connect-bob",
-                crate::app::DiscordiaLogo { class: "w-20 h-20" }
+                crate::app::GromiLogo { class: "w-20 h-20" }
             }
             div { class: "flex flex-col items-center gap-1.5 z-10",
                 div { class: "dxf-display text-lg font-bold tracking-tight text-[var(--text)]",
@@ -699,7 +699,7 @@ pub fn WorkspaceView(
                 onmousedown: move |_| crate::app::start_window_drag(),
                 if !cfg!(any(target_os = "windows", target_os = "macos")) {
                     div { class: "dxf-workspace-brand shrink-0 flex items-center px-1",
-                        crate::app::DiscordiaLogo { class: "dxf-workspace-logo w-6 h-6" }
+                        crate::app::GromiLogo { class: "dxf-workspace-logo w-6 h-6" }
                     }
                 }
                 HostBanner {}
@@ -1100,7 +1100,7 @@ pub(super) fn HostBanner(#[props(default)] stacked: bool) -> Element {
         (
             "voice unavailable",
             "text-[var(--warn)]",
-            "No SFU: the bundled one did not start and the rendezvous offers none.".to_string(),
+            "No SFU: the bundled one did not start and the Signpost offers none.".to_string(),
         )
     } else if info.voice_bundled {
         (
@@ -1110,7 +1110,7 @@ pub(super) fn HostBanner(#[props(default)] stacked: bool) -> Element {
         )
     } else {
         (
-            "voice via rendezvous",
+            "voice via Signpost",
             "text-[var(--success)]",
             format!(
                 "{voice_why}. Calls run through the rendezvous's SFU — let the router map the \
@@ -1222,14 +1222,14 @@ fn Reachability(reachability: crate::host::Reachability) -> Element {
         R::LanOnly { reason } => rsx! {
             span { class: "text-[var(--text-dim)]", "·" }
             span { class: "text-[var(--warn)]",
-                title: crate::i18n::text("{0} Friends elsewhere can still join by code — the rendezvous relays them.", std::slice::from_ref(&(reason))),
+                title: crate::i18n::text("{0} Friends elsewhere can still join by code — the Signpost relays them.", std::slice::from_ref(&(reason))),
                 {crate::i18n::text("● this network only", &[])}
             }
         },
         R::LoopbackOnly => rsx! {
             span { class: "text-[var(--text-dim)]", "·" }
             span { class: "text-[var(--text-muted)]",
-                title: crate::i18n::text("Direct connections weren't enabled, so the gateway only listens on this machine. Friends can still join by code through the rendezvous.", &[]),
+                title: crate::i18n::text("Direct connections weren't enabled, so the gateway only listens on this machine. Friends can still join by code through the Signpost.", &[]),
                 {crate::i18n::text("● local only", &[])}
             }
         },
@@ -1322,7 +1322,7 @@ fn TransportBadge() -> Element {
         crate::state::Transport::QuicRelayed => (
             "relayed",
             "text-[var(--success)]",
-            "Carried by the rendezvous relay, still encrypted end to end: the relay forwards ciphertext and sees only the two keys. The host does not learn your address, the relay does.",
+            "Carried by the Signpost's relay, still encrypted end to end: the relay forwards ciphertext and sees only the two keys. The host does not learn your address, the relay does.",
         ),
         crate::state::Transport::Proxied => (
             "proxied",

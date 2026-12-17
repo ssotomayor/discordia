@@ -1,13 +1,13 @@
 use base64::Engine as _;
-use discordia_server::media::{DEFAULT_MAX_BYTES, MediaStore};
-use discordia_server::protocol::{
+use gromi_server::media::{DEFAULT_MAX_BYTES, MediaStore};
+use gromi_server::protocol::{
     ClientMessage, Id, MessageSearch, Permission, ServerLimits, ServerMessage, User,
 };
-use discordia_server::state::{AppState, ImageMessageInput};
-use discordia_server::store::Store;
+use gromi_server::state::{AppState, ImageMessageInput};
+use gromi_server::store::Store;
 
 async fn fixture() -> (AppState, User, Id, Id) {
-    let dir = std::env::temp_dir().join(format!("discordia-chat-tools-{}", Id::new_v4()));
+    let dir = std::env::temp_dir().join(format!("gromi-chat-tools-{}", Id::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let store = Store::open(&dir.join("store.sqlite")).await.unwrap();
     let media = MediaStore::open(dir.join("media"), DEFAULT_MAX_BYTES).unwrap();
@@ -21,21 +21,21 @@ async fn fixture() -> (AppState, User, Id, Id) {
     let (guild, channels, _, _) = state.create_guild("test", None, &owner).await.unwrap();
     let channel = channels
         .iter()
-        .find(|c| c.kind == discordia_server::protocol::ChannelKind::Text)
+        .find(|c| c.kind == gromi_server::protocol::ChannelKind::Text)
         .unwrap()
         .id;
     (state, owner, guild.id, channel)
 }
 
 async fn set_limits(state: &AppState, edit: impl FnOnce(&mut ServerLimits)) {
-    let mut settings = discordia_server::server_settings::effective(state);
+    let mut settings = gromi_server::server_settings::effective(state);
     edit(&mut settings.limits);
     state
         .store
         .set_server_settings(&serde_json::to_string(&settings).unwrap())
         .await
         .unwrap();
-    discordia_server::server_settings::load(state, Default::default())
+    gromi_server::server_settings::load(state, Default::default())
         .await
         .unwrap();
 }
@@ -118,8 +118,8 @@ async fn ordinary_members_can_upload_and_download_files_without_a_special_role()
     assert_eq!(error, "this channel is read-only");
     {
         let mut channel = state.channels.get_mut(&channel_id).unwrap();
-        channel.kind = discordia_server::protocol::ChannelKind::Voice;
-        channel.access = Some(discordia_server::protocol::ChannelAccess::default());
+        channel.kind = gromi_server::protocol::ChannelKind::Voice;
+        channel.access = Some(gromi_server::protocol::ChannelAccess::default());
     }
     assert!(
         !state

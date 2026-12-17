@@ -1,4 +1,4 @@
-//! Here rather than in `discordia-rendezvous` because the client speaks the
+//! Here rather than in `gromi-rendezvous` because the client speaks the
 //! host side of it, and nothing depends on the relay crate.
 
 use serde::{Deserialize, Serialize};

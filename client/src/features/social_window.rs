@@ -82,7 +82,7 @@ pub(super) fn use_social_window(state: Signal<AppState>) -> (Signal<bool>, Event
         .with_root_context(settings)
         .with_root_context(locale)
         .with_root_context(bookmarks.clone())
-        .with_root_context(crate::i18n::WindowTitle("Discordia — Social"))
+        .with_root_context(crate::i18n::WindowTitle("Gromi — Social"))
         .with_root_context(nostr.clone())
         .with_root_context(identity.clone())
         .with_root_context(gateway.clone());
@@ -94,7 +94,7 @@ pub(super) fn use_social_window(state: Signal<AppState>) -> (Signal<bool>, Event
         let config = crate::app::desktop_config(crate::i18n::current())
             .with_window(
                 crate::platform::tao::window::WindowBuilder::new()
-                    .with_title("Discordia — Social")
+                    .with_title("Gromi — Social")
                     .with_window_icon(crate::load_window_icon())
                     .with_inner_size(crate::platform::tao::dpi::LogicalSize::new(1050.0, 720.0))
                     .with_min_inner_size(crate::platform::tao::dpi::LogicalSize::new(720.0, 460.0)),

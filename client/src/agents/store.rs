@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use discordia_agent::{AgentConfig, ApiKey, Limits, ModelConfig, Provider};
+use gromi_agent::{AgentConfig, ApiKey, Limits, ModelConfig, Provider};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
@@ -253,9 +253,9 @@ impl AgentEntry {
     }
 
     /// A server agent in the same form a device agent is edited in.
-    pub fn from_server(view: &discordia_protocol::ServerAgentView) -> Self {
+    pub fn from_server(view: &gromi_protocol::ServerAgentView) -> Self {
         let s = &view.spec;
-        let anthropic = s.provider == discordia_protocol::AgentProvider::Anthropic;
+        let anthropic = s.provider == gromi_protocol::AgentProvider::Anthropic;
         let preset = Preset::ALL
             .into_iter()
             .find(|p| {
@@ -287,16 +287,13 @@ impl AgentEntry {
         }
     }
 
-    pub fn server_spec(
-        &self,
-        guilds: Vec<discordia_protocol::Id>,
-    ) -> discordia_protocol::ServerAgentSpec {
-        discordia_protocol::ServerAgentSpec {
+    pub fn server_spec(&self, guilds: Vec<gromi_protocol::Id>) -> gromi_protocol::ServerAgentSpec {
+        gromi_protocol::ServerAgentSpec {
             name: self.name.trim().to_string(),
             prompt: self.prompt.clone(),
             provider: match self.preset.provider() {
-                Provider::Anthropic => discordia_protocol::AgentProvider::Anthropic,
-                Provider::OpenAiCompatible => discordia_protocol::AgentProvider::OpenAiCompatible,
+                Provider::Anthropic => gromi_protocol::AgentProvider::Anthropic,
+                Provider::OpenAiCompatible => gromi_protocol::AgentProvider::OpenAiCompatible,
             },
             provider_label: self.preset.disclosed(&self.base_url),
             base_url: self.base_url.trim().to_string(),
@@ -370,7 +367,7 @@ fn secrets_path(dir: &Path, owner: &str, agent: &str) -> PathBuf {
 
 /// Both keys are lowercase hex (trap 12), so they are safe as file names.
 fn safe(key: &str) -> Result<(), String> {
-    discordia_protocol::is_canonical_pubkey(key)
+    gromi_protocol::is_canonical_pubkey(key)
         .then_some(())
         .ok_or_else(|| "not a key".to_string())
 }
@@ -422,9 +419,9 @@ pub fn prune_pictures_in(dir: &Path, owner: &str, agents: &[AgentEntry]) {
 }
 
 /// Blocking: what the agent wears, read from disk. A missing file is no picture.
-pub fn look_in(dir: &Path, owner: &str, entry: &AgentEntry) -> discordia_agent::Look {
+pub fn look_in(dir: &Path, owner: &str, entry: &AgentEntry) -> gromi_agent::Look {
     let read = |name: &Option<String>| name.as_deref().and_then(|n| picture_in(dir, owner, n));
-    discordia_agent::Look {
+    gromi_agent::Look {
         avatar: read(&entry.look.avatar),
         banner: read(&entry.look.banner),
         bio: Some(entry.look.bio.trim().to_string()).filter(|b| !b.is_empty()),
@@ -517,7 +514,7 @@ pub fn prune_pictures(owner: &str, agents: &[AgentEntry]) {
     prune_pictures_in(&crate::identity::config_dir(), owner, agents)
 }
 
-pub fn look(owner: &str, entry: &AgentEntry) -> discordia_agent::Look {
+pub fn look(owner: &str, entry: &AgentEntry) -> gromi_agent::Look {
     look_in(&crate::identity::config_dir(), owner, entry)
 }
 
@@ -557,8 +554,7 @@ mod tests {
     use super::*;
 
     fn dir(name: &str) -> PathBuf {
-        let d =
-            std::env::temp_dir().join(format!("discordia-agents-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("gromi-agents-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d
     }
@@ -663,8 +659,8 @@ mod tests {
                 preset.base_url().into()
             };
             e.model = "m".into();
-            let guild = discordia_protocol::Id::new_v4();
-            let view = discordia_protocol::ServerAgentView {
+            let guild = gromi_protocol::Id::new_v4();
+            let view = gromi_protocol::ServerAgentView {
                 pubkey: "k".into(),
                 spec: e.server_spec(vec![guild]),
                 key_hint: String::new(),

@@ -103,7 +103,7 @@
   const me = () => info && info.me;
   const myRole = () => { const p = info && info.participants.find(p => p.pubkey === me()); return p && p.role; };
   const players = () => (info ? info.participants.filter(p => p.role === 'player').map(p => p.pubkey) : []);
-  const send = (data) => discordia.call('instance.send', { data, to: info.app });
+  const send = (data) => gromi.call('instance.send', { data, to: info.app });
 
   // In the lobby the arena shows who is seated; once a duel starts, the turn order.
   function seats() {
@@ -220,8 +220,8 @@
     target.appendChild(f);
   }
 
-  discordia.on('instance.update', (next) => { info = next; render(); });
-  discordia.on('instance.message', (e) => {
+  gromi.on('instance.update', (next) => { info = next; render(); });
+  gromi.on('instance.message', (e) => {
     // Players can send too, so only the app's own key speaks for the game.
     if (!info || e.from !== info.app) return;
     const d = e.data || {};
@@ -239,7 +239,7 @@
     }
   });
 
-  discordia.call('instance.info').then((i) => {
+  gromi.call('instance.info').then((i) => {
     info = i;
     render();
     if (myRole() === 'player') send({ t: 'hello' }).catch(() => {});

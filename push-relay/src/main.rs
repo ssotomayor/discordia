@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use clap::{CommandFactory, Parser, Subcommand};
-use discordia_push_relay::run::{Options, drop_empty_env, ping, run};
+use gromi_push_relay::run::{Options, drop_empty_env, ping, run};
 use tracing_subscriber::EnvFilter;
 
 /// Holds the FCM credential and forwards opaque pushes to phones.
@@ -25,7 +25,7 @@ enum Command {
 
 fn main() {
     // SAFETY: first thing in main, before any thread exists.
-    let adopted = unsafe { discordia_protocol::legacy::adopt_legacy_env() };
+    let adopted = unsafe { gromi_protocol::legacy::adopt_legacy_env() };
     drop_empty_env(&Cli::command());
     let cli = Cli::parse();
     tracing_subscriber::fmt()

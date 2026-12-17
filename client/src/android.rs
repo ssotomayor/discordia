@@ -88,11 +88,11 @@ fn host() -> Option<Arc<dyn Host>> {
     HOST.read().clone()
 }
 
-/// From `DiscordiaApp.onCreate` on the main thread, before any core: cpal, the
+/// From `GromiApp.onCreate` on the main thread, before any core: cpal, the
 /// DNS reader and netdev find the JVM and the application through `ndk_context`.
 /// FindClass here sees the app's classes, which WebRTC's class loader needs.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_discordia_app_platform_NativeRuntime_initialize(
+pub extern "system" fn Java_com_gromi_app_platform_NativeRuntime_initialize(
     mut env: JNIEnv<'_>,
     _runtime: JObject<'_>,
     context: JObject<'_>,

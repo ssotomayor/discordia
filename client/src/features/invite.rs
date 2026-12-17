@@ -57,7 +57,7 @@ pub fn InviteDialog(guild_id: Id, on_close: EventHandler<()>) -> Element {
                         if addresses.is_empty() {
                             p { class: "text-[11px] text-[var(--warn)] leading-relaxed",
                                 if self_hosted {
-                                    {crate::i18n::text("Only this machine can reach this server. Turn on direct connections or publish it to a rendezvous from the home screen.", &[])}
+                                    {crate::i18n::text("Only this machine can reach this server. Turn on direct connections or publish it to a Signpost from the home screen.", &[])}
                                 } else {
                                     {crate::i18n::text("You reached this server on this machine only. Ask its operator for the address friends use.", &[])}
                                 }

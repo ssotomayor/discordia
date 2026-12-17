@@ -111,7 +111,7 @@ pub(crate) fn topology(s: &AppState) -> Topology {
         (false, Transport::QuicRelayed) => (
             origin.clone(),
             Seal::EndToEnd,
-            "Carried by the rendezvous relay. It forwards ciphertext and sees only the two keys — but it, not the host, learns your address.".to_string(),
+            "Carried by the Signpost's relay. It forwards ciphertext and sees only the two keys — but it, not the host, learns your address.".to_string(),
         ),
         (false, Transport::Proxied) => (
             origin.clone(),
@@ -189,7 +189,7 @@ pub(crate) fn topology(s: &AppState) -> Topology {
     if let Some(rz) = rendezvous_label.clone() {
         legs.push(Leg {
             what: "discovery",
-            node: "Rendezvous",
+            node: "Signpost",
             where_to: rz,
             seal: Seal::InTransit,
             holds_db: false,

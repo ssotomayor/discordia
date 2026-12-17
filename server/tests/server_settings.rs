@@ -7,12 +7,12 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::{
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::{
     ClientMessage, GuildCreation, Id, ServerInfo, ServerMessage, ServerSettings, ServerSettingsView,
 };
-use discordia_server::server_settings::LaunchSettings;
+use gromi_server::server_settings::LaunchSettings;
 
 async fn next_timeout(session: &mut Bot) -> ServerMessage {
     tokio::time::timeout(Duration::from_secs(5), session.next_event())
@@ -25,7 +25,7 @@ fn temp_data_dir() -> PathBuf {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     std::env::temp_dir().join(format!(
-        "discordia-server-settings-{}-{}-{n}",
+        "gromi-server-settings-{}-{}-{n}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -38,9 +38,9 @@ async fn spawn_in(
     dir: PathBuf,
     operator: &BotIdentity,
     launch: LaunchSettings,
-) -> (String, discordia_server::ServerHandle) {
+) -> (String, gromi_server::ServerHandle) {
     let preferred: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let cfg = discordia_server::ServerConfig {
+    let cfg = gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators: HashSet::from([operator.pubkey().to_string()]),
         identities: Default::default(),
@@ -48,7 +48,7 @@ async fn spawn_in(
         data_dir: dir,
         admission: Default::default(),
     };
-    let handle = discordia_server::spawn(preferred, 100, cfg)
+    let handle = gromi_server::spawn(preferred, 100, cfg)
         .await
         .expect("spawn");
     (format!("ws://{}", handle.addr), handle)

@@ -73,7 +73,7 @@ function hub() {
         ready() { const h = held; held = null; (h || []).forEach(([n, d]) => (listeners[n] || []).forEach(f => f(d))); },
       };
       pages.set(me, page);
-      page.discordia = {
+      page.gromi = {
         on(name, f) { (listeners[name] = listeners[name] || []).push(f); },
         async call(method, params) {
           await flush();
@@ -118,7 +118,7 @@ function load(h, me, language = 'en') {
   assert.ok(script.includes('/* BUILTIN_TRANSLATIONS */'));
   const localized = script.replace('/* BUILTIN_TRANSLATIONS */',
     `const translations = ${JSON.stringify(dictionary)}; document.documentElement.lang = ${JSON.stringify(language)};`);
-  vm.runInNewContext(localized, { document, discordia: page.discordia, setTimeout, clearTimeout, Promise, String, Object });
+  vm.runInNewContext(localized, { document, gromi: page.gromi, setTimeout, clearTimeout, Promise, String, Object });
   assert.equal(document.documentElement.lang, language);
   page.pick = (p) => buttons.find(b => b.dataset.pick === p).click();
   page.nodes = nodes;

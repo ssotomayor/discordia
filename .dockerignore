@@ -14,14 +14,14 @@
 .env
 .env.local
 google-services*.json
-/discordia-*.json
+/gromi-*.json
 
 # No crate is excluded even when only one is built: cargo resolves every
-# workspace member's Cargo.toml for `-p discordia-server`.
+# workspace member's Cargo.toml for `-p gromi-server`.
 
 .git/
 node_modules/
-discordia-data/
+gromi-data/
 rendezvous-data/
 push-relay-data/
 client/nsis/MicrosoftEdgeWebview2Setup.exe

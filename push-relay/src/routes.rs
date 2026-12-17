@@ -9,7 +9,7 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Extension, Json};
-use discordia_protocol::push::{
+use gromi_protocol::push::{
     CreateHandle, DeviceRegistered, HandleCreated, MAX_PUSH_BODY_BYTES, PushData, RegisterDevice,
     UnregisterDevice,
 };
@@ -106,7 +106,7 @@ async fn per_ip(State(relay): State<Arc<Relay>>, mut req: Request, next: Next) -
 }
 
 async fn root() -> String {
-    format!("discordia-push-relay {}", env!("CARGO_PKG_VERSION"))
+    format!("gromi-push-relay {}", env!("CARGO_PKG_VERSION"))
 }
 
 fn authenticate(

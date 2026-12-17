@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use discordia_gateway_common::watchdog::{ArmWatch, op_of, watchdog};
+use gromi_gateway_common::watchdog::{ArmWatch, op_of, watchdog};
 
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -239,7 +239,7 @@ async fn resolve_session(
         } => {
             let base = rendezvous_url.trim().trim_end_matches('/');
             if base.is_empty() {
-                return Err("rendezvous URL required".into());
+                return Err("Signpost URL required".into());
             }
             let with_scheme = ws_scheme(base);
             state.write().rendezvous_url = Some(base.to_string());
@@ -250,9 +250,7 @@ async fn resolve_session(
                 return Err(format!("no host answers to '{code}' at {base}"));
             };
             let Some(key) = entry.transport_key else {
-                return Err(
-                    "that host offers no encrypted path; it needs a newer Discordia".into(),
-                );
+                return Err("that host offers no encrypted path; it needs a newer Gromi".into());
             };
             let mut addrs = entry.transport_addrs;
             if let Some(relay) = entry.relay_url
@@ -307,7 +305,7 @@ pub(crate) async fn probe(mode: &SessionMode) -> Reach {
             match resolve_host(&ws_scheme(base), typed.as_deref().unwrap_or(code.trim())).await {
                 None => Reach::Down(format!("{base} does not list {code} right now")),
                 Some(entry) if entry.transport_key.is_none() => {
-                    Reach::Down("it needs a newer Discordia".into())
+                    Reach::Down("it needs a newer Gromi".into())
                 }
                 Some(entry) => Reach::Up { name: entry.name },
             }
@@ -658,8 +656,8 @@ async fn connect_gateway(dial: &Dial) -> Result<(Socket, Transport, String), Str
     }
 }
 
-fn apply_host_update(s: &mut AppState, update: discordia_gateway_common::host::HostUpdate) {
-    use discordia_gateway_common::host::HostUpdate;
+fn apply_host_update(s: &mut AppState, update: gromi_gateway_common::host::HostUpdate) {
+    use gromi_gateway_common::host::HostUpdate;
     let Some(info) = s.host_info.as_mut() else {
         return;
     };
@@ -694,7 +692,7 @@ struct Links<'a> {
     tx: &'a UnboundedSender<ClientMessage>,
     rx: &'a mut UnboundedReceiver<ClientMessage>,
     voice_tx: &'a UnboundedSender<VoiceCmd>,
-    host_updates: &'a mut Option<UnboundedReceiver<discordia_gateway_common::host::HostUpdate>>,
+    host_updates: &'a mut Option<UnboundedReceiver<gromi_gateway_common::host::HostUpdate>>,
     shutdown: tokio::sync::watch::Receiver<bool>,
 }
 
@@ -827,7 +825,7 @@ where
                 if let Some(monitor) = &host_monitor {
                     let connections = monitor.connections().into_iter()
                         .filter(|connection| connection.pubkey != params.identity.pubkey
-                            || connection.route != discordia_gateway_common::host::GatewayRoute::Local).collect::<Vec<_>>();
+                            || connection.route != gromi_gateway_common::host::GatewayRoute::Local).collect::<Vec<_>>();
                     let changed = state.peek().host_info.as_ref().is_some_and(|info| info.connections != connections);
                     if changed && let Some(info) = state.write().host_info.as_mut() {
                         info.connections = connections;
@@ -1423,7 +1421,7 @@ fn gateway_failure_report(reason: &str, transport: Option<Transport>) -> String 
         .map(|transport| format!("{transport:?}"))
         .unwrap_or_else(|| "not established".into());
     format!(
-        "{explanation}\n\nCopy these details and send them to the server owner:\nError: {reason}\nDiscordia: {}\nPlatform: {} / {}\nTransport: {transport}\nTime (UTC): {}",
+        "{explanation}\n\nCopy these details and send them to the server owner:\nError: {reason}\nGromi: {}\nPlatform: {} / {}\nTransport: {transport}\nTime (UTC): {}",
         crate::version::VERSION,
         std::env::consts::OS,
         std::env::consts::ARCH,
@@ -2640,7 +2638,7 @@ pub(crate) fn apply(
                 host.voice_bundled = false;
                 host.livekit_url = livekit_url.clone();
                 host.voice_reason =
-                    "Local voice endpoints failed; this session now uses rendezvous voice.".into();
+                    "Local voice endpoints failed; this session now uses Signpost voice.".into();
             }
             s.voice_event(VoiceEvent::Granted(channel_id));
             s.voice_endpoint = None;

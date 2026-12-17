@@ -53,8 +53,7 @@ mod tests {
 
     #[test]
     fn a_missing_file_is_a_fresh_start_and_a_saved_one_reads_back() {
-        let dir =
-            std::env::temp_dir().join(format!("discordia-hosted-store-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("gromi-hosted-store-{}", std::process::id()));
         let path = dir.join("nested").join("state.json");
         assert_eq!(load(&path).unwrap(), Saved::default());
         let saved = Saved {

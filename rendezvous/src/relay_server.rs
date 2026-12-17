@@ -45,7 +45,7 @@ mod tests {
     async fn endpoint(url: &str) -> Endpoint {
         let url: iroh::RelayUrl = url.parse().unwrap();
         Endpoint::builder(presets::Minimal)
-            .alpns(vec![b"discordia-relay-test".to_vec()])
+            .alpns(vec![b"gromi-relay-test".to_vec()])
             .relay_mode(RelayMode::Custom(RelayMap::from_iter([url])))
             .clear_ip_transports()
             .bind()
@@ -88,7 +88,7 @@ mod tests {
             });
             let addr = EndpointAddr::new(server.id())
                 .with_addrs([TransportAddr::Relay(url.parse().unwrap())]);
-            let conn = client.connect(addr, b"discordia-relay-test").await.unwrap();
+            let conn = client.connect(addr, b"gromi-relay-test").await.unwrap();
             exchange(&conn, b"before restart").await;
             assert!(
                 conn.paths()

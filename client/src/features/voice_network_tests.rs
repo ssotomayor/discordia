@@ -155,14 +155,12 @@ async fn a_live_sender_negotiates_fec_and_takes_a_new_ceiling_without_reconnecti
     use livekit::webrtc::audio_stream::native::NativeAudioStream;
     use livekit_api::access_token::{AccessToken, VideoGrants};
 
-    let credentials = discordia_server::livekit_bundle::Credentials::generate();
-    let directory = std::env::temp_dir().join(format!(
-        "discordia-voice-resilience-{}",
-        uuid::Uuid::new_v4()
-    ));
+    let credentials = gromi_server::livekit_bundle::Credentials::generate();
+    let directory =
+        std::env::temp_dir().join(format!("gromi-voice-resilience-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&directory).unwrap();
-    let _server = discordia_server::livekit_bundle::spawn_livekit(
-        discordia_server::livekit_bundle::Advertise::Local,
+    let _server = gromi_server::livekit_bundle::spawn_livekit(
+        gromi_server::livekit_bundle::Advertise::Local,
         &credentials,
         &directory,
     )
@@ -170,7 +168,7 @@ async fn a_live_sender_negotiates_fec_and_takes_a_new_ceiling_without_reconnecti
     .unwrap();
     let url = format!(
         "ws://127.0.0.1:{}",
-        discordia_server::livekit_bundle::ports().ws
+        gromi_server::livekit_bundle::ports().ws
     );
     let token = |identity| {
         AccessToken::with_api_key(&credentials.key, &credentials.secret)

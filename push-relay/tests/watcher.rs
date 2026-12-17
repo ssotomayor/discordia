@@ -3,15 +3,15 @@ use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use discordia_nostr::event::{Event, sign_with, xonly_hex};
-use discordia_nostr::relay::Filter;
-use discordia_protocol::push::{DmWrap, PushData, RegisterDevice};
-use discordia_push_relay::limits::Limits;
-use discordia_push_relay::sender::RecordingSender;
-use discordia_push_relay::store::{Caps, Store};
-use discordia_push_relay::watcher::{Stats, Watcher, WatcherConfig};
-use discordia_push_relay::{Config, Relay, now_unix};
 use futures_util::{SinkExt, StreamExt};
+use gromi_nostr::event::{Event, sign_with, xonly_hex};
+use gromi_nostr::relay::Filter;
+use gromi_protocol::push::{DmWrap, PushData, RegisterDevice};
+use gromi_push_relay::limits::Limits;
+use gromi_push_relay::sender::RecordingSender;
+use gromi_push_relay::store::{Caps, Store};
+use gromi_push_relay::watcher::{Stats, Watcher, WatcherConfig};
+use gromi_push_relay::{Config, Relay, now_unix};
 use secp256k1::SecretKey;
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -296,7 +296,7 @@ fn register(relay: &Relay, pubkey: &str, token: &str, relays: &[&str]) {
             pubkey,
             &RegisterDevice {
                 token: token.into(),
-                package: "com.discordia.app".into(),
+                package: "com.gromi.app".into(),
                 dm: true,
                 relays: relays.iter().map(|r| r.to_string()).collect(),
                 replaces: None,

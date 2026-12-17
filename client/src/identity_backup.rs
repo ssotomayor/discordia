@@ -123,15 +123,15 @@ pub fn seal(identity: &Identity, password: Option<&str>) -> Result<Zeroizing<Str
 
 fn parse(content: &str) -> Result<File, String> {
     if content.len() > MAX_BYTES {
-        return Err("that backup is too large to be a Discordia identity".into());
+        return Err("that backup is too large to be a Gromi identity".into());
     }
     let file: File = serde_json::from_str(content)
-        .map_err(|_| "that file is not a Discordia identity backup".to_string())?;
+        .map_err(|_| "that file is not a Gromi identity backup".to_string())?;
     if file.format != FORMAT && file.format != LEGACY_FORMAT {
-        return Err("that file is not a Discordia identity backup".into());
+        return Err("that file is not a Gromi identity backup".into());
     }
     if file.version != VERSION {
-        return Err("that backup was made by a newer Discordia; update to open it".into());
+        return Err("that backup was made by a newer Gromi; update to open it".into());
     }
     if !crate::protocol::is_canonical_pubkey(&file.pubkey) {
         return Err("that backup names an invalid key".into());
@@ -164,7 +164,7 @@ pub fn open(content: &str, password: Option<&str>) -> Result<Identity, String> {
             let affordable =
                 |blob: &str| crate::keyvault::cost(blob).is_some_and(|log_n| log_n <= MAX_LOG_N);
             if !affordable(&ncryptsec) {
-                return Err("that backup is locked in a way Discordia can't open".into());
+                return Err("that backup is locked in a way Gromi can't open".into());
             }
             let bytes = crate::keyvault::decrypt(&ncryptsec, &password)
                 .map_err(|_| "wrong password for this backup".to_string())?;

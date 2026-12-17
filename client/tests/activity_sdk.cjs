@@ -11,8 +11,8 @@ const script = (name) => source.split(`const ${name}: &str = r#"`)[1].split('"#;
   const window = { ipc: Object.freeze({ postMessage: (s) => posted.push(JSON.parse(s)) }) };
   vm.runInNewContext(script('SDK_JS'), { window, JSON, Promise, Object, String });
 
-  const user = window.discordia.call('user.get');
-  const denied = window.discordia.call('message.send', { content: 'x' });
+  const user = window.gromi.call('user.get');
+  const denied = window.gromi.call('message.send', { content: 'x' });
   assert.deepEqual(posted, [
     { id: 1, method: 'user.get', params: {} },
     { id: 2, method: 'message.send', params: { content: 'x' } },
@@ -24,12 +24,12 @@ const script = (name) => source.split(`const ${name}: &str = r#"`)[1].split('"#;
   window.__dxfReply(1, true, 'late duplicate is ignored');
 
   const seen = [];
-  const off = window.discordia.on('tick', (d) => seen.push(d));
+  const off = window.gromi.on('tick', (d) => seen.push(d));
   window.__dxfEvent('tick', 1);
   off();
   window.__dxfEvent('tick', 2);
   assert.deepEqual(seen, [1]);
-  assert.throws(() => { 'use strict'; window.discordia.call = null; Object.defineProperty(window, 'discordia', { value: {} }); });
+  assert.throws(() => { 'use strict'; window.gromi.call = null; Object.defineProperty(window, 'gromi', { value: {} }); });
 
   function RTCPeerConnection() {}
   const hardened = { RTCPeerConnection, webkitRTCPeerConnection: RTCPeerConnection, Notification() {}, fetch() {} };

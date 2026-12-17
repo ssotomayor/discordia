@@ -1,9 +1,9 @@
-use discordia_server::media::{DEFAULT_MAX_BYTES, MediaStore};
-use discordia_server::protocol::{
+use gromi_server::media::{DEFAULT_MAX_BYTES, MediaStore};
+use gromi_server::protocol::{
     ChannelKind, Id, LevelTier, LevelUpPost, Leveling, Message, ServerMessage, User, XpAction,
 };
-use discordia_server::state::AppState;
-use discordia_server::store::Store;
+use gromi_server::state::AppState;
+use gromi_server::store::Store;
 use tokio::sync::mpsc::Receiver;
 
 fn person(n: u32, name: &str) -> User {
@@ -33,7 +33,7 @@ struct World {
 }
 
 async fn world() -> World {
-    let dir = std::env::temp_dir().join(format!("discordia-level-up-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("gromi-level-up-{}", uuid::Uuid::new_v4()));
     let store = Store::open_in(&dir).await.unwrap();
     let media = MediaStore::open(dir.join("media"), DEFAULT_MAX_BYTES).unwrap();
     let state = AppState::load_or_seed(store, media, Default::default())

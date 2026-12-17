@@ -11,12 +11,12 @@ function release(n, files) {
 }
 
 test('each download and its signature use the same newest signed release', () => {
-  const apk = 'Discordia-android-arm64.apk';
+  const apk = 'Gromi-android-arm64.apk';
   const incomplete = release(101, downloads);
   incomplete.assets = incomplete.assets.filter(a => !a.name.endsWith('.minisig'));
   const result = catalog([
     release(99, downloads), release(100, [apk]), incomplete,
-    { ...release(102, downloads), draft: true }, release(103, ['discordia-server-linux']),
+    { ...release(102, downloads), draft: true }, release(103, ['gromi-server-linux']),
   ]);
   assert.equal(result.tag_name, 'v0.1.0-pre.100');
   assert.equal(result.assets.length, downloads.length * 2);

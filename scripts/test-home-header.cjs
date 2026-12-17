@@ -19,7 +19,7 @@ const html = mac => `<style>${css}
 #logo svg{width:100%;height:100%}</style><body style="margin:0"><div class="dxf-window" style="height:100vh;padding:8px">
 <div id="bar" class="${cls('dxf-titlebar')}" style="${mac ? macClear : ''}">
 ${mac ? "" : `<div id="logo" class="w-5 h-5 shrink-0">${logo}</div>`}
-${mac ? "" : `<span class="dxf-brand-name">Discordia</span>`}
+${mac ? "" : `<span class="dxf-brand-name">Gromi</span>`}
 <div class="${cls("dxf-title-context")}">${longName}</div>
 <div class="dxf-grow"></div>
 <div class="${cls('dxf-no-drag')}">
