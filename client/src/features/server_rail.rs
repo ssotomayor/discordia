@@ -6,7 +6,7 @@ use futures_util::StreamExt;
 use crate::known_servers::{self, KnownServer};
 use crate::net::Reach;
 use crate::protocol::Id;
-use crate::state::{AppState, SessionMode, SessionParams, use_app_state};
+use crate::state::{AppBadge, AppState, SessionMode, SessionParams, use_app_state};
 
 use super::connections::ConnectionsState;
 pub use crate::rail::{Probe, Switch};
@@ -185,8 +185,8 @@ pub(super) fn GuildList(
     label: String,
     total: usize,
     current: bool,
-    #[props(default)] unread: bool,
-    #[props(default)] mentions: u32,
+    unread: bool,
+    mentions: u32,
     children: Element,
 ) -> Element {
     let mut settings = use_context::<Signal<crate::settings::ClientSettings>>();
@@ -227,6 +227,26 @@ pub(super) fn GuildList(
     }
 }
 
+fn guild_activity(badges: &[AppBadge]) -> (bool, u32) {
+    match badges
+        .iter()
+        .copied()
+        .fold(AppBadge::None, crate::app_badge::combine)
+    {
+        AppBadge::None => (false, 0),
+        AppBadge::Unread => (true, 0),
+        AppBadge::Count(n) => (true, n),
+    }
+}
+
+fn badge_text(badge: AppBadge) -> Option<String> {
+    match badge {
+        AppBadge::Count(n) => Some(n.to_string()),
+        AppBadge::Unread => Some("•".to_string()),
+        AppBadge::None => None,
+    }
+}
+
 /// A saved server other than the foreground one.
 /// A click switches to it; its menu opens one of its guilds, checks it, or removes it.
 #[component]
@@ -243,6 +263,7 @@ pub fn OtherServer(server: KnownServer) -> Element {
     }
     let mut status = status_of(&rail, &server);
     let mut count = None;
+    let mut badges = vec![AppBadge::None; server.guilds.len()];
     if let Some(state) = live {
         let s = state.read();
         status.pulse = s.status != crate::state::ConnectionStatus::Ready;
@@ -253,12 +274,16 @@ pub fn OtherServer(server: KnownServer) -> Element {
         } else {
             crate::i18n::text("Connected", &[])
         };
-        count = match s.app_badge() {
-            crate::state::AppBadge::Count(n) => Some(n.to_string()),
-            crate::state::AppBadge::Unread => Some("•".to_string()),
-            crate::state::AppBadge::None => None,
-        };
+        count = badge_text(s.app_badge());
+        for (guild, badge) in server.guilds.iter().zip(&mut badges) {
+            *badge = match s.guild_mention_count(guild.id) {
+                0 if s.guild_has_unread(guild.id) => AppBadge::Unread,
+                0 => AppBadge::None,
+                n => AppBadge::Count(n),
+            };
+        }
     }
+    let (unread, mentions) = guild_activity(&badges);
     let label = server.label();
     let pending = rail.switching_to() == Some(server.key());
     let down = matches!(
@@ -300,19 +325,12 @@ pub fn OtherServer(server: KnownServer) -> Element {
         }
         if !server.guilds.is_empty() {
             GuildList { server_key: server.key(), label: label.clone(), total: server.guilds.len(), current: false,
-                for guild in &server.guilds {
+                unread, mentions,
+                for (guild, badge) in server.guilds.iter().zip(badges) {
                     {
                         let target = server.clone();
                         let id = guild.id;
-                        let count = live.and_then(|state| {
-                            let s = state.read();
-                            let mentions = s.guild_mention_count(id);
-                            if mentions > 0 {
-                                Some(mentions.to_string())
-                            } else {
-                                s.guild_has_unread(id).then(|| "•".to_string())
-                            }
-                        });
+                        let count = badge_text(badge);
                         rsx! {
                             OtherGuildTile {
                                 key: "{id}",
@@ -588,22 +606,37 @@ mod tests {
     use crate::render_check::Checked;
 
     #[test]
+    fn collapsed_background_list_combines_only_community_badges() {
+        use AppBadge::{Count, None, Unread};
+        assert_eq!(guild_activity(&[None, None]), (false, 0));
+        assert_eq!(guild_activity(&[None, Unread]), (true, 0));
+        assert_eq!(guild_activity(&[Count(2), Unread, Count(3)]), (true, 5));
+    }
+
+    #[test]
     fn community_lists_toggle_independently_and_survive_reload() {
         use dioxus::core::{AttributeValue, Mutation};
         use std::{any::Any, rc::Rc};
         let _root = crate::identity::test_config_dir();
         dioxus::html::set_event_converter(Box::new(dioxus::html::SerializedHtmlEventConverter));
-        let mount = || {
+        let mount = |shown: &str, hidden: &str| {
             let mut dom = VirtualDom::new(|| {
                 use_context_provider(|| Signal::new(crate::settings::load_or_default()));
                 rsx! {
-                    GuildList { server_key: "a", label: "A", total: 3, current: true, "Alpha" }
-                    GuildList { server_key: "b", label: "B", total: 2, current: false, "Beta" }
+                    GuildList { server_key: "a", label: "A", total: 3, current: true, unread: true, mentions: 7, "Alpha" }
+                    GuildList { server_key: "b", label: "B", total: 2, current: false, unread: true, mentions: 5, "Beta" }
                 }
             });
-            let buttons = dom
-                .rebuild_to_vec()
-                .edits
+            let edits = dom.rebuild_to_vec().edits;
+            for (count, visible) in [(shown, true), (hidden, false)] {
+                assert_eq!(
+                    edits.iter().any(|edit| matches!(edit,
+                        Mutation::CreateTextNode { value, .. } if value == count
+                    )),
+                    visible
+                );
+            }
+            let buttons = edits
                 .into_iter()
                 .filter_map(|edit| match edit {
                     Mutation::SetAttribute {
@@ -617,7 +650,7 @@ mod tests {
                 .collect::<Vec<_>>();
             (dom, buttons)
         };
-        let (mut dom, buttons) = mount();
+        let (mut dom, buttons) = mount("5", "7");
         assert_eq!(buttons.len(), 2);
         assert_eq!(buttons[0].1, "true");
         assert_eq!(buttons[1].1, "false");
@@ -629,7 +662,7 @@ mod tests {
                 .handle_event("click", Event::new(event, true), id);
             dom.render_checked();
         }
-        let (_, saved) = mount();
+        let (_, saved) = mount("7", "5");
         assert_eq!(saved[0].1, "false");
         assert_eq!(saved[1].1, "true");
     }
