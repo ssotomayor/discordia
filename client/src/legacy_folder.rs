@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 pub const FOLDER: &str = "gromi";
 /// Newest first: when both exist, the newer one is what was in use.
 pub const LEGACY_FOLDERS: [&str; 2] = ["discordia", "dioxusfun"];
-pub const MOVED_NOTE: &str = "MOVED-TO-GROMI.txt";
+pub use crate::protocol::legacy::MOVED_NOTE;
+use crate::protocol::legacy::Moved;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -14,11 +15,18 @@ pub enum Outcome {
     Current,
     /// Nothing under any name: a first run.
     Fresh,
-    Renamed { from: PathBuf },
-    Copied { from: PathBuf },
+    Renamed {
+        from: PathBuf,
+    },
+    Copied {
+        from: PathBuf,
+    },
     /// The copy did not check out. Nothing was switched, and the old folder
     /// stays in use until a later launch manages it.
-    Failed { from: PathBuf, error: String },
+    Failed {
+        from: PathBuf,
+        error: String,
+    },
 }
 
 impl Outcome {
@@ -62,10 +70,7 @@ pub fn migrate(base: &Path) -> Outcome {
     migrate_with(base, |from, to| std::fs::rename(from, to))
 }
 
-fn migrate_with(
-    base: &Path,
-    rename: impl Fn(&Path, &Path) -> std::io::Result<()>,
-) -> Outcome {
+fn migrate_with(base: &Path, rename: impl Fn(&Path, &Path) -> std::io::Result<()>) -> Outcome {
     let new = base.join(FOLDER);
     if new.exists() {
         return Outcome::Current;
@@ -77,87 +82,17 @@ fn migrate_with(
     else {
         return Outcome::Fresh;
     };
-    if rename(&old, &new).is_ok() {
-        repoint_identities(&old, &new);
-        return Outcome::Renamed { from: old };
-    }
-    // Another volume, or files held open by a running Discordia on Windows.
-    match copy_verified(&old, &new) {
-        Ok(()) => {
+    match crate::protocol::legacy::move_folder_with(&old, &new, rename) {
+        Moved::Renamed => {
             repoint_identities(&old, &new);
-            let note = format!(
-                "This folder was copied to {} when Gromi first started.\n\
-                 Gromi no longer reads it. It is kept as a backup and safe to delete once Gromi works.\n",
-                new.display()
-            );
-            if let Err(error) = std::fs::write(old.join(MOVED_NOTE), note) {
-                tracing::warn!(%error, "could not leave {MOVED_NOTE} in {}", old.display());
-            }
+            Outcome::Renamed { from: old }
+        }
+        Moved::Copied => {
+            repoint_identities(&old, &new);
             Outcome::Copied { from: old }
         }
-        Err(error) => Outcome::Failed { from: old, error },
+        Moved::Failed(error) => Outcome::Failed { from: old, error },
     }
-}
-
-/// Copies into a sibling first and renames it into place only once every file
-/// is there at its size, so a half copy is never mistaken for the real folder.
-fn copy_verified(from: &Path, to: &Path) -> Result<(), String> {
-    let staging = to.with_file_name(format!(
-        "{FOLDER}.partial-{}",
-        uuid::Uuid::new_v4().simple()
-    ));
-    let result = copy_tree(from, &staging)
-        .and_then(|()| verify_tree(from, &staging))
-        .and_then(|()| {
-            std::fs::rename(&staging, to).map_err(|e| format!("rename into place: {e}"))
-        });
-    if result.is_err() {
-        let _ = std::fs::remove_dir_all(&staging);
-    }
-    result
-}
-
-fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
-    std::fs::create_dir_all(to).map_err(|e| format!("create {}: {e}", to.display()))?;
-    let entries = std::fs::read_dir(from).map_err(|e| format!("read {}: {e}", from.display()))?;
-    for entry in entries {
-        let entry = entry.map_err(|e| format!("read {}: {e}", from.display()))?;
-        let (source, target) = (entry.path(), to.join(entry.file_name()));
-        if source.is_dir() {
-            copy_tree(&source, &target)?;
-        } else {
-            std::fs::copy(&source, &target)
-                .map_err(|e| format!("copy {}: {e}", source.display()))?;
-        }
-    }
-    Ok(())
-}
-
-fn verify_tree(from: &Path, to: &Path) -> Result<(), String> {
-    let entries = std::fs::read_dir(from).map_err(|e| format!("read {}: {e}", from.display()))?;
-    for entry in entries {
-        let entry = entry.map_err(|e| format!("read {}: {e}", from.display()))?;
-        let (source, target) = (entry.path(), to.join(entry.file_name()));
-        if source.is_dir() {
-            verify_tree(&source, &target)?;
-            continue;
-        }
-        let want = std::fs::metadata(&source)
-            .map_err(|e| format!("{}: {e}", source.display()))?
-            .len();
-        match std::fs::metadata(&target) {
-            Ok(meta) if meta.len() == want => {}
-            Ok(meta) => {
-                return Err(format!(
-                    "{} copied as {} bytes, not {want}",
-                    target.display(),
-                    meta.len()
-                ));
-            }
-            Err(e) => return Err(format!("{} missing after the copy: {e}", target.display())),
-        }
-    }
-    Ok(())
 }
 
 /// A custom identities folder inside the old config folder moved with it.
@@ -195,7 +130,10 @@ mod tests {
             std::fs::read_to_string(dir.join("identities/abc.json")).unwrap(),
             "ncryptsec1xyz"
         );
-        assert_eq!(std::fs::read_to_string(dir.join("vault.backend")).unwrap(), "file");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("vault.backend")).unwrap(),
+            "file"
+        );
     }
 
     #[test]
@@ -275,7 +213,8 @@ mod tests {
         let base = base();
         seed(&base.path().join("discordia"));
         migrate_with(base.path(), |_, _| Err(std::io::Error::other("locked")));
-        let before = std::fs::read_to_string(base.path().join("discordia").join(MOVED_NOTE)).unwrap();
+        let before =
+            std::fs::read_to_string(base.path().join("discordia").join(MOVED_NOTE)).unwrap();
         assert_eq!(migrate(base.path()), Outcome::Current);
         assert_eq!(migrate(base.path()), Outcome::Current);
         assert_seeded(&base.path().join("gromi"));

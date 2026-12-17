@@ -3,6 +3,7 @@
 //! read under both names, because copies made before the rename never change.
 
 use std::ffi::OsString;
+use std::path::Path;
 
 pub const ENV_PREFIX: &str = "GROMI_";
 pub const LEGACY_ENV_PREFIX: &str = "DISCORDIA_";
@@ -67,6 +68,109 @@ pub unsafe fn adopt_legacy_env() -> Vec<String> {
         names.push(name);
     }
     names
+}
+
+/// Left in a folder that was copied rather than renamed.
+pub const MOVED_NOTE: &str = "MOVED-TO-GROMI.txt";
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Moved {
+    Renamed,
+    /// The old folder stays, with `MOVED_NOTE` in it.
+    Copied,
+    /// Nothing was switched: `new` does not exist and `old` is untouched.
+    Failed(String),
+}
+
+/// Renames `old` to `new`, or, when that fails (another volume, files held
+/// open on Windows), copies it and switches only once every file checks out.
+pub fn move_folder(old: &Path, new: &Path) -> Moved {
+    move_folder_with(old, new, |from, to| std::fs::rename(from, to))
+}
+
+pub fn move_folder_with(
+    old: &Path,
+    new: &Path,
+    rename: impl Fn(&Path, &Path) -> std::io::Result<()>,
+) -> Moved {
+    if rename(old, new).is_ok() {
+        return Moved::Renamed;
+    }
+    match copy_verified(old, new) {
+        Ok(()) => {
+            let note = format!(
+                "This folder was copied to {} when Gromi first started.\n\
+                 Gromi no longer reads it. It is kept as a backup and safe to delete once Gromi works.\n",
+                new.display()
+            );
+            // The copy is already in place; a missing note costs only the hint.
+            let _ = std::fs::write(old.join(MOVED_NOTE), note);
+            Moved::Copied
+        }
+        Err(error) => Moved::Failed(error),
+    }
+}
+
+/// Copies into a sibling first and renames it into place only once every file
+/// is there at its size, so a half copy is never mistaken for the real folder.
+pub fn copy_verified(from: &Path, to: &Path) -> Result<(), String> {
+    let name = to
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let staging = to.with_file_name(format!("{name}.partial-{}", uuid::Uuid::new_v4().simple()));
+    let result = copy_tree(from, &staging)
+        .and_then(|()| verify_tree(from, &staging))
+        .and_then(|()| {
+            std::fs::rename(&staging, to).map_err(|e| format!("rename into place: {e}"))
+        });
+    if result.is_err() {
+        let _ = std::fs::remove_dir_all(&staging);
+    }
+    result
+}
+
+fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(to).map_err(|e| format!("create {}: {e}", to.display()))?;
+    let entries = std::fs::read_dir(from).map_err(|e| format!("read {}: {e}", from.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("read {}: {e}", from.display()))?;
+        let (source, target) = (entry.path(), to.join(entry.file_name()));
+        if source.is_dir() {
+            copy_tree(&source, &target)?;
+        } else {
+            std::fs::copy(&source, &target)
+                .map_err(|e| format!("copy {}: {e}", source.display()))?;
+        }
+    }
+    Ok(())
+}
+
+fn verify_tree(from: &Path, to: &Path) -> Result<(), String> {
+    let entries = std::fs::read_dir(from).map_err(|e| format!("read {}: {e}", from.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("read {}: {e}", from.display()))?;
+        let (source, target) = (entry.path(), to.join(entry.file_name()));
+        if source.is_dir() {
+            verify_tree(&source, &target)?;
+            continue;
+        }
+        let want = std::fs::metadata(&source)
+            .map_err(|e| format!("{}: {e}", source.display()))?
+            .len();
+        match std::fs::metadata(&target) {
+            Ok(meta) if meta.len() == want => {}
+            Ok(meta) => {
+                return Err(format!(
+                    "{} copied as {} bytes, not {want}",
+                    target.display(),
+                    meta.len()
+                ));
+            }
+            Err(e) => return Err(format!("{} missing after the copy: {e}", target.display())),
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

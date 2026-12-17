@@ -6,7 +6,7 @@ use discordia_server::protocol::rendezvous::GeoPoint;
 use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_ADDR: &str = "0.0.0.0:9000";
-pub const DEFAULT_DATA_DIR: &str = "./discordia-data";
+pub const DEFAULT_DATA_DIR: &str = "./gromi-data";
 
 /// One setting, three spellings: `--flag`, the variable beside it, and the key in a
 /// config file's `[server]` table — in that order of precedence.

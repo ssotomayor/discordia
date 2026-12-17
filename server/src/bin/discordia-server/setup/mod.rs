@@ -1,4 +1,5 @@
 mod docker;
+mod legacy;
 mod native;
 mod stun;
 
@@ -44,7 +45,10 @@ pub struct SetupArgs {
     /// List it in each rendezvous's public directory [default: false]
     #[arg(long, value_parser = clap::builder::BoolishValueParser::new())]
     pub publish_public: Option<bool>,
-    /// Docker: where the compose project lives [default: /opt/discordia]
+    /// Move a Discordia install found here to the Gromi names without asking
+    #[arg(long)]
+    pub move_discordia: bool,
+    /// Docker: where the compose project lives [default: /opt/gromi]
     #[arg(long)]
     pub dir: Option<PathBuf>,
     /// Docker: image tag to pull, `latest` or a short sha
@@ -61,7 +65,7 @@ pub struct SetupArgs {
 impl SetupArgs {
     pub fn default_config_path(&self) -> PathBuf {
         if self.docker {
-            self.docker_dir().join("discordia.toml")
+            self.docker_dir().join("gromi.toml")
         } else {
             PathBuf::from(crate::SYSTEM_CONFIG)
         }
@@ -70,7 +74,7 @@ impl SetupArgs {
     fn docker_dir(&self) -> PathBuf {
         self.dir
             .clone()
-            .unwrap_or_else(|| PathBuf::from("/opt/discordia"))
+            .unwrap_or_else(|| PathBuf::from("/opt/gromi"))
     }
 }
 
@@ -164,6 +168,7 @@ pub fn run(args: SetupArgs, config_path: &Path) -> Result<(), String> {
         return Err("no systemd on this machine: use `setup --docker`".into());
     }
     let mut ask = Prompter::new(args.yes)?;
+    move_discordia(&args, config_path, &mut ask)?;
     let answers = gather(&args, config_path, &mut ask)?;
 
     let (steps, ports) = if args.docker {
@@ -200,6 +205,44 @@ pub fn run(args: SetupArgs, config_path: &Path) -> Result<(), String> {
         docker::report(&answers, &args.docker_dir());
     } else {
         native::report(&answers);
+    }
+    Ok(())
+}
+
+/// Asked, never assumed: under `--yes` only `--move-discordia` moves anything.
+fn move_discordia(args: &SetupArgs, config_path: &Path, ask: &mut Prompter) -> Result<(), String> {
+    let root = legacy::root();
+    let found = legacy::detect(&root, legacy::docker_volume_exists);
+    if found.is_empty() {
+        return Ok(());
+    }
+    println!("Found a Discordia install:");
+    for line in found.describe(&root) {
+        println!("  {line}");
+    }
+    let steps = legacy::plan(&found, &root, config_path, &args.docker_dir());
+    println!("Moving it to the Gromi names copies the data and leaves the old copy in place:");
+    for step in &steps {
+        match step {
+            Step::Write { path, .. } => println!("  write  {}", path.display()),
+            Step::Run { argv, .. } => println!("  run    {}", argv.join(" ")),
+            Step::Note(note) => println!("  note   {note}"),
+        }
+    }
+    if args.dry_run {
+        return Ok(());
+    }
+    let agreed = if args.yes {
+        args.move_discordia
+    } else {
+        args.move_discordia || ask.yes_no("Move it?", true)?
+    };
+    if !agreed {
+        println!("Left as it is. Rerun with --move-discordia to move it later.");
+        return Ok(());
+    }
+    for step in &steps {
+        execute(step)?;
     }
     Ok(())
 }

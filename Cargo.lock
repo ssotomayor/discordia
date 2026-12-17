@@ -2796,6 +2796,7 @@ dependencies = [
  "sha2 0.10.9",
  "sqlx",
  "tar",
+ "tempfile",
  "tokio",
  "tokio-tungstenite 0.24.0",
  "toml 0.8.2",

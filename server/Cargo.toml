@@ -23,6 +23,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 sha2 = "0.10"
 
 [dev-dependencies]
+tempfile = "3"
 tokio = { workspace = true, features = ["full", "test-util"] }
 discordia-nostr = { path = "../nostr" }
 discordia-rendezvous = { path = "../rendezvous" }

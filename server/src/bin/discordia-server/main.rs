@@ -1,4 +1,5 @@
 mod archive;
+mod legacy;
 mod options;
 mod publish;
 mod serve;
@@ -13,7 +14,7 @@ use tracing_subscriber::EnvFilter;
 use options::{ConfigFile, ServerOptions};
 
 /// Where `setup` writes, and so where every other command looks when told nothing.
-pub const SYSTEM_CONFIG: &str = "/etc/discordia/discordia.toml";
+pub const SYSTEM_CONFIG: &str = "/etc/gromi/gromi.toml";
 
 /// A Discordia server. Run with no command to serve; `sudo discordia-server setup` installs one.
 #[derive(Parser)]
@@ -61,8 +62,10 @@ fn main() {
     }
 
     let config_path = cli.config.clone().or_else(|| {
-        let system = PathBuf::from(SYSTEM_CONFIG);
-        system.exists().then_some(system)
+        legacy::system_config(
+            Path::new(SYSTEM_CONFIG),
+            Path::new(legacy::LEGACY_SYSTEM_CONFIG),
+        )
     });
     let file = match config_path.as_deref().map(ConfigFile::load).transpose() {
         Ok(file) => file.unwrap_or_default(),
@@ -77,7 +80,19 @@ fn main() {
         return;
     }
 
-    let server = cli.server.or(file.server.clone().unwrap_or_default());
+    let mut server = cli.server.or(file.server.clone().unwrap_or_default());
+    if server.data_dir.is_none() {
+        let (new, old) = (
+            Path::new(options::DEFAULT_DATA_DIR),
+            Path::new(legacy::LEGACY_DATA_DIR),
+        );
+        server.data_dir = Some(match cli.command {
+            None => legacy::default_data_dir(new, old),
+            // Only serving moves it; a one-off command reads it wherever it is.
+            _ if !new.exists() && old.is_dir() => old.to_path_buf(),
+            _ => new.to_path_buf(),
+        });
+    }
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
     let result = runtime.block_on(async {
         match cli.command {
