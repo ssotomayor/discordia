@@ -116,8 +116,10 @@ pub(crate) fn invitation(
     }
     let guild = state.guilds.iter().find(|g| g.id == channel.guild_id)?;
     let mut url = url::Url::parse(&format!(
-        "discordia://voice/{}/{}",
-        channel.guild_id, channel.id
+        "{}://voice/{}/{}",
+        crate::features::voice_invite_link::SCHEME,
+        channel.guild_id,
+        channel.id
     ))
     .ok()?;
     {
@@ -144,7 +146,7 @@ pub(crate) fn invitation(
         Some(format!(
             "{}\n{uri}",
             crate::i18n::text(
-                "You're invited to voice channel {0} in {1} on Discordia.\nOpen {1}, then select voice channel {0}.",
+                "You're invited to voice channel {0} in {1} on Gromi.\nOpen {1}, then select voice channel {0}.",
                 &[channel.name.clone(), guild.name.clone()],
             )
         ))
@@ -152,7 +154,7 @@ pub(crate) fn invitation(
         Some(format!(
             "{}\n{uri}",
             crate::i18n::text(
-                "You're invited to voice channel {0} in {1} on Discordia.\n1. Add the server: {2}\n2. Join the community with invite code: {3}\n3. Select voice channel: {0}",
+                "You're invited to voice channel {0} in {1} on Gromi.\n1. Add the server: {2}\n2. Join the community with invite code: {3}\n3. Select voice channel: {0}",
                 &[
                     channel.name.clone(),
                     guild.name.clone(),
@@ -579,7 +581,7 @@ pub(crate) mod tests {
         assert!(parsed.code.is_none());
 
         let stripped = strip_voice_invite(&text);
-        assert!(!stripped.contains("discordia://voice/"));
+        assert!(!stripped.contains("gromi://voice/"));
         assert!(stripped.contains("Lounge"));
         assert!(stripped.contains("Community"));
     }
@@ -730,13 +732,13 @@ pub(crate) mod tests {
         assert!(is_expired_message(&message, deadline));
         message.created_at = chrono::Utc::now() - chrono::Duration::hours(25);
         message.content = format!(
-            "discordia://voice/{}/{}?exp={}",
+            "gromi://voice/{}/{}?exp={}",
             channel.guild_id,
             channel.id,
             before + 6 * 86_400,
         );
         assert!(is_expired_message(&message, before));
-        message.content = format!("discordia://voice/{}/{}", channel.guild_id, channel.id);
+        message.content = format!("gromi://voice/{}/{}", channel.guild_id, channel.id);
         assert!(is_expired_message(&message, before));
         assert!(!state.insert_message(channel.id, message.clone()));
         state.merge_history(channel.id, vec![message.clone()]);

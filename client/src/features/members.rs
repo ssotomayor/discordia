@@ -721,7 +721,7 @@ fn MemberRow(member: Member, on_context: EventHandler<(Member, f64, f64)>) -> El
                     }
                     if member.bot {
                         span {
-                            class: "dxf-pop px-1 py-px rounded bg-[var(--accent-soft)] text-[var(--accent)] text-[8px] font-bold uppercase tracking-wider",
+                            class: "dxf-pop px-1 py-px rounded bg-[var(--accent-soft)] text-[var(--accent-strong)] text-[8px] font-bold uppercase tracking-wider",
                             title: crate::i18n::text("Installed bot", &[]),
                             {crate::i18n::text("Bot", &[])}
                         }
@@ -736,7 +736,7 @@ fn MemberRow(member: Member, on_context: EventHandler<(Member, f64, f64)>) -> El
                 }
                 if let Some((sub, is_activity)) = subtitle() {
                     span {
-                        class: if is_activity { "text-[10px] text-[var(--accent)] truncate" } else { "text-[10px] text-[var(--text-dim)] truncate" },
+                        class: if is_activity { "text-[10px] text-[var(--accent-strong)] truncate" } else { "text-[10px] text-[var(--text-dim)] truncate" },
                         title: "{sub}", "{sub}"
                     }
                 }

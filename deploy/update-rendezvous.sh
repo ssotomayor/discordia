@@ -12,10 +12,10 @@ set -euo pipefail
 
 VPS=${VPS:-root@151.243.137.35}
 SSH_KEY=${SSH_KEY:-$HOME/.ssh/ultahost_ed25519}
-DEPLOY_DIR=${DEPLOY_DIR:-/opt/discordia}
-PROJECT=${PROJECT:-discordia}
+DEPLOY_DIR=${DEPLOY_DIR:-/opt/gromi}
+PROJECT=${PROJECT:-gromi}
 IMAGE_TAG=${IMAGE_TAG:-latest}
-IMAGE=ghcr.io/ssotomayor/discordia-rendezvous:${IMAGE_TAG}
+IMAGE=ghcr.io/ssotomayor/gromi-rendezvous:${IMAGE_TAG}
 # What clients dial for the relay. Empty means PUBLIC_HOST from the box's .env,
 # which is what every other URL there is built from.
 TURN_HOST=${TURN_HOST:-}
@@ -56,9 +56,9 @@ services:
       - "$TURN_PORT:$TURN_PORT/udp"
       - "$TURN_PORTS:$TURN_PORTS/udp"
     environment:
-      DISCORDIA_RENDEZVOUS_TURN_URL: turn:\$TURN_HOST:$TURN_PORT?transport=udp
-      DISCORDIA_RENDEZVOUS_TURN_ADDR: 0.0.0.0:$TURN_PORT
-      DISCORDIA_RENDEZVOUS_TURN_PORTS: $TURN_PORTS
+      GROMI_RENDEZVOUS_TURN_URL: turn:\$TURN_HOST:$TURN_PORT?transport=udp
+      GROMI_RENDEZVOUS_TURN_ADDR: 0.0.0.0:$TURN_PORT
+      GROMI_RENDEZVOUS_TURN_PORTS: $TURN_PORTS
 YAML
 echo "== override"
 cat "\$OVERRIDE"

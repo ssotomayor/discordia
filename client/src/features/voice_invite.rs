@@ -75,7 +75,7 @@ pub fn VoiceInviteCardRow(invite: VoiceInviteInfo) -> Element {
             class: "flex items-center justify-between gap-3 p-3 mt-1.5 rounded-xl border border-[var(--border)] bg-[var(--panel2)] max-w-md",
             div { class: "flex items-center gap-3 min-w-0",
                 div {
-                    class: "w-9 h-9 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0",
+                    class: "w-9 h-9 rounded-lg bg-[var(--accent-soft)] text-[var(--accent-strong)] flex items-center justify-center shrink-0",
                     span {
                         class: "w-5 h-5",
                         dangerous_inner_html: crate::features::icons::SPEAKER,

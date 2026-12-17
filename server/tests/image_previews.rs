@@ -1,12 +1,12 @@
 use base64::Engine as _;
-use discordia_server::{
+use gromi_server::{
     media::{DEFAULT_MAX_BYTES, MediaStore},
     protocol::{ClientMessage, ImagePreviewBlob, ServerMessage},
 };
 use std::{collections::HashSet, path::PathBuf, time::Duration};
 
 fn directory() -> PathBuf {
-    std::env::temp_dir().join(format!("discordia-image-previews-{}", uuid::Uuid::new_v4()))
+    std::env::temp_dir().join(format!("gromi-image-previews-{}", uuid::Uuid::new_v4()))
 }
 fn photo(seed: u32) -> Vec<u8> {
     let image = image::RgbImage::from_fn(1600, 1200, |x, y| {
@@ -77,11 +77,7 @@ fn cached_previews_survive_restart_and_share_the_existing_quota() {
 fn previews_are_evicted_before_rejecting_an_original_upload() {
     let a = photo(2);
     let b = photo(3);
-    let p = discordia_image_policy::create(&a)
-        .unwrap()
-        .unwrap()
-        .bytes
-        .len() as u64;
+    let p = gromi_image_policy::create(&a).unwrap().unwrap().bytes.len() as u64;
     let limit = (a.len() + b.len()) as u64 + p / 2;
     assert!(p < limit / 8);
     let dir = directory();
@@ -119,14 +115,14 @@ fn preview_names_do_not_admit_files_paths_or_case_aliases_and_obey_response_budg
 
 #[tokio::test]
 async fn gateway_negotiates_previews_and_still_serves_the_unchanged_original() {
-    use discordia_bot::{Bot, BotIdentity};
+    use gromi_bot::{Bot, BotIdentity};
     let dir = directory();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let cfg = discordia_server::ServerConfig {
-        livekit: discordia_server::livekit::LiveKitConfig::from_env(&dir),
+    let cfg = gromi_server::ServerConfig {
+        livekit: gromi_server::livekit::LiveKitConfig::from_env(&dir),
         operators: Default::default(),
-        identities: discordia_server::local_identities(addr.port()),
+        identities: gromi_server::local_identities(addr.port()),
         launch: Default::default(),
         data_dir: dir.clone(),
         admission: Default::default(),
@@ -158,8 +154,8 @@ async fn gateway_negotiates_previews_and_still_serves_the_unchanged_original() {
             10_000_000,
         )
         .unwrap();
-    let (router, shutdown) = discordia_server::build_gateway(cfg).await.unwrap();
-    let host = discordia_server::serve_router(listener, router);
+    let (router, shutdown) = gromi_server::build_gateway(cfg).await.unwrap();
+    let host = gromi_server::serve_router(listener, router);
     let mut bot = Bot::connect_as_user(
         &format!("ws://{addr}/gateway"),
         &BotIdentity::generate(),

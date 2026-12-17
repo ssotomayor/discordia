@@ -8,10 +8,10 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::{ChannelKind, ClientMessage, Id, Message, ServerMessage, User};
-use discordia_server::store::Store;
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::{ChannelKind, ClientMessage, Id, Message, ServerMessage, User};
+use gromi_server::store::Store;
 
 async fn next_timeout(session: &mut Bot) -> ServerMessage {
     tokio::time::timeout(Duration::from_secs(5), session.next_event())
@@ -24,7 +24,7 @@ fn temp_data_dir() -> PathBuf {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     std::env::temp_dir().join(format!(
-        "discordia-validation-{}-{}-{n}",
+        "gromi-validation-{}-{}-{n}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -33,9 +33,9 @@ fn temp_data_dir() -> PathBuf {
     ))
 }
 
-async fn spawn_on(dir: &Path) -> (String, discordia_server::ServerHandle) {
+async fn spawn_on(dir: &Path) -> (String, gromi_server::ServerHandle) {
     let preferred: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let cfg = discordia_server::ServerConfig {
+    let cfg = gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(dir),
         operators: Default::default(),
         identities: Default::default(),
@@ -43,13 +43,13 @@ async fn spawn_on(dir: &Path) -> (String, discordia_server::ServerHandle) {
         data_dir: dir.to_path_buf(),
         admission: Default::default(),
     };
-    let handle = discordia_server::spawn(preferred, 100, cfg)
+    let handle = gromi_server::spawn(preferred, 100, cfg)
         .await
         .expect("spawn");
     (format!("ws://{}", handle.addr), handle)
 }
 
-async fn spawn_gateway() -> (String, discordia_server::ServerHandle) {
+async fn spawn_gateway() -> (String, gromi_server::ServerHandle) {
     spawn_on(&temp_data_dir()).await
 }
 
@@ -141,10 +141,10 @@ async fn an_image_over_the_size_limit_is_refused() {
 
     let huge = format!(
         "data:image/png;base64,{}",
-        "A".repeat(discordia_protocol::MAX_GUILD_UPLOAD_DATA_LEN)
+        "A".repeat(gromi_protocol::MAX_GUILD_UPLOAD_DATA_LEN)
     );
     assert!(
-        huge.len() > discordia_protocol::MAX_GUILD_UPLOAD_DATA_LEN,
+        huge.len() > gromi_protocol::MAX_GUILD_UPLOAD_DATA_LEN,
         "precondition"
     );
     let refused = send_image(&mut owner, channel, &huge)
@@ -176,7 +176,7 @@ async fn a_history_page_is_clamped_however_much_is_asked_for() {
     };
 
     {
-        let store = Store::open(&dir.join("discordia.db")).await.expect("store");
+        let store = Store::open(&dir.join("gromi.db")).await.expect("store");
         for i in 0..250 {
             store
                 .insert_message(&Message {
@@ -410,7 +410,7 @@ async fn a_profile_picture_may_not_be_a_link() {
 /// number of them; the refusal has to arrive as an error, not a silent drop.
 #[tokio::test]
 async fn one_key_cannot_own_more_than_its_share_of_guilds() {
-    let max_guilds = discordia_protocol::ServerLimits::default().max_guilds_per_owner;
+    let max_guilds = gromi_protocol::ServerLimits::default().max_guilds_per_owner;
 
     let (url, _h) = spawn_gateway().await;
     let mut bot = ready(&url, &BotIdentity::generate(), "Founder").await;

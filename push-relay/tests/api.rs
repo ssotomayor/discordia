@@ -2,14 +2,14 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use discordia_protocol::push::{
+use gromi_protocol::push::{
     MAX_PUSH_BODY_BYTES, PUBKEY_HEADER, PushData, SIGNATURE_HEADER, TIME_HEADER,
 };
-use discordia_push_relay::auth::sign_request;
-use discordia_push_relay::limits::{Limiter, Limits};
-use discordia_push_relay::sender::{Delivery, RecordingSender};
-use discordia_push_relay::store::{Caps, Store};
-use discordia_push_relay::{Config, Relay, now_unix, router};
+use gromi_push_relay::auth::sign_request;
+use gromi_push_relay::limits::{Limiter, Limits};
+use gromi_push_relay::sender::{Delivery, RecordingSender};
+use gromi_push_relay::store::{Caps, Store};
+use gromi_push_relay::{Config, Relay, now_unix, router};
 use reqwest::{Method, StatusCode};
 use secp256k1::SecretKey;
 use serde_json::json;
@@ -112,7 +112,7 @@ impl<'a> Signed<'a> {
 }
 
 fn device(token: &str) -> serde_json::Value {
-    json!({"token": token, "package": "com.discordia.app", "dm": true, "relays": ["wss://relay.example"]})
+    json!({"token": token, "package": "com.gromi.app", "dm": true, "relays": ["wss://relay.example"]})
 }
 
 async fn register(h: &Harness, seed: u8, token: &str) -> StatusCode {
@@ -459,8 +459,8 @@ async fn a_lapsed_device_put_again_is_new_to_fcm_and_to_the_limiter() {
         ..Limits::default()
     };
     let h = spawn_with(Config::default(), limits).await;
-    let pk = discordia_nostr::event::xonly_hex(&key(1));
-    let req: discordia_protocol::push::RegisterDevice =
+    let pk = gromi_nostr::event::xonly_hex(&key(1));
+    let req: gromi_protocol::push::RegisterDevice =
         serde_json::from_value(device("lapsed")).unwrap();
     let ttl = Caps::default().ttl_secs;
     h.relay
@@ -482,8 +482,8 @@ async fn a_lapsed_device_put_again_is_new_to_fcm_and_to_the_limiter() {
 async fn a_malformed_registration_is_refused() {
     let h = spawn().await;
     for body in [
-        json!({"token": "", "package": "com.discordia.app"}),
-        json!({"token": "has space", "package": "com.discordia.app"}),
+        json!({"token": "", "package": "com.gromi.app"}),
+        json!({"token": "has space", "package": "com.gromi.app"}),
         json!({"token": "t", "package": "../etc"}),
         json!({"token": "t", "package": "p", "relays": ["https://x"]}),
         json!({"package": "p"}),

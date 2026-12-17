@@ -1,21 +1,34 @@
 use std::process::Command;
 
 fn main() -> std::io::Result<()> {
-    println!("cargo::rerun-if-env-changed=DISCORDIA_VERSION");
-
-    let version = std::env::var("DISCORDIA_VERSION")
-        .ok()
-        .map(|v| v.trim().to_string())
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(dev_version);
-
-    println!("cargo::rustc-env=DISCORDIA_VERSION={version}");
+    let version = build_env("VERSION").unwrap_or_else(dev_version);
+    println!("cargo::rustc-env=GROMI_VERSION={version}");
+    for name in ["PUSH_RELAY_URL", "GATEWAY_DIAGNOSTICS"] {
+        if let Some(value) = build_env(name) {
+            println!("cargo::rustc-env=GROMI_{name}={value}");
+        }
+    }
 
     embed_info_plist();
     export_android_webrtc()?;
     grow_windows_main_stack();
     embed_windows_identity(&version)?;
     Ok(())
+}
+
+const LEGACY_PREFIX: &str = "DISCORDIA_";
+
+/// `GROMI_<name>`, else the name a Discordia build pipeline set.
+fn build_env(name: &str) -> Option<String> {
+    let new = format!("GROMI_{name}");
+    let old = format!("{LEGACY_PREFIX}{name}");
+    println!("cargo::rerun-if-env-changed={new}");
+    println!("cargo::rerun-if-env-changed={old}");
+    [new, old]
+        .into_iter()
+        .filter_map(|var| std::env::var(var).ok())
+        .map(|v| v.trim().to_string())
+        .find(|v| !v.is_empty())
 }
 
 fn export_android_webrtc() -> std::io::Result<()> {
@@ -70,10 +83,10 @@ fn embed_windows_identity(version: &str) -> std::io::Result<()> {
     println!("cargo::rerun-if-changed=assets/icon.ico");
     winresource::WindowsResource::new()
         .set_icon("assets/icon.ico")
-        .set("FileDescription", "Discordia")
-        .set("ProductName", "Discordia")
-        .set("InternalName", "Discordia")
-        .set("OriginalFilename", "Discordia.exe")
+        .set("FileDescription", "Gromi")
+        .set("ProductName", "Gromi")
+        .set("InternalName", "Gromi")
+        .set("OriginalFilename", "Gromi.exe")
         .set("CompanyName", "TehSoTo")
         .set("FileVersion", version)
         .set("ProductVersion", version)

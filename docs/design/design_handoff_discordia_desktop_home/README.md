@@ -8,7 +8,7 @@ This changes the desktop client (`client/`, Dioxus desktop, Tailwind classes plu
 - **The connect screen is removed.** After identity setup the app opens the main window straight away.
 - **With no servers,** the main panel shows a "Find a server" page (`1a`).
 - **Joining, browsing and hosting** all start from the Add a server dialog (`1b`–`1d`).
-- **The rail, guild menu and title bar** are reorganised (`2a`–`2c`).
+- **The rail, guild menu, title bar and your menu** are reorganised (`2a`–`2c`, `2f`).
 - **Appearance and Layout** merge into one docked panel (`2e`).
 
 ## About the design files

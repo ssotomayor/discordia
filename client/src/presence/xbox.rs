@@ -274,7 +274,7 @@ mod tests {
 
     #[test]
     fn installed_xbox_metadata_works_above_the_binary_and_skips_helpers() {
-        let root = std::env::temp_dir().join(format!("discordia-xbox-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("gromi-xbox-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(root.join("Binaries")).unwrap();
         std::fs::write(root.join("MicrosoftGame.config"), "<Game><ShellVisuals DefaultDisplayName='Xbox Game' Square150x150Logo='logo.png'/></Game>").unwrap();
         std::fs::write(root.join("logo.png"), [0]).unwrap();

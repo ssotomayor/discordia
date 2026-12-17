@@ -143,14 +143,14 @@ pub fn UpdateBanner() -> Element {
     let title = match state.phase {
         Phase::Downloading => "Downloading update…",
         Phase::Ready(_) => "Ready to install",
-        Phase::Leaving(_) | Phase::Installing | Phase::Finished => "Updating Discordia…",
+        Phase::Leaving(_) | Phase::Installing | Phase::Finished => "Updating Gromi…",
         Phase::Failed(_) => "Update failed",
         _ => "A new update is available",
     };
     let detail = match state.phase {
-        Phase::Downloading => "You can keep using Discordia.",
+        Phase::Downloading => "You can keep using Gromi.",
         Phase::Ready(_) => "Restart when it suits you.",
-        _ => "Improvements and fixes for Discordia.",
+        _ => "Improvements and fixes for Gromi.",
     };
     rsx! {
         section { class: "dxf-update-banner", role: "status", "aria-live": "polite",
@@ -198,6 +198,7 @@ pub fn UpdatePanel() -> Element {
     rsx! {
         style { {include_str!("../assets/updates.css")} }
         section { class: "dxf-updates",
+            crate::app::GromiMark { kind: crate::app::Mark::Lockup, class: "dxf-updates-lockup" }
             h3 { {crate::i18n::text("Updates", &[])} }
             div { class: "dxf-update-card",
                 div { class: "dxf-update-card-heading", role: "status", "aria-live": "polite",

@@ -1,13 +1,13 @@
-use discordia_server::media::{DEFAULT_MAX_BYTES, MediaStore};
-use discordia_server::protocol::{ChannelKind, ClientMessage, Id, Message, MessageSearch, User};
-use discordia_server::state::{AppState, BeginImageUploadInput, ImageMessageInput};
-use discordia_server::store::Store;
+use gromi_server::media::{DEFAULT_MAX_BYTES, MediaStore};
+use gromi_server::protocol::{ChannelKind, ClientMessage, Id, Message, MessageSearch, User};
+use gromi_server::state::{AppState, BeginImageUploadInput, ImageMessageInput};
+use gromi_server::store::Store;
 
 const PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 #[tokio::test]
 async fn image_name_and_dimensions_survive_history_search_and_reopening_the_store() {
-    let dir = std::env::temp_dir().join(format!("discordia-image-metadata-{}", Id::new_v4()));
+    let dir = std::env::temp_dir().join(format!("gromi-image-metadata-{}", Id::new_v4()));
     let store = Store::open_in(&dir).await.unwrap();
     let media = MediaStore::open(dir.join("media"), DEFAULT_MAX_BYTES).unwrap();
     let state = AppState::load_or_seed(store, media, Default::default())
@@ -86,7 +86,7 @@ async fn image_name_and_dimensions_survive_history_search_and_reopening_the_stor
 async fn sender_preview_is_stored_beside_the_unchanged_original_and_persisted() {
     use base64::Engine as _;
     use std::io::Cursor;
-    let dir = std::env::temp_dir().join(format!("discordia-sender-preview-{}", Id::new_v4()));
+    let dir = std::env::temp_dir().join(format!("gromi-sender-preview-{}", Id::new_v4()));
     let store = Store::open_in(&dir).await.unwrap();
     let media = MediaStore::open(dir.join("media"), DEFAULT_MAX_BYTES).unwrap();
     let state = AppState::load_or_seed(store, media.clone(), Default::default())
@@ -171,7 +171,7 @@ async fn sender_preview_is_stored_beside_the_unchanged_original_and_persisted() 
 async fn preview_quota_failure_does_not_leave_an_unreferenced_original() {
     use base64::Engine as _;
     use std::io::Cursor;
-    let dir = std::env::temp_dir().join(format!("discordia-preview-quota-{}", Id::new_v4()));
+    let dir = std::env::temp_dir().join(format!("gromi-preview-quota-{}", Id::new_v4()));
     let encode = |width, height, color| {
         let image = image::RgbaImage::from_pixel(width, height, image::Rgba(color));
         let mut bytes = Cursor::new(Vec::new());
@@ -225,15 +225,15 @@ async fn preview_quota_failure_does_not_leave_an_unreferenced_original() {
 
 #[test]
 fn clipboard_dimensions_do_not_require_a_filename_and_bad_names_are_removed() {
-    let metadata = discordia_server::media::image_metadata(PNG, None);
+    let metadata = gromi_server::media::image_metadata(PNG, None);
     assert_eq!(metadata.name, None);
     assert_eq!((metadata.width, metadata.height), (Some(1), Some(1)));
     assert_eq!(
-        discordia_server::media::image_metadata(PNG, Some("../..")).name,
+        gromi_server::media::image_metadata(PNG, Some("../..")).name,
         None
     );
     assert_eq!(
-        discordia_server::media::image_metadata(PNG, Some(&"a".repeat(500)))
+        gromi_server::media::image_metadata(PNG, Some(&"a".repeat(500)))
             .name
             .unwrap()
             .chars()

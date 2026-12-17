@@ -209,7 +209,7 @@ pub(crate) fn ReservedNames(
                             style: if pending { "opacity: .5;" } else { "" },
                             button {
                                 r#type: "button",
-                                class: "font-mono text-[var(--text)] hover:text-[var(--accent)] truncate transition-colors",
+                                class: "font-mono text-[var(--text)] hover:text-[var(--accent-strong)] truncate transition-colors",
                                 title: crate::i18n::text("Launch under this name again", &[]),
                                 onclick: move |_| on_pick.call(code.clone()),
                                 "{name.code}"
@@ -334,7 +334,7 @@ pub fn IdentityCard(
                 } else {
                     button {
                         r#type: "button",
-                        class: "text-[10px] text-[var(--text-muted)] hover:text-[var(--accent)] uppercase tracking-wider border border-[var(--edge)] rounded-md px-2.5 py-1 transition-colors",
+                        class: "text-[10px] text-[var(--text-muted)] hover:text-[var(--accent-strong)] uppercase tracking-wider border border-[var(--edge)] rounded-md px-2.5 py-1 transition-colors",
                         onclick: move |_| {
                             draft.set(identity.display_name.clone());
                             editing.set(true);
@@ -421,7 +421,7 @@ fn RecoveryPhrase(phrase: Option<String>) -> Element {
                     Reveal::Hidden => rsx! {
                         button {
                             r#type: "button",
-                            class: "text-[10px] text-[var(--accent)] hover:text-[var(--accent-strong)] uppercase tracking-wider",
+                            class: "text-[10px] text-[var(--accent-strong)] hover:text-[var(--accent-strong)] uppercase tracking-wider",
                             onclick: move |_| reveal.set(Reveal::Confirming),
                             {crate::i18n::text("Reveal", &[])}
                         }
@@ -437,7 +437,7 @@ fn RecoveryPhrase(phrase: Option<String>) -> Element {
                     Reveal::Shown => rsx! {
                         button {
                             r#type: "button",
-                            class: "text-[10px] text-[var(--accent)] hover:text-[var(--accent-strong)] uppercase tracking-wider",
+                            class: "text-[10px] text-[var(--accent-strong)] hover:text-[var(--accent-strong)] uppercase tracking-wider",
                             onclick: move |_| {
                                 generation.set(generation() + 1);
                                 reveal.set(Reveal::Hidden);

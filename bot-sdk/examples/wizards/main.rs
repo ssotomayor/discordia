@@ -1,7 +1,7 @@
 //! Wizards: a turn-based duel for two or three, installable as an app.
 //!
-//! `cargo run -p discordia-bot --example wizards -- [SERVER_URL]`
-//! `cargo run -p discordia-bot --example wizards -- --hosted [STATE_FILE]`
+//! `cargo run -p gromi-bot --example wizards -- [SERVER_URL]`
+//! `cargo run -p gromi-bot --example wizards -- --hosted [STATE_FILE]`
 //!
 //! SERVER_URL defaults to `ws://127.0.0.1:9000`, a self-host on this machine;
 //! elsewhere pass the host's `quic://…` share string. `--hosted` serves every
@@ -14,13 +14,13 @@ mod game;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use discordia_bot::hosted::{self, Hosted, Link, Server};
-use discordia_bot::protocol::{
+use game::{Game, Phase, Spell};
+use gromi_bot::hosted::{self, Hosted, Link, Server};
+use gromi_bot::protocol::{
     ActivityCapability, ActivityInstance, ActivityManifest, ActivityRole, AppManifest, Id,
     ServerMessage,
 };
-use discordia_bot::{Bot, BotIdentity};
-use game::{Game, Phase, Spell};
+use gromi_bot::{Bot, BotIdentity};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 

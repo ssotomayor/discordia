@@ -212,6 +212,7 @@ pub(super) fn pick(transfers: Transfers, channel: Id, nostr: NostrTx, mut state:
                     offer,
                     name,
                     endpoint: endpoint.addr(),
+                    legacy: false,
                 };
                 let text = invite.to_message().map_err(|e| e.to_string())?;
                 if !crate::compose::dm_has_room(&state.peek())

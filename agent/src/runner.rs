@@ -3,8 +3,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chrono::Utc;
-use discordia_bot::{Bot, BotError, BotIdentity};
-use discordia_protocol::{
+use gromi_bot::{Bot, BotError, BotIdentity};
+use gromi_protocol::{
     ClientMessage, Id, Invocation, MAX_BIO_CHARS, MAX_COMMAND_REPLY, MAX_MESSAGE_BYTES, Member,
     Message, Profile, ServerMessage, mentions_name, sanitize_paragraph,
 };

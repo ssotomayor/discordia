@@ -2,11 +2,11 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use discordia_bot::{Bot, BotIdentity};
-use discordia_rendezvous::{AppCtx, Config, registry::Registry, router};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::{ChannelKind, ClientMessage, Id, ServerMessage};
 use futures_util::{SinkExt, StreamExt};
+use gromi_bot::{Bot, BotIdentity};
+use gromi_rendezvous::{AppCtx, Config, registry::Registry, router};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::{ChannelKind, ClientMessage, Id, ServerMessage};
 use tokio_tungstenite::tungstenite::Message;
 
 const LAN_HOST: &str = "192.168.0.61";
@@ -19,15 +19,15 @@ async fn next_timeout(session: &mut Bot) -> ServerMessage {
         .expect("connection closed unexpectedly")
 }
 
-fn test_config(livekit: LiveKitConfig) -> discordia_server::ServerConfig {
+fn test_config(livekit: LiveKitConfig) -> gromi_server::ServerConfig {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "discordia-rzv-voice-test-{}-{}",
+        "gromi-rzv-voice-test-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
-    discordia_server::ServerConfig {
+    gromi_server::ServerConfig {
         livekit,
         operators: Default::default(),
         identities: Default::default(),
@@ -75,9 +75,9 @@ async fn register(base: &str) -> serde_json::Value {
     }
 }
 
-async fn spawn_gateway(livekit: LiveKitConfig) -> (String, discordia_server::ServerHandle) {
+async fn spawn_gateway(livekit: LiveKitConfig) -> (String, gromi_server::ServerHandle) {
     let preferred: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let handle = discordia_server::spawn(preferred, 100, test_config(livekit))
+    let handle = gromi_server::spawn(preferred, 100, test_config(livekit))
         .await
         .expect("spawn server");
     (format!("ws://{}", handle.addr), handle)

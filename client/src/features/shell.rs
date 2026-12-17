@@ -141,9 +141,7 @@ pub fn TitleBar(#[props(default)] workspace: bool, children: Element) -> Element
             class: "dxf-titlebar dxf-drag-region shrink-0",
             style: "{clear}",
             onmousedown: move |_| crate::app::start_window_drag(),
-            if !cfg!(target_os = "macos") {
-                crate::app::DiscordiaLogo { class: "w-5 h-5 shrink-0", compact: false }
-            }
+            crate::app::GromiMark { kind: crate::app::Mark::Small, class: "w-[18px] h-[18px]" }
             if cfg!(target_os = "windows") {
                 span { class: "dxf-brand-name", {crate::MAIN_WINDOW_TITLE} }
             }
@@ -516,11 +514,17 @@ pub fn relay_status() -> (String, String, &'static str) {
 pub fn AccountButton(
     identity: Identity,
     on_sign_out: EventHandler<()>,
+    /// Your status and how to change it; only a session saves one.
+    #[props(default)]
+    status: Option<(String, EventHandler<&'static str>)>,
+    #[props(default)] on_edit_profile: Option<EventHandler<()>>,
     children: Element,
 ) -> Element {
     let mut state = use_app_state();
     let anchor = use_anchor();
     let mut menu = use_signal(|| None::<At>);
+    let mut copied = use_signal(|| false);
+    let mut confirm_sign_out = use_signal(|| false);
     let (relay_label, relay_detail, relay_dot) = relay_status();
     let npub = identity.npub();
     let short = format!(
@@ -539,7 +543,11 @@ pub fn AccountButton(
                 let mut anchor = anchor;
                 anchor.set(Some(e.data()));
             },
-            onclick: move |_| open_at(anchor, menu, false),
+            onclick: move |_| {
+                copied.set(false);
+                confirm_sign_out.set(false);
+                open_at(anchor, menu, false)
+            },
             crate::features::profiles::Avatar {
                 account: true,
                 pubkey: identity.pubkey.clone(),
@@ -564,9 +572,35 @@ pub fn AccountButton(
                             name: identity.display_name.clone(),
                             size: "w-9 h-9",
                         }
-                        div { class: "dxf-grow",
+                        div { class: "dxf-grow min-w-0",
                             div { class: "dxf-menu-title", "{identity.display_name}" }
                             div { class: "dxf-menu-sub dxf-mono", title: "{npub}", "{short}" }
+                        }
+                        button {
+                            r#type: "button",
+                            class: "dxf-icon-btn",
+                            aria_label: if copied() { crate::i18n::text("Copied", &[]) } else { crate::i18n::text("Copy", &[]) },
+                            title: "{npub}",
+                            onclick: {
+                                let npub = npub.clone();
+                                move |_| copied.set(crate::clipboard::copy_text(&npub))
+                            },
+                            span { class: "dxf-ico dxf-ico-sm", dangerous_inner_html: if copied() { icons::CHECK } else { icons::COPY } }
+                        }
+                    }
+                    if let Some((current, on_status)) = status.clone() {
+                        div { class: "dxf-status-pick", role: "group", aria_label: crate::i18n::text("Status", &[]),
+                            for (id, label) in crate::profile_editor::STATUSES {
+                                button {
+                                    key: "{id}",
+                                    r#type: "button",
+                                    class: "dxf-status-chip",
+                                    aria_pressed: (current == id).to_string(),
+                                    onclick: move |_| on_status.call(id),
+                                    span { class: "dxf-status-dot", style: "background-color: {crate::features::profiles::status_color(id)};" }
+                                    {crate::i18n::label(label)}
+                                }
+                            }
                         }
                     }
                     div { class: "dxf-menu-sub flex items-center gap-2 px-2.5 pb-1.5", title: "{relay_detail}",
@@ -575,6 +609,16 @@ pub fn AccountButton(
                     }
                 }
                 div { class: "dxf-menu-group",
+                    if let Some(on_edit_profile) = on_edit_profile {
+                        MenuItem {
+                            label: crate::i18n::text("Edit profile", &[]),
+                            icon: icons::PENCIL,
+                            onclick: move |_| {
+                                menu.set(None);
+                                on_edit_profile.call(());
+                            },
+                        }
+                    }
                     MenuItem {
                         label: crate::i18n::text("Agents", &[]),
                         icon: icons::BOT,
@@ -594,14 +638,31 @@ pub fn AccountButton(
                 }
                 {children}
                 div { class: "dxf-menu-group",
-                    MenuItem {
-                        label: crate::i18n::text("Sign out", &[]),
-                        icon: icons::LOG_OUT,
-                        tone: "dxf-danger",
-                        onclick: move |_| {
-                            menu.set(None);
-                            on_sign_out.call(());
-                        },
+                    if confirm_sign_out() {
+                        p { class: "dxf-menu-sub px-2.5 py-1.5", role: "alert",
+                            {crate::i18n::text("Sign out. The key stays on this machine — the setup screen lists it again.", &[])}
+                        }
+                        div { class: "flex justify-end gap-2 px-2.5 pb-1.5",
+                            button { r#type: "button", class: "dxf-btn-quiet dxf-btn-sm", onclick: move |_| confirm_sign_out.set(false),
+                                {crate::i18n::text("Cancel", &[])}
+                            }
+                            button {
+                                r#type: "button",
+                                class: "dxf-btn-danger dxf-btn-sm",
+                                onclick: move |_| {
+                                    menu.set(None);
+                                    on_sign_out.call(());
+                                },
+                                {crate::i18n::text("Sign out", &[])}
+                            }
+                        }
+                    } else {
+                        MenuItem {
+                            label: crate::i18n::text("Sign out", &[]),
+                            icon: icons::LOG_OUT,
+                            tone: "dxf-danger",
+                            onclick: move |_| confirm_sign_out.set(true),
+                        }
                     }
                 }
             }

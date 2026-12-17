@@ -54,7 +54,7 @@ pub(crate) fn message(
 ) -> Option<String> {
     match (address, code) {
         (Some(address), Some(code)) => Some(crate::i18n::text(
-            "Join {0} on Discordia:\n1. Add the server: {1}\n2. Join the guild with the invite code: {2}",
+            "Join {0} on Gromi:\n1. Add the server: {1}\n2. Join the guild with the invite code: {2}",
             &[name.to_string(), address.clone(), code.clone()],
         )),
         _ => None,

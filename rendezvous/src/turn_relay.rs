@@ -8,7 +8,7 @@ use std::ops::RangeInclusive;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use discordia_protocol::rendezvous::TurnCredentials;
+use gromi_protocol::rendezvous::TurnCredentials;
 use turn::auth::{LongTermAuthHandler, generate_long_term_credentials};
 use turn::relay::relay_range::RelayAddressGeneratorRanges;
 use turn::server::Server;
@@ -19,7 +19,7 @@ pub const DEFAULT_PORT: u16 = 7702;
 /// Relayed media is allocated from a fixed range so a container or firewall
 /// can open it; about eight ports per relayed friend.
 pub const DEFAULT_PORTS: RangeInclusive<u16> = 7710..=7809;
-pub const REALM: &str = "discordia";
+pub const REALM: &str = "gromi";
 /// Long enough that a host renews a handful of times a day, short enough that
 /// one that stopped registering stops relaying the same day.
 pub const CREDENTIAL_TTL: Duration = Duration::from_secs(12 * 60 * 60);

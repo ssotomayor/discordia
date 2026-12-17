@@ -1,5 +1,5 @@
 use dioxus::prelude::*;
-use discordia_server::connection_routes::GatewayRoute;
+use gromi_server::connection_routes::GatewayRoute;
 
 #[component]
 pub(super) fn HostConnections(info: crate::host::HostInfo) -> Element {

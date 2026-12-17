@@ -320,7 +320,7 @@ fn default_pattern() -> String {
 }
 
 pub fn default_rendezvous_url() -> String {
-    std::env::var("DISCORDIA_RENDEZVOUS_URL")
+    crate::protocol::legacy::var("GROMI_RENDEZVOUS_URL")
         .unwrap_or_else(|_| "ws://rendezvous.discordia.world:7700".into())
 }
 
@@ -461,7 +461,7 @@ impl Default for ClientSettings {
         Self {
             language: crate::i18n::Language::System,
             show_mobile_presence: true,
-            theme: "ember".into(),
+            theme: "burrow".into(),
             text_size_percent: default_ui_size(),
             emoji_size_percent: default_ui_size(),
             reaction_size_percent: default_ui_size(),
@@ -690,13 +690,29 @@ fn settings_path() -> std::path::PathBuf {
 
 pub fn load_or_default() -> ClientSettings {
     let path = settings_path();
-    match std::fs::read_to_string(&path) {
+    let mut settings = match std::fs::read_to_string(&path) {
         Ok(content) => parse(&content).unwrap_or_else(|| {
             tracing::warn!(path = %path.display(), "settings file unreadable; starting from defaults");
             ClientSettings::default()
         }),
         Err(_) => ClientSettings::default(),
+    };
+    if let Some(theme) = retired_theme(&settings.theme) {
+        tracing::info!(from = %settings.theme, to = theme, "saved theme was retired with the rename");
+        settings.theme = theme.into();
+        save(&settings);
     }
+    settings
+}
+
+/// Discordia's themes and the Gromi ones that replaced them.
+const RETIRED_THEMES: [(&str, &str); 2] = [("ember", "burrow"), ("daylight", "meadow")];
+
+pub(crate) fn retired_theme(id: &str) -> Option<&'static str> {
+    RETIRED_THEMES
+        .iter()
+        .find(|(old, _)| *old == id)
+        .map(|(_, new)| *new)
 }
 
 /// One field that no longer parses costs that field, not the file: a whole-file
@@ -793,6 +809,32 @@ fn write_to(path: &std::path::Path, settings: &ClientSettings) -> Result<(), Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_retired_theme_is_mapped_and_saved_once() {
+        let dir = crate::identity::test_config_dir();
+        for (old, new) in RETIRED_THEMES {
+            let saved = ClientSettings {
+                theme: old.into(),
+                ..ClientSettings::default()
+            };
+            save_in(&dir, &saved).unwrap();
+            assert_eq!(load_or_default().theme, new);
+            let on_disk = std::fs::read_to_string(dir.join("settings.json")).unwrap();
+            assert_eq!(parse(&on_disk).unwrap().theme, new, "written back");
+            assert_eq!(
+                load_or_default().theme,
+                new,
+                "a second load changes nothing"
+            );
+            assert_eq!(
+                std::fs::read_to_string(dir.join("settings.json")).unwrap(),
+                on_disk
+            );
+        }
+        assert_eq!(retired_theme("solarized"), None);
+        assert_eq!(ClientSettings::default().theme, "burrow");
+    }
 
     #[test]
     fn the_add_form_fills_in_what_was_left_out() {

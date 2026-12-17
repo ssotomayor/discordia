@@ -14,12 +14,16 @@ use crate::protocol::Id;
 #[cfg(any(feature = "ffi", feature = "ui"))]
 use crate::quic::ClosingEndpoint;
 
-const ALPN: &[u8] = b"discordia/dm-file/2";
+const ALPN: &[u8] = b"gromi/dm-file/2";
+/// A Discordia sender's: its invitations still open, and it can still fetch ours.
+const LEGACY_ALPN: &[u8] = b"discordia/dm-file/2";
 pub const INVITATION_LABEL: &str = "Direct file transfer";
 const BLOCK_BYTES: usize = 1024 * 1024;
 /// Every version's invitations start so; only v2 is accepted, but an older one still reads as a label.
-const INVITE_FAMILY: &str = "discordia-file-transfer/";
-const INVITE_PREFIX: &str = "discordia-file-transfer/v2:";
+const INVITE_FAMILY: &str = "gromi-file-transfer/";
+const INVITE_PREFIX: &str = "gromi-file-transfer/v2:";
+const LEGACY_INVITE_FAMILY: &str = "discordia-file-transfer/";
+const LEGACY_INVITE_PREFIX: &str = "discordia-file-transfer/v2:";
 const MAX_INVITE_BYTES: usize = 4096;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,11 +38,14 @@ pub struct Invitation {
     pub offer: Offer,
     pub name: String,
     pub endpoint: EndpointAddr,
+    /// Read from a Discordia invitation, so fetched over `LEGACY_ALPN`.
+    #[serde(skip)]
+    pub legacy: bool,
 }
 
 impl Invitation {
     pub fn display_text(message: &str) -> &str {
-        if message.starts_with(INVITE_FAMILY) {
+        if message.starts_with(INVITE_FAMILY) || message.starts_with(LEGACY_INVITE_FAMILY) {
             INVITATION_LABEL
         } else {
             message
@@ -58,8 +65,12 @@ impl Invitation {
         if message.len() > MAX_INVITE_BYTES {
             return None;
         }
-        let json = message.strip_prefix(INVITE_PREFIX)?;
+        let (json, legacy) = match message.strip_prefix(INVITE_PREFIX) {
+            Some(json) => (json, false),
+            None => (message.strip_prefix(LEGACY_INVITE_PREFIX)?, true),
+        };
         let mut invitation: Self = serde_json::from_str(json).ok()?;
+        invitation.legacy = legacy;
         if invitation.offer.id.is_nil()
             || invitation.name.is_empty()
             || invitation.name.len() > 255
@@ -103,7 +114,7 @@ impl Offer {
 pub(crate) async fn endpoint() -> io::Result<ClosingEndpoint> {
     Endpoint::builder(presets::Minimal)
         .relay_mode(RelayMode::Default)
-        .alpns(vec![ALPN.to_vec()])
+        .alpns(vec![ALPN.to_vec(), LEGACY_ALPN.to_vec()])
         .bind()
         .await
         .map(ClosingEndpoint::new)
@@ -164,7 +175,10 @@ pub(crate) async fn receive_file(
     let endpoint = endpoint().await?;
     let connection = tokio::time::timeout(
         Duration::from_secs(20),
-        endpoint.connect(invite.endpoint.clone(), ALPN),
+        endpoint.connect(
+            invite.endpoint.clone(),
+            if invite.legacy { LEGACY_ALPN } else { ALPN },
+        ),
     )
     .await?
     .map_err(io::Error::other)?;
@@ -212,7 +226,7 @@ pub async fn receive(
 }
 
 fn check_protocol(connection: &Connection) -> io::Result<()> {
-    if connection.alpn() != ALPN {
+    if connection.alpn() != ALPN && connection.alpn() != LEGACY_ALPN {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             "connection does not use the file transfer protocol",
@@ -400,13 +414,14 @@ mod tests {
             },
             name: "report.pdf".into(),
             endpoint,
+            legacy: false,
         };
         let message = invite.to_message().unwrap();
         let received = Invitation::from_message(&message).unwrap();
         assert_eq!(Invitation::display_text(&message), INVITATION_LABEL);
         assert_eq!(received.offer, invite.offer);
         assert_eq!(received.endpoint.addrs.len(), 1);
-        let older = message.replacen(INVITE_PREFIX, "discordia-file-transfer/v1:", 1);
+        let older = message.replacen(INVITE_PREFIX, "gromi-file-transfer/v1:", 1);
         assert!(
             Invitation::from_message(&older).is_none(),
             "an older invitation is not accepted"
@@ -417,6 +432,11 @@ mod tests {
             "but still reads as one, not as its JSON"
         );
         assert_eq!(Invitation::display_text("ordinary DM"), "ordinary DM");
+        let discordia = message.replacen(INVITE_PREFIX, LEGACY_INVITE_PREFIX, 1);
+        let received =
+            Invitation::from_message(&discordia).expect("a Discordia invitation still opens");
+        assert!(received.legacy && !Invitation::from_message(&message).unwrap().legacy);
+        assert_eq!(Invitation::display_text(&discordia), INVITATION_LABEL);
         invite.name = "../report.pdf".into();
         assert!(invite.to_message().is_err());
     }
@@ -426,7 +446,7 @@ mod tests {
         tokio::time::timeout(std::time::Duration::from_secs(15), async {
             let dir = tempfile::tempdir().unwrap();
             let mut payload = vec![0x5a; BLOCK_BYTES];
-            if std::env::var_os("DISCORDIA_DM_TRANSFER_BENCH").is_some() {
+            if crate::protocol::legacy::var_os("GROMI_DM_TRANSFER_BENCH").is_some() {
                 payload.resize(128 * BLOCK_BYTES, 0x7c);
             }
             payload.extend(0..73);

@@ -138,7 +138,7 @@ impl Session {
                 .header("content-type", "application/json")
                 .body(content.to_owned()),
             None => {
-                let boundary = format!("discordia-{}", random_token(12));
+                let boundary = format!("gromi-{}", random_token(12));
                 let metadata = serde_json::json!({ "name": name, "parents": ["appDataFolder"] });
                 let body = format!(
                     "--{boundary}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n{metadata}\r\n\

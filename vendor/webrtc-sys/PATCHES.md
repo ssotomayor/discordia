@@ -37,4 +37,4 @@ Cryptor source: [webrtc-sdk/webrtc at 89d790b](https://github.com/webrtc-sdk/web
 | Diagnostic environment variable | Purpose |
 |---|---|
 | `LIVEKIT_PREFERRED_HW_ENCODER=mediafoundation` | Prefer Windows hardware MFTs over NVENC. |
-| `DISCORDIA_MF_ENCODER_FILTER=AMD` | Restrict MFT enumeration to names containing this case-sensitive string; normal operation enumerates all vendors. |
+| `GROMI_MF_ENCODER_FILTER=AMD` | Restrict MFT enumeration to names containing this case-sensitive string; normal operation enumerates all vendors. |

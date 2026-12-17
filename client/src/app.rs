@@ -56,7 +56,7 @@ pub fn init_tray_quit_bridge() {
 
     crate::platform::trayicon::menu::MenuEvent::set_event_handler(Some(
         move |event: crate::platform::trayicon::menu::MenuEvent| {
-            if event.id.0.as_str() == "discordia-quit" {
+            if event.id.0.as_str() == "gromi-quit" {
                 tracing::info!("Received exit request from tray menu");
                 if quit_sender.send(()).is_err() {
                     tracing::warn!("Tray quit request could not reach the app");
@@ -81,48 +81,6 @@ pub fn init_tray_quit_bridge() {
         },
     ));
 }
-
-const DISCORDIA_LOGO_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Discordia">
-  <defs>
-    <linearGradient id="dxfYellowGrad" x1="250" y1="325" x2="565" y2="760" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#ffd21a"/>
-      <stop offset="0.45" stop-color="#ffdb24"/>
-      <stop offset="1" stop-color="#ffc400"/>
-    </linearGradient>
-    <radialGradient id="dxfDarkGrad" cx="610" cy="445" r="340" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#2d303c"/>
-      <stop offset="0.65" stop-color="#242733"/>
-      <stop offset="1" stop-color="#181b25"/>
-    </radialGradient>
-    <filter id="dxfSoftShadow" x="-15%" y="-15%" width="130%" height="130%">
-      <feDropShadow dx="0" dy="7" stdDeviation="7" flood-color="#000000" flood-opacity="0.30"/>
-    </filter>
-  </defs>
-  <g filter="url(#dxfSoftShadow)">
-    <g class="dxf-logo-left">
-      <path d="M315 301 C253 354 223 428 230 507 C237 598 288 684 370 727 C421 754 481 766 553 761 L455 659 L499 609 L376 530 L445 434 Z" fill="url(#dxfYellowGrad)"/>
-    </g>
-    <g class="dxf-logo-right">
-      <path d="M326 278 C420 218 553 205 657 245 C752 282 814 366 828 467 C842 570 801 667 724 719 C686 745 639 759 584 758 L503 661 L558 602 L432 530 L490 434 Z" fill="url(#dxfDarkGrad)" stroke="#11141c" stroke-width="2"/>
-      <path d="M323 278 L490 434 L432 530 L558 602 L503 661 L584 758" fill="none" stroke="#050608" stroke-width="18" stroke-linejoin="miter" stroke-linecap="butt" opacity="0.92"/>
-      <path d="M326 278 C420 218 553 205 657 245 C752 282 814 366 828 467 C842 570 801 667 724 719 C686 745 639 759 584 758 L503 661 L558 602 L432 530 L490 434 Z" fill="url(#dxfDarkGrad)" stroke="#11141c" stroke-width="2"/>
-      <rect x="588" y="395" width="70" height="164" rx="35" ry="35" fill="url(#dxfYellowGrad)" stroke="#050608" stroke-width="2"/>
-    </g>
-  </g>
-  <g class="dxf-splat">
-    <circle cx="418" cy="468" r="11" fill="#ffd21a"/>
-    <circle cx="560" cy="456" r="8" fill="#2d303c"/>
-    <circle cx="596" cy="520" r="12" fill="#ffd21a"/>
-    <circle cx="540" cy="586" r="7" fill="#ffc400"/>
-    <circle cx="448" cy="592" r="9" fill="#2d303c"/>
-    <circle cx="398" cy="540" r="7" fill="#ffd21a"/>
-    <circle cx="512" cy="414" r="9" fill="#ffdb24"/>
-    <circle cx="470" cy="648" r="6" fill="#2d303c"/>
-    <circle cx="608" cy="566" r="7" fill="#ffdb24"/>
-    <circle cx="428" cy="416" r="6" fill="#ffc400"/>
-    <circle cx="556" cy="646" r="8" fill="#ffd21a"/>
-  </g>
-</svg>"##;
 
 pub fn start_window_drag() {
     crate::platform::window().drag();
@@ -165,23 +123,86 @@ fn openable(url: &str) -> Option<Url> {
     (matches!(url.scheme(), "http" | "https") && url.host_str().is_some()).then_some(url)
 }
 
-#[component]
-pub fn DiscordiaLogo(
-    #[props(into)] class: String,
-    #[props(default = false)] compact: bool,
-) -> Element {
-    static COMPACT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-        DISCORDIA_LOGO_SVG.replace("viewBox=\"0 0 1024 1024\"", "viewBox=\"200 190 650 630\"")
-    });
-    let svg = if compact {
-        COMPACT.as_str()
-    } else {
-        DISCORDIA_LOGO_SVG
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mark {
+    /// The head alone, for 16–32px.
+    Small,
+    /// The head with headphones, for 64px and up.
+    Full,
+    /// The full mark over the wordmark.
+    Lockup,
+}
+
+impl Mark {
+    fn svgs(self) -> (&'static str, &'static str) {
+        match self {
+            Mark::Small => (
+                include_str!("../assets/brand/gromi-mark-small.svg"),
+                include_str!("../assets/brand/gromi-mark-small-on-dark.svg"),
+            ),
+            Mark::Full => (
+                include_str!("../assets/brand/gromi-mark.svg"),
+                include_str!("../assets/brand/gromi-mark-on-dark.svg"),
+            ),
+            Mark::Lockup => (
+                include_str!("../assets/brand/gromi-lockup.svg"),
+                &LOCKUP_ON_DARK,
+            ),
+        }
+    }
+}
+
+/// No lockup ships for dark grounds; it is the dark mark over the light wordmark,
+/// which share the lockup's coordinates.
+static LOCKUP_ON_DARK: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    let lockup = include_str!("../assets/brand/gromi-lockup.svg");
+    let open = &lockup[..lockup.find("</title>").map_or(0, |i| i + "</title>".len())];
+    let body = |svg: &'static str| {
+        let start = svg.find("</title>").map_or(0, |i| i + "</title>".len());
+        svg[start..].trim_end().trim_end_matches("</svg>")
     };
+    format!(
+        "{open}{}{}</svg>",
+        body(include_str!("../assets/brand/gromi-mark-on-dark.svg")),
+        body(include_str!("../assets/brand/gromi-wordmark-light.svg"))
+    )
+});
+
+/// Both colourings are in the page; `.dxf-light` on the app root picks which shows,
+/// so a theme change needs no re-render here.
+#[component]
+pub fn GromiMark(kind: Mark, #[props(into)] class: String) -> Element {
+    let (light, dark) = kind.svgs();
     rsx! {
-        div {
-            class: "dxf-logo {class}",
-            dangerous_inner_html: svg,
+        span { class: "dxf-mark {class}", "aria-hidden": "true",
+            span { class: "dxf-mark-light", dangerous_inner_html: light }
+            span { class: "dxf-mark-dark", dangerous_inner_html: dark }
+        }
+    }
+}
+
+/// The hat from the brand page, alone, for the typing and loading hats.
+pub const HAT_SVG: &str = r#"<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M3 18 C6 11 10 4 15 2 C18 1 20 4 18 7 C17 6 16 7 16 8 C16 11 17 15 18 18 C13 16 8 16 3 18Z"/></svg>"#;
+
+/// Three hats hopping in turn, where dots would say "something is coming".
+#[component]
+pub fn HopHats() -> Element {
+    rsx! {
+        span { class: "dxf-hats", "aria-hidden": "true",
+            for i in 0..3 {
+                span { key: "{i}", dangerous_inner_html: HAT_SVG }
+            }
+        }
+    }
+}
+
+/// The small mark peeking over a toadstool, above an empty state's words.
+#[component]
+pub fn PeekingGnome() -> Element {
+    rsx! {
+        span { class: "dxf-peek", "aria-hidden": "true",
+            GromiMark { kind: Mark::Small, class: "dxf-peek-mark" }
+            span { class: "dxf-peek-cap" }
         }
     }
 }
@@ -204,16 +225,16 @@ const BASE_CSS: &str = "
 /* Variable *names* are the styling interface, so new palette entries are added
    rather than renamed; `theme_vars()` overrides these inline on the app root. */
 :root {
-  --bg: #121110; --bg2: #1e1b17;
-  --panel-solid: #17150f; --panel: #17150f; --panel2: #1b1813;
-  --edge: #262219; --edge-strong: #322c24;
-  --border: #2a2621; --border-strong: #3a342b;
-  --text: #f2ece3; --text-muted: #9a9287; --text-dim: #857d72;
-  --accent: #e8933a; --accent-soft: rgba(232,147,58,.16); --accent-strong: #f5ab5c;
-  --up: #6dbf6a; --success: #6dbf6a;
-  --violet: #b98cff; --amber: #ffc46b; --warn: #ffc46b;
-  --danger: #e8776a;
-  --on-accent: #121110; --window: #0a0908;
+  --bg: #1C1220; --bg2: #2A1D2F;
+  --panel-solid: #241828; --panel: #241828; --panel2: #2C1E31;
+  --edge: #33243A; --edge-strong: #46334D;
+  --border: #3A2A40; --border-strong: #55405C;
+  --text: #FFF2DD; --text-muted: #BBA8B8; --text-dim: #A48FA2;
+  --accent: #C4174E; --accent-soft: rgba(196,23,78,.16); --accent-strong: #F2809A;
+  --up: #6FAE5E; --success: #6FAE5E;
+  --violet: #C79BE8; --amber: #F2C14E; --warn: #F2C14E;
+  --danger: #FF8A7D;
+  --on-accent: #FFF2DD; --window: #120A14;
   --ease: cubic-bezier(0.4, 0.0, 0.2, 1);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -252,9 +273,9 @@ html, body, #main { height: 100%; margin: 0; }
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Figtree', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
-.dxf-display { font-family: 'Bricolage Grotesque', 'Space Grotesk', sans-serif; letter-spacing: -0.015em; }
+.dxf-display { font-family: 'Fredoka', 'Figtree', sans-serif; letter-spacing: -0.005em; }
 code, kbd, .dxf-mono, .font-mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
 * { box-sizing: border-box; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -265,7 +286,7 @@ button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 .dxf-message-bookmark { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 28px; width: 28px; height: 28px; padding: 0; line-height: 1; color: var(--text-muted); -webkit-app-region: no-drag; }
 .dxf-message-bookmark span, .dxf-message-bookmark svg { display: block; width: 16px; height: 16px; pointer-events: none; }
-.dxf-message-bookmark:hover, .dxf-message-bookmark[aria-pressed='true'] { color: var(--accent); border-color: var(--accent); }
+.dxf-message-bookmark:hover, .dxf-message-bookmark[aria-pressed='true'] { color: var(--accent-strong); border-color: var(--accent); }
 .dxf-message-bookmark[aria-pressed='true'] { background-color: var(--accent-soft); }
 .dxf-message-bookmark[aria-pressed='true'] svg { fill: currentColor; }
 .dxf-message-bookmark:disabled { opacity: .45; }
@@ -343,8 +364,8 @@ option:disabled { color: var(--text-dim); }
     select:not([multiple]) option:is(:hover, :focus-visible):not(:disabled) {
       background-color: var(--accent-soft); outline: none;
     }
-    select:not([multiple]) option:checked { color: var(--accent); font-weight: 600; }
-    select:not([multiple]) option::checkmark { color: var(--accent); }
+    select:not([multiple]) option:checked { color: var(--accent-strong); font-weight: 600; }
+    select:not([multiple]) option::checkmark { color: var(--accent-strong); }
   }
 }
 
@@ -578,7 +599,7 @@ button:active:not(:disabled) { transform: scale(0.985); }
 .dxf-emoji-rail::-webkit-scrollbar { display: none; }
 .dxf-emoji-rail-btn { width: 28px; height: 28px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 6px; font-size: 18px; line-height: 1; color: var(--text-muted); opacity: 0.55; filter: grayscale(1); transition: opacity 120ms, filter 120ms, background-color 120ms; }
 .dxf-emoji-rail-btn:hover, .dxf-emoji-rail-btn[data-active] { opacity: 1; filter: none; background-color: color-mix(in srgb, var(--text) 8%, transparent); }
-.dxf-emoji-rail-btn[data-active] { color: var(--accent); }
+.dxf-emoji-rail-btn[data-active] { color: var(--accent-strong); }
 .dxf-emoji-rail-btn img { width: 20px; height: 20px; object-fit: contain; }
 .dxf-emoji-rail-icon { display: block; width: 16px; height: 16px; }
 .dxf-emoji-rail-icon svg { width: 100%; height: 100%; }
@@ -598,7 +619,7 @@ button:active:not(:disabled) { transform: scale(0.985); }
 
 .dxf-file-card { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; width: min(100%, 28rem); box-sizing: border-box; margin-top: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background-color: var(--panel2); }
 .dxf-file-card:focus-within { border-color: var(--accent); }
-.dxf-file-type { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 44px; height: 52px; flex-shrink: 0; border-radius: 8px; background-color: var(--accent-soft); color: var(--accent); }
+.dxf-file-type { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 44px; height: 52px; flex-shrink: 0; border-radius: 8px; background-color: var(--accent-soft); color: var(--accent-strong); }
 .dxf-file-type svg { display: block; width: 22px; height: 22px; }
 .dxf-badge svg { display: block; width: 100%; height: 100%; }
 .dxf-spoiler { background-color: var(--text-dim); border-radius: 3px; cursor: pointer; user-select: none; -webkit-user-select: none; }
@@ -606,14 +627,14 @@ button:active:not(:disabled) { transform: scale(0.985); }
 .dxf-spoiler-shown { background-color: color-mix(in srgb, var(--text-dim) 22%, transparent); cursor: auto; user-select: auto; -webkit-user-select: auto; }
 .dxf-spoiler-shown > span { visibility: visible; }
 .dxf-view-once { margin-top: 4px; display: inline-flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--panel2); color: var(--text-muted); font-size: 12px; }
-.dxf-view-once button { color: var(--accent); }
-.dxf-view-once-open { color: var(--accent); border-color: var(--accent); cursor: pointer; }
+.dxf-view-once button { color: var(--accent-strong); }
+.dxf-view-once-open { color: var(--accent-strong); border-color: var(--accent); cursor: pointer; }
 .dxf-view-once-open:disabled { color: var(--text-muted); border-color: var(--border); cursor: default; }
 .dxf-view-once-toggle { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); }
-.dxf-view-once-on { color: var(--accent); border-color: var(--accent); background-color: var(--accent-soft); }
+.dxf-view-once-on { color: var(--accent-strong); border-color: var(--accent); background-color: var(--accent-soft); }
 .dxf-format-bar { display: flex; gap: 4px; margin-bottom: 6px; }
 .dxf-format-bar button { min-width: 28px; height: 26px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border); background-color: var(--panel2); color: var(--text-muted); font-size: 12px; line-height: 1; }
-.dxf-format-bar button:hover { color: var(--accent); border-color: var(--accent); }
+.dxf-format-bar button:hover { color: var(--accent-strong); border-color: var(--accent); }
 .dxf-platform-mobile .dxf-format-bar button { min-width: 40px; height: 36px; font-size: 14px; }
 .dxf-md { white-space: normal; }
 .dxf-md > :first-child { margin-top: 0; }
@@ -634,7 +655,7 @@ button:active:not(:disabled) { transform: scale(0.985); }
 .dxf-file-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; color: var(--text-dim); font-size: 11px; }
 .dxf-file-download { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0; margin-left: auto; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 8px; color: var(--text-muted); background-color: var(--panel); font-size: 11px; font-weight: 600; }
 .dxf-file-download svg { display: block; }
-.dxf-file-download:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.dxf-file-download:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-strong); }
 .dxf-file-download:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .dxf-file-download:disabled { opacity: 0.55; cursor: default; }
 .dxf-file-card[data-expired=true] .dxf-file-type { color: var(--text-dim); background-color: var(--panel); }
@@ -728,84 +749,62 @@ button:active:not(:disabled) { transform: scale(0.985); }
 .dxf-drag-region { -webkit-app-region: drag; user-select: none; }
 .dxf-no-drag { -webkit-app-region: no-drag; }
 
-/* Inline SVG (see DiscordiaLogo) so the halves and splatter are real DOM
-   nodes this stylesheet can drive. */
-@keyframes dxf-logo-bob {
-  0%, 100% { transform: translateY(0); }
-  50%      { transform: translateY(-3%); }
+.dxf-hats svg { display: block; width: 100%; height: 100%; }
+.dxf-hats { display: inline-flex; align-items: flex-end; gap: 2px; margin-right: 6px; vertical-align: -1px; }
+.dxf-hats > span { width: 10px; height: 10px; animation: dxf-hat-hop 1.2s var(--ease) infinite; }
+.dxf-hats > span:nth-child(1) { color: var(--accent); }
+.dxf-hats > span:nth-child(2) { color: color-mix(in srgb, var(--accent) 62%, var(--bg)); animation-delay: 0.15s; }
+.dxf-hats > span:nth-child(3) { color: color-mix(in srgb, var(--accent) 38%, var(--bg)); animation-delay: 0.3s; }
+@keyframes dxf-hat-hop {
+  0%, 60%, 100% { transform: translateY(0); }
+  30%           { transform: translateY(-4px); }
 }
-.dxf-logo {
-  display: inline-block;
-  transform-origin: center;
-  animation: dxf-logo-bob 6s var(--ease) infinite;
-  transition: filter 0.4s var(--ease);
-  will-change: transform, filter;
+.dxf-peek { position: relative; display: block; width: 120px; height: 104px; margin: 0 auto 14px; }
+.dxf-peek-mark { position: absolute; left: 24px; top: 0; width: 66px; height: 78px; }
+.dxf-peek-cap {
+  position: absolute; left: 0; bottom: 0; width: 120px; height: 42px;
+  border-radius: 60px 60px 10px 10px; background-color: var(--warn);
+  background-image: radial-gradient(circle, var(--on-accent) 0 4.5px, transparent 5px),
+                    radial-gradient(circle, var(--on-accent) 0 6px, transparent 6.5px);
+  background-size: 12px 12px, 14px 14px; background-repeat: no-repeat;
+  background-position: 26px 21px, 76px 10px;
 }
-.dxf-logo svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.dxf-logo:hover {
-  filter: drop-shadow(0 0 16px rgba(255, 210, 26, 0.55));
-  animation-play-state: paused;
+@media (prefers-reduced-motion: reduce) {
+  .dxf-hats > span { animation: none; }
 }
-
-/* fill-box pins each rotation to that half's own centre; translates are in
-   viewBox units (~1024 wide) so they scale with the logo. */
-.dxf-logo-left, .dxf-logo-right {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-@keyframes dxf-part-left {
-  0%   { transform: translate(0, 0) rotate(0deg); }
-  38%  { transform: translate(-130px, -58px) rotate(-15deg); }
-  58%  { transform: translate(-130px, -58px) rotate(-15deg); }
-  85%  { transform: translate(18px, 8px) rotate(2.5deg); }
-  100% { transform: translate(0, 0) rotate(0deg); }
-}
-@keyframes dxf-part-right {
-  0%   { transform: translate(0, 0) rotate(0deg); }
-  38%  { transform: translate(130px, 58px) rotate(15deg); }
-  58%  { transform: translate(130px, 58px) rotate(15deg); }
-  85%  { transform: translate(-18px, -8px) rotate(-2.5deg); }
-  100% { transform: translate(0, 0) rotate(0deg); }
-}
-.dxf-logo:hover .dxf-logo-left  { animation: dxf-part-left  0.95s cubic-bezier(0.65, 0, 0.35, 1) both; }
-.dxf-logo:hover .dxf-logo-right { animation: dxf-part-right 0.95s cubic-bezier(0.65, 0, 0.35, 1) both; }
-
-.dxf-splat {
-  transform-box: view-box;
-  transform-origin: 495px 515px;
-  opacity: 0;
-}
-@keyframes dxf-splat-burst {
-  0%, 76% { opacity: 0; transform: scale(0.1); }
-  85%     { opacity: 0.95; transform: scale(0.8); }
-  100%    { opacity: 0; transform: scale(1.55); }
-}
-.dxf-logo:hover .dxf-splat { animation: dxf-splat-burst 0.95s cubic-bezier(0.65, 0, 0.35, 1) both; }
+.dxf-mark { display: inline-flex; flex-shrink: 0; }
+.dxf-mark > span { display: contents; }
+.dxf-mark svg { display: block; width: 100%; height: 100%; }
+.dxf-mark .dxf-mark-light, .dxf-light .dxf-mark .dxf-mark-dark { display: none; }
+.dxf-light .dxf-mark .dxf-mark-light { display: contents; }
 ";
 
 pub use crate::themes::{THEMES, theme_vars};
 
 pub fn accent_vars(accent: &str) -> String {
+    let ink = crate::themes::ink_on(accent)
+        .map(|ink| format!(" --on-accent: {ink};"))
+        .unwrap_or_default();
     format!(
         "--accent: {accent}; --accent-strong: {accent}; \
-         --accent-soft: color-mix(in srgb, {accent} 14%, transparent);"
+         --accent-soft: color-mix(in srgb, {accent} 14%, transparent);{ink}"
     )
 }
 
-const FONT_SPACE_GROTESK: Asset = asset!("/assets/fonts/spacegrotesk.woff2");
-const FONT_BRICOLAGE: Asset = asset!("/assets/fonts/bricolage.woff2");
+const FONT_FIGTREE: Asset = asset!("/assets/fonts/figtree.woff2");
+const FONT_FREDOKA: Asset = asset!("/assets/fonts/fredoka.woff2");
 const FONT_JETBRAINS_MONO: Asset = asset!("/assets/fonts/jetbrainsmono.woff2");
 
 fn font_face_css() -> String {
     format!(
-        "@font-face{{font-family:'Space Grotesk';font-style:normal;font-weight:300 700;\
-           font-display:swap;src:url({sg}) format('woff2');}}\
-         @font-face{{font-family:'Bricolage Grotesque';font-style:normal;font-weight:400 800;\
-           font-display:swap;src:url({br}) format('woff2');}}\
+        "@font-face{{font-family:'Figtree';font-style:normal;font-weight:300 900;\
+           font-display:swap;src:url({body}) format('woff2');}}\
+         @font-face{{font-family:'Fredoka';font-style:normal;font-weight:300 700;\
+           font-display:swap;src:url({display}) format('woff2');}}\
          @font-face{{font-family:'JetBrains Mono';font-style:normal;font-weight:400 700;\
            font-display:swap;src:url({jb}) format('woff2');}}",
-        sg = FONT_SPACE_GROTESK,
-        br = FONT_BRICOLAGE,
+        body = FONT_FIGTREE,
+        display = FONT_FREDOKA,
         jb = FONT_JETBRAINS_MONO,
     )
 }
@@ -824,10 +823,13 @@ pub(crate) fn desktop_config(language: crate::i18n::Language) -> crate::platform
 fn desktop_index(language: crate::i18n::Language) -> String {
     include_str!("../assets/desktop.html")
         .replace("__LANGUAGE__", language.tag())
-        .replace("<!-- STARTUP_LOGO -->", include_str!("../assets/icon.svg"))
         .replace(
-            "Loading Discordia…",
-            &crate::i18n::translate(language, "Loading Discordia…", &[]),
+            "<!-- STARTUP_LOGO -->",
+            include_str!("../assets/brand/gromi-mark-on-dark.svg"),
+        )
+        .replace(
+            "Loading Gromi…",
+            &crate::i18n::translate(language, "Loading Gromi…", &[]),
         )
         .replace("/* STARTUP_SCRIPT */", include_str!("../assets/startup.js"))
 }
@@ -983,9 +985,8 @@ pub fn App() -> Element {
             }
         });
 
-        let tray_exit = use_hook(|| {
-            MenuItem::with_id("discordia-quit", crate::i18n::label("Exit"), true, None)
-        });
+        let tray_exit =
+            use_hook(|| MenuItem::with_id("gromi-quit", crate::i18n::label("Exit"), true, None));
         let exit = tray_exit.clone();
         use_effect(move || tray_exit.set_text(crate::i18n::label("Exit")));
         let tray_icon = use_hook(move || {
@@ -1090,6 +1091,11 @@ pub fn App() -> Element {
         background_pattern_class(&pattern)
     };
 
+    let ground = if crate::themes::is_light(&theme) {
+        "dxf-light"
+    } else {
+        ""
+    };
     let mut root_style = theme_vars(&theme).to_string();
     if let Some(a) = &accent {
         root_style.push_str(&accent_vars(a));
@@ -1102,7 +1108,7 @@ pub fn App() -> Element {
         style { "{size_css}" }
 
         div {
-            class: "dxf-ui h-screen w-screen bg-[var(--bg)] text-[var(--text)] antialiased overflow-hidden",
+            class: "dxf-ui {ground} h-screen w-screen bg-[var(--bg)] text-[var(--text)] antialiased overflow-hidden",
             style: "{root_style}; display:flex; flex-direction:column;",
             if !pattern_class.is_empty() {
                 div { class: "{pattern_class}" }
@@ -1342,18 +1348,18 @@ mod tests {
     fn startup_document_uses_the_selected_language_before_mounting() {
         use crate::i18n::Language;
         for (language, tag, loading) in [
-            (Language::English, "en", "Loading Discordia…"),
-            (Language::Spanish, "es", "Cargando Discordia…"),
-            (Language::Portuguese, "pt-BR", "Carregando Discordia…"),
-            (Language::ChineseSimplified, "zh-CN", "正在加载 Discordia…"),
-            (Language::Japanese, "ja", "Discordia を読み込み中…"),
+            (Language::English, "en", "Loading Gromi…"),
+            (Language::Spanish, "es", "Cargando Gromi…"),
+            (Language::Portuguese, "pt-BR", "Carregando Gromi…"),
+            (Language::ChineseSimplified, "zh-CN", "正在加载 Gromi…"),
+            (Language::Japanese, "ja", "Gromi を読み込み中…"),
         ] {
             let html = super::desktop_index(language);
             assert!(html.contains(&format!("<html lang=\"{tag}\">")));
             assert!(html.contains(&format!("<span>{loading}</span>")));
             assert!(!html.contains("/* STARTUP_SCRIPT */"));
             assert!(!html.contains("<!-- STARTUP_LOGO -->"));
-            assert!(html.contains("viewBox=\"0 0 1024 1024\""));
+            assert!(html.contains("viewBox=\"14 6 256 276\""), "the full mark");
         }
     }
 

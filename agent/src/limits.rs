@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use chrono::NaiveDate;
-use discordia_protocol::Id;
+use gromi_protocol::Id;
 
 use crate::config::Limits;
 

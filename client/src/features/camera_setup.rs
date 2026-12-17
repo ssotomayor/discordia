@@ -220,7 +220,7 @@ fn CameraSetupDialog() -> Element {
                 style: "width: min(38rem, calc(100vw - 2rem));",
                 onclick: move |e| e.stop_propagation(),
                 div { class: "px-4 py-3 border-b border-[var(--border)] flex items-center",
-                    h3 { id: "camera-setup-title", class: "text-sm font-medium text-[var(--accent)] flex-1", {crate::i18n::text("Set up your camera", &[])} }
+                    h3 { id: "camera-setup-title", class: "text-sm font-medium text-[var(--accent-strong)] flex-1", {crate::i18n::text("Set up your camera", &[])} }
                     button { title: crate::i18n::text("Close camera setup", &[]), onclick: close, "✕" }
                 }
                 div { class: "p-3 space-y-3 overflow-y-auto",
@@ -265,7 +265,7 @@ fn CameraSetupDialog() -> Element {
                     if let Some(fps) = actual_fps {
                         span { class: "text-xs text-[var(--text-muted)]", {crate::i18n::text("{0} FPS", &[fps.to_string()])} }
                     }
-                    if let Some(message) = error() { p { role: "alert", class: "text-xs text-[var(--accent)]", {crate::i18n::message(&(message).to_string())} } }
+                    if let Some(message) = error() { p { role: "alert", class: "text-xs text-[var(--accent-strong)]", {crate::i18n::message(&(message).to_string())} } }
                 }
                 div { class: "px-4 py-3 flex items-center gap-2 border-t border-[var(--border)]",
                     button { class: "dxf-btn-quiet", disabled: submitting(), onclick: close, {crate::i18n::text("Cancel", &[])} }

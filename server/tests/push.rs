@@ -9,11 +9,11 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::{BoxFuture, LiveKitConfig};
-use discordia_server::protocol::push::{MentionPayload, PushReason};
-use discordia_server::protocol::{ChannelKind, ClientMessage, Id, Message, ServerMessage};
-use discordia_server::push::{Outcome, PushConfig, PushRelay};
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::{BoxFuture, LiveKitConfig};
+use gromi_server::protocol::push::{MentionPayload, PushReason};
+use gromi_server::protocol::{ChannelKind, ClientMessage, Id, Message, ServerMessage};
+use gromi_server::push::{Outcome, PushConfig, PushRelay};
 
 const RELAY: &str = "https://push.test";
 
@@ -80,15 +80,15 @@ async fn next_timeout(bot: &mut Bot) -> ServerMessage {
 }
 
 fn data_dir() -> PathBuf {
-    std::env::temp_dir().join(format!("discordia-push-{}", Id::new_v4()))
+    std::env::temp_dir().join(format!("gromi-push-{}", Id::new_v4()))
 }
 
-async fn spawn_gateway(push: PushConfig, dir: PathBuf) -> (String, discordia_server::ServerHandle) {
-    let cfg = discordia_server::ServerConfig {
+async fn spawn_gateway(push: PushConfig, dir: PathBuf) -> (String, gromi_server::ServerHandle) {
+    let cfg = gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators: Default::default(),
         identities: Default::default(),
-        launch: discordia_server::server_settings::LaunchSettings {
+        launch: gromi_server::server_settings::LaunchSettings {
             push,
             ..Default::default()
         },
@@ -96,7 +96,7 @@ async fn spawn_gateway(push: PushConfig, dir: PathBuf) -> (String, discordia_ser
         admission: Default::default(),
     };
     let preferred: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let handle = discordia_server::spawn(preferred, 100, cfg)
+    let handle = gromi_server::spawn(preferred, 100, cfg)
         .await
         .expect("spawn server");
     (format!("ws://{}", handle.addr), handle)
@@ -114,7 +114,7 @@ async fn connect(url: &str, identity: &BotIdentity, name: &str) -> (Bot, ServerM
 
 struct Server {
     url: String,
-    handle: discordia_server::ServerHandle,
+    handle: gromi_server::ServerHandle,
     dir: PathBuf,
     relay: Arc<RecordingRelay>,
     owner: Bot,
@@ -284,7 +284,7 @@ async fn away(server: &Server, name: &str) -> (Bot, Device) {
 }
 
 fn open(body: &str, key: &[u8; 32]) -> MentionPayload {
-    let json = discordia_nostr::nip44::decrypt(key, body).expect("opens with the registered key");
+    let json = gromi_nostr::nip44::decrypt(key, body).expect("opens with the registered key");
     serde_json::from_str(&json).unwrap()
 }
 
@@ -325,7 +325,7 @@ async fn an_offline_member_is_pushed_once_and_only_the_key_opens_it() {
             at: sent.created_at.timestamp(),
         }
     );
-    assert!(discordia_nostr::nip44::decrypt(&[0u8; 32], &bodies[0]).is_err());
+    assert!(gromi_nostr::nip44::decrypt(&[0u8; 32], &bodies[0]).is_err());
 
     s.post("nothing for anyone").await;
     tokio::time::sleep(Duration::from_millis(150)).await;
@@ -336,9 +336,7 @@ async fn an_offline_member_is_pushed_once_and_only_the_key_opens_it() {
     );
 
     // Registrations are the server's, not the guild's: an export never carries one.
-    let store = discordia_server::store::Store::open_in(&s.dir)
-        .await
-        .unwrap();
+    let store = gromi_server::store::Store::open_in(&s.dir).await.unwrap();
     let archive = store.export_guild(s.guild).await.unwrap().unwrap();
     let exported = serde_json::to_string(&archive).unwrap();
     assert!(!exported.contains(&phone.handle));
@@ -549,11 +547,11 @@ mod upload {
     pub async fn connect(url: &str, identity: &BotIdentity) -> Socket {
         let (mut socket, _) = tokio_tungstenite::connect_async(url).await.unwrap();
         let nonce = loop {
-            if let ServerMessage::Hello { nonce } = next(&mut socket).await {
+            if let ServerMessage::Hello { nonce, .. } = next(&mut socket).await {
                 break nonce;
             }
         };
-        let origin = discordia_server::protocol::dial_origin(url).unwrap();
+        let origin = gromi_server::protocol::dial_origin(url).unwrap();
         send(
             &mut socket,
             ClientMessage::Identify {

@@ -92,7 +92,7 @@ pub fn pending(
     now: i64,
 ) -> Option<PendingNotice> {
     let event: Event = serde_json::from_str(manifest_event).ok()?;
-    let relays = discordia_nostr::app_notice::relays_of(&event);
+    let relays = gromi_nostr::app_notice::relays_of(&event);
     if relays.is_empty() {
         return None;
     }
@@ -111,7 +111,7 @@ pub fn pending(
 pub fn unreachable(manifest_event: &str, address: Option<&str>) -> bool {
     address.is_none()
         && serde_json::from_str::<Event>(manifest_event)
-            .is_ok_and(|e| !discordia_nostr::app_notice::relays_of(&e).is_empty())
+            .is_ok_and(|e| !gromi_nostr::app_notice::relays_of(&e).is_empty())
 }
 
 #[cfg(test)]
@@ -121,7 +121,10 @@ mod tests {
 
     fn manifest_event(relays: &[&str]) -> String {
         let secret = secp256k1::SecretKey::from_slice(&[7; 32]).unwrap();
-        let mut tags = vec![vec!["d".to_string(), "discordia-app".to_string()]];
+        let mut tags = vec![vec![
+            "d".to_string(),
+            crate::protocol::APP_MANIFEST_D.to_string(),
+        ]];
         tags.extend(
             relays
                 .iter()

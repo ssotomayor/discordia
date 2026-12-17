@@ -32,13 +32,19 @@ pub fn verify_identify(
     let sig =
         Signature::from_slice(&sig_bytes).map_err(|e| format!("invalid schnorr signature: {e}"))?;
 
-    let payload = crate::protocol::identify_payload(nonce, origin, pubkey_hex, username);
-    let digest: [u8; 32] = Sha256::digest(&payload).into();
-    let msg = Message::from_digest(digest);
-
     let secp = Secp256k1::verification_only();
-    secp.verify_schnorr(&sig, &msg, &xonly)
-        .map_err(|e| format!("signature did not verify: {e}"))
+    let mut last = None;
+    for payload in crate::protocol::identify_payloads(nonce, origin, pubkey_hex, username) {
+        let digest: [u8; 32] = Sha256::digest(&payload).into();
+        match secp.verify_schnorr(&sig, &Message::from_digest(digest), &xonly) {
+            Ok(()) => return Ok(()),
+            Err(e) => last = Some(e),
+        }
+    }
+    Err(format!(
+        "signature did not verify: {}",
+        last.map(|e| e.to_string()).unwrap_or_default()
+    ))
 }
 
 pub struct VerifiedManifest {
@@ -63,7 +69,7 @@ struct NostrEvent {
 fn verify_event(
     event_json: &str,
     kind: u32,
-    d_tag: &str,
+    d_tags: &[&str],
     what: &str,
 ) -> Result<NostrEvent, String> {
     if event_json.len() > crate::protocol::MAX_MANIFEST_EVENT_BYTES {
@@ -79,8 +85,8 @@ fn verify_event(
         .iter()
         .find(|t| t.first().is_some_and(|n| n == "d"))
         .and_then(|t| t.get(1));
-    if d.map(String::as_str) != Some(d_tag) {
-        return Err(format!("{what} needs the d tag {d_tag}"));
+    if !d.is_some_and(|d| d_tags.contains(&d.as_str())) {
+        return Err(format!("{what} needs the d tag {}", d_tags[0]));
     }
     let canonical = serde_json::json!([0, ev.pubkey, ev.created_at, ev.kind, ev.tags, ev.content]);
     let id: [u8; 32] = Sha256::digest(canonical.to_string().as_bytes()).into();
@@ -101,8 +107,8 @@ fn verify_event(
 
 /// The pin a manifest becomes is what decides an app's powers.
 pub fn verify_manifest_event(event_json: &str) -> Result<VerifiedManifest, String> {
-    use crate::protocol::{APP_MANIFEST_D, APP_MANIFEST_KIND};
-    let ev = verify_event(event_json, APP_MANIFEST_KIND, APP_MANIFEST_D, "manifest")?;
+    use crate::protocol::{APP_MANIFEST_DS, APP_MANIFEST_KIND};
+    let ev = verify_event(event_json, APP_MANIFEST_KIND, &APP_MANIFEST_DS, "manifest")?;
     let manifest: crate::protocol::AppManifest = serde_json::from_str(&ev.content)
         .map_err(|e| format!("manifest content is not a manifest: {e}"))?;
     Ok(VerifiedManifest {
@@ -114,8 +120,13 @@ pub fn verify_manifest_event(event_json: &str) -> Result<VerifiedManifest, Strin
 
 /// A curator's list of app keys, from its public `p` tags.
 pub fn verify_blocklist_event(event_json: &str) -> Result<crate::protocol::AppBlocklist, String> {
-    use crate::protocol::{APP_BLOCKLIST_D, APP_BLOCKLIST_KIND, is_pubkey_hex};
-    let ev = verify_event(event_json, APP_BLOCKLIST_KIND, APP_BLOCKLIST_D, "blocklist")?;
+    use crate::protocol::{APP_BLOCKLIST_DS, APP_BLOCKLIST_KIND, is_pubkey_hex};
+    let ev = verify_event(
+        event_json,
+        APP_BLOCKLIST_KIND,
+        &APP_BLOCKLIST_DS,
+        "blocklist",
+    )?;
     let mut blocked: Vec<String> = ev
         .tags
         .iter()
@@ -168,6 +179,25 @@ mod tests {
         let (nonce, origin, username) = ("test-nonce", "127.0.0.1:9000", "alice");
         let sig = sign(&secret, nonce, origin, &pubkey, username);
         assert!(verify_identify(&pubkey, &sig, nonce, origin, username).is_ok());
+    }
+
+    #[test]
+    fn a_discordia_client_signature_still_verifies_and_nothing_else_does() {
+        let (secret, pubkey) = keypair();
+        let secp = Secp256k1::new();
+        let keypair = Keypair::from_secret_key(&secp, &secret);
+        let sign_in = |domain: &str| {
+            let payload = format!("{domain}\nn\nh:1\n{pubkey}\nalice");
+            let digest: [u8; 32] = Sha256::digest(payload.as_bytes()).into();
+            hex::encode(
+                secp.sign_schnorr_no_aux_rand(&Message::from_digest(digest), &keypair)
+                    .serialize(),
+            )
+        };
+        let legacy = sign_in(crate::protocol::LEGACY_IDENTIFY_DOMAIN);
+        assert!(verify_identify(&pubkey, &legacy, "n", "h:1", "alice").is_ok());
+        let stranger = sign_in("other-app-identify-v2");
+        assert!(verify_identify(&pubkey, &stranger, "n", "h:1", "alice").is_err());
     }
 
     #[test]

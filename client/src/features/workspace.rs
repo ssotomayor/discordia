@@ -212,7 +212,7 @@ fn workspace_accent_style(accent: Option<String>) -> String {
         .map(|a| crate::app::accent_vars(&a))
         .unwrap_or_else(|| {
             // Dioxus restores omitted style properties, so explicitly reset every guild override.
-            "--accent: inherit; --accent-strong: inherit; --accent-soft: inherit;".into()
+            "--accent: inherit; --accent-strong: inherit; --accent-soft: inherit; --on-accent: inherit;".into()
         })
 }
 
@@ -272,13 +272,13 @@ fn ConnectingOverlay(target: String) -> Element {
             div { class: "dxf-crt-roll absolute inset-x-0 top-0 pointer-events-none" }
 
             div { class: "dxf-connect-bob",
-                crate::app::DiscordiaLogo { class: "w-20 h-20" }
+                crate::app::GromiMark { kind: crate::app::Mark::Full, class: "w-20 h-20" }
             }
             div { class: "flex flex-col items-center gap-1.5 z-10",
                 div { class: "dxf-display text-lg font-bold tracking-tight text-[var(--text)]",
                     {crate::i18n::text("Connecting to {0}", &[(target).to_string()])}
                 }
-                div { class: "dxf-ellipsis flex items-center gap-1 text-[var(--accent)] text-xl leading-none",
+                div { class: "dxf-ellipsis flex items-center gap-1 text-[var(--accent-strong)] text-xl leading-none",
                     span { "\u{00b7}" }
                     span { "\u{00b7}" }
                     span { "\u{00b7}" }
@@ -387,6 +387,23 @@ pub fn WorkspaceView(
     let appearance_open = use_signal(|| false);
     let identity = use_context::<crate::identity::Identity>();
     let sign_out_after = try_use_context::<super::account::SignOutAfterLeave>();
+    let edit_profile = use_signal(|| 0_u64);
+    let my_status = use_memo(move || {
+        crate::profile_editor::saved_fields(&state.read(), || None)
+            .map_or_else(|| "online".to_string(), |d| d.status)
+    });
+    let set_status = {
+        let nostr = use_context::<crate::nostr::service::NostrTx>();
+        let gateway = gateway_tx.clone();
+        let owner = params.identity.pubkey.clone();
+        use_callback(move |status: &'static str| {
+            if let Err(message) =
+                crate::profile_editor::save_status(state, &nostr, &gateway, &owner, status)
+            {
+                tracing::warn!("status not saved: {message}");
+            }
+        })
+    };
     super::app_notices::use_app_notices(state);
     super::push::use_mention_open(
         state,
@@ -674,6 +691,7 @@ pub fn WorkspaceView(
             crate::features::channel_access::LockedChannelNotice {}
             GuildDialogHost {}
             crate::features::guilds::RulesPromptDialog {}
+            crate::features::profiles::ProfileEditor { class: "hidden", request: Some(edit_profile) }
             super::workspace_menus::MenuHost { on_disconnect: move |_| leave(LeaveRequest::Asked) }
 
             if !is_mobile() {
@@ -681,6 +699,11 @@ pub fn WorkspaceView(
                     super::shell::AppearanceToggle { open: appearance_open }
                     super::shell::AccountButton {
                         identity: identity.clone(),
+                        status: Some((my_status(), set_status)),
+                        on_edit_profile: move |_| {
+                            let mut edit_profile = edit_profile;
+                            edit_profile += 1;
+                        },
                         on_sign_out: move |_| {
                             // Only a leave this press starts may end in a sign-out.
                             if leaving.peek().is_some() {
@@ -699,7 +722,7 @@ pub fn WorkspaceView(
                 onmousedown: move |_| crate::app::start_window_drag(),
                 if !cfg!(any(target_os = "windows", target_os = "macos")) {
                     div { class: "dxf-workspace-brand shrink-0 flex items-center px-1",
-                        crate::app::DiscordiaLogo { class: "dxf-workspace-logo w-6 h-6" }
+                        crate::app::GromiMark { kind: crate::app::Mark::Small, class: "dxf-workspace-logo w-[18px] h-[18px]" }
                     }
                 }
                 HostBanner {}
@@ -729,7 +752,7 @@ pub fn WorkspaceView(
                     onmousedown: move |e| e.stop_propagation(),
                     crate::features::appearance::AppearanceButton {}
                     button {
-                        class: "dxf-workspace-agents w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors",
+                        class: "dxf-workspace-agents w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:border-[var(--accent)] transition-colors",
                         title: crate::i18n::text("Agents", &[]),
                         aria_label: crate::i18n::text("Agents", &[]),
                         onclick: move |_| state.clone().write().agents_open = true,
@@ -737,7 +760,7 @@ pub fn WorkspaceView(
                     }
                     crate::features::server_settings::ServerSettingsButton {}
                     button {
-                        class: "w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors",
+                        class: "w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:border-[var(--accent)] transition-colors",
                         title: crate::i18n::text("Settings", &[]),
                         onclick: move |_| {
                             let open = !state.read().audio_settings;
@@ -877,7 +900,7 @@ fn RailDock(
                 ] {
                     button {
                         r#type: "button",
-                        class: "w-7 h-7 flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--accent)] hover:bg-white/[0.06] transition-colors",
+                        class: "w-7 h-7 flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:bg-white/[0.06] transition-colors",
                         title: crate::i18n::text(label, &[]),
                         aria_label: crate::i18n::text(label, &[]),
                         onclick: move |_| dock(side),
@@ -1100,7 +1123,7 @@ pub(super) fn HostBanner(#[props(default)] stacked: bool) -> Element {
         (
             "voice unavailable",
             "text-[var(--warn)]",
-            "No SFU: the bundled one did not start and the rendezvous offers none.".to_string(),
+            "No SFU: the bundled one did not start and the Signpost offers none.".to_string(),
         )
     } else if info.voice_bundled {
         (
@@ -1110,7 +1133,7 @@ pub(super) fn HostBanner(#[props(default)] stacked: bool) -> Element {
         )
     } else {
         (
-            "voice via rendezvous",
+            "voice via Signpost",
             "text-[var(--success)]",
             format!(
                 "{voice_why}. Calls run through the rendezvous's SFU — let the router map the \
@@ -1128,7 +1151,7 @@ pub(super) fn HostBanner(#[props(default)] stacked: bool) -> Element {
                 title: crate::i18n::text("Hosting from this machine", &[]),
             }
             button {
-                class: "text-[11.5px] text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors",
+                class: "text-[11.5px] text-[var(--text-dim)] hover:text-[var(--accent-strong)] transition-colors",
                 title: crate::i18n::text("Where your data goes", &[]),
                 onclick: move |_| state.write().topology_open = true,
                 {crate::i18n::text("self-hosted", &[])}
@@ -1138,7 +1161,7 @@ pub(super) fn HostBanner(#[props(default)] stacked: bool) -> Element {
             if let Some(code) = shortcode {
                 code { class: "font-mono text-[12px] text-[var(--text)] select-all", "{code}" }
                 button {
-                    class: "w-6 h-6 shrink-0 flex items-center justify-center rounded text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors",
+                    class: "w-6 h-6 shrink-0 flex items-center justify-center rounded text-[var(--text-dim)] hover:text-[var(--accent-strong)] transition-colors",
                     title: if copied() { crate::i18n::text("Copied", &[]) } else { crate::i18n::text("Copy the invite code", &[]) },
                     onclick: move |_| {
                         copied.set(crate::clipboard::copy_text(&code));
@@ -1152,7 +1175,7 @@ pub(super) fn HostBanner(#[props(default)] stacked: bool) -> Element {
             // The share string is long and opaque; it is copied, never read.
             if let Some(share) = share {
                 button {
-                    class: "pl-2 inline-flex items-center gap-1 text-[10.5px] text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors border-l border-[var(--border)]",
+                    class: "pl-2 inline-flex items-center gap-1 text-[10.5px] text-[var(--text-muted)] hover:text-[var(--accent-strong)] transition-colors border-l border-[var(--border)]",
                     title: crate::i18n::text("Copy the quic:// address friends type to reach this machine directly. It carries the key their connection is checked against, so nothing on the way can read or pose as you.", &[]),
                     onclick: move |_| {
                         copied_share.set(crate::clipboard::copy_text(&share));
@@ -1222,14 +1245,14 @@ fn Reachability(reachability: crate::host::Reachability) -> Element {
         R::LanOnly { reason } => rsx! {
             span { class: "text-[var(--text-dim)]", "·" }
             span { class: "text-[var(--warn)]",
-                title: crate::i18n::text("{0} Friends elsewhere can still join by code — the rendezvous relays them.", std::slice::from_ref(&(reason))),
+                title: crate::i18n::text("{0} Friends elsewhere can still join by code — the Signpost relays them.", std::slice::from_ref(&(reason))),
                 {crate::i18n::text("● this network only", &[])}
             }
         },
         R::LoopbackOnly => rsx! {
             span { class: "text-[var(--text-dim)]", "·" }
             span { class: "text-[var(--text-muted)]",
-                title: crate::i18n::text("Direct connections weren't enabled, so the gateway only listens on this machine. Friends can still join by code through the rendezvous.", &[]),
+                title: crate::i18n::text("Direct connections weren't enabled, so the gateway only listens on this machine. Friends can still join by code through the Signpost.", &[]),
                 {crate::i18n::text("● local only", &[])}
             }
         },
@@ -1322,7 +1345,7 @@ fn TransportBadge() -> Element {
         crate::state::Transport::QuicRelayed => (
             "relayed",
             "text-[var(--success)]",
-            "Carried by the rendezvous relay, still encrypted end to end: the relay forwards ciphertext and sees only the two keys. The host does not learn your address, the relay does.",
+            "Carried by the Signpost's relay, still encrypted end to end: the relay forwards ciphertext and sees only the two keys. The host does not learn your address, the relay does.",
         ),
         crate::state::Transport::Proxied => (
             "proxied",

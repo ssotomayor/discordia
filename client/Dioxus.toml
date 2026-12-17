@@ -1,25 +1,25 @@
 [application]
-name = "Discordia"
+name = "Gromi"
 
 [web.app]
-title = "Discordia"
+title = "Gromi"
 
 [desktop]
 enable_dev_tools = true
 
 [bundle]
-display_name = "Discordia"
-identifier = "com.discordia.app"
+display_name = "Gromi"
+identifier = "com.gromi.app"
 publisher = "TehSoTo"
-short_description = "Discordia"
-original_file_name = "Discordia.exe"
+short_description = "Gromi"
+original_file_name = "Gromi.exe"
 icon = ["assets/icon.ico", "assets/icon.icns", "assets/icon-1024.png"]
 
 [bundle.macos]
 info_plist_path = "Info.plist"
 
 [bundle.windows]
-internal_name = "Discordia"
+internal_name = "Gromi"
 webview_install_mode = "Skip"
 
 [bundle.windows.nsis]

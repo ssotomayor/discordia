@@ -21,11 +21,13 @@ pub const LOG_N: u8 = 16;
 #[cfg(test)]
 pub const LOG_N: u8 = 8;
 
-const SERVICE: &str = "com.discordia.app";
+const SERVICE: &str = "com.gromi.app";
+/// Where Discordia kept the vault key. Read once, copied to `SERVICE`, never removed.
+const LEGACY_SERVICE: &str = "com.discordia.app";
 const ACCOUNT: &str = "identity-vault";
 const BACKEND_MARKER: &str = "vault.backend";
 const KEY_FILE: &str = "vault.key";
-pub const ENV_BACKEND: &str = "DISCORDIA_VAULT";
+pub const ENV_BACKEND: &str = "GROMI_VAULT";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Backend {
@@ -80,7 +82,7 @@ pub fn backend() -> Result<Backend, String> {
     let marker = std::fs::read_to_string(marker_path())
         .ok()
         .and_then(|s| Backend::from_marker(&s));
-    let forced = std::env::var(ENV_BACKEND)
+    let forced = crate::protocol::legacy::var(ENV_BACKEND)
         .ok()
         .and_then(|v| Backend::from_marker(&v));
     if let Some(chosen) = settled(forced, marker)? {
@@ -116,23 +118,86 @@ fn settled(forced: Option<Backend>, marker: Option<Backend>) -> Result<Option<Ba
     }
 }
 
+#[cfg_attr(target_os = "android", allow(dead_code))]
+enum Stored {
+    Found(Zeroizing<String>),
+    Empty,
+    Unavailable(String),
+}
+
+#[cfg_attr(target_os = "android", allow(dead_code))]
+trait Keychain {
+    fn get(&self, service: &str) -> Stored;
+    fn set(&self, service: &str, value: &str) -> Result<(), String>;
+}
+
+#[cfg(not(target_os = "android"))]
+struct OsKeychain;
+
+#[cfg(not(target_os = "android"))]
+impl Keychain for OsKeychain {
+    fn get(&self, service: &str) -> Stored {
+        let entry = match keyring::Entry::new(service, ACCOUNT) {
+            Ok(entry) => entry,
+            Err(e) => return Stored::Unavailable(e.to_string()),
+        };
+        match entry.get_password() {
+            Ok(p) => Stored::Found(Zeroizing::new(p)),
+            Err(keyring::Error::NoEntry) => Stored::Empty,
+            Err(e) => Stored::Unavailable(e.to_string()),
+        }
+    }
+
+    fn set(&self, service: &str, value: &str) -> Result<(), String> {
+        keyring::Entry::new(service, ACCOUNT)
+            .and_then(|entry| entry.set_password(value))
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// The vault key under `SERVICE`, or Discordia's under `LEGACY_SERVICE`, copied
+/// over and read back first. A copy that does not read back the same is not
+/// trusted, and the legacy entry stays the one in use.
+#[cfg_attr(target_os = "android", allow(dead_code))]
+fn read_vault_key(keychain: &impl Keychain) -> Stored {
+    match keychain.get(SERVICE) {
+        Stored::Empty => {}
+        other => return other,
+    }
+    let Stored::Found(old) = keychain.get(LEGACY_SERVICE) else {
+        return Stored::Empty;
+    };
+    let copied = keychain
+        .set(SERVICE, &old)
+        .and_then(|()| match keychain.get(SERVICE) {
+            Stored::Found(back) if back.as_str() == old.as_str() => Ok(()),
+            Stored::Found(_) => Err("the copy read back different bytes".into()),
+            Stored::Empty => Err("the copy read back empty".into()),
+            Stored::Unavailable(e) => Err(e),
+        });
+    match copied {
+        Ok(()) => tracing::info!("copied the vault key from {LEGACY_SERVICE} to {SERVICE}"),
+        Err(error) => {
+            tracing::warn!(%error, "could not copy the vault key to {SERVICE}; using {LEGACY_SERVICE}")
+        }
+    }
+    Stored::Found(old)
+}
+
 #[cfg(not(target_os = "android"))]
 fn keychain_usable() -> Result<bool, String> {
-    let Ok(entry) = keyring::Entry::new(SERVICE, ACCOUNT) else {
-        return Ok(false);
-    };
-    match entry.get_password() {
-        Ok(_) => Ok(true),
+    match read_vault_key(&OsKeychain) {
+        Stored::Found(_) => Ok(true),
         // Usable, but empty where keys already exist: `passphrase` refuses, never mints.
-        Err(keyring::Error::NoEntry) if vault_state_exists()? => Ok(true),
-        Err(keyring::Error::NoEntry) => match entry.set_password(&fresh_passphrase()) {
+        Stored::Empty if vault_state_exists()? => Ok(true),
+        Stored::Empty => match OsKeychain.set(SERVICE, &fresh_passphrase()) {
             Ok(()) => Ok(true),
             Err(e) => {
                 tracing::warn!(error = %e, "keychain refused a write; keys fall back to a file");
                 Ok(false)
             }
         },
-        Err(e) => {
+        Stored::Unavailable(e) => {
             tracing::warn!(error = %e, "keychain unavailable; keys fall back to a file");
             Ok(false)
         }
@@ -179,29 +244,23 @@ pub fn passphrase() -> Result<Zeroizing<String>, String> {
 pub fn passphrase() -> Result<Zeroizing<String>, String> {
     let backend = backend()?;
     let passphrase = match backend {
-        Backend::Keychain => {
-            let entry =
-                keyring::Entry::new(SERVICE, ACCOUNT).map_err(|e| format!("keychain: {e}"))?;
-            match entry.get_password() {
-                Ok(p) => Zeroizing::new(p),
-                Err(keyring::Error::NoEntry) if vault_state_exists()? => {
-                    return Err(missing(backend));
-                }
-                Err(keyring::Error::NoEntry) => {
-                    let p = fresh_passphrase();
-                    entry
-                        .set_password(&p)
-                        .map_err(|e| format!("keychain would not store the vault key: {e}"))?;
-                    p
-                }
-                Err(e) => {
-                    return Err(format!(
-                        "the vault key is in {} and it could not be opened: {e}",
-                        Backend::Keychain.describe()
-                    ));
-                }
+        Backend::Keychain => match read_vault_key(&OsKeychain) {
+            Stored::Found(p) => p,
+            Stored::Empty if vault_state_exists()? => return Err(missing(backend)),
+            Stored::Empty => {
+                let p = fresh_passphrase();
+                OsKeychain
+                    .set(SERVICE, &p)
+                    .map_err(|e| format!("keychain would not store the vault key: {e}"))?;
+                p
             }
-        }
+            Stored::Unavailable(e) => {
+                return Err(format!(
+                    "the vault key is in {} and it could not be opened: {e}",
+                    Backend::Keychain.describe()
+                ));
+            }
+        },
         Backend::File => {
             let path = key_file_path();
             match std::fs::read_to_string(&path) {
@@ -380,6 +439,101 @@ pub fn decrypt(ncryptsec: &str, passphrase: &str) -> Result<Zeroizing<[u8; 32]>,
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    #[derive(Default)]
+    struct FakeKeychain {
+        entries: RefCell<HashMap<String, String>>,
+        refuse_writes: bool,
+        garble_writes: bool,
+    }
+
+    impl FakeKeychain {
+        fn with(service: &str, value: &str) -> Self {
+            let fake = Self::default();
+            fake.entries
+                .borrow_mut()
+                .insert(service.into(), value.into());
+            fake
+        }
+
+        fn entry(&self, service: &str) -> Option<String> {
+            self.entries.borrow().get(service).cloned()
+        }
+    }
+
+    impl Keychain for FakeKeychain {
+        fn get(&self, service: &str) -> Stored {
+            match self.entry(service) {
+                Some(v) => Stored::Found(Zeroizing::new(v)),
+                None => Stored::Empty,
+            }
+        }
+
+        fn set(&self, service: &str, value: &str) -> Result<(), String> {
+            if self.refuse_writes {
+                return Err("denied".into());
+            }
+            let value = if self.garble_writes {
+                format!("{value}!")
+            } else {
+                value.into()
+            };
+            self.entries.borrow_mut().insert(service.into(), value);
+            Ok(())
+        }
+    }
+
+    fn found(stored: Stored) -> Option<String> {
+        match stored {
+            Stored::Found(p) => Some(p.to_string()),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn the_new_service_is_read_first() {
+        let fake = FakeKeychain::with(SERVICE, "new");
+        fake.entries
+            .borrow_mut()
+            .insert(LEGACY_SERVICE.into(), "old".into());
+        assert_eq!(found(read_vault_key(&fake)).as_deref(), Some("new"));
+    }
+
+    #[test]
+    fn a_legacy_key_is_copied_verified_and_left_in_place() {
+        let fake = FakeKeychain::with(LEGACY_SERVICE, "old");
+        assert_eq!(found(read_vault_key(&fake)).as_deref(), Some("old"));
+        assert_eq!(fake.entry(SERVICE).as_deref(), Some("old"));
+        assert_eq!(fake.entry(LEGACY_SERVICE).as_deref(), Some("old"));
+        assert_eq!(found(read_vault_key(&fake)).as_deref(), Some("old"));
+        assert_eq!(fake.entries.borrow().len(), 2);
+    }
+
+    #[test]
+    fn a_copy_that_reads_back_wrong_is_not_trusted() {
+        let mut fake = FakeKeychain::with(LEGACY_SERVICE, "old");
+        fake.garble_writes = true;
+        assert_eq!(found(read_vault_key(&fake)).as_deref(), Some("old"));
+        assert_eq!(fake.entry(LEGACY_SERVICE).as_deref(), Some("old"));
+    }
+
+    #[test]
+    fn a_refused_copy_still_opens_the_vault_with_the_legacy_key() {
+        let mut fake = FakeKeychain::with(LEGACY_SERVICE, "old");
+        fake.refuse_writes = true;
+        assert_eq!(found(read_vault_key(&fake)).as_deref(), Some("old"));
+        assert_eq!(fake.entry(SERVICE), None);
+    }
+
+    #[test]
+    fn neither_service_is_empty() {
+        let fake = FakeKeychain::default();
+        assert!(matches!(read_vault_key(&fake), Stored::Empty));
+        assert!(fake.entries.borrow().is_empty());
+    }
+
     use super::*;
 
     #[test]

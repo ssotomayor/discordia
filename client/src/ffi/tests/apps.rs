@@ -1,8 +1,8 @@
 //! An app looked up by key, installed with consent, commanded, widened and removed
-//! through the exported core, against a real app on `discordia-bot`.
+//! through the exported core, against a real app on `gromi-bot`.
 
-use discordia_bot::{Bot, BotIdentity};
 use futures_util::{SinkExt, StreamExt};
+use gromi_bot::{Bot, BotIdentity};
 use tokio_tungstenite::tungstenite::Message;
 
 use super::*;

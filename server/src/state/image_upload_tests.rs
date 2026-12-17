@@ -30,7 +30,7 @@ fn drain(rx: &mut Receiver<ServerMessage>) -> Vec<ServerMessage> {
 
 /// A pending upload whose provisional message reached both progressive sessions.
 async fn pending() -> Fixture {
-    let dir = std::env::temp_dir().join(format!("discordia-upload-{}", Id::new_v4()));
+    let dir = std::env::temp_dir().join(format!("gromi-upload-{}", Id::new_v4()));
     let store = crate::store::Store::open_in(&dir).await.unwrap();
     let media =
         crate::media::MediaStore::open(dir.join("media"), crate::media::DEFAULT_MAX_BYTES).unwrap();

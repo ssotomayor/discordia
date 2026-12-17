@@ -5,8 +5,8 @@ use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, Weak};
 
-use discordia_agent::{AgentConfig, ApiKey, Http, Limits, ModelConfig, Provider, Status};
-use discordia_bot::BotIdentity;
+use gromi_agent::{AgentConfig, ApiKey, Http, Limits, ModelConfig, Provider, Status};
+use gromi_bot::BotIdentity;
 
 use crate::AppContext;
 use crate::protocol::{
@@ -135,7 +135,7 @@ impl AgentHost {
                 share(&state);
             }
         };
-        let task = tokio::spawn(discordia_agent::run_forever(
+        let task = tokio::spawn(gromi_agent::run_forever(
             format!("{url}/gateway"),
             identity,
             config,

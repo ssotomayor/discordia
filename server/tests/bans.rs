@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 
-use discordia_server::media::{DEFAULT_MAX_BYTES, MediaStore};
-use discordia_server::protocol::{Guild, User};
-use discordia_server::state::{AppState, MAX_GUILD_BANS};
-use discordia_server::store::Store;
+use gromi_server::media::{DEFAULT_MAX_BYTES, MediaStore};
+use gromi_server::protocol::{Guild, User};
+use gromi_server::state::{AppState, MAX_GUILD_BANS};
+use gromi_server::store::Store;
 use sqlx::SqlitePool;
 use sqlx::sqlite::SqliteConnectOptions;
 
@@ -24,7 +24,7 @@ async fn open(dir: &Path) -> AppState {
 
 impl Fixture {
     async fn new() -> Self {
-        let dir = std::env::temp_dir().join(format!("discordia-bans-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("gromi-bans-{}", uuid::Uuid::new_v4()));
         let state = open(&dir).await;
         let owner = User {
             pubkey: "f".repeat(64),
@@ -40,11 +40,9 @@ impl Fixture {
     }
 
     async fn db(&self) -> SqlitePool {
-        SqlitePool::connect_with(
-            SqliteConnectOptions::new().filename(self.dir.join("discordia.db")),
-        )
-        .await
-        .unwrap()
+        SqlitePool::connect_with(SqliteConnectOptions::new().filename(self.dir.join("gromi.db")))
+            .await
+            .unwrap()
     }
 
     async fn longest(&self, column: &str, table: &str) -> i64 {

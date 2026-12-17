@@ -16,10 +16,10 @@ type Target = {
 };
 
 const TARGETS: Target[] = [
-  { id: "mac", platform: "mac", label: "macOS", note: "Apple silicon, disk image", asset: "Discordia-macos-arm64.dmg" },
-  { id: "win", platform: "win", label: "Windows", note: "Installer", asset: "Discordia-windows-setup.exe" },
-  { id: "win-portable", platform: "win", label: "Windows portable", note: "Zip, no installer", asset: "Discordia-windows-portable.zip" },
-  { id: "android", platform: "android", label: "Android", note: "ARM64 APK", asset: "Discordia-android-arm64.apk" },
+  { id: "mac", platform: "mac", label: "macOS", note: "Apple silicon, disk image", asset: "Gromi-macos-arm64.dmg" },
+  { id: "win", platform: "win", label: "Windows", note: "Installer", asset: "Gromi-windows-setup.exe" },
+  { id: "win-portable", platform: "win", label: "Windows portable", note: "Zip, no installer", asset: "Gromi-windows-portable.zip" },
+  { id: "android", platform: "android", label: "Android", note: "ARM64 APK", asset: "Gromi-android-arm64.apk" },
 ];
 
 function detect(): Platform | null {
@@ -62,7 +62,7 @@ export default function Downloads() {
       <div className="dl-primary">
         <a className="btn btn-primary btn-lg button-md" href={primary ? hrefFor(primary) : RELEASES}>
           <DownloadSimple size={20} weight="bold" aria-hidden="true" />
-          {primary ? `Download for ${primary.label}` : "Download Discordia"}
+          {primary ? `Download for ${primary.label}` : "Download Gromi"}
         </a>
         <p className="dl-version caption-2">
           {primaryAsset ? (

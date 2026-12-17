@@ -1,9 +1,9 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::{
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::{
     BotCommand, ChannelKind, ClientMessage, Id, Intent, Invocation, Permission, ServerMessage,
 };
 
@@ -14,15 +14,15 @@ async fn next_timeout(bot: &mut Bot) -> ServerMessage {
         .expect("connection closed unexpectedly")
 }
 
-async fn spawn_gateway() -> (String, discordia_server::ServerHandle) {
+async fn spawn_gateway() -> (String, gromi_server::ServerHandle) {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "discordia-calls-{}-{}",
+        "gromi-calls-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
-    let config = discordia_server::ServerConfig {
+    let config = gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators: Default::default(),
         identities: Default::default(),
@@ -31,7 +31,7 @@ async fn spawn_gateway() -> (String, discordia_server::ServerHandle) {
         admission: Default::default(),
     };
     let preferred: SocketAddr = "127.0.0.1:19600".parse().unwrap();
-    let handle = discordia_server::spawn(preferred, 100, config)
+    let handle = gromi_server::spawn(preferred, 100, config)
         .await
         .expect("spawn server");
     (format!("ws://{}", handle.addr), handle)
@@ -62,7 +62,7 @@ struct App {
 
 struct World {
     url: String,
-    handle: discordia_server::ServerHandle,
+    handle: gromi_server::ServerHandle,
     owner: Bot,
     member: Bot,
     guild_id: Id,

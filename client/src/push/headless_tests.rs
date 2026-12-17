@@ -794,7 +794,7 @@ fn a_damaged_config_folder_reads_as_no_alert() {
         let _ = f.run(&clean_mention());
     }
     assert_eq!(f.run(&f.clean_dm()), (None, false));
-    let empty = std::env::temp_dir().join(format!("discordia-empty-{}", uuid::Uuid::new_v4()));
+    let empty = std::env::temp_dir().join(format!("gromi-empty-{}", uuid::Uuid::new_v4()));
     assert_eq!(
         handle_push(
             &empty,
@@ -937,7 +937,7 @@ mod native_app {
 
         let relative = vault(Some(&f.passphrase));
         let mut nowhere = context(&f.dir);
-        nowhere.config_dir = "discordia".into();
+        nowhere.config_dir = "gromi".into();
         assert!(crate::ffi::handle_push(nowhere, data.clone(), relative.clone()).is_none());
         assert!(!relative.asked.load(Ordering::SeqCst));
 
@@ -975,7 +975,7 @@ mod native_app {
             vault(None)
         ));
         assert!(!crate::ffi::handle_dm_action(
-            "discordia".into(),
+            "gromi".into(),
             action(&f.me.pubkey, None),
             vault(None)
         ));

@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 
-use discordia_server::media::{DEFAULT_MAX_BYTES, MediaStore};
-use discordia_server::protocol::{ChannelKind, Guild, Permission, Profile, User};
-use discordia_server::state::AppState;
-use discordia_server::store::Store;
+use gromi_server::media::{DEFAULT_MAX_BYTES, MediaStore};
+use gromi_server::protocol::{ChannelKind, Guild, Permission, Profile, User};
+use gromi_server::state::AppState;
+use gromi_server::store::Store;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 
 struct Fixture {
@@ -17,13 +17,12 @@ struct Fixture {
 
 impl Fixture {
     async fn new() -> Self {
-        let dir =
-            std::env::temp_dir().join(format!("discordia-durability-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("gromi-durability-{}", uuid::Uuid::new_v4()));
         let store = Store::open_in(&dir).await.unwrap();
         // SQLite caches schemas per connection; fault DDL must see its own previous drop.
         let faults = SqlitePoolOptions::new()
             .max_connections(1)
-            .connect_with(SqliteConnectOptions::new().filename(dir.join("discordia.db")))
+            .connect_with(SqliteConnectOptions::new().filename(dir.join("gromi.db")))
             .await
             .unwrap();
         let media = MediaStore::open(dir.join("media"), DEFAULT_MAX_BYTES).unwrap();

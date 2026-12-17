@@ -1,6 +1,6 @@
 export const downloads = [
-  "Discordia-windows-setup.exe", "Discordia-windows-portable.zip",
-  "Discordia-macos-arm64.dmg", "Discordia-android-arm64.apk",
+  "Gromi-windows-setup.exe", "Gromi-windows-portable.zip",
+  "Gromi-macos-arm64.dmg", "Gromi-android-arm64.apk",
 ];
 
 type Info = { tag_name: string; published_at: string; html_url: string };

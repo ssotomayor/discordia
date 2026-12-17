@@ -44,7 +44,7 @@ fn Nodes(
                 Node::Code(text) => rsx! { code { "{text}" } },
                 Node::Link(Some(href), c) => rsx! {
                     span {
-                        class: "text-[var(--accent)] underline cursor-pointer hover:text-[var(--accent-strong)]",
+                        class: "text-[var(--accent-strong)] underline cursor-pointer hover:text-[var(--accent-strong)]",
                         title: "{href}",
                         onclick: move |_| crate::app::open_external(&href),
                         Nodes { nodes: c, guild_id, extra: extra.clone(), mentions: mentions.clone() }
@@ -154,7 +154,7 @@ fn PlainRun(
                                 rsx! {
                                     span {
                                         span {
-                                            class: "text-[var(--accent)] underline cursor-pointer hover:text-[var(--accent-strong)]",
+                                            class: "text-[var(--accent-strong)] underline cursor-pointer hover:text-[var(--accent-strong)]",
                                             onclick: move |_| crate::app::open_external(&href),
                                             "{w}"
                                         }
@@ -164,7 +164,7 @@ fn PlainRun(
                             } else if w.starts_with('@') && w.len() > 1 {
                                 rsx! {
                                     span {
-                                        span { class: "text-[var(--accent)] bg-[var(--accent-soft)] rounded px-0.5", "{w}" }
+                                        span { class: "text-[var(--accent-strong)] bg-[var(--accent-soft)] rounded px-0.5", "{w}" }
                                         "{trailing}"
                                     }
                                 }

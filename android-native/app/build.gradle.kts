@@ -42,11 +42,11 @@ val firebaseRelease = firebase("FIREBASE_APP_ID")
 val firebaseDebug = firebase("FIREBASE_APP_ID_DEBUG") ?: firebaseRelease?.let { mapOf("google_app_id" to "") }
 
 android {
-    namespace = "com.discordia.app"
+    namespace = "com.gromi.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.discordia.app"
+        applicationId = "com.gromi.app"
         minSdk = 26
         targetSdk = 34
         versionCode = appVersionCode
@@ -114,22 +114,6 @@ kotlin {
     }
 }
 
-abstract class BrandingLogo : DefaultTask() {
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val logo: RegularFileProperty
-
-    @get:OutputDirectory
-    abstract val outputDir: DirectoryProperty
-
-    @TaskAction
-    fun copy() {
-        val target = outputDir.get().dir("drawable-nodpi").file("discordia_logo.png").asFile
-        target.parentFile.mkdirs()
-        logo.get().asFile.copyTo(target, overwrite = true)
-    }
-}
-
 abstract class GlobeLand : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
@@ -144,13 +128,8 @@ abstract class GlobeLand : DefaultTask() {
     }
 }
 
-// The splash and launcher name `discordia_logo`, made here from this icon.
 androidComponents {
     onVariants { variant ->
-        val task = tasks.register<BrandingLogo>("${variant.name}BrandingLogo") {
-            logo.set(client.resolve("assets/icon-1024.png"))
-        }
-        variant.sources.res?.addGeneratedSourceDirectory(task, BrandingLogo::outputDir)
         // Only the globe's mask: the rest of client/assets is the WebView's.
         val globe = tasks.register<GlobeLand>("${variant.name}GlobeLand") {
             land.set(client.resolve("assets/globe-land.bin"))
@@ -160,7 +139,7 @@ androidComponents {
 }
 
 tasks.withType<Test>().configureEach {
-    systemProperty("discordia.globeLand", client.resolve("assets/globe-land.bin").path)
+    systemProperty("gromi.globeLand", client.resolve("assets/globe-land.bin").path)
 }
 
 dependencies {

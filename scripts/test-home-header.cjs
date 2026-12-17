@@ -12,14 +12,14 @@ const css = [
 ].join('\n');
 const cls = prefix => shell.match(new RegExp('class: "(' + prefix + '[^"]*)"'))[1];
 const icon = name => icons.match(new RegExp('pub const ' + name + ': &str = r##"([\\s\\S]*?)"##;'))[1];
-const logo = app.match(/const DISCORDIA_LOGO_SVG: &str = r##"([\s\S]*?)"##;/)[1];
+const logo = fs.readFileSync('client/assets/brand/gromi-mark-small-on-dark.svg', 'utf8');
 const macClear = shell.match(/"(padding-left: \d+px;)"/)[1];
 const longName = 'Nombre de usuario muy largo que no cabe';
 const html = mac => `<style>${css}
 #logo svg{width:100%;height:100%}</style><body style="margin:0"><div class="dxf-window" style="height:100vh;padding:8px">
 <div id="bar" class="${cls('dxf-titlebar')}" style="${mac ? macClear : ''}">
-${mac ? "" : `<div id="logo" class="w-5 h-5 shrink-0">${logo}</div>`}
-${mac ? "" : `<span class="dxf-brand-name">Discordia</span>`}
+<div id="logo" style="width:18px;height:18px;flex-shrink:0">${logo}</div>
+${mac ? "" : `<span class="dxf-brand-name">Gromi</span>`}
 <div class="${cls("dxf-title-context")}">${longName}</div>
 <div class="dxf-grow"></div>
 <div class="${cls('dxf-no-drag')}">
@@ -71,8 +71,8 @@ ${mac ? "" : `<div class="${cls("dxf-caption")}"><button></button><button></butt
     }
     await page.setViewportSize({ width: 1024, height: 600 });
     await page.setContent(html(true));
-    assert.equal(await page.locator('#logo, .dxf-brand-name, .dxf-caption').count(), 0);
-    for (const selector of ['.dxf-title-context', '#appearance', '#account']) {
+    assert.equal(await page.locator('.dxf-brand-name, .dxf-caption').count(), 0);
+    for (const selector of ['#logo', '.dxf-title-context', '#appearance', '#account']) {
       const box = await page.locator(selector).boundingBox();
       assert.ok(box.x >= 76, `${selector} clears the macOS window controls`);
     }

@@ -436,7 +436,7 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "needs an interactive Windows desktop"]
-    async fn own_window_can_share_video_without_discordia_audio() {
+    async fn own_window_can_share_video_without_gromi_audio() {
         use windows::Win32::Foundation::HWND;
         use windows::Win32::UI::WindowsAndMessaging::{
             CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
@@ -453,7 +453,7 @@ mod tests {
             CreateWindowExW(
                 WINDOW_EX_STYLE::default(),
                 w!("STATIC"),
-                w!("Discordia capture regression"),
+                w!("Gromi capture regression"),
                 WS_OVERLAPPEDWINDOW | WS_VISIBLE,
                 20,
                 20,
@@ -674,7 +674,7 @@ mod tests {
     #[ignore = "needs an interactive Windows desktop and a visible window"]
     async fn selected_windows_and_monitors_feed_livekit_and_stop() {
         let sources = sources().expect("enumerate sources");
-        let load = std::env::var_os("DISCORDIA_TEST_CAPTURE_1440P60").is_some();
+        let load = crate::protocol::legacy::var_os("GROMI_TEST_CAPTURE_1440P60").is_some();
         let (max_width, max_height, fps) = if load {
             (2560, 1440, 60)
         } else {

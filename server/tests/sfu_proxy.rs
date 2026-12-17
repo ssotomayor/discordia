@@ -12,10 +12,10 @@ use axum::extract::ws::{Message, WebSocketUpgrade};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::{ChannelKind, ClientMessage, Id, ServerMessage};
 use futures_util::{SinkExt, StreamExt};
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::{ChannelKind, ClientMessage, Id, ServerMessage};
 use livekit_api::access_token::{AccessToken, TokenVerifier, VideoGrants};
 use tokio_tungstenite::tungstenite;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -75,13 +75,13 @@ async fn fake_sfu() -> (u16, tokio::task::JoinHandle<()>) {
     (port, task)
 }
 
-fn test_config(livekit: LiveKitConfig) -> discordia_server::ServerConfig {
+fn test_config(livekit: LiveKitConfig) -> gromi_server::ServerConfig {
     let dir = std::env::temp_dir().join(format!(
-        "discordia-sfu-proxy-{}-{}",
+        "gromi-sfu-proxy-{}-{}",
         std::process::id(),
         uuid::Uuid::new_v4()
     ));
-    discordia_server::ServerConfig {
+    gromi_server::ServerConfig {
         livekit,
         operators: Default::default(),
         identities: Default::default(),
@@ -91,17 +91,15 @@ fn test_config(livekit: LiveKitConfig) -> discordia_server::ServerConfig {
     }
 }
 
-async fn gateway_with(
-    cfg: discordia_server::ServerConfig,
-) -> (SocketAddr, discordia_server::ServerHandle) {
+async fn gateway_with(cfg: gromi_server::ServerConfig) -> (SocketAddr, gromi_server::ServerHandle) {
     let preferred: SocketAddr = "127.0.0.1:19500".parse().unwrap();
-    let handle = discordia_server::spawn(preferred, 200, cfg)
+    let handle = gromi_server::spawn(preferred, 200, cfg)
         .await
         .expect("spawn server");
     (handle.addr, handle)
 }
 
-async fn gateway(livekit: LiveKitConfig) -> (SocketAddr, discordia_server::ServerHandle) {
+async fn gateway(livekit: LiveKitConfig) -> (SocketAddr, gromi_server::ServerHandle) {
     gateway_with(test_config(livekit)).await
 }
 
@@ -189,7 +187,7 @@ fn token(identity: &str, name: &str, channel: Id) -> String {
 #[tokio::test]
 async fn sfu_signaling_roundtrips_over_an_authenticated_quic_stream() {
     tokio::time::timeout(std::time::Duration::from_secs(20), async {
-        use discordia_server::quic;
+        use gromi_server::quic;
         use iroh::endpoint::presets;
         use iroh::{Endpoint, EndpointAddr, RelayMode, TransportAddr};
 
@@ -197,9 +195,9 @@ async fn sfu_signaling_roundtrips_over_an_authenticated_quic_stream() {
         let mut cfg = test_config(bundled(sfu_port));
         let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = tcp.local_addr().unwrap().port();
-        cfg.identities = discordia_server::local_identities(port);
-        let router = discordia_server::build_router(cfg).await.unwrap();
-        let web = discordia_server::serve_router(tcp, router.clone());
+        cfg.identities = gromi_server::local_identities(port);
+        let router = gromi_server::build_router(cfg).await.unwrap();
+        let web = gromi_server::serve_router(tcp, router.clone());
         let (_caller, key, channel) = in_call(web.addr).await;
         let gateway = quic::serve_quic(router, None).await.unwrap();
         let endpoint = Endpoint::builder(presets::Minimal)
@@ -459,7 +457,7 @@ async fn a_signaling_message_past_its_cap_ends_the_tunnel() {
     ))
     .await
     .unwrap();
-    let big = "x".repeat(discordia_server::sfu_proxy::MAX_SIGNAL_MESSAGE + 1);
+    let big = "x".repeat(gromi_server::sfu_proxy::MAX_SIGNAL_MESSAGE + 1);
     let _ = ws.send(tungstenite::Message::Text(big)).await;
     let ended = tokio::time::timeout(std::time::Duration::from_secs(5), async {
         loop {

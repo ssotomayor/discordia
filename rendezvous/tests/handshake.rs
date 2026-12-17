@@ -1,9 +1,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use discordia_protocol::rendezvous::{DiscoverEntry, Proof, ownership_payload};
-use discordia_rendezvous::{AppCtx, Config, registry::Registry, router};
 use futures_util::{SinkExt, StreamExt};
+use gromi_protocol::rendezvous::{DiscoverEntry, Proof, ownership_payload};
+use gromi_rendezvous::{AppCtx, Config, registry::Registry, router};
 use secp256k1::{Keypair, Secp256k1, SecretKey};
 use sha2::{Digest, Sha256};
 use tokio_tungstenite::tungstenite::Message;
@@ -736,7 +736,7 @@ async fn resolve_is_throttled_per_address() {
 
 #[tokio::test]
 async fn a_relay_hands_every_registration_turn_credentials_and_renews_them_on_request() {
-    let issuer = discordia_rendezvous::turn_relay::Issuer::new(
+    let issuer = gromi_rendezvous::turn_relay::Issuer::new(
         vec!["turn:relay.example:7702".into()],
         "shared-secret".into(),
     );

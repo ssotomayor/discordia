@@ -221,7 +221,7 @@ pub fn ImageEditor(
                 div { class: "dxf-backdrop-in fixed inset-0 z-[60] flex items-center justify-center bg-black/60",
                     div { class: "bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg p-4",
                         p { class: "text-xs text-[var(--text-dim)]", {crate::i18n::message(&(message).to_string())} }
-                        button { class: "mt-3 text-xs text-[var(--accent)]", onclick: move |_| on_cancel.call(()), {crate::i18n::text("Cancel", &[])} }
+                        button { class: "mt-3 text-xs text-[var(--accent-strong)]", onclick: move |_| on_cancel.call(()), {crate::i18n::text("Cancel", &[])} }
                     }
                 }
             };

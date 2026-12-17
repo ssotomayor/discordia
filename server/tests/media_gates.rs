@@ -7,24 +7,24 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use base64::Engine;
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::media::{DEFAULT_MAX_BYTES, MediaStore};
-use discordia_server::protocol::{
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::media::{DEFAULT_MAX_BYTES, MediaStore};
+use gromi_server::protocol::{
     ActivityCapability, ActivityManifest, AppManifest, ClientMessage, EmojiBlob, ServerMessage,
     User,
 };
-use discordia_server::state::AppState;
-use discordia_server::store::Store;
+use gromi_server::state::AppState;
+use gromi_server::store::Store;
 use sha2::{Digest, Sha256};
 
 fn scratch() -> PathBuf {
-    std::env::temp_dir().join(format!("discordia-media-gates-{}", uuid::Uuid::new_v4()))
+    std::env::temp_dir().join(format!("gromi-media-gates-{}", uuid::Uuid::new_v4()))
 }
 
 async fn gateway(dir: &Path) -> String {
     let preferred: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let cfg = discordia_server::ServerConfig {
+    let cfg = gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(dir),
         operators: Default::default(),
         identities: Default::default(),
@@ -32,7 +32,7 @@ async fn gateway(dir: &Path) -> String {
         data_dir: dir.to_path_buf(),
         admission: Default::default(),
     };
-    let handle = discordia_server::spawn(preferred, 100, cfg).await.unwrap();
+    let handle = gromi_server::spawn(preferred, 100, cfg).await.unwrap();
     let url = format!("ws://{}/gateway", handle.addr);
     std::mem::forget(handle);
     url
@@ -150,7 +150,7 @@ async fn only_the_named_bundle_is_ever_written() {
     let bundle = |bytes: &[u8]| {
         format!(
             "data:{};base64,{}",
-            discordia_server::protocol::BUNDLE_MIME,
+            gromi_server::protocol::BUNDLE_MIME,
             base64::engine::general_purpose::STANDARD.encode(bytes)
         )
     };

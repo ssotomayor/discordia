@@ -7,14 +7,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use discordia_bot::hosted::{Caps, Config, Event, Forgot, Hosted, Outcome, Refusal, Server};
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::{
+use futures_util::{SinkExt, StreamExt};
+use gromi_bot::hosted::{Caps, Config, Event, Forgot, Hosted, Outcome, Refusal, Server};
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::{
     APP_MANIFEST_KIND, ActivityManifest, AppInstallNotice, AppManifest, ChannelKind, ClientMessage,
     Id, ServerMessage,
 };
-use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::sync::broadcast;
@@ -26,7 +26,7 @@ fn temp(what: &str) -> PathBuf {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     std::env::temp_dir().join(format!(
-        "discordia-hosted-{what}-{}-{}",
+        "gromi-hosted-{what}-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ))
@@ -162,7 +162,7 @@ fn matches(filters: &[Value], ev: &Value) -> bool {
 
 struct Host {
     url: String,
-    handle: Option<discordia_server::ServerHandle>,
+    handle: Option<gromi_server::ServerHandle>,
     owner: Bot,
     owner_id: BotIdentity,
     guild_id: Id,
@@ -171,7 +171,7 @@ struct Host {
 
 async fn host() -> Host {
     let dir = temp("server");
-    let config = discordia_server::ServerConfig {
+    let config = gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators: Default::default(),
         identities: Default::default(),
@@ -180,14 +180,14 @@ async fn host() -> Host {
         admission: Default::default(),
     };
     let preferred: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let handle = discordia_server::spawn(preferred, 100, config)
+    let handle = gromi_server::spawn(preferred, 100, config)
         .await
         .expect("spawn server");
     let url = format!("ws://{}", handle.addr);
     admin_on(url, Some(handle)).await
 }
 
-async fn admin_on(url: String, handle: Option<discordia_server::ServerHandle>) -> Host {
+async fn admin_on(url: String, handle: Option<gromi_server::ServerHandle>) -> Host {
     let owner_id = BotIdentity::generate();
     let mut owner = Bot::connect_as_user(&url, &owner_id, "Admin")
         .await
@@ -395,9 +395,9 @@ async fn an_app_on_no_server_is_installed_by_key_connects_by_itself_and_its_acti
     let mut h = host().await;
     h.install(&relay, &key).await;
     let published = relay.manifest_of(&key).unwrap();
-    let ev: discordia_nostr::event::Event = serde_json::from_value(published).unwrap();
+    let ev: gromi_nostr::event::Event = serde_json::from_value(published).unwrap();
     assert_eq!(
-        discordia_nostr::app_notice::relays_of(&ev),
+        gromi_nostr::app_notice::relays_of(&ev),
         std::slice::from_ref(&relay.url)
     );
 
@@ -649,13 +649,13 @@ async fn a_private_address_is_refused_unless_the_operator_opts_in() {
 
 #[tokio::test]
 async fn an_app_reaches_a_host_by_its_quic_share_string() {
-    use discordia_server::protocol;
-    use discordia_server::quic::{self, Coordination};
+    use gromi_server::protocol;
+    use gromi_server::quic::{self, Coordination};
     let endpoint = quic::bind_quic(None, &Coordination::None, quic::RANDOM_PORT)
         .await
         .expect("bind quic");
     let dir = temp("quic");
-    let mut cfg = discordia_server::ServerConfig {
+    let mut cfg = gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators: Default::default(),
         identities: Default::default(),
@@ -670,7 +670,7 @@ async fn an_app_reaches_a_host_by_its_quic_share_string() {
         .map(ToString::to_string)
         .filter(|a| !a.starts_with('['))
         .collect();
-    let (router, _monitor) = discordia_server::build_gateway(cfg).await.expect("router");
+    let (router, _monitor) = gromi_server::build_gateway(cfg).await.expect("router");
     let quic_handle =
         quic::serve_on_with(endpoint, router, Coordination::None).expect("serve quic");
     let share = protocol::format_quic_share(&quic_handle.endpoint_id.to_string(), &addrs);

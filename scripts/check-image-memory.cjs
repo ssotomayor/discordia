@@ -8,7 +8,7 @@ fs.mkdirSync(path.join(root, 'target/image-reports'), { recursive: true });
 const out = path.join(root, 'target/image-memory');
 const experimental = process.argv.includes('--thumbnail-experiment');
 const exeIndex = process.argv.indexOf('--exe');
-const exe = exeIndex >= 0 ? path.resolve(process.argv[exeIndex + 1]) : experimental ? path.join(out, 'DiscordiaImagePaintThumbnails.exe') : path.join(root, 'target/release/DiscordiaImageProbe.exe');
+const exe = exeIndex >= 0 ? path.resolve(process.argv[exeIndex + 1]) : experimental ? path.join(out, 'GromiImagePaintThumbnails.exe') : path.join(root, 'target/release/GromiImageProbe.exe');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let id = 0;
 let channel;

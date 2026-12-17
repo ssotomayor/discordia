@@ -203,7 +203,7 @@ pub(super) fn MobileWorkspace(mut activities_open: Signal<bool>) -> Element {
                     if current == MobileTab::Members {
                     div { class: "h-full flex flex-col overflow-hidden bg-[var(--panel-solid)]",
                         div { class: "h-11 px-3 flex items-center border-b border-[var(--border)] shrink-0",
-                            button { class: "text-xs text-[var(--accent)] dxf-touch-target",
+                            button { class: "text-xs text-[var(--accent-strong)] dxf-touch-target",
                                 onclick: move |_| tab.set(MobileTab::Chat),
                                 "← ", {crate::i18n::text("Back to chat", &[])}
                             }
@@ -220,7 +220,7 @@ pub(super) fn MobileWorkspace(mut activities_open: Signal<bool>) -> Element {
                     button {
                         key: "{next:?}",
                         class: if current == next {
-                            "flex-1 flex flex-col items-center justify-center text-xs text-[var(--accent)] font-semibold"
+                            "flex-1 flex flex-col items-center justify-center text-xs text-[var(--accent-strong)] font-semibold"
                         } else {
                             "flex-1 flex flex-col items-center justify-center text-xs text-[var(--text-muted)]"
                         },

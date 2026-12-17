@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 
-use discordia_protocol::push::{ATTENTION_LEASE_SECS, DmWrap, INLINE_WRAP_MAX_BYTES, PushData};
+use gromi_protocol::push::{ATTENTION_LEASE_SECS, DmWrap, INLINE_WRAP_MAX_BYTES, PushData};
 
 use crate::limits::Limits;
 use crate::sender::{Delivery, Sender, short};
@@ -58,7 +58,7 @@ impl Config {
     pub fn dm_allow_list(&self) -> Vec<String> {
         match &self.dm_relays {
             Some(list) => list.clone(),
-            None => discordia_nostr::relay::DEFAULT_RELAYS
+            None => gromi_nostr::relay::DEFAULT_RELAYS
                 .iter()
                 .map(|r| r.to_string())
                 .collect(),
@@ -210,7 +210,7 @@ impl Relay {
         })
     }
 
-    /// `discordia-push-relay ping`: every device of the key, DMs on or not, past every limit.
+    /// `gromi-push-relay ping`: every device of the key, DMs on or not, past every limit.
     pub async fn ping(&self, pubkey: &str) -> Result<Vec<Delivery>, String> {
         let targets = self
             .store
@@ -229,7 +229,7 @@ mod tests {
     use super::*;
     use crate::sender::RecordingSender;
     use crate::store::Caps;
-    use discordia_protocol::push::RegisterDevice;
+    use gromi_protocol::push::RegisterDevice;
 
     fn relay() -> (Relay, Arc<RecordingSender>) {
         let rec = Arc::new(RecordingSender::default());
@@ -253,7 +253,7 @@ mod tests {
                 pubkey,
                 &RegisterDevice {
                     token: token.into(),
-                    package: "com.discordia.app".into(),
+                    package: "com.gromi.app".into(),
                     dm,
                     relays: vec![],
                     replaces: None,

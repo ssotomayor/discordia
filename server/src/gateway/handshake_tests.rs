@@ -39,7 +39,7 @@ type Client = (
 );
 
 async fn context() -> Arc<AppContext> {
-    let dir = std::env::temp_dir().join(format!("discordia-handshake-{}", Id::new_v4()));
+    let dir = std::env::temp_dir().join(format!("gromi-handshake-{}", Id::new_v4()));
     let store = crate::store::Store::open_in(&dir).await.unwrap();
     let media =
         crate::media::MediaStore::open(dir.join("media"), crate::media::DEFAULT_MAX_BYTES).unwrap();
@@ -72,7 +72,7 @@ async fn open(ctx: &Arc<AppContext>) -> Client {
     let WsMessage::Text(hello) = outgoing.recv().await.unwrap() else {
         panic!("expected hello")
     };
-    let ServerMessage::Hello { nonce } = serde_json::from_str(&hello).unwrap() else {
+    let ServerMessage::Hello { nonce, .. } = serde_json::from_str(&hello).unwrap() else {
         panic!("expected nonce")
     };
     (incoming, outgoing, task, nonce)
@@ -113,7 +113,7 @@ async fn handshake_deadline_closes_an_unidentified_socket_without_waiting_ten_se
 async fn identified_socket_survives_the_handshake_deadline() {
     let (incoming, mut outgoing, task, nonce, _) = gateway().await;
     tokio::time::resume();
-    let identity = discordia_bot::BotIdentity::generate();
+    let identity = gromi_bot::BotIdentity::generate();
     let frame = ClientMessage::Identify {
         username: "member".into(),
         pubkey: identity.pubkey().into(),
@@ -157,7 +157,7 @@ async fn identified_socket_survives_the_handshake_deadline() {
     task.await.unwrap();
 }
 
-fn identify_frame(identity: &discordia_bot::BotIdentity, nonce: &str) -> WsMessage {
+fn identify_frame(identity: &gromi_bot::BotIdentity, nonce: &str) -> WsMessage {
     let frame = ClientMessage::Identify {
         username: "member".into(),
         pubkey: identity.pubkey().into(),
@@ -177,7 +177,7 @@ fn identify_frame(identity: &discordia_bot::BotIdentity, nonce: &str) -> WsMessa
 async fn a_login_that_fails_before_ready_gives_its_session_back() {
     let (incoming, outgoing, task, nonce, state) = gateway().await;
     tokio::time::resume();
-    let identity = discordia_bot::BotIdentity::generate();
+    let identity = gromi_bot::BotIdentity::generate();
     let pubkey = identity.pubkey().to_string();
     drop(outgoing);
     incoming.send(identify_frame(&identity, &nonce)).unwrap();
@@ -226,7 +226,7 @@ async fn until_ready(outgoing: &mut UnboundedReceiver<WsMessage>) {
 #[tokio::test]
 async fn a_failed_second_login_leaves_the_live_session_alone() {
     let ctx = context().await;
-    let identity = discordia_bot::BotIdentity::generate();
+    let identity = gromi_bot::BotIdentity::generate();
     let pubkey = identity.pubkey().to_string();
     let (live_in, mut live_out, live_task, nonce) = open(&ctx).await;
     live_in.send(identify_frame(&identity, &nonce)).unwrap();
@@ -281,7 +281,7 @@ async fn every_frame_before_identify_gets_the_same_refusal() {
             "{frame:?} was not refused"
         );
     }
-    let identity = discordia_bot::BotIdentity::generate();
+    let identity = gromi_bot::BotIdentity::generate();
     incoming.send(identify_frame(&identity, &nonce)).unwrap();
     until_ready(&mut outgoing).await;
     incoming.send(WsMessage::Close(None)).unwrap();

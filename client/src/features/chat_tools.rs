@@ -165,6 +165,7 @@ pub(super) fn ChatTools(channel_id: Id, pins_asked: ReadSignal<u32>) -> Element 
                         if let Some(results) = results {
                             if results.is_empty() {
                                 p { class: "py-4 text-center text-[var(--text-dim)]",
+                                    if panel() == "pins" { crate::app::PeekingGnome {} }
                                     if panel() == "pins" { {crate::i18n::text("Nothing is pinned here.", &[])} } else { {crate::i18n::text("No matching messages.", &[])} }
                                 }
                             }
@@ -370,7 +371,7 @@ pub(super) fn StickerPicker(
 }
 
 const INPUT: &str = "w-full min-w-0 bg-[var(--panel2)] border border-[var(--border)] focus:border-[var(--accent)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text)] outline-none transition-colors";
-const SECONDARY: &str = "shrink-0 rounded-lg px-3 py-1 text-xs text-[var(--text-muted)] border border-[var(--border)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors";
+const SECONDARY: &str = "shrink-0 rounded-lg px-3 py-1 text-xs text-[var(--text-muted)] border border-[var(--border)] hover:text-[var(--accent-strong)] hover:border-[var(--accent)] transition-colors";
 
 /// The chat header's ⋮: Pinned messages, Saved messages and Start an activity.
 #[component]
@@ -480,9 +481,9 @@ fn ToolButton(
         button {
             r#type: "button",
             class: if active {
-                "relative w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--accent)] bg-[var(--panel2)] text-[var(--accent)] transition-colors"
+                "relative w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--accent)] bg-[var(--panel2)] text-[var(--accent-strong)] transition-colors"
             } else {
-                "relative w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors"
+                "relative w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:border-[var(--accent)] transition-colors"
             },
             "data-tip": "{title}",
             "data-tip-side": tip_side,
@@ -682,8 +683,7 @@ mod tests {
 
     #[test]
     fn executable_downloads_only_reveal_their_parent_folder() {
-        let folder =
-            std::env::temp_dir().join(format!("discordia download {}", uuid::Uuid::new_v4()));
+        let folder = std::env::temp_dir().join(format!("gromi download {}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&folder).unwrap();
         let file = folder.join("untrusted & payload.exe");
         assert_eq!(download_folder(&file).unwrap(), folder);

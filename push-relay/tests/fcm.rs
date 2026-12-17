@@ -12,12 +12,12 @@ use axum::routing::post;
 use axum::{Json, Router};
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
-use discordia_protocol::push::{PushData, RegisterDevice};
-use discordia_push_relay::fcm::{FcmSender, Retry, SCOPE};
-use discordia_push_relay::limits::Limits;
-use discordia_push_relay::sender::{Delivery, Sender};
-use discordia_push_relay::store::{Caps, Store};
-use discordia_push_relay::{Config, Relay, now_unix};
+use gromi_protocol::push::{PushData, RegisterDevice};
+use gromi_push_relay::fcm::{FcmSender, Retry, SCOPE};
+use gromi_push_relay::limits::Limits;
+use gromi_push_relay::sender::{Delivery, Sender};
+use gromi_push_relay::store::{Caps, Store};
+use gromi_push_relay::{Config, Relay, now_unix};
 use ring::signature::{KeyPair, RSA_PKCS1_2048_8192_SHA256, RsaKeyPair, UnparsedPublicKey};
 use serde_json::{Value, json};
 
@@ -247,7 +247,7 @@ async fn an_unregistered_token_loses_its_device() {
             &pubkey,
             &RegisterDevice {
                 token: "gone".into(),
-                package: "com.discordia.app".into(),
+                package: "com.gromi.app".into(),
                 dm: true,
                 relays: vec![],
                 replaces: None,

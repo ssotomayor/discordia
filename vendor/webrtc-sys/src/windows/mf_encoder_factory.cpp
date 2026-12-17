@@ -87,7 +87,8 @@ std::vector<ComPtr<IMFActivate>> HardwareEncoders() {
   if (FAILED(MFTEnumEx(MFT_CATEGORY_VIDEO_ENCODER,
                       MFT_ENUM_FLAG_HARDWARE | MFT_ENUM_FLAG_SORTANDFILTER,
                       &input, &output, &items, &count))) return result;
-  const char* filter = std::getenv("DISCORDIA_MF_ENCODER_FILTER");
+  const char* filter = std::getenv("GROMI_MF_ENCODER_FILTER");
+  if (!filter) filter = std::getenv("DISCORDIA_MF_ENCODER_FILTER");  // LEGACY name
   for (UINT32 i = 0; i < count; ++i) {
     ComPtr<IMFActivate> item;
     item.Attach(items[i]);

@@ -442,9 +442,9 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires a local 15 second guided microphone WAV (1.5 quiet, 6 normal, 6 soft, 1.5 quiet) via DISCORDIA_MIC_AUDIT_WAV"]
+    #[ignore = "requires a local 15 second guided microphone WAV (1.5 quiet, 6 normal, 6 soft, 1.5 quiet) via GROMI_MIC_AUDIT_WAV"]
     fn recorded_speech_produces_a_bounded_stable_recommendation() {
-        let path = std::env::var("DISCORDIA_MIC_AUDIT_WAV").unwrap();
+        let path = crate::protocol::legacy::var("GROMI_MIC_AUDIT_WAV").unwrap();
         let samples = super::super::speech_audit_tests::read_speech(std::path::Path::new(&path));
         assert!(samples.len() >= SECONDS as usize * SAMPLE_RATE as usize);
         let original: Vec<_> = samples.as_chunks::<FRAME_SAMPLES>().0.iter().collect();

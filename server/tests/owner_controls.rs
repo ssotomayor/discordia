@@ -1,9 +1,9 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::{
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::{
     Activity, ActivityKind, ChannelKind, ClientMessage, DividerStyle, Id, Intent, LevelTier,
     Leveling, MemberSort, Permission, ServerMessage,
 };
@@ -15,15 +15,15 @@ async fn next_timeout(session: &mut Bot) -> ServerMessage {
         .expect("connection closed unexpectedly")
 }
 
-fn test_config(operators: std::collections::HashSet<String>) -> discordia_server::ServerConfig {
+fn test_config(operators: std::collections::HashSet<String>) -> gromi_server::ServerConfig {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "discordia-test-{}-{}",
+        "gromi-test-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
-    discordia_server::ServerConfig {
+    gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators,
         identities: Default::default(),
@@ -33,9 +33,9 @@ fn test_config(operators: std::collections::HashSet<String>) -> discordia_server
     }
 }
 
-async fn spawn_gateway() -> (String, discordia_server::ServerHandle) {
+async fn spawn_gateway() -> (String, gromi_server::ServerHandle) {
     let preferred: SocketAddr = "127.0.0.1:19200".parse().unwrap();
-    let handle = discordia_server::spawn(preferred, 100, test_config(Default::default()))
+    let handle = gromi_server::spawn(preferred, 100, test_config(Default::default()))
         .await
         .expect("spawn server");
     let url = format!("ws://{}", handle.addr);
@@ -46,7 +46,7 @@ async fn connect_user(
     url: &str,
     id: &BotIdentity,
     name: &str,
-) -> (Bot, Vec<discordia_server::protocol::Guild>) {
+) -> (Bot, Vec<gromi_server::protocol::Guild>) {
     let mut session = Bot::connect_as_user(url, id, name).await.unwrap();
     let guilds = loop {
         if let ServerMessage::Ready { guilds, .. } = next_timeout(&mut session).await {
@@ -666,7 +666,7 @@ async fn private_guild_hidden_and_invite_flow() {
     owner
         .send(&ClientMessage::SetGuildVisibility {
             guild_id,
-            visibility: discordia_server::protocol::GuildVisibility::Private,
+            visibility: gromi_server::protocol::GuildVisibility::Private,
         })
         .await
         .unwrap();
@@ -1600,15 +1600,15 @@ async fn guild_branding() {
     let member_id = BotIdentity::generate();
     let preferred: SocketAddr = "127.0.0.1:19200".parse().unwrap();
     let operators = std::collections::HashSet::from([owner_id.pubkey().to_string()]);
-    let handle = discordia_server::spawn(preferred, 100, test_config(operators))
+    let handle = gromi_server::spawn(preferred, 100, test_config(operators))
         .await
         .expect("spawn server");
     let url = format!("ws://{}", handle.addr);
     let (mut owner, _) = connect_user(&url, &owner_id, "Owner").await;
     let (guild_id, _) = create_guild(&mut owner, "Pretty").await;
     // A guild's pictures are held to the operator's avatar limit, not one of its own.
-    let mut settings = discordia_server::protocol::ServerSettings::default();
-    settings.limits.max_avatar_bytes = discordia_server::protocol::MAX_IMAGE_BYTES as u64;
+    let mut settings = gromi_server::protocol::ServerSettings::default();
+    settings.limits.max_avatar_bytes = gromi_server::protocol::MAX_IMAGE_BYTES as u64;
     owner
         .send(&ClientMessage::SetServerSettings { settings })
         .await
@@ -1723,10 +1723,10 @@ async fn guild_branding() {
     handle.abort();
 }
 
-async fn spawn_with_operator(operator: &str) -> (String, discordia_server::ServerHandle) {
+async fn spawn_with_operator(operator: &str) -> (String, gromi_server::ServerHandle) {
     let preferred: SocketAddr = "127.0.0.1:19400".parse().unwrap();
     let ops = std::collections::HashSet::from([operator.to_string()]);
-    let handle = discordia_server::spawn(preferred, 100, test_config(ops))
+    let handle = gromi_server::spawn(preferred, 100, test_config(ops))
         .await
         .expect("spawn server");
     (format!("ws://{}", handle.addr), handle)
@@ -1883,7 +1883,7 @@ async fn a_reconnect_is_announced_with_the_xp_already_earned() {
     let mut second = Bot::connect_as_user(&url, &owner_id, "Grinder")
         .await
         .unwrap();
-    let mine = |m: &discordia_server::protocol::Member| {
+    let mine = |m: &gromi_server::protocol::Member| {
         m.guild_id == guild_id && m.user.pubkey == owner_id.pubkey()
     };
 
@@ -1911,7 +1911,7 @@ async fn a_reconnect_is_announced_with_the_xp_already_earned() {
     handle.abort();
 }
 
-use discordia_server::protocol::JoinGate;
+use gromi_server::protocol::JoinGate;
 
 fn solve_pow(challenge: &str, bits: u32) -> String {
     use sha2::{Digest, Sha256};
@@ -2428,7 +2428,7 @@ async fn a_rate_limited_channel_update_is_refused_out_loud() {
     let message = next_error(&mut owner).await;
     assert_eq!(
         message,
-        discordia_server::gateway::RATE_LIMITED,
+        gromi_server::gateway::RATE_LIMITED,
         "a dropped update must name why it was dropped"
     );
 
@@ -2879,7 +2879,7 @@ async fn a_bot_cannot_rename_itself() {
         }
     }
 
-    let mut bot = discordia_bot::Bot::connect(&url, &bot_id, "PingBot")
+    let mut bot = gromi_bot::Bot::connect(&url, &bot_id, "PingBot")
         .await
         .unwrap();
     loop {
@@ -3138,7 +3138,7 @@ async fn experience_is_earned_once_a_minute_by_people_only() {
     };
     assert_eq!(after_first.xp, 1);
     assert_eq!(
-        discordia_server::protocol::level_progress(after_first.xp).0,
+        gromi_server::protocol::level_progress(after_first.xp).0,
         1,
         "still level 1"
     );

@@ -14,10 +14,7 @@ fn waiting_text() -> String {
 }
 
 fn done_page() -> String {
-    crate::i18n::text(
-        "Done. You can close this tab and go back to Discordia.",
-        &[],
-    )
+    crate::i18n::text("Done. You can close this tab and go back to Gromi.", &[])
 }
 
 #[derive(Clone, PartialEq)]
@@ -69,7 +66,7 @@ pub fn GoogleBackup(identity: Identity) -> Element {
                 if matches!(phase(), Backup::Idle | Backup::Done) {
                     button {
                         r#type: "button",
-                        class: "text-[10px] text-[var(--accent)] hover:text-[var(--accent-strong)] uppercase tracking-wider",
+                        class: "text-[10px] text-[var(--accent-strong)] hover:text-[var(--accent-strong)] uppercase tracking-wider",
                         onclick: move |_| phase.set(Backup::Form),
                         {crate::i18n::text("Back up", &[])}
                     }
@@ -78,7 +75,7 @@ pub fn GoogleBackup(identity: Identity) -> Element {
             match phase() {
                 Backup::Idle => rsx! {
                     div { class: "text-[10px] text-[var(--text-dim)]",
-                        {crate::i18n::text("Keep a copy in your Google Drive, in a folder only Discordia can see. Sign in with Google on another device to get it back.", &[])}
+                        {crate::i18n::text("Keep a copy in your Google Drive, in a folder only Gromi can see. Sign in with Google on another device to get it back.", &[])}
                     }
                 },
                 Backup::Form => rsx! {
@@ -272,7 +269,7 @@ pub fn GoogleSignIn(on_done: EventHandler<Identity>) -> Element {
                 },
                 Restore::Empty => rsx! {
                     p { class: "text-sm text-[var(--text-muted)]",
-                        {crate::i18n::text("No Discordia identities are backed up in that Google account.", &[])}
+                        {crate::i18n::text("No Gromi identities are backed up in that Google account.", &[])}
                     }
                     button {
                         r#type: "button",

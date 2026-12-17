@@ -26,7 +26,7 @@ pub fn image_metadata(url: &str, original_name: Option<&str>) -> crate::protocol
                 .decode(payload)
                 .ok()
         })
-        .and_then(|bytes| discordia_image_policy::shown_size(&bytes));
+        .and_then(|bytes| gromi_image_policy::shown_size(&bytes));
     crate::protocol::ImageMetadata {
         name,
         width: dimensions.map(|d| d.0),
@@ -45,20 +45,16 @@ pub fn fits_within(data_url: &str, side: u32) -> bool {
                 .decode(payload)
                 .ok()
         })
-        .and_then(|bytes| discordia_image_policy::bounds::check(&bytes).ok())
+        .and_then(|bytes| gromi_image_policy::bounds::check(&bytes).ok())
         .is_some_and(|b| b.width <= side && b.height <= side)
 }
 
 pub fn validate_chat_preview(data_url: &str) -> Result<(), StoreError> {
-    let (bytes, ext) = decode(
-        data_url,
-        Kind::Image,
-        discordia_image_policy::MAX_OUTPUT_BYTES,
-    )?;
+    let (bytes, ext) = decode(data_url, Kind::Image, gromi_image_policy::MAX_OUTPUT_BYTES)?;
     if !matches!(ext, "jpg" | "png") {
         return Err(StoreError::Unsupported);
     }
-    discordia_image_policy::validate_preview(&bytes).map_err(|_| StoreError::Unsupported)
+    gromi_image_policy::validate_preview(&bytes).map_err(|_| StoreError::Unsupported)
 }
 
 pub const DEFAULT_MAX_BYTES: u64 = crate::protocol::DEFAULT_MEDIA_MAX_BYTES;
@@ -181,15 +177,12 @@ impl MediaStore {
             Kind::Image,
             max_original_bytes.min(crate::protocol::MAX_GUILD_UPLOAD_BYTES),
         )?;
-        let (preview_bytes, preview_ext) = decode(
-            preview,
-            Kind::Image,
-            discordia_image_policy::MAX_OUTPUT_BYTES,
-        )?;
+        let (preview_bytes, preview_ext) =
+            decode(preview, Kind::Image, gromi_image_policy::MAX_OUTPUT_BYTES)?;
         if !matches!(preview_ext, "jpg" | "png") {
             return Err(StoreError::Unsupported);
         }
-        discordia_image_policy::validate_preview(&preview_bytes)
+        gromi_image_policy::validate_preview(&preview_bytes)
             .map_err(|_| StoreError::Unsupported)?;
 
         let original_name = format!(
@@ -382,7 +375,7 @@ impl MediaStore {
             let owner = preview_owner(&name);
             if referenced.contains(&name)
                 || owner.as_ref().is_some_and(|(version, source)| {
-                    *version == discordia_image_policy::VERSION && referenced.contains(*source)
+                    *version == gromi_image_policy::VERSION && referenced.contains(*source)
                 })
             {
                 report.kept += 1;
@@ -519,18 +512,18 @@ impl MediaStore {
             return None;
         }
         let size = self.stored_size(stored)?;
-        if size > discordia_image_policy::MAX_INPUT_BYTES as u64 {
+        if size > gromi_image_policy::MAX_INPUT_BYTES as u64 {
             return None;
         }
         let stripe = usize::from(u8::from_str_radix(&name[..2], 16).ok()?) % 16;
         let _same = self.preview_locks[stripe].lock().ok()?;
         let cached = self.dir.join(format!(
             "preview-{}-{name}.thumb",
-            discordia_image_policy::VERSION
+            gromi_image_policy::VERSION
         ));
         if let Ok(meta) = std::fs::symlink_metadata(&cached)
             && meta.file_type().is_file()
-            && meta.len() <= discordia_image_policy::MAX_OUTPUT_BYTES as u64
+            && meta.len() <= gromi_image_policy::MAX_OUTPUT_BYTES as u64
         {
             if (meta.len() as usize).div_ceil(3) * 4 + "data:image/jpeg;base64,".len() > budget {
                 return None;
@@ -549,10 +542,10 @@ impl MediaStore {
         let mut bytes = Vec::new();
         std::fs::File::open(self.dir.join(&name))
             .ok()?
-            .take(discordia_image_policy::MAX_INPUT_BYTES as u64 + 1)
+            .take(gromi_image_policy::MAX_INPUT_BYTES as u64 + 1)
             .read_to_end(&mut bytes)
             .ok()?;
-        let prepared = match discordia_image_policy::create(&bytes) {
+        let prepared = match gromi_image_policy::create(&bytes) {
             Ok(Some(preview)) => preview,
             _ => {
                 let mime = mime_for_name(&name);
@@ -634,7 +627,7 @@ fn decode(
     if !looks_like(ext, &bytes) {
         return Err(unsupported);
     }
-    if matches!(kind, Kind::Image) && discordia_image_policy::bounds::check(&bytes).is_err() {
+    if matches!(kind, Kind::Image) && gromi_image_policy::bounds::check(&bytes).is_err() {
         return Err(StoreError::ImageBounds);
     }
     Ok((bytes, ext))
@@ -652,7 +645,9 @@ enum Kind {
 fn ext_for_mime(mime: &str, kind: Kind) -> Option<&'static str> {
     match (kind, mime) {
         (Kind::File, "application/octet-stream") => Some("bin"),
-        (Kind::Bundle, crate::protocol::BUNDLE_MIME) => Some("dxa"),
+        (Kind::Bundle, crate::protocol::BUNDLE_MIME | crate::protocol::LEGACY_BUNDLE_MIME) => {
+            Some("dxa")
+        }
         (Kind::Image, "image/png") => Some("png"),
         (Kind::Image, "image/jpeg" | "image/jpg") => Some("jpg"),
         (Kind::Image, "image/gif") => Some("gif"),

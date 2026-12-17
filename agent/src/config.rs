@@ -1,6 +1,6 @@
 use std::fmt;
 
-use discordia_protocol::{
+use gromi_protocol::{
     AgentInfo, AppManifest, BotCommand, CommandOption, Intent, MAX_APP_NAME, MAX_COMMAND_TEXT,
     Permission, sanitize_line,
 };
@@ -194,7 +194,7 @@ mod tests {
 
     #[test]
     fn the_manifest_discloses_where_text_goes_and_asks_for_little() {
-        let m = discordia_protocol::validate_manifest(config().manifest()).unwrap();
+        let m = gromi_protocol::validate_manifest(config().manifest()).unwrap();
         let agent = m.agent.unwrap();
         assert_eq!(agent.provider, "Anthropic");
         assert_eq!(agent.model, "claude-opus-5-5");

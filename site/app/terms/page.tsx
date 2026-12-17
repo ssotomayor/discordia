@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import { GITHUB } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "Terms · Discordia",
-  description: "The terms for using the Discordia app and this website.",
+  title: "Terms · Gromi",
+  description: "The terms for using the Gromi app and this website.",
   alternates: { canonical: "/terms/" },
 };
 
@@ -18,7 +18,7 @@ export default function Terms() {
           <p className="caption-2 muted">Last updated 5 November 2026.</p>
 
           <p>
-            Discordia is free software with public source. Using the app or this website means you accept these terms.
+            Gromi is free software with public source. Using the app or this website means you accept these terms.
           </p>
 
           <h2 className="heading-5">The software</h2>
@@ -37,13 +37,13 @@ export default function Terms() {
 
           <h2 className="heading-5">Servers are run by their operators</h2>
           <p>
-            Each Discordia server is run by whoever hosts it, who sets its rules and holds its data. We do not run,
+            Each Gromi server is run by whoever hosts it, who sets its rules and holds its data. We do not run,
             moderate or control servers other than our own, and are not responsible for what happens on them.
           </p>
 
           <h2 className="heading-5">Acceptable use</h2>
           <p>
-            Do not use Discordia, or any server or relay it connects to, to break the law, to harm others, or to
+            Do not use Gromi, or any server or relay it connects to, to break the law, to harm others, or to
             attack or overload the services it relies on.
           </p>
 

@@ -170,7 +170,7 @@ pub fn compress_image_bytes(bytes: &[u8], max_bytes: usize) -> Result<String, St
 }
 
 pub fn thumbnail_data_url(bytes: &[u8]) -> Result<String, String> {
-    match discordia_image_policy::create(bytes)? {
+    match gromi_image_policy::create(bytes)? {
         Some(preview) => Ok(data_url(preview.mime, &preview.bytes)),
         None => {
             let format = image::guess_format(bytes).map_err(|e| e.to_string())?;
@@ -192,8 +192,7 @@ pub fn data_url_bytes(url: &str) -> Result<Vec<u8>, &'static str> {
 
 pub fn preview_data_url(source_url: &str) -> Result<Option<String>, String> {
     let bytes = data_url_bytes(source_url)?;
-    Ok(discordia_image_policy::create(&bytes)?
-        .map(|preview| data_url(preview.mime, &preview.bytes)))
+    Ok(gromi_image_policy::create(&bytes)?.map(|preview| data_url(preview.mime, &preview.bytes)))
 }
 
 #[cfg(test)]
@@ -390,8 +389,7 @@ mod tests {
 
     #[test]
     fn native_file_read_is_bounded_and_uses_content_type() {
-        let path =
-            std::env::temp_dir().join(format!("discordia-image-{}.txt", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!("gromi-image-{}.txt", uuid::Uuid::new_v4()));
         let url = rgba_png(1, 1, &[5, 6, 7, 255]).unwrap();
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(url.split_once(',').unwrap().1)
@@ -411,8 +409,7 @@ mod tests {
 
     #[test]
     fn read_file_with_limit_allows_higher_configured_limit() {
-        let path =
-            std::env::temp_dir().join(format!("discordia-sticker-{}.png", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!("gromi-sticker-{}.png", uuid::Uuid::new_v4()));
         let mut seed = 123456789u32;
         let pixels: Vec<u8> = (0..800 * 800 * 4)
             .map(|_| {
@@ -433,8 +430,7 @@ mod tests {
 
     #[test]
     fn a_dropped_screenshot_survives_its_file_being_removed() {
-        let path =
-            std::env::temp_dir().join(format!("discordia-drop-{}.png", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!("gromi-drop-{}.png", uuid::Uuid::new_v4()));
         let url = rgba_png_with_limit(4, 4, &[200; 4 * 4 * 4], MAX_BYTES).unwrap();
         let png = base64::engine::general_purpose::STANDARD
             .decode(url.split_once(',').unwrap().1)
@@ -494,8 +490,8 @@ mod tests {
             .decode(thumb_large.split_once(',').unwrap().1)
             .unwrap();
         let decoded = image::load_from_memory(&thumb_bytes).unwrap();
-        assert!(decoded.width() <= discordia_image_policy::WIDTH);
-        assert!(decoded.height() <= discordia_image_policy::HEIGHT);
+        assert!(decoded.width() <= gromi_image_policy::WIDTH);
+        assert!(decoded.height() <= gromi_image_policy::HEIGHT);
         assert_eq!(decoded.width(), 640);
         assert_eq!(decoded.height(), 480);
     }

@@ -4,8 +4,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use discordia_agent::{ApiKey, Http, Status};
-use discordia_bot::BotIdentity;
+use gromi_agent::{ApiKey, Http, Status};
+use gromi_bot::BotIdentity;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use super::store::{self, AgentEntry, Secrets, ServerRef};
@@ -363,7 +363,7 @@ async fn serve(
                     }
                 };
                 let task = if entry.preset == super::Preset::Acp {
-                    match discordia_agent::Acp::new(
+                    match gromi_agent::Acp::new(
                         &entry.acp_command,
                         store::work_dir(&owner, &entry.pubkey),
                     ) {
@@ -420,11 +420,11 @@ async fn serve(
             // A coding agent on this computer answers its creator alone (#457).
             let task = if entry.preset == super::Preset::Acp {
                 config.only_from = Some(owner.clone());
-                match discordia_agent::Acp::new(
+                match gromi_agent::Acp::new(
                     &entry.acp_command,
                     store::work_dir(&owner, &entry.pubkey),
                 ) {
-                    Ok(acp) => tokio::spawn(discordia_agent::run_forever(
+                    Ok(acp) => tokio::spawn(gromi_agent::run_forever(
                         url.clone(),
                         identity,
                         config,
@@ -438,7 +438,7 @@ async fn serve(
                 }
             } else {
                 let http = Http::new(config.model.clone());
-                tokio::spawn(discordia_agent::run_forever(
+                tokio::spawn(gromi_agent::run_forever(
                     url.clone(),
                     identity,
                     config,

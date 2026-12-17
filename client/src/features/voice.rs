@@ -2582,7 +2582,7 @@ impl ScreenVideoRoom {
                             .local_participant()
                             .publish_data(livekit::DataPacket {
                                 payload,
-                                topic: Some("discordia.screen-quality.v1".into()),
+                                topic: Some("gromi.screen-quality.v1".into()),
                                 ..Default::default()
                             }),
                     )
@@ -5234,7 +5234,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "starts a bundled SFU; needs local media ports and a native encoder"]
     async fn native_screen_codecs_reach_a_real_decoder() {
-        use discordia_server::livekit_bundle::{Credentials, ports, spawn_livekit};
+        use gromi_server::livekit_bundle::{Credentials, ports, spawn_livekit};
         use livekit::webrtc::video_frame::I420Buffer;
         use livekit::webrtc::video_stream::native::NativeVideoStream;
         use livekit_api::access_token::{AccessToken, VideoGrants};
@@ -5243,31 +5243,37 @@ mod tests {
         let available_backends: Vec<_> =
             VideoEncoderBackend::list_available().into_iter().collect();
         eprintln!("Available video encoders: {available_backends:?}");
-        let verify_simulcast = std::env::var_os("DISCORDIA_TEST_SIMULCAST").is_some();
-        let require_nvenc = std::env::var_os("DISCORDIA_TEST_REQUIRE_NVENC").is_some();
-        let verify_nvenc_rates = std::env::var_os("DISCORDIA_TEST_NVENC_RATES").is_some();
-        let verify_congestion = std::env::var_os("DISCORDIA_TEST_NVENC_CONGESTION").is_some();
-        let verify_low_motion = std::env::var_os("DISCORDIA_TEST_NVENC_LOW_MOTION").is_some();
-        let verify_idle_recovery =
-            verify_low_motion || std::env::var_os("DISCORDIA_TEST_NVENC_IDLE_RECOVERY").is_some();
+        let verify_simulcast = crate::protocol::legacy::var_os("GROMI_TEST_SIMULCAST").is_some();
+        let require_nvenc = crate::protocol::legacy::var_os("GROMI_TEST_REQUIRE_NVENC").is_some();
+        let verify_nvenc_rates =
+            crate::protocol::legacy::var_os("GROMI_TEST_NVENC_RATES").is_some();
+        let verify_congestion =
+            crate::protocol::legacy::var_os("GROMI_TEST_NVENC_CONGESTION").is_some();
+        let verify_low_motion =
+            crate::protocol::legacy::var_os("GROMI_TEST_NVENC_LOW_MOTION").is_some();
+        let verify_idle_recovery = verify_low_motion
+            || crate::protocol::legacy::var_os("GROMI_TEST_NVENC_IDLE_RECOVERY").is_some();
         assert!(!verify_idle_recovery || (verify_nvenc_rates && !verify_congestion));
-        let recovery_seconds = std::env::var("DISCORDIA_TEST_NVENC_RECOVERY_SECONDS")
+        let recovery_seconds = crate::protocol::legacy::var("GROMI_TEST_NVENC_RECOVERY_SECONDS")
             .ok()
             .map(|value| value.parse::<u64>().expect("recovery observation seconds"));
         if let Some(seconds) = recovery_seconds {
             assert!((verify_congestion || verify_idle_recovery) && (30..=120).contains(&seconds));
         }
-        let verify_contention = std::env::var_os("DISCORDIA_TEST_GPU_CONTENTION").is_some();
-        let monotonic_capture = std::env::var_os("DISCORDIA_TEST_MONOTONIC_CAPTURE").is_some();
-        let capture_delay = std::env::var("DISCORDIA_TEST_CAPTURE_DELAY_MS")
+        let verify_contention =
+            crate::protocol::legacy::var_os("GROMI_TEST_GPU_CONTENTION").is_some();
+        let monotonic_capture =
+            crate::protocol::legacy::var_os("GROMI_TEST_MONOTONIC_CAPTURE").is_some();
+        let capture_delay = crate::protocol::legacy::var("GROMI_TEST_CAPTURE_DELAY_MS")
             .ok()
             .map(|value| value.parse::<u64>().expect("capture delay"));
         assert!(!verify_congestion || verify_nvenc_rates);
-        let verify_1440p60 = std::env::var_os("DISCORDIA_TEST_NVENC_1440P60").is_some();
+        let verify_1440p60 = crate::protocol::legacy::var_os("GROMI_TEST_NVENC_1440P60").is_some();
         let verify_1440p =
-            verify_1440p60 || std::env::var_os("DISCORDIA_TEST_NVENC_1440P").is_some();
+            verify_1440p60 || crate::protocol::legacy::var_os("GROMI_TEST_NVENC_1440P").is_some();
         let primary_height = if verify_1440p { 1440 } else { 1080 };
-        let verify_late_viewer = std::env::var_os("DISCORDIA_TEST_LATE_VIEWER").is_some();
+        let verify_late_viewer =
+            crate::protocol::legacy::var_os("GROMI_TEST_LATE_VIEWER").is_some();
         assert!(
             !verify_late_viewer
                 || (verify_nvenc_rates
@@ -5275,23 +5281,26 @@ mod tests {
                     && !verify_idle_recovery
                     && !verify_congestion)
         );
-        let legacy_start = std::env::var_os("DISCORDIA_TEST_LEGACY_START").is_some();
+        let legacy_start = crate::protocol::legacy::var_os("GROMI_TEST_LEGACY_START").is_some();
         assert!(!verify_1440p || verify_nvenc_rates);
-        let require_mf = std::env::var_os("DISCORDIA_TEST_REQUIRE_MF").is_some();
-        let mf_load = std::env::var("DISCORDIA_TEST_MF_LOAD").ok().map(|value| {
-            assert!(require_mf);
-            match value.as_str() {
-                "720p30" => (1280, 720, 30),
-                "1080p30" => (1920, 1080, 30),
-                "1080p60" => (1920, 1080, 60),
-                "1440p30" => (2560, 1440, 30),
-                "1440p60" => (2560, 1440, 60),
-                _ => panic!("unsupported Media Foundation test load"),
-            }
-        });
-        let verify_mf_fallback = std::env::var_os("DISCORDIA_TEST_MF_FALLBACK").is_some();
+        let require_mf = crate::protocol::legacy::var_os("GROMI_TEST_REQUIRE_MF").is_some();
+        let mf_load = crate::protocol::legacy::var("GROMI_TEST_MF_LOAD")
+            .ok()
+            .map(|value| {
+                assert!(require_mf);
+                match value.as_str() {
+                    "720p30" => (1280, 720, 30),
+                    "1080p30" => (1920, 1080, 30),
+                    "1080p60" => (1920, 1080, 60),
+                    "1440p30" => (2560, 1440, 30),
+                    "1440p60" => (2560, 1440, 60),
+                    _ => panic!("unsupported Media Foundation test load"),
+                }
+            });
+        let verify_mf_fallback =
+            crate::protocol::legacy::var_os("GROMI_TEST_MF_FALLBACK").is_some();
         assert!(!require_mf || !verify_mf_fallback);
-        let modern_codec = std::env::var("DISCORDIA_TEST_MODERN_CODEC").ok();
+        let modern_codec = crate::protocol::legacy::var("GROMI_TEST_MODERN_CODEC").ok();
         assert!(
             modern_codec
                 .as_deref()
@@ -5300,7 +5309,7 @@ mod tests {
         if require_mf || verify_mf_fallback || verify_nvenc_rates || modern_codec.is_some() {
             let _subscriber = tracing_subscriber::fmt()
                 .with_env_filter(
-                    std::env::var("DISCORDIA_TEST_MEDIA_LOG")
+                    crate::protocol::legacy::var("GROMI_TEST_MEDIA_LOG")
                         .unwrap_or_else(|_| "libwebrtc=debug,webrtc_sys=debug,livekit=warn".into()),
                 )
                 .with_test_writer()
@@ -5310,12 +5319,12 @@ mod tests {
             assert!(available_backends.contains(&VideoEncoderBackend::Nvenc));
         }
 
-        let data_dir = std::env::var_os("DISCORDIA_TEST_SFU_DATA_DIR")
+        let data_dir = crate::protocol::legacy::var_os("GROMI_TEST_SFU_DATA_DIR")
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| {
-                std::env::temp_dir().join(format!("discordia-video-test-{}", uuid::Uuid::new_v4()))
+                std::env::temp_dir().join(format!("gromi-video-test-{}", uuid::Uuid::new_v4()))
             });
-        let audit_url = std::env::var("DISCORDIA_TEST_SFU_URL").ok();
+        let audit_url = crate::protocol::legacy::var("GROMI_TEST_SFU_URL").ok();
         if let Some(raw) = &audit_url {
             let parsed = url::Url::parse(raw).expect("audit SFU URL");
             assert_eq!(parsed.scheme(), "ws");
@@ -5326,8 +5335,8 @@ mod tests {
         }
         let credentials = if audit_url.is_some() {
             Credentials {
-                key: "discordia-audit".into(),
-                secret: std::env::var("DISCORDIA_TEST_SFU_SECRET")
+                key: "gromi-audit".into(),
+                secret: crate::protocol::legacy::var("GROMI_TEST_SFU_SECRET")
                     .expect("isolated audit SFU secret"),
             }
         } else {
@@ -5336,7 +5345,7 @@ mod tests {
         let _sfu = if audit_url.is_none() {
             Some(
                 spawn_livekit(
-                    discordia_server::livekit_bundle::Advertise::Mapped(
+                    gromi_server::livekit_bundle::Advertise::Mapped(
                         "127.0.0.1".parse().expect("loopback"),
                     ),
                     &credentials,
@@ -5350,7 +5359,7 @@ mod tests {
         };
         let url = audit_url.unwrap_or_else(|| format!("ws://127.0.0.1:{}", ports().ws));
         let encrypted_options = || {
-            if std::env::var_os("DISCORDIA_TEST_MODERN_NO_E2EE").is_some() {
+            if crate::protocol::legacy::var_os("GROMI_TEST_MODERN_NO_E2EE").is_some() {
                 return RoomOptions::default();
             }
             let provider = livekit::e2ee::key_provider::KeyProvider::with_shared_key(
@@ -5359,7 +5368,7 @@ mod tests {
             );
             let mut options = RoomOptions::default();
             options.join_retries = 0;
-            if std::env::var_os("DISCORDIA_TEST_REQUIRE_RELAY").is_some() {
+            if crate::protocol::legacy::var_os("GROMI_TEST_REQUIRE_RELAY").is_some() {
                 options.rtc_config.ice_transport_type =
                     livekit::webrtc::peer_connection_factory::IceTransportsType::Relay;
             }
@@ -5926,7 +5935,7 @@ mod tests {
                     "most encoded frames must still reach the decoder under load"
                 );
             }
-            if let Ok(family) = std::env::var("DISCORDIA_TEST_EXPECT_MEDIA_FAMILY") {
+            if let Ok(family) = crate::protocol::legacy::var("GROMI_TEST_EXPECT_MEDIA_FAMILY") {
                 for (name, room) in [("publisher", &publisher), ("listener", &listener)] {
                     let session = room.get_stats().await.expect("media transport statistics");
                     let (send, receive) = crate::connection_routes::selected_media_routes(
@@ -5938,13 +5947,15 @@ mod tests {
                     let endpoint: std::net::SocketAddr =
                         route.endpoint.parse().expect("IP media endpoint");
                     assert_eq!(endpoint.is_ipv6(), family == "ipv6", "{name}: {route:?}");
-                    if let Ok(protocol) = std::env::var("DISCORDIA_TEST_EXPECT_MEDIA_PROTOCOL") {
+                    if let Ok(protocol) =
+                        crate::protocol::legacy::var("GROMI_TEST_EXPECT_MEDIA_PROTOCOL")
+                    {
                         assert!(
                             route.protocol.eq_ignore_ascii_case(&protocol),
                             "{name}: {route:?}"
                         );
                     }
-                    if std::env::var_os("DISCORDIA_TEST_REQUIRE_RELAY").is_some() {
+                    if crate::protocol::legacy::var_os("GROMI_TEST_REQUIRE_RELAY").is_some() {
                         assert!(route.relayed, "{name}: {route:?}");
                     }
                     eprintln!(

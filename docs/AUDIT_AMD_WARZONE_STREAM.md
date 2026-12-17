@@ -6,7 +6,7 @@
 |---|---|
 | RX 5700 XT, Ryzen 5 5500, 16 GB RAM | User-provided profile; not measured locally |
 | Automatic H.264, 1920×1080 at 60 FPS | User-confirmed settings |
-| Video stalls, degraded voice, Warzone fails and Discordia stops responding after a while | Reported symptoms; not reproduced on the sender's hardware |
+| Video stalls, degraded voice, Warzone fails and Gromi stops responding after a while | Reported symptoms; not reproduced on the sender's hardware |
 | Audio target buffer around 1 second | Screenshot; lifetime target average, not instantaneous video latency |
 | Recent non-silent audio concealment near 20% with zero recent loss | Local receiving logs; evidence of degraded audio, not proof of its cause |
 
@@ -119,7 +119,7 @@ delivery at the selected dimensions, not RX 9060 XT gaming performance.
 | Local RTX 5080, encrypted H.264 1440p60; temporarily cap bitrate to 300 kbps and restore | Recovered about 31.7 Mbps and 59 FPS; no persistent low-bitrate state reproduced |
 | Five seconds of startup black keepalives followed by moving monotonic-timestamp frames | Recovered normal output; does not establish a timestamp bug |
 | Cold H.264 1440p60 with two receivers and real simulcast | Passed layer delivery/recovery checks: 1,796 encoded frames, 59.4 encoded FPS average, 60 FPS final output; 312 lower-layer and 763 recovered high-layer frames. Main native I420 delivery averaged 29.4 FPS, so this does not establish 60 FPS playback on both receivers. Allocations varied across runs (one peaked at 6.7 Mbps, another reached 34 Mbps); the maximum-budget assertion belongs to the independent single-layer rate probe, not adaptive layer switching |
-| Normal application log (`logs/discordia.log` under the configuration directory) | `screen share diagnostic checkpoint` records requested settings, actual codec/encoder, capture/readback/conversion/encode timing, bitrate, keyframes, PLI/NACK and connection state; `screen share diagnostic layer` records each RID's activation, output and byte counters. First sample, then every 5 seconds through startup, every 30 seconds afterwards |
+| Normal application log (`logs/gromi.log` under the configuration directory) | `screen share diagnostic checkpoint` records requested settings, actual codec/encoder, capture/readback/conversion/encode timing, bitrate, keyframes, PLI/NACK and connection state; `screen share diagnostic layer` records each RID's activation, output and byte counters. First sample, then every 5 seconds through startup, every 30 seconds afterwards |
 | No outbound stats / fatal output stall / stats timeout | Startup checkpoints also record absent output; terminal warnings capture accepted/dropped input and connection state before teardown. Track SID correlates checkpoints within a publication. No tokens, keys, frame payloads, SDP or network addresses are added |
 
 For the next incident, preserve the sender's normal log before restarting the
@@ -212,7 +212,7 @@ and fell again without restarting, so stopping/restarting alone cannot distingui
 encoder state from congestion control or SFU allocation. Sparse samples do not
 establish which network leg caused the allocation changes.
 
-`DISCORDIA_TEST_NVENC_RECOVERY_SECONDS` extends the ignored native decoder probe
+`GROMI_TEST_NVENC_RECOVERY_SECONDS` extends the ignored native decoder probe
 with congestion or idle recovery enabled, bounded to 30–120 seconds. Production
 voice-protection thresholds and `TX-BITRATE` warnings are unchanged. Tests use an isolated local
 SFU, not WAN impairment or Call of Duty. Diagnostic dialogs can temporarily report
@@ -231,7 +231,7 @@ current loss, latency or a codec-independent quality score.
 
 | Idle recovery probe | Measured result / boundary |
 |---|---|
-| `DISCORDIA_TEST_NVENC_IDLE_RECOVERY=1` with NVENC rate/1440p60 probes | Five seconds of moving frames, 15 s with no new frames, then 40 s of motion; no duplicate frames supplied. Duration defaults to 60 s. Requires allocation ≥90% of the local cap within 5 s of resumption, ≥85% encoded active frames and ≥80% decoder delivery. `DISCORDIA_TEST_NVENC_LOW_MOTION=1` instead supplies one fresh cursor update/s |
+| `GROMI_TEST_NVENC_IDLE_RECOVERY=1` with NVENC rate/1440p60 probes | Five seconds of moving frames, 15 s with no new frames, then 40 s of motion; no duplicate frames supplied. Duration defaults to 60 s. Requires allocation ≥90% of the local cap within 5 s of resumption, ≥85% encoded active frames and ≥80% decoder delivery. `GROMI_TEST_NVENC_LOW_MOTION=1` instead supplies one fresh cursor update/s |
 | Unmodified transport, idle run | Target 10.42 Mbps before idle, 2.94 Mbps on resumption, 7.10 Mbps at the end; 2,690 encoded / 2,668 decoded. Allocation assertion failed while final output remained 60 FPS |
 | Unmodified transport, continuous-motion control | Reached 33.90 Mbps and 60 FPS within 30 s; 1,789 encoded / 1,776 decoded; rate assertions passed |
 | Experimental periodic ALR probing enabled | Post-idle target peaked at 6.68 Mbps and ended at 6.55 Mbps; 2,690 encoded / 2,660 decoded. Did not fix recovery; experiment removed from production code |

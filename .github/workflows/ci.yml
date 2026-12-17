@@ -108,10 +108,10 @@ jobs:
         run: cargo fmt --all --check
 
       - name: Clippy (server crates)
-        run: cargo clippy -p discordia-protocol -p discordia-nostr -p discordia-gateway-common -p discordia-server -p discordia-bot -p discordia-agent -p discordia-rendezvous -p discordia-push-relay -p uniffi-bindgen --all-targets -- -D warnings
+        run: cargo clippy -p gromi-protocol -p gromi-nostr -p gromi-gateway-common -p gromi-server -p gromi-bot -p gromi-agent -p gromi-rendezvous -p gromi-push-relay -p uniffi-bindgen --all-targets -- -D warnings
 
       - name: Tests (protocol + nostr + server + bot SDK + rendezvous + push relay)
-        run: cargo test -p discordia-protocol -p discordia-nostr -p discordia-gateway-common -p discordia-server -p discordia-bot -p discordia-agent -p discordia-rendezvous -p discordia-push-relay
+        run: cargo test -p gromi-protocol -p gromi-nostr -p gromi-gateway-common -p gromi-server -p gromi-bot -p gromi-agent -p gromi-rendezvous -p gromi-push-relay
 
   audit:
     name: dependency advisories
@@ -155,12 +155,12 @@ jobs:
       - name: WebRTC C++ toolchain
         run: sudo bash scripts/install-webrtc-toolchain.sh
       - name: Clippy (client + grid-layout)
-        run: cargo clippy -p discordia -p dioxus-grid-layout --all-targets -- -D warnings
+        run: cargo clippy -p gromi -p dioxus-grid-layout --all-targets -- -D warnings
 
       - name: Clippy (headless client, no Dioxus)
         run: |
-          cargo clippy -p discordia --no-default-features --lib --tests -- -D warnings
-          if cargo tree -p discordia --no-default-features -e normal | grep -E 'dioxus|wry|tao|webkit'; then
+          cargo clippy -p gromi --no-default-features --lib --tests -- -D warnings
+          if cargo tree -p gromi --no-default-features -e normal | grep -E 'dioxus|wry|tao|webkit'; then
             echo "the headless client depends on a UI crate" >&2
             exit 1
           fi
@@ -168,12 +168,12 @@ jobs:
       - name: Test (headless client, no Dioxus)
         env:
           CARGO_PROFILE_TEST_DEBUG: 0
-        run: cargo test -p discordia --no-default-features --lib
+        run: cargo test -p gromi --no-default-features --lib
 
       - name: Clippy (headless client with the UniFFI surface)
         run: |
-          cargo clippy -p discordia --no-default-features --features ffi --lib --tests -- -D warnings
-          if cargo tree -p discordia --no-default-features -e normal | grep -E 'uniffi'; then
+          cargo clippy -p gromi --no-default-features --features ffi --lib --tests -- -D warnings
+          if cargo tree -p gromi --no-default-features -e normal | grep -E 'uniffi'; then
             echo "the headless client without ffi depends on uniffi" >&2
             exit 1
           fi
@@ -181,7 +181,7 @@ jobs:
       - name: Test (headless client with the UniFFI surface)
         env:
           CARGO_PROFILE_TEST_DEBUG: 0
-        run: cargo test -p discordia --no-default-features --features ffi --lib
+        run: cargo test -p gromi --no-default-features --features ffi --lib
 
       # A RUSTFLAGS change rebuilds every dependency, so the second profile
       # costs a full compile; master pays it, a PR does not. Outside `target/`
@@ -191,24 +191,24 @@ jobs:
         env:
           RUSTFLAGS: "-C debug-assertions=off"
           CARGO_TARGET_DIR: ${{ runner.temp }}/ndebug-target
-        run: cargo clippy -p discordia -p dioxus-grid-layout --all-targets -- -D warnings
+        run: cargo clippy -p gromi -p dioxus-grid-layout --all-targets -- -D warnings
 
       - name: Tests (client + grid-layout)
-        run: cargo test -p discordia -p dioxus-grid-layout
+        run: cargo test -p gromi -p dioxus-grid-layout
 
       - name: Desktop edit channel recovery and service scheduling
         run: cargo test -p dioxus-desktop --lib
 
       - name: Bundled SFU startup and encrypted audio
         env:
-          DISCORDIA_LIVEKIT_PORT: "17880"
+          GROMI_LIVEKIT_PORT: "17880"
           LIVEKIT_URL: "ws://127.0.0.1:17880"
         run: |
-          cargo test -p discordia-server --lib livekit_bundle::tests -- --ignored --test-threads=1
-          cargo test -p discordia --test live_sfu audio_red_survives_end_to_end_encryption -- --ignored --test-threads=1
-          cargo test -p discordia --test live_sfu a_rekeyed_talker_is_heard_again_once_the_listener_has_the_key -- --ignored --test-threads=1
-          cargo test -p discordia --test live_sfu gateway_signaling_delivers_native_audio_without_rendezvous -- --ignored --test-threads=1
-          cargo test -p discordia --test live_sfu bundled_sfu_preserves_screen_audio_source -- --ignored --test-threads=1
+          cargo test -p gromi-server --lib livekit_bundle::tests -- --ignored --test-threads=1
+          cargo test -p gromi --test live_sfu audio_red_survives_end_to_end_encryption -- --ignored --test-threads=1
+          cargo test -p gromi --test live_sfu a_rekeyed_talker_is_heard_again_once_the_listener_has_the_key -- --ignored --test-threads=1
+          cargo test -p gromi --test live_sfu gateway_signaling_delivers_native_audio_without_rendezvous -- --ignored --test-threads=1
+          cargo test -p gromi --test live_sfu bundled_sfu_preserves_screen_audio_source -- --ignored --test-threads=1
 
       - uses: actions/setup-node@v4
         with:
@@ -264,34 +264,34 @@ jobs:
           shared-key: windows
           save-if: ${{ github.ref == 'refs/heads/master' }}
       - name: Clippy (client, Windows-only code)
-        run: cargo clippy -p discordia --all-targets -- -D warnings
+        run: cargo clippy -p gromi --all-targets -- -D warnings
 
       - name: Clippy (client, Windows-only code, debug-assertions off)
         if: github.event_name == 'push'
         env:
           RUSTFLAGS: "-C target-feature=+crt-static -C debug-assertions=off"
           CARGO_TARGET_DIR: ${{ runner.temp }}/ndebug-target
-        run: cargo clippy -p discordia --all-targets -- -D warnings
+        run: cargo clippy -p gromi --all-targets -- -D warnings
       - name: Tests (client, Windows-only code)
-        run: cargo test -p discordia
+        run: cargo test -p gromi
       - name: Desktop edit channel recovery
         run: cargo test -p dioxus-desktop --lib edits::tests
       - name: Bundled SFU startup and encrypted audio
         env:
-          DISCORDIA_LIVEKIT_PORT: "17880"
+          GROMI_LIVEKIT_PORT: "17880"
           LIVEKIT_URL: "ws://127.0.0.1:17880"
         run: |
-          cargo test -p discordia-server --lib livekit_bundle::tests -- --ignored --test-threads=1
+          cargo test -p gromi-server --lib livekit_bundle::tests -- --ignored --test-threads=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo test -p discordia --test live_sfu audio_red_survives_end_to_end_encryption -- --ignored --test-threads=1
+          cargo test -p gromi --test live_sfu audio_red_survives_end_to_end_encryption -- --ignored --test-threads=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo test -p discordia --test live_sfu a_rekeyed_talker_is_heard_again_once_the_listener_has_the_key -- --ignored --test-threads=1
+          cargo test -p gromi --test live_sfu a_rekeyed_talker_is_heard_again_once_the_listener_has_the_key -- --ignored --test-threads=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo test -p discordia --test live_sfu gateway_signaling_delivers_native_audio_without_rendezvous -- --ignored --test-threads=1
+          cargo test -p gromi --test live_sfu gateway_signaling_delivers_native_audio_without_rendezvous -- --ignored --test-threads=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo test -p discordia --test live_sfu bundled_sfu_preserves_screen_audio_source -- --ignored --test-threads=1
+          cargo test -p gromi --test live_sfu bundled_sfu_preserves_screen_audio_source -- --ignored --test-threads=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo test -p discordia --test live_sfu encrypted_screen_media_survives_publisher_reconnects -- --ignored --test-threads=1
+          cargo test -p gromi --test live_sfu encrypted_screen_media_survives_publisher_reconnects -- --ignored --test-threads=1
       - name: Hardware encoder queue and timing regressions
         shell: pwsh
         run: ./scripts/test-mf-encoder.ps1
@@ -313,7 +313,7 @@ jobs:
           shared-key: macos
           save-if: ${{ github.ref == 'refs/heads/master' }}
       - name: Clippy (client, macOS-only code)
-        run: cargo clippy -p discordia --all-targets -- -D warnings
+        run: cargo clippy -p gromi --all-targets -- -D warnings
 
       # The other half of the platform: `devlog` and the console handling in
       # `main.rs` change shape with `debug_assertions`, so one profile lints a
@@ -325,10 +325,10 @@ jobs:
         env:
           RUSTFLAGS: "-C debug-assertions=off"
           CARGO_TARGET_DIR: ${{ runner.temp }}/ndebug-target
-        run: cargo clippy -p discordia --all-targets -- -D warnings
+        run: cargo clippy -p gromi --all-targets -- -D warnings
 
       - name: Native codec capabilities
-        run: cargo test -p discordia --bin Discordia native_codec_probe_reports_the_builtin_vp8_encoder
+        run: cargo test -p gromi --bin Gromi native_codec_probe_reports_the_builtin_vp8_encoder
 
       - name: Verify macOS bundle stderr via Launch Services
         if: runner.os == 'macOS'
@@ -337,19 +337,19 @@ jobs:
           probe=$(mktemp -d)
           app="$probe/LogProbe.app"
           mkdir -p "$app/Contents/MacOS"
-          binary=$(cargo test -p discordia --lib --no-run --message-format=json |
-            jq -r 'select(.reason == "compiler-artifact" and .target.name == "discordia" and .executable != null) | .executable')
+          binary=$(cargo test -p gromi --lib --no-run --message-format=json |
+            jq -r 'select(.reason == "compiler-artifact" and .target.name == "gromi" and .executable != null) | .executable')
           cp "$binary" "$app/Contents/MacOS/LogProbe"
           plutil -create xml1 "$app/Contents/Info.plist"
           plutil -insert CFBundleExecutable -string LogProbe "$app/Contents/Info.plist"
           plutil -insert CFBundlePackageType -string APPL "$app/Contents/Info.plist"
-          plutil -insert CFBundleIdentifier -string org.discordia.LogProbe "$app/Contents/Info.plist"
+          plutil -insert CFBundleIdentifier -string org.gromi.LogProbe "$app/Contents/Info.plist"
           codesign --force --sign - "$app"
           # `open -W` fails ("kevent() failed: No such process") when the probe exits before it
           # starts waiting, so the log line, not its status, is the check.
-          open -n -W "$app" --env "DISCORDIA_CONFIG_DIR=$probe" --args --ignored --nocapture --exact logging_tests::bundle_stderr_reaches_the_log || true
+          open -n -W "$app" --env "GROMI_CONFIG_DIR=$probe" --args --ignored --nocapture --exact logging_tests::bundle_stderr_reaches_the_log || true
           for _ in $(seq 40); do
-            grep -qFx 'stderr from Launch Services' "$probe/logs/discordia.log" 2>/dev/null && exit 0
+            grep -qFx 'stderr from Launch Services' "$probe/logs/gromi.log" 2>/dev/null && exit 0
             sleep 0.5
           done
           echo "the probe never logged its stderr line" >&2
@@ -360,14 +360,14 @@ jobs:
 
       - name: Bundled SFU startup and encrypted audio
         env:
-          DISCORDIA_LIVEKIT_PORT: "17880"
+          GROMI_LIVEKIT_PORT: "17880"
           LIVEKIT_URL: "ws://127.0.0.1:17880"
         run: |
-          cargo test -p discordia-server --lib livekit_bundle::tests -- --ignored --test-threads=1
-          cargo test -p discordia --test live_sfu audio_red_survives_end_to_end_encryption -- --ignored --test-threads=1
-          cargo test -p discordia --test live_sfu a_rekeyed_talker_is_heard_again_once_the_listener_has_the_key -- --ignored --test-threads=1
-          cargo test -p discordia --test live_sfu gateway_signaling_delivers_native_audio_without_rendezvous -- --ignored --test-threads=1
-          cargo test -p discordia --test live_sfu bundled_sfu_preserves_screen_audio_source -- --ignored --test-threads=1
+          cargo test -p gromi-server --lib livekit_bundle::tests -- --ignored --test-threads=1
+          cargo test -p gromi --test live_sfu audio_red_survives_end_to_end_encryption -- --ignored --test-threads=1
+          cargo test -p gromi --test live_sfu a_rekeyed_talker_is_heard_again_once_the_listener_has_the_key -- --ignored --test-threads=1
+          cargo test -p gromi --test live_sfu gateway_signaling_delivers_native_audio_without_rendezvous -- --ignored --test-threads=1
+          cargo test -p gromi --test live_sfu bundled_sfu_preserves_screen_audio_source -- --ignored --test-threads=1
 
   # Always validate PRs. Sign only selected pushes and full manual builds.
   # This job is the only one that compiles the headless core's Android-gated Rust (`client/src/android.rs`).
@@ -380,7 +380,7 @@ jobs:
     env:
       CARGO_PROFILE_RELEASE_STRIP: debuginfo
       # The core's update check compares against this; unset, a build calls itself local and never updates.
-      DISCORDIA_VERSION: ${{ github.event_name != 'pull_request' && format('v0.1.0-pre.{0}', github.run_number) || '' }}
+      GROMI_VERSION: ${{ github.event_name != 'pull_request' && format('v0.1.0-pre.{0}', github.run_number) || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -418,7 +418,7 @@ jobs:
       - name: The core has no UI in it
         shell: bash
         run: |
-          if cargo tree -p discordia --no-default-features --features ffi --target aarch64-linux-android -e normal | grep -E 'dioxus|wry|tao |webkit'; then
+          if cargo tree -p gromi --no-default-features --features ffi --target aarch64-linux-android -e normal | grep -E 'dioxus|wry|tao |webkit'; then
             echo "The Android core depends on the Dioxus UI" >&2
             exit 1
           fi
@@ -426,21 +426,21 @@ jobs:
         # --tests builds the server, a dev-dependency, and livekit has no Android build to bundle.
         env:
           LIVEKIT_BUNDLE_SKIP: "1"
-        run: cargo clippy -p discordia --no-default-features --features ffi --lib --tests --target aarch64-linux-android -- -D warnings
+        run: cargo clippy -p gromi --no-default-features --features ffi --lib --tests --target aarch64-linux-android -- -D warnings
       - name: Core library and Kotlin bindings
         run: android-native/tools/build-core.sh --release
-      - name: No Dioxus, wry or tao in libdiscordia.so
+      - name: No Dioxus, wry or tao in libgromi.so
         shell: bash
         run: |
-          so=android-native/app/src/main/jniLibs/arm64-v8a/libdiscordia.so
+          so=android-native/app/src/main/jniLibs/arm64-v8a/libgromi.so
           ls -l android-native/app/src/main/jniLibs/arm64-v8a
           # Their code carries crate paths (`wry::`, `/tao-0.34.5/`, `dioxus-desktop/src/`), and the Dioxus
           # APK's natives their class names; an English word does neither.
-          pattern='(^|[^A-Za-z0-9_])(dioxus[a-z_-]*|wry|tao)(::|-[0-9]+[.][0-9]+[.][0-9]+/|/src/)|Java_dev_dioxus_|Java_com_discordia_app_Dioxus'
+          pattern='(^|[^A-Za-z0-9_])(dioxus[a-z_-]*|wry|tao)(::|-[0-9]+[.][0-9]+[.][0-9]+/|/src/)|Java_dev_dioxus_|Java_com_gromi_app_Dioxus'
           found=$({ "$LLVM_BIN/llvm-nm" -C "$so" 2>/dev/null || true; strings -a "$so"; } | grep -E "$pattern" | sort -u || true)
           if [ -n "$found" ]; then
             echo "$found" | head -40
-            echo "libdiscordia.so carries $(echo "$found" | wc -l) UI symbols or paths" >&2
+            echo "libgromi.so carries $(echo "$found" | wc -l) UI symbols or paths" >&2
             exit 1
           fi
           echo "No UI symbols or paths in $(stat -c %s "$so") bytes"
@@ -464,16 +464,16 @@ jobs:
         run: |
           apk=android-native/app/build/outputs/apk/debug/app-debug.apk
           unzip -l "$apk" | grep -E 'lib/' || true
-          if ! unzip -l "$apk" | grep -q 'lib/arm64-v8a/libdiscordia.so$'; then
-            echo "$apk has no lib/arm64-v8a/libdiscordia.so" >&2
+          if ! unzip -l "$apk" | grep -q 'lib/arm64-v8a/libgromi.so$'; then
+            echo "$apk has no lib/arm64-v8a/libgromi.so" >&2
             exit 1
           fi
           # Voice needs WebRTC's Java classes in the DEX and the JNI doors in the library.
           python3 android-native/tools/webrtc_jar.py --apk "$apk"
-          exports=$("$LLVM_BIN/llvm-nm" -D --defined-only android-native/app/src/main/jniLibs/arm64-v8a/libdiscordia.so)
-          for symbol in Java_com_discordia_app_platform_NativeRuntime_initialize Java_com_discordia_app_platform_VideoSurfaces_nativeAttach Java_com_discordia_app_platform_VideoSurfaces_nativeDetach Java_com_discordia_app_platform_Capture_shouldCaptureVideoFrame Java_com_discordia_app_platform_Capture_onVideoFrame Java_com_discordia_app_platform_Capture_onCaptureStopped Java_com_discordia_app_platform_Capture_onPlaybackAudio Java_livekit_org_webrtc_; do
+          exports=$("$LLVM_BIN/llvm-nm" -D --defined-only android-native/app/src/main/jniLibs/arm64-v8a/libgromi.so)
+          for symbol in Java_com_gromi_app_platform_NativeRuntime_initialize Java_com_gromi_app_platform_VideoSurfaces_nativeAttach Java_com_gromi_app_platform_VideoSurfaces_nativeDetach Java_com_gromi_app_platform_Capture_shouldCaptureVideoFrame Java_com_gromi_app_platform_Capture_onVideoFrame Java_com_gromi_app_platform_Capture_onCaptureStopped Java_com_gromi_app_platform_Capture_onPlaybackAudio Java_livekit_org_webrtc_; do
             if ! grep -q "$symbol" <<<"$exports"; then
-              echo "libdiscordia.so exports no $symbol" >&2
+              echo "libgromi.so exports no $symbol" >&2
               exit 1
             fi
           done
@@ -481,12 +481,12 @@ jobs:
         shell: bash
         run: |
           mkdir -p target/android-release
-          cp android-native/app/build/outputs/apk/release/app-release-unsigned.apk target/android-release/Discordia-android-arm64-unsigned.apk
+          cp android-native/app/build/outputs/apk/release/app-release-unsigned.apk target/android-release/Gromi-android-arm64-unsigned.apk
           python3 android-native/tools/verify_release.py \
-            --apk target/android-release/Discordia-android-arm64-unsigned.apk \
+            --apk target/android-release/Gromi-android-arm64-unsigned.apk \
             --aapt2 "$ANDROID_HOME/build-tools/34.0.0/aapt2" \
             --version-code '${{ github.run_number }}' --version-name 'v0.1.0-pre.${{ github.run_number }}'
-          python3 android-native/tools/webrtc_jar.py --apk target/android-release/Discordia-android-arm64-unsigned.apk
+          python3 android-native/tools/webrtc_jar.py --apk target/android-release/Gromi-android-arm64-unsigned.apk
       - name: Sign and verify APK
         if: github.event_name != 'pull_request'
         env:
@@ -495,27 +495,27 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           umask 077
-          python -c "import base64, os, pathlib; pathlib.Path(os.environ['RUNNER_TEMP'], 'discordia-release.jks').write_bytes(base64.b64decode(os.environ['ANDROID_KEYSTORE_BASE64'], validate=True))"
+          python -c "import base64, os, pathlib; pathlib.Path(os.environ['RUNNER_TEMP'], 'gromi-release.jks').write_bytes(base64.b64decode(os.environ['ANDROID_KEYSTORE_BASE64'], validate=True))"
           python android-native/tools/sign_release.py \
-            --input target/android-release/Discordia-android-arm64-unsigned.apk \
-            --output target/android-release/Discordia-android-arm64.apk \
-            --keystore "$RUNNER_TEMP/discordia-release.jks" \
+            --input target/android-release/Gromi-android-arm64-unsigned.apk \
+            --output target/android-release/Gromi-android-arm64.apk \
+            --keystore "$RUNNER_TEMP/gromi-release.jks" \
             --build-tools "$ANDROID_HOME/build-tools/34.0.0"
       - name: Remove signing key
         if: always()
-        run: rm -f "$RUNNER_TEMP/discordia-release.jks"
+        run: rm -f "$RUNNER_TEMP/gromi-release.jks"
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
         with:
           name: prerelease-android
-          path: target/android-release/Discordia-android-arm64.apk
+          path: target/android-release/Gromi-android-arm64.apk
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'pull_request'
         with:
           name: android-unsigned
-          path: target/android-release/Discordia-android-arm64-unsigned.apk
+          path: target/android-release/Gromi-android-arm64-unsigned.apk
           if-no-files-found: error
           retention-days: 3
       - uses: actions/upload-artifact@v4
@@ -540,7 +540,7 @@ jobs:
     env:
       # Per publishing job, never at workflow level: a check job that inherited
       # it would build a binary claiming to be a release nobody published.
-      DISCORDIA_VERSION: v0.1.0-pre.${{ github.run_number }}
+      GROMI_VERSION: v0.1.0-pre.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -553,18 +553,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libssl-dev pkg-config
       - name: Build server (release)
-        run: cargo build --release -p discordia-server
+        run: cargo build --release -p gromi-server
       - name: Verify livekit-server is embedded
         shell: pwsh
         run: |
-          $srv = Get-Item target/release/discordia-server
-          if ($srv.Length -lt 40MB) { throw "discordia-server is $($srv.Length) bytes - the ~51MB bundled livekit-server is missing; refusing to publish it" }
+          $srv = Get-Item target/release/gromi-server
+          if ($srv.Length -lt 40MB) { throw "gromi-server is $($srv.Length) bytes - the ~51MB bundled livekit-server is missing; refusing to publish it" }
       - name: Strip server binary
-        run: strip target/release/discordia-server
+        run: strip target/release/gromi-server
       - uses: actions/upload-artifact@v4
         with:
           name: prerelease-linux
-          path: target/release/discordia-server
+          path: target/release/gromi-server
           if-no-files-found: error
           retention-days: 7
 
@@ -575,7 +575,7 @@ jobs:
     runs-on: windows-latest
     env:
       RUSTFLAGS: "-C target-feature=+crt-static"
-      DISCORDIA_VERSION: v0.1.0-pre.${{ github.run_number }}
+      GROMI_VERSION: v0.1.0-pre.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-windows-nvenc
@@ -610,13 +610,13 @@ jobs:
         run: dx --version
       - name: Build server (release)
         if: fromJSON(needs.release-plan.outputs.plan).server
-        run: cargo build --release -p discordia-server
+        run: cargo build --release -p gromi-server
       - name: Verify livekit-server is embedded
         if: fromJSON(needs.release-plan.outputs.plan).server
         shell: pwsh
         run: |
-          $srv = Get-Item target/release/discordia-server.exe
-          if ($srv.Length -lt 40MB) { throw "discordia-server.exe is $($srv.Length) bytes - the ~51MB bundled livekit-server is missing; refusing to publish it" }
+          $srv = Get-Item target/release/gromi-server.exe
+          if ($srv.Length -lt 40MB) { throw "gromi-server.exe is $($srv.Length) bytes - the ~51MB bundled livekit-server is missing; refusing to publish it" }
       - name: Fetch WebView2 Evergreen bootstrapper
         if: fromJSON(needs.release-plan.outputs.plan).windows
         shell: pwsh
@@ -637,11 +637,11 @@ jobs:
                   Where-Object { $_.Name -eq 'windows' } | Select-Object -First 1
           if (-not $root) { throw "no windows bundle output found under target/dx" }
 
-          $exe = Get-Item "$($root.FullName)/Discordia.exe"
-          if ($exe.Length -lt 100MB) { throw "Discordia.exe is $($exe.Length) bytes - too small to contain the bundled livekit-server; refusing to publish it" }
+          $exe = Get-Item "$($root.FullName)/Gromi.exe"
+          if ($exe.Length -lt 100MB) { throw "Gromi.exe is $($exe.Length) bytes - too small to contain the bundled livekit-server; refusing to publish it" }
 
           New-Item -ItemType Directory -Force -Path portable | Out-Null
-          Copy-Item "$($root.FullName)/Discordia.exe" portable/
+          Copy-Item "$($root.FullName)/Gromi.exe" portable/
           $assets = Join-Path $root.FullName 'nsis/_staging/assets'
           if (Test-Path $assets) { Copy-Item $assets portable/assets -Recurse }
 
@@ -650,15 +650,15 @@ jobs:
 
           Set-Content -Path portable/PORTABLE -Encoding ascii -Value @(
             'This marks the portable build.',
-            'Discordia reads it to know that updating means replacing the files',
+            'Gromi reads it to know that updating means replacing the files',
             'in this folder, not running the installer. Deleting it makes the',
             'app offer you the installer instead.'
           )
 
-          Compress-Archive -Path portable/* -DestinationPath Discordia-windows-portable.zip
+          Compress-Archive -Path portable/* -DestinationPath Gromi-windows-portable.zip
 
           $setup = Get-ChildItem -Recurse -Filter '*-setup.exe' $root.FullName | Select-Object -First 1
-          if ($setup) { Copy-Item $setup.FullName Discordia-windows-setup.exe }
+          if ($setup) { Copy-Item $setup.FullName Gromi-windows-setup.exe }
 
           $tools = Join-Path $env:USERPROFILE '.dx/tools'
           if (Test-Path $tools) {
@@ -670,9 +670,9 @@ jobs:
         with:
           name: prerelease-windows
           path: |
-            target/release/discordia-server.exe
-            Discordia-windows-portable.zip
-            Discordia-windows-setup.exe
+            target/release/gromi-server.exe
+            Gromi-windows-portable.zip
+            Gromi-windows-setup.exe
           retention-days: 7
 
   prerelease-macos:
@@ -681,7 +681,7 @@ jobs:
     if: github.event_name != 'pull_request' && (fromJSON(needs.release-plan.outputs.plan).server || fromJSON(needs.release-plan.outputs.plan).macos)
     runs-on: macos-latest
     env:
-      DISCORDIA_VERSION: v0.1.0-pre.${{ github.run_number }}
+      GROMI_VERSION: v0.1.0-pre.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -720,27 +720,27 @@ jobs:
           dx --version
       - name: Build server (release)
         if: fromJSON(needs.release-plan.outputs.plan).server
-        run: cargo build --release -p discordia-server
+        run: cargo build --release -p gromi-server
       - name: Verify livekit-server is embedded
         if: fromJSON(needs.release-plan.outputs.plan).server
         shell: pwsh
         run: |
-          $srv = Get-Item target/release/discordia-server
-          if ($srv.Length -lt 40MB) { throw "discordia-server is $($srv.Length) bytes - the ~51MB bundled livekit-server is missing; refusing to publish it" }
+          $srv = Get-Item target/release/gromi-server
+          if ($srv.Length -lt 40MB) { throw "gromi-server is $($srv.Length) bytes - the ~51MB bundled livekit-server is missing; refusing to publish it" }
       - name: Bundle client
         if: fromJSON(needs.release-plan.outputs.plan).macos
         run: ./bundle-macos.sh
       - name: Collect client artifacts
         if: fromJSON(needs.release-plan.outputs.plan).macos
         run: |
-          cp client/build/macos/Discordia_0.1.0_aarch64.dmg Discordia-macos-arm64.dmg
-          codesign --verify --deep --strict --verbose=2 client/build/macos/Discordia.app
+          cp client/build/macos/Gromi_0.1.0_aarch64.dmg Gromi-macos-arm64.dmg
+          codesign --verify --deep --strict --verbose=2 client/build/macos/Gromi.app
       - uses: actions/upload-artifact@v4
         with:
           name: prerelease-macos
           path: |
-            target/release/discordia-server
-            Discordia-macos-arm64.dmg
+            target/release/gromi-server
+            Gromi-macos-arm64.dmg
           retention-days: 7
 
   prepare-prerelease:
@@ -812,7 +812,7 @@ jobs:
           tag="v0.1.0-pre.${{ github.run_number }}"
           for f in release/*; do
             minisign -S -s "$RUNNER_TEMP/minisign.key" -m "$f" \
-              -t "discordia $tag $(basename "$f")"
+              -t "gromi $tag $(basename "$f")"
           done
           rm -f "$RUNNER_TEMP/minisign.key"
 
@@ -886,7 +886,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository_owner }}/discordia-${{ matrix.crate }}
+          images: ghcr.io/${{ github.repository_owner }}/gromi-${{ matrix.crate }}
           # An empty prefix leaves the bare short sha, so a deployment pins the
           # same string `git log --oneline` prints.
           tags: |
@@ -910,8 +910,8 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           # In ghcr rather than the Actions cache, where these layers took a
           # fifth of the 10 GiB budget and evicted the Rust caches.
-          cache-from: type=registry,ref=ghcr.io/${{ github.repository_owner }}/discordia-${{ matrix.crate }}:buildcache
-          cache-to: type=registry,ref=ghcr.io/${{ github.repository_owner }}/discordia-${{ matrix.crate }}:buildcache,mode=max,image-manifest=true,oci-mediatypes=true
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository_owner }}/gromi-${{ matrix.crate }}:buildcache
+          cache-to: type=registry,ref=ghcr.io/${{ github.repository_owner }}/gromi-${{ matrix.crate }}:buildcache,mode=max,image-manifest=true,oci-mediatypes=true
           # Attestations turn the push into a manifest list, which `docker save`
           # and older daemons handle badly for no gain on a private deployment.
           provenance: false

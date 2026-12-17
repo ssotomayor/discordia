@@ -220,7 +220,7 @@ mod tests {
     #[cfg(windows)]
     fn launcher_artwork_wins_over_an_existing_executable_icon() {
         let root =
-            std::env::temp_dir().join(format!("discordia-art-priority-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("gromi-art-priority-{}", uuid::Uuid::new_v4()));
         let cache = root.join("appcache/librarycache");
         std::fs::create_dir_all(&cache).unwrap();
         let artwork = cache.join("1938090_icon.png");
@@ -254,7 +254,7 @@ mod tests {
 
     #[test]
     fn steam_old_and_hashed_caches_supply_art_for_an_iconless_game() {
-        let root = std::env::temp_dir().join(format!("discordia-steam-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("gromi-steam-{}", uuid::Uuid::new_v4()));
         let cache = root.join("appcache/librarycache");
         let nested = cache.join("123/hash");
         std::fs::create_dir_all(&nested).unwrap();
@@ -283,7 +283,7 @@ mod tests {
 
     #[test]
     fn xbox_logo_fallback_preserves_transparency_and_aspect_ratio() {
-        let root = std::env::temp_dir().join(format!("discordia-art-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("gromi-art-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&root).unwrap();
         let path = root.join("logo.png");
         image::RgbaImage::from_pixel(128, 64, image::Rgba([255, 100, 0, 128]))
@@ -305,7 +305,7 @@ mod tests {
 
     #[test]
     fn malformed_oversized_and_missing_artwork_is_ignored() {
-        let path = std::env::temp_dir().join(format!("discordia-art-{}.png", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!("gromi-art-{}.png", uuid::Uuid::new_v4()));
         assert!(from_file(&path).is_none());
         std::fs::write(&path, b"broken image").unwrap();
         assert!(from_file(&path).is_none());
@@ -323,7 +323,7 @@ mod tests {
     #[cfg(windows)]
     fn an_executable_without_resources_does_not_supply_the_windows_default_icon() {
         let path =
-            std::env::temp_dir().join(format!("discordia-iconless-{}.exe", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("gromi-iconless-{}.exe", uuid::Uuid::new_v4()));
         std::fs::write(&path, b"no icon resources").unwrap();
         assert!(from_executable(&path).is_none());
         std::fs::remove_file(path).unwrap();

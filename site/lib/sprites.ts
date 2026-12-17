@@ -1,6 +1,6 @@
 // Original pixel characters for the site. Each frame is rows of palette keys; "." is empty.
 
-export const PALETTE: Record<string, string> = {"k": "#1a1208", "e": "#0e0b08", "o": "#e8933a", "O": "#f5ab5c", "y": "#ffc46b", "d": "#b5641f", "w": "#f2ece3", "W": "#c9c0b2", "g": "#6dbf6a", "G": "#3f7a3d", "l": "#a6e39a", "v": "#b98cff", "V": "#7a5ac4", "s": "#3a3f52", "S": "#5b6280", "t": "#242733", "r": "#e070b8", "b": "#5a8cff"};
+export const PALETTE: Record<string, string> = {"k": "#1C1220", "e": "#120A14", "o": "#C4174E", "O": "#F2809A", "y": "#F2C14E", "d": "#7A1238", "w": "#FFF2DD", "W": "#BBA8B8", "g": "#6FAE5E", "G": "#3f7a3d", "l": "#a6e39a", "v": "#C79BE8", "V": "#7B3FB8", "s": "#3a3f52", "S": "#5b6280", "t": "#242733", "r": "#e070b8", "b": "#5a8cff"};
 
 export const SPRITES = {
   keykin: [

@@ -566,7 +566,7 @@ mod windows {
             let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
             assert!(
                 start(
-                    Some("discordia-nonexistent-camera".into()),
+                    Some("gromi-nonexistent-camera".into()),
                     source,
                     Default::default(),
                     tx

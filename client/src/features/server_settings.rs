@@ -29,7 +29,7 @@ pub fn ServerSettingsButton() -> Element {
     }
     rsx! {
         button {
-            class: "dxf-workspace-server-settings dxf-only w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors",
+            class: "dxf-workspace-server-settings dxf-only w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:border-[var(--accent)] transition-colors",
             title: crate::i18n::text("Server Settings", &[]),
             aria_label: crate::i18n::text("Server Settings", &[]),
             onclick: move |_| state.write().server_settings_open = true,
@@ -87,7 +87,7 @@ pub fn ServerSettingsDialog() -> Element {
                 aria_modal: "true",
                 onclick: move |e| e.stop_propagation(),
                 div { class: "dxf-sheet-heading px-4 py-3 border-b border-[var(--border)] flex items-center",
-                    h3 { class: "text-sm font-medium text-[var(--accent)] flex-1", {crate::i18n::text("Server Settings", &[])} }
+                    h3 { class: "text-sm font-medium text-[var(--accent-strong)] flex-1", {crate::i18n::text("Server Settings", &[])} }
                     button {
                         class: "text-[var(--text-dim)] hover:text-[var(--text)] text-lg leading-none",
                         aria_label: crate::i18n::text("Close", &[]),
@@ -167,14 +167,14 @@ fn SettingsForm(section: Section, view: ServerSettingsView) -> Element {
         Section::Identity => rsx! {
             if !view.publishes {
                 div { class: "{HINT} mb-3",
-                    {crate::i18n::text("This server is not published on a rendezvous, so the name only labels it in members' server list.", &[])}
+                    {crate::i18n::text("This server is not published on a Signpost, so the name only labels it in members' server list.", &[])}
                 }
             }
             div {
                 div { class: LABEL, {crate::i18n::text("Server name", &[])} }
                 {text_field(f.name.clone(), pinned.name, |f, v| f.name = v)}
                 div { class: HINT,
-                    if pinned.name { "{pin_hint}" } else { {crate::i18n::text("What friends type to find it, and what the server list calls it. Blank asks the rendezvous for a random code.", &[])} }
+                    if pinned.name { "{pin_hint}" } else { {crate::i18n::text("What friends type to find it, and what the server list calls it. Blank asks the Signpost for a random code.", &[])} }
                 }
             }
             div {

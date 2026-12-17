@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn the_directory_follows_the_peers_and_keeps_what_memory_dropped() {
-        let dir = std::env::temp_dir().join(format!("discordia-avatars-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("gromi-avatars-{}", uuid::Uuid::new_v4()));
         let picture = data_url(image::ImageFormat::Png, "image/png", 64, 64);
         let (a, b) = (
             format!("{:02x}", 1).repeat(32),

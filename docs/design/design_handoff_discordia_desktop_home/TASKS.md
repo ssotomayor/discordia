@@ -3,9 +3,12 @@
 Work top to bottom. Tick each box when it's done and committed. Paths are relative to `client/src/` unless they say otherwise.
 
 ## 0. Groundwork
+- [x] Some of this is already in the app: the Messages tile, the server chip, the title bar's Appearance button and your menu, Search as a field, and the chat ⋮. Compare each screen with the running app, and tick what already matches before you start.
 - [x] Read `README.md` and open `Desktop Home.dc.html` in a browser. Read the three notes columns and every screen caption.
 - [x] List every control currently in `features/home.rs` (`HomeView`, `TopBar`), `features/connect.rs` (`ConnectForm`, `RendezvousList`, `BrowseTab`, `HostRow`, `ReservedNames`), `features/server_rail.rs` (`AddServerDialog`, `ServerHeader`, `OtherServer`, `AddServerButton`, `SwitchHost`) and `features/workspace.rs` (the title bar, `LayoutButton`, the Disconnect control). Write the list at the bottom of this file. It's the checklist for hard rule 1.
 - [x] Add the `on-accent` colour role to every theme in `themes.rs` if it's missing, and use it for text and icons on accent fills.
+
+> **Checked again on 2026-12-17** against this copy of the handoff, which adds the account in the title bar, Add server at the rail's foot and `2f`. Everything up to `2e` was already built in #663 and its Mac-review follow-ups (notes below), so those boxes are ticked from the code: this checkout has no browser to run the app. Since then the rebrand renamed the theme group to "Gromi" (Burrow, Midnight, Violet, Forest, Meadow) and set on-accent per theme (Gromi handoff, 4.1 and 4.3), which replaces README's `#121110`/`#2A2320` ink.
 
 > **Notes (0):** `support.js` was not in the handoff, so the screens were read from the HTML source, not rendered. `--on-accent` is in every theme and replaces `#1a1206` everywhere but the checkbox tick, an SVG data URL that cannot read a variable (its ink matches the dark themes' `--on-accent`). A `--window` role is added beside it for the darker ground behind the panels (2a); it goes transparent under a pattern or picture, like `--bg`.
 
@@ -44,27 +47,26 @@ Work top to bottom. Tick each box when it's done and committed. Paths are relati
   - "Keep it running in the menu bar when I close the window"
   - footer: Cancel and "Start server"
   - hide "On this computer" in builds without the `selfhost` feature
-> **Notes (1a):** The route was already right: `App` opens `AccountView`, which resumes a saved session or shows Home, so only Home changed. Home is now the shell with no server (`home.rs`, pieces shared with the workspace in `shell.rs`): the title bar, a rail (Messages, one tile per saved server, Add server, your avatar) and Find a server. "Identity ready" shows only while no server is saved. A saved server's tile connects on click and its right-click menu offers Connect and Remove from rail; Home has no reachability check (the workspace rail's probes live in a session), so a server that is down says so on the page after the attempt. The relay chip, Agents and Settings moved into the avatar menu, the account card (rename, sign out, recovery phrase, backups) into that menu on Home only, since the phrase is never shown inside a session (CLAUDE.md trap 23), and Social became the Messages tile. Until 2e, Appearance opens the existing popover.
->
-> **Old connect screen:** removed with its tabs, `BrowseTab`, `HostRow` and `RendezvousList`, after checking the Section 0 rows for `connect.rs` and `home.rs`: last session → the Find a server page; the rendezvous list → Browse › Rendezvous servers; Join → the code field; Connect by address → the same field; Create → Host your own (give it a join code → Publishing › "Nowhere"); the error panel → the page; the reserved-name 🔑, "via", freshness and Enter of a listed host → Browse rows. `rail::added_server`, `net::find_code` and `session_effects::find_code_mode` are only the native core's now, so they build only with `ffi`.
 
 > **Notes (1b–1d):** `features/add_server.rs`, with the lookup's pure parts in `server_lookup.rs`. Every match row and a typed address keep an "Add only" button, the old dialog's add-without-connecting. A listing carries no online count, so rows show freshness ("active now", "quiet 2h") in its place. `SessionMode::SelfHost` publishes on one rendezvous, so Publishing offers radios (one rendezvous, or "Nowhere") instead of checkboxes; the choice is the existing `publish_rendezvous` setting. Closing the window already keeps a host running on macOS (Dock) and Windows (tray) and there is no setting to turn that off, so the "Keep it running" checkbox is a one-line note of what happens instead. A saved server reads "Open" in Browse's footer instead of "Add & connect".
 
 - [x] Remove the old connect screen and the "Join a server" / "Create a server" tabs only after confirming everything on the Section 0 list for `connect.rs` and `home.rs` is reachable from `1a`–`1d`.
 
+> **Notes (1a):** The route was already right: `App` opens `AccountView`, which resumes a saved session or shows Home, so only Home changed. Home is now the shell with no server (`home.rs`, pieces shared with the workspace in `shell.rs`): the title bar, a rail (Messages, one tile per saved server, Add server, your avatar) and Find a server. "Identity ready" shows only while no server is saved. A saved server's tile connects on click and its right-click menu offers Connect and Remove from rail; Home has no reachability check (the workspace rail's probes live in a session), so a server that is down says so on the page after the attempt. The relay chip, Agents and Settings moved into the avatar menu, the account card (rename, sign out, recovery phrase, backups) into that menu on Home only, since the phrase is never shown inside a session (CLAUDE.md trap 23), and Social became the Messages tile. Until 2e, Appearance opens the existing popover.
+>
+> **Old connect screen:** removed with its tabs, `BrowseTab`, `HostRow` and `RendezvousList`, after checking the Section 0 rows for `connect.rs` and `home.rs`: last session → the Find a server page; the rendezvous list → Browse › Rendezvous servers; Join → the code field; Connect by address → the same field; Create → Host your own (give it a join code → Publishing › "Nowhere"); the error panel → the page; the reserved-name 🔑, "via", freshness and Enter of a listed host → Browse rows. `rail::added_server`, `net::find_code` and `session_effects::find_code_mode` are only the native core's now, so they build only with `ffi`.
+
 ## 2. Main window
 - [x] **2a, floating panels.** Keep the rail, channels, chat and members as separate rounded cards: 14px radius, 8px gaps, on the darker window background. They stay in the existing `grid-layout` grid.
-- [ ] **2a, title bar.** The title bar keeps only the window controls, the title and one **Appearance** button. Move the other top-right icons:
+- [x] **2a, title bar.** Centre: the current guild's name. Right: an **Appearance** icon button, then your avatar, name and status dot, which opens your menu (`2f`). Move the other top-right icons:
   - layout and theme → the Appearance panel (`2e`)
-  - agents and settings → the menu on your avatar at the foot of the rail
   - the servers icon → the Add server tile and the server menu
   - SERVER: DIRECT · IPV4 and DISCONNECT → the server menu (`2b`)
 - [x] **2a, rail.** In `features/server_rail.rs`, `features/guilds.rs` and `rail.rs`, build the rail from top to bottom:
   - **Messages tile:** labelled, with an unread badge. It replaces the DM button (`DmHomeButton`).
   - **The connected server:** a capsule with the server chip (status dot, short name, ⌄), then its guilds (keep drag-to-reorder from `guilds.rs`), then a labelled "New guild" tile.
   - **Other saved servers:** one tile each, with a grey dot when not connected. A click switches servers (`SwitchHost`).
-  - **Add server:** a labelled tile that opens `1b`.
-  - **At the foot:** your avatar.
+  - **At the foot:** a labelled "Add server" tile that opens `1b`. Your avatar is no longer in the rail; it's in the title bar.
   - **Gear badges:** removed from the guild tiles. Guild settings are reached from the guild menu or by right-clicking a guild tile.
 - [x] **2a, channels panel.** Clicking the guild name opens the guild menu, so the invite icon and the dashed + beside the name go. Section headings are left-aligned. Your card puts the avatar, name and npub beside icon buttons for mute and deafen, each with an `aria-label`.
 - [x] **2a, chat header.** Keep the channel name and topic, Events with its count, and Search as a field. Pins, Saved and the dice move into a ⋮ menu. A members toggle sits at the far right.
@@ -82,7 +84,12 @@ Work top to bottom. Tick each box when it's done and committed. Paths are relati
   - Transfer ownership on its own, marked Owner
 
   Items the user has no permission for stay hidden, as today.
+- [x] **2f, your menu.** Opened from your avatar and name in the title bar. It shows your avatar, name, npub with Copy, and a status picker (Online, Away, Do not disturb, Invisible, or whatever statuses the app has). Then Edit profile, Settings, Agents, Keys & backup (recovery phrase, Drive backup, identity file). Sign out comes last, in the danger colour, and asks to confirm.
+
+> **Notes (2f):** The account menu already had the avatar, name, short npub, the relays, Agents, Settings and Sign out. It now adds Copy beside the npub, a status picker in a session (the app has Online, Away and Do not disturb; there is no Invisible), and Edit profile, which opens the same editor as your card. Sign out asks first, in the menu, with the existing "the key stays on this machine" line. Keys & backup (recovery phrase, Drive backup, identity file) stays in the Home account menu only, because the phrase is never shown inside a session (CLAUDE.md trap 23). On Home there is no status picker or Edit profile: both save through a server session.
+
 - [x] **2d, rearranging.** While "Rearrange by hand" is on, the panel being dragged lifts (shadow plus an accent outline), drop zones show a dashed accent outline, and Esc cancels the drag. Reuse `grid-layout` drag. This task is visual only.
+
 > **Notes (2a–2d):** Menus share one frame (`shell::Menu`): focus moves in, Tab and the arrows stay inside, Escape or a click outside closes, and focus returns to the opener. The server and guild menus mount at the workspace root (`workspace_menus.rs`, CLAUDE.md trap 22).
 > - **Rail.** Another saved server is one tile; the guilds it showed before open from that tile's right-click menu ("Open …"), beside Check whether it is up and Remove from rail, which the old strip above them held. Its dot is grey, red when the last check failed; the tooltip says the rest.
 > - **Channels panel.** Dividers already draw their name on the left unless a guild picked "—— Line ——" for one; that per-divider choice stays. Camera, share and the soundboard keep their row while in a call; mute and deafen moved onto your card.
@@ -104,10 +111,9 @@ Work top to bottom. Tick each box when it's done and committed. Paths are relati
 - [x] Go through the Section 0 list and confirm every control is reachable. Note where each one went.
 - [x] Check every new string has ES, PT, ZH and JA entries in `client/locales/messages.json`.
 - [ ] Check every screen in Ember, Day and one editor theme. Check every screen at the smallest window size, and with text size at its maximum.
-
-> **Notes (3):** Not done here: this checkout has no browser and none is installed to look at the app, so the theme, 1024×600 and largest-text pass is left for a run on the Mac. Every new colour is a role and every font size scales with `--ui-scale`, which is what the pass would catch. The strings were checked by `scripts/test-translations.mjs` and a scan of every `i18n::text` call for keys missing from the catalogue. The client's 1362 tests and the grid widget's pass, and clippy passes with `-D warnings` on the default, `--no-default-features` and `--features ffi` builds. `docs/MAP.md` was re-read against the move: the first-screen, rendezvous, layout, invite, accent, activity and form-navigation rows now name the new files, and new rows cover adding a server and menus.
 - [x] Run the client's tests and fix anything that broke.
 
+> **Notes (3):** Not done here: this checkout has no browser and none is installed to look at the app, so the theme, 1024×600 and largest-text pass is left for a run on the Mac. Every new colour is a role and every font size scales with `--ui-scale`, which is what the pass would catch. The strings were checked by `scripts/test-translations.mjs` and a scan of every `i18n::text` call for keys missing from the catalogue. The client's 1362 tests and the grid widget's pass, and clippy passes with `-D warnings` on the default, `--no-default-features` and `--features ffi` builds. `docs/MAP.md` was re-read against the move: the first-screen, rendezvous, layout, invite, accent, activity and form-navigation rows now name the new files, and new rows cover adding a server and menus.
 > **After the first look on the Mac:** the member list's crown and screen badges had vanished because the new dialog's text badges reused the class `dxf-badge`; those are `dxf-tag` now, and the new folds are `dxf-disclose`, since an older `dxf-fold` added a second arrow. Menus measured themselves mid-animation, drawn 8% small, so they hung past the window's bottom; they now place by their untransformed size, again whenever they or the window change size, and scroll past the window's height. The New guild tile shows only its +, with "New guild" as its tooltip and "Add a guild on this server" as its name; Add server is the stacked-server icon the Android rail uses, with no text either: "Add a server" is its tooltip and its name.
 
 > **Your account moved to the title bar** (after the Mac review): in a server the rail's avatar repeated your card in the channels panel, so the account is a button beside Appearance — avatar, name and the relays' dot — whose menu is unchanged, on Home and in a server alike. Add server sits at the rail's foot in its place.
@@ -116,7 +122,7 @@ Work top to bottom. Tick each box when it's done and committed. Paths are relati
 
 > **Steady dialogs** (after the Mac review): opening a fold made dialogs jump in height. `steady-height.js` slides a marked dialog to its content's height: taller at once, shorter a moment after content goes (going back a screen, closing a fold). The Host view's "On this computer" form now shares the one scrolling body (its state is `HostForm`, held by `HostView`), so it no longer shows a second scrollbar.
 
-## Section 0 list (fill in)
+## Section 0 list
 
 Every control in the files Section 0 names, plus the ones the later tasks move
 (`guilds.rs` rail and menu, the channels header and your card, the chat header,

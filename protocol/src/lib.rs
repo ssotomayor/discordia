@@ -2,6 +2,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+pub mod legacy;
 pub mod media;
 pub mod push;
 pub mod rendezvous;
@@ -12,7 +13,7 @@ pub const MAX_IMAGE_BYTES: usize = 2 * 1024 * 1024;
 pub const MAX_STICKER_SIDE: u32 = 160;
 pub const MAX_GUILD_UPLOAD_BYTES: usize = 10_000_000;
 pub const MAX_GUILD_UPLOAD_DATA_LEN: usize = MAX_GUILD_UPLOAD_BYTES.div_ceil(3) * 4 + 128;
-/// `discordia_image_policy::MAX_OUTPUT_BYTES`, which the server asserts it equals.
+/// `gromi_image_policy::MAX_OUTPUT_BYTES`, which the server asserts it equals.
 pub const MAX_CHAT_PREVIEW_BYTES: usize = 2 * 1024 * 1024;
 // A 10 MB original and its bounded base64 preview must fit in one SendMessage.
 pub const MAX_CHAT_IMAGE_PREVIEW_DATA_LEN: usize = MAX_CHAT_PREVIEW_BYTES.div_ceil(3) * 4 + 128;
@@ -79,10 +80,44 @@ pub fn unsafe_to_display(c: char) -> bool {
 
 /// The address the client dialed is inside the login signature, so a nonce one
 /// server hands out cannot be signed for it by a client that dialed another.
-pub const IDENTIFY_DOMAIN: &str = "discordia-identify-v2";
+pub const IDENTIFY_DOMAIN: &str = "gromi-identify-v2";
+/// What a Discordia client signs; a server accepts either.
+pub const LEGACY_IDENTIFY_DOMAIN: &str = "discordia-identify-v2";
 
 pub fn identify_payload(nonce: &str, origin: &str, pubkey: &str, username: &str) -> Vec<u8> {
-    format!("{IDENTIFY_DOMAIN}\n{nonce}\n{origin}\n{pubkey}\n{username}").into_bytes()
+    identify_payload_in(IDENTIFY_DOMAIN, nonce, origin, pubkey, username)
+}
+
+/// What to sign for the gateway that sent `Hello`: a Discordia one knows only the old domain.
+pub fn identify_payload_for(
+    gromi_gateway: bool,
+    nonce: &str,
+    origin: &str,
+    pubkey: &str,
+    username: &str,
+) -> Vec<u8> {
+    let domain = if gromi_gateway {
+        IDENTIFY_DOMAIN
+    } else {
+        LEGACY_IDENTIFY_DOMAIN
+    };
+    identify_payload_in(domain, nonce, origin, pubkey, username)
+}
+
+/// Every payload a login signature may cover, the current one first.
+pub fn identify_payloads(nonce: &str, origin: &str, pubkey: &str, username: &str) -> [Vec<u8>; 2] {
+    [IDENTIFY_DOMAIN, LEGACY_IDENTIFY_DOMAIN]
+        .map(|domain| identify_payload_in(domain, nonce, origin, pubkey, username))
+}
+
+fn identify_payload_in(
+    domain: &str,
+    nonce: &str,
+    origin: &str,
+    pubkey: &str,
+    username: &str,
+) -> Vec<u8> {
+    format!("{domain}\n{nonce}\n{origin}\n{pubkey}\n{username}").into_bytes()
 }
 
 /// `host:port` with the host lowercased and the port made explicit, so every
@@ -111,7 +146,9 @@ pub fn quic_origin(endpoint_id: &str) -> String {
 
 pub const QUIC_SCHEME: &str = "quic://";
 
-pub const GATEWAY_ALPN: &[u8] = b"discordia/gateway/1";
+pub const GATEWAY_ALPN: &[u8] = b"gromi/gateway/1";
+/// Still accepted by a gateway, so a Discordia client can reach a Gromi host.
+pub const LEGACY_GATEWAY_ALPN: &[u8] = b"discordia/gateway/1";
 
 /// What a host hands a friend: the key the connection is authenticated by, and
 /// where to try it. An address may also be a relay URL for hole punching.
@@ -1858,7 +1895,10 @@ impl AppAccess {
 
 /// NIP-89's handler kind, so a relay already knows to keep only the latest.
 pub const APP_MANIFEST_KIND: u32 = 31990;
-pub const APP_MANIFEST_D: &str = "discordia-app";
+pub const APP_MANIFEST_D: &str = "gromi-app";
+pub const LEGACY_APP_MANIFEST_D: &str = "discordia-app";
+/// Published under `APP_MANIFEST_D` only; a manifest signed before the rename still reads.
+pub const APP_MANIFEST_DS: [&str; 2] = [APP_MANIFEST_D, LEGACY_APP_MANIFEST_D];
 pub const MAX_APP_NAME: usize = 32;
 pub const MAX_APP_DESCRIPTION: usize = 300;
 pub const MAX_APP_ICON: usize = 16;
@@ -1868,7 +1908,9 @@ pub const MAX_ACTIVITY_PLAYERS: u8 = 16;
 pub const MAX_MANIFEST_EVENT_BYTES: usize = 64 * 1024;
 /// Fits one gateway frame as base64, beside the rest of the message.
 pub const MAX_BUNDLE_BYTES: usize = 2 * 1024 * 1024;
-pub const BUNDLE_MIME: &str = "application/x-discordia-activity";
+pub const BUNDLE_MIME: &str = "application/x-gromi-activity";
+/// What an SDK built before the rename uploads a bundle as.
+pub const LEGACY_BUNDLE_MIME: &str = "application/x-discordia-activity";
 
 /// The blob name a host keeps an activity bundle under: its hash is the name,
 /// so an install needs nothing stored to find it.
@@ -1908,7 +1950,9 @@ pub struct AppInstallNotice {
 
 /// NIP-51's set kind: a curator's named list of app keys a guild may follow.
 pub const APP_BLOCKLIST_KIND: u32 = 30000;
-pub const APP_BLOCKLIST_D: &str = "discordia-app-blocklist";
+pub const APP_BLOCKLIST_D: &str = "gromi-app-blocklist";
+pub const LEGACY_APP_BLOCKLIST_D: &str = "discordia-app-blocklist";
+pub const APP_BLOCKLIST_DS: [&str; 2] = [APP_BLOCKLIST_D, LEGACY_APP_BLOCKLIST_D];
 pub const MAX_GUILD_BLOCKLISTS: usize = 8;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -2232,7 +2276,7 @@ pub struct ServerSettingPins {
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum LaunchSource {
-    /// Environment variables, flags or the config file of `discordia-server`.
+    /// Environment variables, flags or the config file of `gromi-server`.
     #[default]
     Config,
     /// The form this machine's app hosts from.
@@ -3702,6 +3746,9 @@ pub enum ServerMessage {
     },
     Hello {
         nonce: String,
+        /// Set by a Gromi gateway; a Discordia one leaves it out and checks only the old login domain.
+        #[serde(default)]
+        gromi: bool,
     },
     Ready {
         #[serde(default)]
@@ -4563,6 +4610,24 @@ mod origin_tests {
             "moving a byte across a field boundary changes the payload"
         );
         assert!(a.starts_with(IDENTIFY_DOMAIN.as_bytes()));
+    }
+
+    #[test]
+    fn a_discordia_gateway_gets_the_login_it_can_check() {
+        let old: ServerMessage =
+            serde_json::from_str(r#"{"op":"hello","d":{"nonce":"n"}}"#).unwrap();
+        let ServerMessage::Hello { gromi, .. } = old else {
+            panic!("a Hello")
+        };
+        assert!(!gromi, "a Discordia Hello has no flag");
+        assert!(
+            identify_payload_for(gromi, "n", "o", "pk", "u")
+                .starts_with(LEGACY_IDENTIFY_DOMAIN.as_bytes())
+        );
+        assert_eq!(
+            identify_payload_for(true, "n", "o", "pk", "u"),
+            identify_payload("n", "o", "pk", "u")
+        );
     }
 }
 

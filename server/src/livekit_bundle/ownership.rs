@@ -22,7 +22,7 @@ fn claim(path: &Path) -> Result<OwnershipLock, String> {
         .truncate(false)
         .open(path)
         .map_err(|e| format!("cannot open host ownership lock: {e}"))?;
-    file.try_lock().map_err(|_| "Another host is using this data directory or media port. Use a separate configuration directory and a different DISCORDIA_LIVEKIT_PORT block.".to_string())?;
+    file.try_lock().map_err(|_| "Another host is using this data directory or media port. Use a separate configuration directory and a different GROMI_LIVEKIT_PORT block.".to_string())?;
     Ok(OwnershipLock { file })
 }
 
@@ -33,14 +33,14 @@ fn lock_root() -> std::path::PathBuf {
     #[cfg(unix)]
     {
         if let Some(run) = std::env::var_os("XDG_RUNTIME_DIR").filter(|d| !d.is_empty()) {
-            return std::path::PathBuf::from(run).join("discordia-media-ownership");
+            return std::path::PathBuf::from(run).join("gromi-media-ownership");
         }
         // SAFETY: geteuid has no preconditions and cannot fail.
         let uid = unsafe { libc::geteuid() };
-        std::env::temp_dir().join(format!("discordia-media-ownership-{uid}"))
+        std::env::temp_dir().join(format!("gromi-media-ownership-{uid}"))
     }
     #[cfg(not(unix))]
-    std::env::temp_dir().join("discordia-media-ownership")
+    std::env::temp_dir().join("gromi-media-ownership")
 }
 
 /// A private directory that is a real one and this user's; a name someone
@@ -110,7 +110,7 @@ mod tests {
     use super::*;
 
     fn scratch() -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("discordia-media-owners-{}", uuid::Uuid::new_v4()))
+        std::env::temp_dir().join(format!("gromi-media-owners-{}", uuid::Uuid::new_v4()))
     }
 
     #[test]
@@ -176,11 +176,11 @@ mod tests {
         assert!(
             lock_root()
                 .to_string_lossy()
-                .contains("discordia-media-ownership")
+                .contains("gromi-media-ownership")
         );
         assert_ne!(
             lock_root(),
-            std::env::temp_dir().join("discordia-media-ownership"),
+            std::env::temp_dir().join("gromi-media-ownership"),
             "per user"
         );
         std::fs::remove_dir_all(root).unwrap();

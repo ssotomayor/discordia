@@ -194,8 +194,8 @@ pub(crate) fn title(state: &State, android: bool) -> &'static str {
         Phase::Ready(_) => "Ready to install",
         Phase::Leaving(_) => "Closing your session…",
         Phase::Installing => "Installing update…",
-        Phase::Finished if android => "Update installed. Open Discordia to continue.",
-        Phase::Finished => "Installed — restarting Discordia.",
+        Phase::Finished if android => "Update installed. Open Gromi to continue.",
+        Phase::Finished => "Installed — restarting Gromi.",
         Phase::Opened => "Verified — finish in the installer window.",
         Phase::Failed(_) => "Update failed",
         _ if state.offer.is_some() => "A new version is available",
@@ -203,7 +203,7 @@ pub(crate) fn title(state: &State, android: bool) -> &'static str {
         _ if matches!(state.check, Check::Failed(_)) => "Could not check for updates",
         _ if state.check == Check::Current => "You're up to date",
         _ if state.check == Check::Local => "Local build",
-        _ => "Keep Discordia up to date",
+        _ => "Keep Gromi up to date",
     }
 }
 
@@ -213,12 +213,12 @@ pub(crate) fn detail(state: &State, android: bool) -> &'static str {
             "Android will ask you to confirm installation. Your account and settings are kept."
         }
         Phase::Ready(_) => "The app restarts only when you choose.",
-        Phase::Downloading => "You can keep using Discordia.",
+        Phase::Downloading => "You can keep using Gromi.",
         Phase::Leaving(_) | Phase::Installing | Phase::Finished => {
             if android {
-                "Allow updates from Discordia if Android asks, then confirm installation."
+                "Allow updates from Gromi if Android asks, then confirm installation."
             } else {
-                "Do not close Discordia while the update is installed."
+                "Do not close Gromi while the update is installed."
             }
         }
         _ if state.check == Check::Local && state.offer.is_none() => {
@@ -540,9 +540,9 @@ mod tests {
         state.phase = Phase::Finished;
         assert_eq!(
             title(&state, true),
-            "Update installed. Open Discordia to continue."
+            "Update installed. Open Gromi to continue."
         );
-        assert_eq!(title(&state, false), "Installed — restarting Discordia.");
+        assert_eq!(title(&state, false), "Installed — restarting Gromi.");
         let mut s = crate::state::AppState::empty();
         assert!(!in_call(&s));
         s.voice.force_phase(crate::state::VoicePhase::Connected);

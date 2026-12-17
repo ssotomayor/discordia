@@ -2,9 +2,9 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use base64::Engine;
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::{
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::{
     ActivityCapability, ActivityManifest, AppManifest, BotInstall, ChannelKind, ClientMessage,
     GuildLook, Id, Intent, Permission, ServerMessage,
 };
@@ -17,15 +17,15 @@ async fn next_timeout(bot: &mut Bot) -> ServerMessage {
         .expect("connection closed unexpectedly")
 }
 
-async fn spawn_gateway() -> (String, discordia_server::ServerHandle) {
+async fn spawn_gateway() -> (String, gromi_server::ServerHandle) {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "discordia-apps-{}-{}",
+        "gromi-apps-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
-    let config = discordia_server::ServerConfig {
+    let config = gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators: Default::default(),
         identities: Default::default(),
@@ -34,7 +34,7 @@ async fn spawn_gateway() -> (String, discordia_server::ServerHandle) {
         admission: Default::default(),
     };
     let preferred: SocketAddr = "127.0.0.1:19400".parse().unwrap();
-    let handle = discordia_server::spawn(preferred, 100, config)
+    let handle = gromi_server::spawn(preferred, 100, config)
         .await
         .expect("spawn server");
     (format!("ws://{}", handle.addr), handle)
@@ -246,7 +246,7 @@ async fn only_a_bot_registers_a_manifest_and_only_its_own() {
 fn data_url(bytes: &[u8]) -> String {
     format!(
         "data:{};base64,{}",
-        discordia_server::protocol::BUNDLE_MIME,
+        gromi_server::protocol::BUNDLE_MIME,
         base64::engine::general_purpose::STANDARD.encode(bytes)
     )
 }
@@ -317,7 +317,7 @@ async fn a_bundle_is_held_only_when_it_is_the_one_the_manifest_names() {
     assert_eq!(listed[0].sha256, sha);
     assert_eq!(listed[0].max_players, 2);
 
-    let blob = discordia_server::protocol::bundle_blob(&sha);
+    let blob = gromi_server::protocol::bundle_blob(&sha);
     let got = blobs(&mut owner, &blob).await;
     assert_eq!(got, vec![data_url(&page)]);
 
@@ -435,7 +435,7 @@ async fn a_followed_blocklist_refuses_an_install_and_only_a_newer_list_replaces_
 
     let mut forged: serde_json::Value =
         serde_json::from_str(&curator.sign_blocklist(&[bad.pubkey()], 200)).unwrap();
-    forged["tags"] = serde_json::json!([["d", "discordia-app-blocklist"]]);
+    forged["tags"] = serde_json::json!([["d", "gromi-app-blocklist"]]);
     owner
         .send(&ClientMessage::UploadBlocklist {
             event: forged.to_string(),
@@ -520,7 +520,7 @@ async fn an_app_delivers_its_own_bundle_when_a_guild_wants_it() {
     handle.abort();
 }
 
-async fn member_join(owner: &mut Bot, pubkey: &str) -> discordia_server::protocol::Member {
+async fn member_join(owner: &mut Bot, pubkey: &str) -> gromi_server::protocol::Member {
     loop {
         match next_timeout(owner).await {
             ServerMessage::MemberJoin(m) if m.user.pubkey == pubkey => return m,

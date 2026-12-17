@@ -1,5 +1,5 @@
 [package]
-name = "discordia-server"
+name = "gromi-server"
 version = "0.1.0"
 edition = "2024"
 build = "build.rs"
@@ -8,11 +8,11 @@ build = "build.rs"
 default = ["cli"]
 # The binary: flags, the config file, `setup`, and the rendezvous as a subcommand.
 # The client embeds the library and leaves these out.
-cli = ["dep:clap", "dep:toml", "dep:discordia-rendezvous"]
+cli = ["dep:clap", "dep:toml", "dep:gromi-rendezvous"]
 
 [[bin]]
-name = "discordia-server"
-path = "src/bin/discordia-server/main.rs"
+name = "gromi-server"
+path = "src/bin/gromi-server/main.rs"
 required-features = ["cli"]
 
 [build-dependencies]
@@ -23,18 +23,19 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 sha2 = "0.10"
 
 [dev-dependencies]
+tempfile = "3"
 tokio = { workspace = true, features = ["full", "test-util"] }
-discordia-nostr = { path = "../nostr" }
-discordia-rendezvous = { path = "../rendezvous" }
+gromi-nostr = { path = "../nostr" }
+gromi-rendezvous = { path = "../rendezvous" }
 tokio-tungstenite = { workspace = true }
 serde_json = { workspace = true }
 
 [dependencies]
-discordia-bot = { path = "../bot-sdk" }
-discordia-agent = { path = "../agent" }
+gromi-bot = { path = "../bot-sdk" }
+gromi-agent = { path = "../agent" }
 clap = { workspace = true, optional = true }
 toml = { workspace = true, optional = true }
-discordia-rendezvous = { path = "../rendezvous", optional = true }
+gromi-rendezvous = { path = "../rendezvous", optional = true }
 axum = { workspace = true, features = ["macros"] }
 tokio = { workspace = true, features = ["full"] }
 # services-tokio is RemoveParticipant: evicting from the SFU, not just asking the app to leave.
@@ -59,13 +60,13 @@ local-ip-address = "0.6"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite"] }
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
-discordia-image-policy = { path = "../image-policy" }
+gromi-image-policy = { path = "../image-policy" }
 anyhow = "1"
 
-discordia-protocol = { workspace = true }
-discordia-gateway-common = { workspace = true }
+gromi-protocol = { workspace = true }
+gromi-gateway-common = { workspace = true }
 # NIP-44 seals a mention push under the key its phone registered.
-discordia-nostr = { path = "../nostr" }
+gromi-nostr = { path = "../nostr" }
 serde = { workspace = true }
 # raw_value: a frame's `op` is read before its `d` is parsed (gateway::parse_frame).
 serde_json = { workspace = true, features = ["raw_value"] }

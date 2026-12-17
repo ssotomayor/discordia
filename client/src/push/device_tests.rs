@@ -2,7 +2,7 @@ use super::*;
 use crate::push::registration::tests::{identity, sandbox, spawn_relay};
 use crate::push::registration::{ensure_handle, set_category};
 
-const PACKAGE: &str = "com.discordia.app";
+const PACKAGE: &str = "com.gromi.app";
 
 fn phone(token: &str) -> Platform {
     Platform {

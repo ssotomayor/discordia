@@ -14,33 +14,33 @@ if(-not $vs){throw 'MSVC C++ tools required'}
 $probe=Join-Path $output 'gpu-contention-probe.exe'
 & cl.exe /nologo /O2 /std:c++17 /EHsc /W4 /WX scripts/gpu-contention-probe.cpp "/Fo:$output/gpu-contention-probe.obj" "/Fe:$probe" /link d3d11.lib dxgi.lib d3dcompiler.lib
 if($LASTEXITCODE -ne 0){throw 'GPU probe compilation failed'}
-$build=& cargo test -p discordia --lib --no-run --message-format=json 2> (Join-Path $output 'build.log')
+$build=& cargo test -p gromi --lib --no-run --message-format=json 2> (Join-Path $output 'build.log')
 if($LASTEXITCODE -ne 0){throw 'Native video test compilation failed'}
-$testExe=$build | ForEach-Object {try{$_|ConvertFrom-Json}catch{}} | Where-Object {$_.reason -eq 'compiler-artifact' -and $_.executable -and $_.profile.test -and $_.target.name -eq 'discordia'} | Select-Object -Last 1 -ExpandProperty executable
+$testExe=$build | ForEach-Object {try{$_|ConvertFrom-Json}catch{}} | Where-Object {$_.reason -eq 'compiler-artifact' -and $_.executable -and $_.profile.test -and $_.target.name -eq 'gromi'} | Select-Object -Last 1 -ExpandProperty executable
 if(-not $testExe){throw 'Native video test executable not found'}
 $values=@{
  LIVEKIT_PREFERRED_HW_ENCODER='nvenc'
- DISCORDIA_TEST_REQUIRE_NVENC='1'
- DISCORDIA_TEST_REQUIRE_MF=$null
- DISCORDIA_TEST_MF_LOAD=$null
- DISCORDIA_TEST_MF_FALLBACK=$null
- DISCORDIA_TEST_MODERN_CODEC=$null
- DISCORDIA_TEST_MODERN_NO_E2EE=$null
- DISCORDIA_TEST_LEGACY_START=$null
- DISCORDIA_TEST_NVENC_CONGESTION=$null
- DISCORDIA_TEST_NVENC_RATES='1'
- DISCORDIA_TEST_GPU_CONTENTION='1'
- DISCORDIA_TEST_NVENC_1440P60='1'
- DISCORDIA_TEST_SIMULCAST=$null
- DISCORDIA_TEST_CAPTURE_DELAY_MS=$null
- DISCORDIA_TEST_MONOTONIC_CAPTURE=$null
- DISCORDIA_TEST_SFU_URL=$null
- DISCORDIA_TEST_SFU_DATA_DIR=$dataRoot
- DISCORDIA_TEST_EXPECT_MEDIA_FAMILY=$null
- DISCORDIA_TEST_REQUIRE_RELAY=$null
- DISCORDIA_TEST_CAPTURE_1440P60=if($Stage -eq 'Capture'){'1'}else{$null}
- DISCORDIA_LIVEKIT_PORT='27880'
- DISCORDIA_TEST_MEDIA_LOG='libwebrtc=warn,webrtc_sys=warn,livekit=warn'
+ GROMI_TEST_REQUIRE_NVENC='1'
+ GROMI_TEST_REQUIRE_MF=$null
+ GROMI_TEST_MF_LOAD=$null
+ GROMI_TEST_MF_FALLBACK=$null
+ GROMI_TEST_MODERN_CODEC=$null
+ GROMI_TEST_MODERN_NO_E2EE=$null
+ GROMI_TEST_LEGACY_START=$null
+ GROMI_TEST_NVENC_CONGESTION=$null
+ GROMI_TEST_NVENC_RATES='1'
+ GROMI_TEST_GPU_CONTENTION='1'
+ GROMI_TEST_NVENC_1440P60='1'
+ GROMI_TEST_SIMULCAST=$null
+ GROMI_TEST_CAPTURE_DELAY_MS=$null
+ GROMI_TEST_MONOTONIC_CAPTURE=$null
+ GROMI_TEST_SFU_URL=$null
+ GROMI_TEST_SFU_DATA_DIR=$dataRoot
+ GROMI_TEST_EXPECT_MEDIA_FAMILY=$null
+ GROMI_TEST_REQUIRE_RELAY=$null
+ GROMI_TEST_CAPTURE_1440P60=if($Stage -eq 'Capture'){'1'}else{$null}
+ GROMI_LIVEKIT_PORT='27880'
+ GROMI_TEST_MEDIA_LOG='libwebrtc=warn,webrtc_sys=warn,livekit=warn'
 }
 $saved=@{};$gpu=$null;$test=$null
 $stop=Join-Path $output ("stop-"+[guid]::NewGuid())

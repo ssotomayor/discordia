@@ -42,16 +42,16 @@ pub fn IdentitySetupView(notice: Option<String>, on_done: EventHandler<Identity>
                     style: "background: linear-gradient(160deg, var(--panel2), var(--bg2)); \
                             border: 1px solid var(--edge); \
                             box-shadow: 0 0 60px -12px color-mix(in srgb, var(--accent) 45%, transparent);",
-                    crate::app::DiscordiaLogo { class: "w-16 h-16" }
+                    crate::app::GromiMark { kind: crate::app::Mark::Full, class: "w-16 h-16" }
                 }
                 h1 { class: "dxf-display dxf-wordmark text-6xl font-extrabold tracking-tight",
-                    {crate::i18n::text("Discordia", &[])}
+                    {crate::i18n::text("Gromi", &[])}
                 }
                 p { class: "text-[15px] text-[var(--text-muted)] mt-5 text-center max-w-[320px] leading-relaxed",
                     {crate::i18n::text("Your keys are your account. No email, no phone number, no company in the middle.", &[])}
                 }
                 div { class: "flex flex-wrap items-center justify-center gap-2 mt-7",
-                    span { class: "flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--edge)] text-xs text-[var(--accent)]",
+                    span { class: "flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--edge)] text-xs text-[var(--accent-strong)]",
                         style: "background: var(--accent-soft);", {crate::i18n::text("🔑 Nostr identity", &[])}
                     }
                     span { class: "flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--edge)] text-xs",
@@ -169,7 +169,7 @@ pub fn IdentitySetupView(notice: Option<String>, on_done: EventHandler<Identity>
                                         span { class: "flex-1" }
                                         button {
                                             r#type: "button",
-                                            class: "text-[10px] text-[var(--accent)] hover:text-[var(--accent-strong)] uppercase tracking-wider",
+                                            class: "text-[10px] text-[var(--accent-strong)] hover:text-[var(--accent-strong)] uppercase tracking-wider",
                                             onclick: move |_| reveal.set(!reveal()),
                                             if reveal() { {crate::i18n::text("Hide", &[])} } else { {crate::i18n::text("Reveal", &[])} }
                                         }
@@ -389,7 +389,7 @@ fn DetectedIdentities(
                                         }
                                     },
                                     div {
-                                        class: "w-9 h-9 shrink-0 rounded-lg border border-[var(--edge)] flex items-center justify-center text-sm font-semibold text-[var(--accent)]",
+                                        class: "w-9 h-9 shrink-0 rounded-lg border border-[var(--edge)] flex items-center justify-center text-sm font-semibold text-[var(--accent-strong)]",
                                         style: "background: var(--bg2);",
                                         "{initial}"
                                     }
@@ -455,7 +455,7 @@ fn ChooseOption(
             class: "panel-hover w-full text-left border border-[var(--edge)] hover:border-[var(--accent)] rounded-xl p-4 group",
             style: "background: var(--panel2);",
             onclick: move |_| onclick.call(()),
-            div { class: "text-sm font-medium text-[var(--text)] group-hover:text-[var(--accent)] transition-colors",
+            div { class: "text-sm font-medium text-[var(--text)] group-hover:text-[var(--accent-strong)] transition-colors",
                 "{title}"
             }
             div { class: "text-xs text-[var(--text-muted)] mt-1 leading-relaxed", "{blurb}" }

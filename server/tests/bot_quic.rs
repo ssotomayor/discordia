@@ -1,17 +1,17 @@
 use std::time::Duration;
 
-use discordia_bot::{Bot, BotError, BotIdentity};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::{self, ServerMessage};
-use discordia_server::quic::{self, Coordination, QuicHandle};
+use gromi_bot::{Bot, BotError, BotIdentity};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::{self, ServerMessage};
+use gromi_server::quic::{self, Coordination, QuicHandle};
 
-fn test_config() -> discordia_server::ServerConfig {
+fn test_config() -> gromi_server::ServerConfig {
     let dir = std::env::temp_dir().join(format!(
-        "discordia-bot-quic-{}-{}",
+        "gromi-bot-quic-{}-{}",
         std::process::id(),
         uuid::Uuid::new_v4()
     ));
-    discordia_server::ServerConfig {
+    gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators: Default::default(),
         identities: Default::default(),
@@ -29,7 +29,7 @@ async fn spawn_quic_gateway(
     iroh::EndpointId,
     Vec<String>,
     QuicHandle,
-    discordia_server::GatewayShutdown,
+    gromi_server::GatewayShutdown,
 ) {
     let endpoint = quic::bind_quic(None, &coordination, quic::RANDOM_PORT)
         .await
@@ -49,7 +49,7 @@ async fn spawn_quic_gateway(
             .map(ToString::to_string)
             .collect(),
     };
-    let (router, monitor) = discordia_server::build_gateway(cfg).await.expect("router");
+    let (router, monitor) = gromi_server::build_gateway(cfg).await.expect("router");
     let handle = quic::serve_on_with(endpoint, router, coordination).expect("serve quic");
     (handle.endpoint_id, addrs, handle, monitor)
 }
@@ -82,7 +82,7 @@ async fn a_bot_joins_by_share_string_over_direct_quic() {
     assert_eq!(routes[0].name, "QuicBot");
     assert_eq!(
         routes[0].route,
-        discordia_server::connection_routes::GatewayRoute::Ipv4
+        gromi_server::connection_routes::GatewayRoute::Ipv4
     );
     drop(bot);
     tokio::time::timeout(Duration::from_secs(2), async {
@@ -98,7 +98,7 @@ async fn a_bot_joins_by_share_string_over_direct_quic() {
 #[tokio::test]
 async fn a_host_reachable_only_through_its_relay_still_takes_the_bot() {
     tokio::time::timeout(Duration::from_secs(45), async {
-        let relay = discordia_rendezvous::relay_server::spawn(
+        let relay = gromi_rendezvous::relay_server::spawn(
             "127.0.0.1:0".parse().unwrap(),
             Some("http://localhost/".into()),
         )
@@ -125,7 +125,7 @@ async fn a_host_reachable_only_through_its_relay_still_takes_the_bot() {
         assert_eq!(routes.len(), 1);
         assert_ne!(
             routes[0].route,
-            discordia_server::connection_routes::GatewayRoute::Unknown
+            gromi_server::connection_routes::GatewayRoute::Unknown
         );
         drop(bot);
         handle.shutdown().await;
@@ -157,7 +157,7 @@ async fn host_monitor_observes_a_direct_ipv6_gateway() {
     assert_eq!(routes.len(), 1);
     assert_eq!(
         routes[0].route,
-        discordia_server::connection_routes::GatewayRoute::Ipv6
+        gromi_server::connection_routes::GatewayRoute::Ipv6
     );
     drop(bot);
     handle.shutdown().await;

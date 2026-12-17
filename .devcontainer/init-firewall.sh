@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Default-deny egress with a hostname allowlist. This is the control that makes
 # --dangerously-skip-permissions defensible: the agent can write anything it
-# likes inside the container, but an identity key under discordia-data/, a
+# likes inside the container, but an identity key under gromi-data/, a
 # LiveKit secret or a session transcript cannot leave to a host nobody put on
 # this list.
 #

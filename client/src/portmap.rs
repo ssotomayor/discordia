@@ -558,7 +558,7 @@ impl Router {
                     port,
                     SocketAddr::new(IpAddr::V4(local_ip), port),
                     LEASE.as_secs() as u32,
-                    "Discordia",
+                    "Gromi",
                 ),
             )
             .await

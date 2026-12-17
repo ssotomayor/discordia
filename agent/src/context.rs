@@ -1,4 +1,4 @@
-use discordia_protocol::Message;
+use gromi_protocol::Message;
 
 use crate::config::AgentConfig;
 use crate::harness::{Role, Turn};
@@ -83,7 +83,7 @@ fn merge(turns: Vec<Turn>) -> Vec<Turn> {
 pub(crate) mod tests {
     use super::*;
     use chrono::{TimeZone, Utc};
-    use discordia_protocol::{Id, User};
+    use gromi_protocol::{Id, User};
 
     pub(crate) fn msg(author: &str, name: &str, content: &str, secs: i64) -> Message {
         Message {

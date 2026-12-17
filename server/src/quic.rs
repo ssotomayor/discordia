@@ -6,14 +6,14 @@ use axum::extract::ConnectInfo;
 use iroh::endpoint::{BindOpts, IncomingAddr, presets};
 use iroh::{Endpoint, EndpointId, SecretKey};
 
-pub use discordia_protocol::GATEWAY_ALPN;
+pub use gromi_protocol::{GATEWAY_ALPN, LEGACY_GATEWAY_ALPN};
 
-/// UDP port the standalone server binds unless `DISCORDIA_QUIC_PORT` says otherwise;
+/// UDP port the standalone server binds unless `GROMI_QUIC_PORT` says otherwise;
 /// `RANDOM_PORT` is what a self-host uses, since a port mapping takes whatever it got.
 pub const DEFAULT_PORT: u16 = 9001;
 pub const RANDOM_PORT: u16 = 0;
 
-pub use discordia_gateway_common::Coordination;
+pub use gromi_gateway_common::Coordination;
 
 pub struct QuicHandle {
     pub endpoint_id: EndpointId,
@@ -44,7 +44,7 @@ pub async fn bind_quic(
     // Same shape as iroh's own default pair, only with the port chosen: IPv4 must
     // bind, IPv6 may not exist on the box. The v6 socket is v6-only, so both fit one port.
     let mut builder = Endpoint::builder(presets::Minimal)
-        .alpns(vec![GATEWAY_ALPN.to_vec()])
+        .alpns(vec![GATEWAY_ALPN.to_vec(), LEGACY_GATEWAY_ALPN.to_vec()])
         .relay_mode(coordination.relay_mode()?)
         .clear_ip_transports()
         .bind_addr(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), port))
@@ -243,7 +243,7 @@ mod tests {
         use std::sync::atomic::{AtomicU32, Ordering};
         static N: AtomicU32 = AtomicU32::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "discordia-quic-test-{}-{}",
+            "gromi-quic-test-{}-{}",
             std::process::id(),
             N.fetch_add(1, Ordering::Relaxed)
         ));
@@ -439,7 +439,7 @@ mod tests {
     #[test]
     fn the_quic_secret_survives_a_restart_and_is_private_to_its_directory() {
         let dir = std::env::temp_dir().join(format!(
-            "discordia-quic-secret-{}-{}",
+            "gromi-quic-secret-{}-{}",
             std::process::id(),
             uuid::Uuid::new_v4()
         ));
@@ -475,7 +475,7 @@ mod tests {
     #[test]
     fn an_unreadable_quic_secret_is_reported_not_replaced() {
         let dir = std::env::temp_dir().join(format!(
-            "discordia-quic-secret-corrupt-{}-{}",
+            "gromi-quic-secret-corrupt-{}-{}",
             std::process::id(),
             uuid::Uuid::new_v4()
         ));

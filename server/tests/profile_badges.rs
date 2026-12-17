@@ -1,9 +1,9 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::{ClientMessage, Profile, ServerMessage};
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::{ClientMessage, Profile, ServerMessage};
 
 async fn next_timeout(session: &mut Bot) -> ServerMessage {
     tokio::time::timeout(Duration::from_secs(5), session.next_event())
@@ -12,15 +12,15 @@ async fn next_timeout(session: &mut Bot) -> ServerMessage {
         .expect("connection closed unexpectedly")
 }
 
-fn test_config(operators: std::collections::HashSet<String>) -> discordia_server::ServerConfig {
+fn test_config(operators: std::collections::HashSet<String>) -> gromi_server::ServerConfig {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "discordia-test-badges-{}-{}",
+        "gromi-test-badges-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
-    discordia_server::ServerConfig {
+    gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators,
         identities: Default::default(),
@@ -66,7 +66,7 @@ async fn next_profile_of(session: &mut Bot, pubkey: &str) -> Profile {
 async fn the_operator_badge_is_the_servers_to_stamp_and_the_operators_to_hide() {
     let op = BotIdentity::generate();
     let preferred: SocketAddr = "127.0.0.1:19260".parse().unwrap();
-    let handle = discordia_server::spawn(
+    let handle = gromi_server::spawn(
         preferred,
         100,
         test_config([op.pubkey().to_string()].into()),
@@ -130,7 +130,7 @@ fn bio(text: &str, updated_at: i64) -> ClientMessage {
 #[tokio::test]
 async fn a_second_device_with_an_older_profile_cannot_put_it_back() {
     let preferred: SocketAddr = "127.0.0.1:19261".parse().unwrap();
-    let handle = discordia_server::spawn(preferred, 100, test_config(Default::default()))
+    let handle = gromi_server::spawn(preferred, 100, test_config(Default::default()))
         .await
         .expect("spawn server");
     let url = format!("ws://{}", handle.addr);
@@ -174,7 +174,7 @@ const TINY_PNG: &[u8] = &[
 #[tokio::test]
 async fn a_bot_sets_its_picture_and_bio_but_not_a_presence_or_badges() {
     let preferred: SocketAddr = "127.0.0.1:19262".parse().unwrap();
-    let handle = discordia_server::spawn(preferred, 100, test_config(Default::default()))
+    let handle = gromi_server::spawn(preferred, 100, test_config(Default::default()))
         .await
         .expect("spawn server");
     let url = format!("ws://{}", handle.addr);
@@ -225,6 +225,6 @@ async fn a_bot_sets_its_picture_and_bio_but_not_a_presence_or_badges() {
 
     assert!(matches!(
         bot.set_profile(Some(b"<svg/>"), None, None).await,
-        Err(discordia_bot::BotError::Image(_))
+        Err(gromi_bot::BotError::Image(_))
     ));
 }

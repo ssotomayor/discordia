@@ -6,6 +6,9 @@ use super::{
 };
 use crate::{protocol::Id, state::AppState};
 
+const TAG: &str = "gromi-reaction";
+const LEGACY_TAG: &str = "discordia-reaction";
+
 pub const KIND: u16 = 7;
 const MAX_ENTRIES: usize = 4096;
 // Each picture may be an inline 16 KiB data url from the peer.
@@ -32,10 +35,7 @@ pub fn rumor(
     let mut tags = vec![
         vec!["p".into(), peer.into()],
         vec!["e".into(), target.into()],
-        vec![
-            "discordia-reaction".into(),
-            if added { "add" } else { "remove" }.into(),
-        ],
+        vec![TAG.into(), if added { "add" } else { "remove" }.into()],
     ];
     if let (Some(code), Some(url)) = (custom_code(emoji), picture) {
         tags.push(vec!["emoji".into(), code.into(), url.into()]);
@@ -117,7 +117,7 @@ pub fn receive(state: &mut AppState, ours: &str, rumor: &Rumor) -> bool {
     if state.mutes.contains(peer) || state.dm_deleted_ids.contains(target) {
         return true;
     }
-    let added = match rumor.tag("discordia-reaction") {
+    let added = match rumor.tag(TAG).or_else(|| rumor.tag(LEGACY_TAG)) {
         None | Some("add") => true,
         Some("remove") => false,
         _ => return true,

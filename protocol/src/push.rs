@@ -9,11 +9,16 @@ pub const DEFAULT_PUSH_RELAY: &str = "https://push.discordia.world";
 
 /// First in every signed relay request, so none can equal a login, a
 /// rendezvous ownership proof or a Nostr event id preimage.
-pub const PUSH_DOMAIN: &str = "discordia-push-v1";
+pub const PUSH_DOMAIN: &str = "gromi-push-v1";
+pub const LEGACY_PUSH_DOMAIN: &str = "discordia-push-v1";
 
-pub const PUBKEY_HEADER: &str = "X-Discordia-Pubkey";
-pub const TIME_HEADER: &str = "X-Discordia-Time";
-pub const SIGNATURE_HEADER: &str = "X-Discordia-Signature";
+pub const PUBKEY_HEADER: &str = "X-Gromi-Pubkey";
+pub const TIME_HEADER: &str = "X-Gromi-Time";
+pub const SIGNATURE_HEADER: &str = "X-Gromi-Signature";
+/// What a Discordia client sends; a relay reads either set.
+pub const LEGACY_PUBKEY_HEADER: &str = "X-Discordia-Pubkey";
+pub const LEGACY_TIME_HEADER: &str = "X-Discordia-Time";
+pub const LEGACY_SIGNATURE_HEADER: &str = "X-Discordia-Signature";
 
 /// How far a signed request's time may sit from the relay's clock, either way.
 pub const SIGNED_REQUEST_WINDOW_SECS: u64 = 300;
@@ -50,6 +55,46 @@ pub fn request_payload(
     pubkey: &str,
     body_sha256_hex: &str,
 ) -> Option<Vec<u8>> {
+    request_payload_in(
+        PUSH_DOMAIN,
+        method,
+        path,
+        audience,
+        unix_secs,
+        pubkey,
+        body_sha256_hex,
+    )
+}
+
+/// `request_payload` as a Discordia client signed it.
+pub fn legacy_request_payload(
+    method: &str,
+    path: &str,
+    audience: &str,
+    unix_secs: u64,
+    pubkey: &str,
+    body_sha256_hex: &str,
+) -> Option<Vec<u8>> {
+    request_payload_in(
+        LEGACY_PUSH_DOMAIN,
+        method,
+        path,
+        audience,
+        unix_secs,
+        pubkey,
+        body_sha256_hex,
+    )
+}
+
+fn request_payload_in(
+    domain: &str,
+    method: &str,
+    path: &str,
+    audience: &str,
+    unix_secs: u64,
+    pubkey: &str,
+    body_sha256_hex: &str,
+) -> Option<Vec<u8>> {
     let framed = |s: &str| !s.is_empty() && !s.chars().any(|c| c.is_control() || c == ' ');
     let method_ok = !method.is_empty() && method.bytes().all(|b| b.is_ascii_uppercase());
     let hash_ok = body_sha256_hex.len() == 64
@@ -63,8 +108,10 @@ pub fn request_payload(
         && crate::is_canonical_pubkey(pubkey)
         && hash_ok)
         .then(|| {
-            format!("{PUSH_DOMAIN}\n{method}\n{path}\n{audience}\n{unix_secs}\n{pubkey}\n{body_sha256_hex}")
-                .into_bytes()
+            format!(
+                "{domain}\n{method}\n{path}\n{audience}\n{unix_secs}\n{pubkey}\n{body_sha256_hex}"
+            )
+            .into_bytes()
         })
 }
 
@@ -194,7 +241,7 @@ mod tests {
     fn the_payload_is_the_documented_framing() {
         assert_eq!(
             String::from_utf8(payload()).unwrap(),
-            format!("discordia-push-v1\nPUT\n/v1/devices\npush.example\n1700000000\n{KEY}\n{HASH}")
+            format!("gromi-push-v1\nPUT\n/v1/devices\npush.example\n1700000000\n{KEY}\n{HASH}")
         );
     }
 
@@ -289,7 +336,7 @@ mod tests {
     fn relay_dtos_round_trip_and_optional_fields_default() {
         let full = RegisterDevice {
             token: "tok".into(),
-            package: "com.discordia.app".into(),
+            package: "com.gromi.app".into(),
             dm: true,
             relays: vec!["wss://relay.example".into()],
             replaces: Some("old".into()),

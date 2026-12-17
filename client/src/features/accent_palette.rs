@@ -35,7 +35,7 @@ fn Palette(
     on_cancel: EventHandler<()>,
 ) -> Element {
     let mut color = use_signal(|| {
-        Color::parse(initial.as_deref().unwrap_or("#e0a06a")).unwrap_or(Color::rgb([224, 160, 106]))
+        Color::parse(initial.as_deref().unwrap_or("#c4174e")).unwrap_or(Color::rgb([196, 23, 78]))
     });
     let mut hex = use_signal(|| color.peek().hex());
     let mut draft = use_signal(|| initial.clone());

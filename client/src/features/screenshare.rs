@@ -70,7 +70,7 @@ pub(crate) fn StreamQualityNotice(
         }
         "local-voice" => "Your video bitrate was reduced to protect the voice call.",
         "waiting-video" => {
-            "No playable video has arrived yet. Discordia is retrying the connection automatically."
+            "No playable video has arrived yet. Gromi is retrying the connection automatically."
         }
         "unstable" => {
             "Playback is interrupted. There is not enough information to identify the cause."
@@ -80,7 +80,7 @@ pub(crate) fn StreamQualityNotice(
     let code = stream_health_code(health_reason);
     rsx! {
         if !message.is_empty() {
-            span { class: "block text-[10px] text-[var(--accent)]", role: "status", {crate::i18n::label(message)} }
+            span { class: "block text-[10px] text-[var(--accent-strong)]", role: "status", {crate::i18n::label(message)} }
         }
         if !health.is_empty() {
             div { class: "text-[var(--warn)]", role: "status", "data-stream-health": code, style: "font-size: 11px; white-space: normal; overflow-wrap: anywhere;",
@@ -648,7 +648,7 @@ window.dxScreen = window.dxScreen || (function () {
       if (room === thisRoom) qualityReports.delete(pub.trackSid);
     });
     thisRoom.on(lk.RoomEvent.DataReceived, function (bytes, participant, kind, topic) {
-      if (room !== thisRoom || !participant || topic !== 'discordia.screen-quality.v1' || bytes.length > 2048) return;
+      if (room !== thisRoom || !participant || (topic !== 'gromi.screen-quality.v1' && topic !== 'discordia.screen-quality.v1' /* LEGACY */) || bytes.length > 2048) return;
       try {
         const status = JSON.parse(new TextDecoder().decode(bytes));
         if (!participant.trackPublications.has(status.sid)) return;
@@ -1187,7 +1187,7 @@ window.dxScreen = window.dxScreen || (function () {
           primaryFps: outbound.framesPerSecond || 0, captureFps: captureFps == null ? 0 : captureFps,
           adaptive: false });
         try {
-          await currentRoom.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(payload)), { topic: 'discordia.screen-quality.v1' });
+          await currentRoom.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(payload)), { topic: 'gromi.screen-quality.v1' });
         } catch (e) { console.warn('[dxScreen] screen health status unavailable', e); }
         if (track !== localShareVideoTrack || currentRoom !== room) return '';
         healthState(key, status, Date.now()).sent = Date.now();
@@ -2303,7 +2303,7 @@ fn ScreenShareDialog(result: crate::local_share::SourceList) -> Element {
                 style: "width: min(52rem, calc(100vw - 2rem));",
                 onclick: move |e| e.stop_propagation(),
                 div { class: "px-4 py-3 border-b border-[var(--border)] flex items-center",
-                    h3 { class: "text-sm font-medium text-[var(--accent)] flex-1", {crate::i18n::text("Share your screen", &[])} }
+                    h3 { class: "text-sm font-medium text-[var(--accent-strong)] flex-1", {crate::i18n::text("Share your screen", &[])} }
                     button { class: "text-xs text-[var(--text-dim)] hover:text-[var(--text)] mr-2",
                         onclick: move |_| preview_revision += 1,
                         {crate::i18n::text("Refresh previews", &[])}
@@ -2317,7 +2317,7 @@ fn ScreenShareDialog(result: crate::local_share::SourceList) -> Element {
                         div { class: "text-xs text-[var(--danger)]", {crate::i18n::message(error)} }
                         if cfg!(target_os = "macos") {
                             p { class: "text-xs text-[var(--text-muted)]",
-                                {crate::i18n::text("Allow Screen Recording in System Settings › Privacy & Security, then reopen Discordia.", &[])}
+                                {crate::i18n::text("Allow Screen Recording in System Settings › Privacy & Security, then reopen Gromi.", &[])}
                             }
                         }
                     } else if sources.is_empty() {
@@ -2421,12 +2421,12 @@ fn ScreenShareDialog(result: crate::local_share::SourceList) -> Element {
                     }
                     p { class: "text-xs text-[var(--text-muted)]", role: "status", "{codec_status}" }
                     if quality() == "4k" && fps() == 60 {
-                        p { class: "text-xs text-[var(--accent)]", role: "status",
+                        p { class: "text-xs text-[var(--accent-strong)]", role: "status",
                             {crate::i18n::text("4K at 60 FPS is demanding: it needs more processing power and stable, high-speed connections for you and your viewers. Video can use up to 50 Mbps. Choose 30 FPS if playback stutters.", &[])}
                         }
                     }
                     if let Some(notice) = resolution_notice {
-                        p { class: "text-xs text-[var(--accent)]", role: "status", {crate::i18n::message(&(notice).to_string())} }
+                        p { class: "text-xs text-[var(--accent-strong)]", role: "status", {crate::i18n::message(&(notice).to_string())} }
                     }
                     label { class: "flex items-center gap-2 cursor-pointer select-none",
                         input { r#type: "checkbox", checked: audio() && crate::sysaudio::supported_for(target()), disabled: !crate::sysaudio::supported_for(target()),
@@ -2439,14 +2439,14 @@ fn ScreenShareDialog(result: crate::local_share::SourceList) -> Element {
                     }
                     if crate::sysaudio::supported() && !crate::sysaudio::supported_for(target()) {
                         p { class: "text-[10px] text-[var(--text-dim)]",
-                            {crate::i18n::text("This window is shared without audio to prevent Discordia call echoes.", &[])}
+                            {crate::i18n::text("This window is shared without audio to prevent Gromi call echoes.", &[])}
                         }
                     } else if audio() {
                         p { class: "text-[10px] text-[var(--text-dim)]",
                             if crate::sysaudio::captures_application(target()) {
-                                {crate::i18n::text("Shares audio from the selected application. Other windows or tabs of that application may be included. Discordia audio is excluded.", &[])}
+                                {crate::i18n::text("Shares audio from the selected application. Other windows or tabs of that application may be included. Gromi audio is excluded.", &[])}
                             } else {
-                                {crate::i18n::text("Shares computer audio from other applications. Discordia audio is excluded.", &[])}
+                                {crate::i18n::text("Shares computer audio from other applications. Gromi audio is excluded.", &[])}
                             }
                         }
                     }
@@ -2513,7 +2513,7 @@ fn ScreenSourceTile(
             }
             div { class: "px-2 py-1.5",
                 if let Some(app) = &source.app {
-                    div { class: "text-[10px] text-[var(--accent)] truncate", "{app}" }
+                    div { class: "text-[10px] text-[var(--accent-strong)] truncate", "{app}" }
                 }
                 div { class: "text-xs text-[var(--text)] truncate", "{source.title}" }
                 if source.width > 0 {

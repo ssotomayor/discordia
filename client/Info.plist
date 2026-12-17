@@ -9,17 +9,17 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>English</string>
 	<key>CFBundleDisplayName</key>
-	<string>Discordia</string>
+	<string>Gromi</string>
 	<key>CFBundleExecutable</key>
-	<string>Discordia</string>
+	<string>Gromi</string>
 	<key>CFBundleIconFile</key>
-	<string>Discordia.icns</string>
+	<string>Gromi.icns</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.discordia.app</string>
+	<string>com.gromi.app</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Discordia</string>
+	<string>Gromi</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -34,12 +34,12 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Discordia uses your camera when you turn it on in a voice channel.</string>
+	<string>Gromi uses your camera when you turn it on in a voice channel.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Discordia connects to servers on your local network when you self-host or join one a friend is hosting.</string>
+	<string>Gromi connects to servers on your local network when you self-host or join one a friend is hosting.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Discordia uses your microphone for voice chat.</string>
+	<string>Gromi uses your microphone for voice chat.</string>
 </dict>
 </plist>

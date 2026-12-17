@@ -13,43 +13,43 @@ use crate::{AppCtx, Config, relay_server, router, turn_relay};
 #[serde(deny_unknown_fields)]
 pub struct Options {
     /// HTTP bind: /control, /discover, /resolve, /config, /voice-token, /voice-evict [default: 0.0.0.0:7700]
-    #[arg(long, env = "DISCORDIA_RENDEZVOUS_ADDR")]
+    #[arg(long, env = "GROMI_RENDEZVOUS_ADDR")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub addr: Option<SocketAddr>,
     /// Persisted name reservations [default: ./rendezvous-data]
-    #[arg(long, env = "DISCORDIA_RENDEZVOUS_DATA_DIR")]
+    #[arg(long, env = "GROMI_RENDEZVOUS_DATA_DIR")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data_dir: Option<PathBuf>,
     /// iroh relay bind, carrying ciphertext for hosts behind NAT [default: 0.0.0.0:7701]
-    #[arg(long, env = "DISCORDIA_RENDEZVOUS_RELAY_ADDR")]
+    #[arg(long, env = "GROMI_RENDEZVOUS_RELAY_ADDR")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relay_addr: Option<SocketAddr>,
     /// How clients reach that relay, e.g. http://rendezvous.example:7701; unset runs no relay
-    #[arg(long, env = "DISCORDIA_RENDEZVOUS_RELAY_URL")]
+    #[arg(long, env = "GROMI_RENDEZVOUS_RELAY_URL")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relay_url: Option<String>,
     /// Enables the TURN relay: what clients dial, e.g. turn:rendezvous.example:7702
-    #[arg(long, env = "DISCORDIA_RENDEZVOUS_TURN_URL")]
+    #[arg(long, env = "GROMI_RENDEZVOUS_TURN_URL")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turn_url: Option<String>,
     /// UDP bind for the TURN control socket [default: 0.0.0.0:7702]
-    #[arg(long, env = "DISCORDIA_RENDEZVOUS_TURN_ADDR")]
+    #[arg(long, env = "GROMI_RENDEZVOUS_TURN_ADDR")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turn_addr: Option<SocketAddr>,
     /// UDP range relayed media is allocated from, low-high [default: 7710-7809]
-    #[arg(long, env = "DISCORDIA_RENDEZVOUS_TURN_PORTS")]
+    #[arg(long, env = "GROMI_RENDEZVOUS_TURN_PORTS")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turn_ports: Option<String>,
     /// Public IPv4 handed out in allocations [default: resolved from the TURN URL]
-    #[arg(long, env = "DISCORDIA_RENDEZVOUS_TURN_RELAY_IP")]
+    #[arg(long, env = "GROMI_RENDEZVOUS_TURN_RELAY_IP")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turn_relay_ip: Option<IpAddr>,
     /// HMAC secret behind TURN credentials [default: random per start]
-    #[arg(long, env = "DISCORDIA_RENDEZVOUS_TURN_SECRET", hide_env_values = true)]
+    #[arg(long, env = "GROMI_RENDEZVOUS_TURN_SECRET", hide_env_values = true)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turn_secret: Option<String>,
     /// Comma-separated host names (or URLs) hosts dial this rendezvous by; loopback and interface addresses are always included
-    #[arg(long, env = "DISCORDIA_RENDEZVOUS_PUBLIC_HOSTS")]
+    #[arg(long, env = "GROMI_RENDEZVOUS_PUBLIC_HOSTS")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub public_hosts: Option<String>,
     /// Shared SFU for hosts nobody can reach and that have no relay
@@ -149,9 +149,9 @@ pub async fn run(opts: Options) -> Result<(), String> {
     for host in set(opts.public_hosts).iter().flat_map(|l| l.split(',')) {
         let host = host.trim();
         let parsed = if host.contains("://") {
-            discordia_protocol::rendezvous::rendezvous_audience(host)
+            gromi_protocol::rendezvous::rendezvous_audience(host)
         } else {
-            discordia_protocol::rendezvous::rendezvous_audience(&format!("ws://{host}"))
+            gromi_protocol::rendezvous::rendezvous_audience(&format!("ws://{host}"))
         };
         match parsed {
             Some(a) => {
@@ -199,7 +199,7 @@ pub async fn run(opts: Options) -> Result<(), String> {
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .map_err(|e| format!("cannot bind {addr}: {e}"))?;
-    tracing::info!(%addr, "discordia-rendezvous listening");
+    tracing::info!(%addr, "gromi-rendezvous listening");
     axum::serve(
         listener,
         router(ctx).into_make_service_with_connect_info::<SocketAddr>(),
@@ -264,7 +264,7 @@ mod tests {
     fn a_misspelt_key_is_refused_and_other_tables_ignored() {
         let dir = std::env::temp_dir().join(format!("rv-opts-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("discordia.toml");
+        let path = dir.join("gromi.toml");
         std::fs::write(
             &path,
             "[server]\nquic_port = 9001\n[rendezvous]\nturn_url = \"turn:x:7702\"\n",

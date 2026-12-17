@@ -77,7 +77,7 @@ pub(super) fn MicrophoneSettings() -> Element {
 
             }
             if let Some(device) = fallback {
-                p { class: "dxf-mic-device-note", style: "color: var(--accent);", {crate::i18n::text("Selected microphone unavailable. Using {0}.", &[device])} }
+                p { class: "dxf-mic-device-note", style: "color: var(--accent-strong);", {crate::i18n::text("Selected microphone unavailable. Using {0}.", &[device])} }
             }
             div { class: "mt-4 flex items-center justify-between gap-2 flex-wrap",
                 span { class: "text-[13px] font-semibold text-[var(--text)]", {crate::i18n::text("Voice profile", &[])} }

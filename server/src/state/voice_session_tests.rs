@@ -12,7 +12,7 @@ struct Fixture {
 }
 
 async fn fixture() -> Fixture {
-    let dir = std::env::temp_dir().join(format!("discordia-voice-session-{}", Id::new_v4()));
+    let dir = std::env::temp_dir().join(format!("gromi-voice-session-{}", Id::new_v4()));
     let store = crate::store::Store::open_in(&dir).await.unwrap();
     let media =
         crate::media::MediaStore::open(dir.join("media"), crate::media::DEFAULT_MAX_BYTES).unwrap();

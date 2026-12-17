@@ -1,6 +1,6 @@
 (() => {
-  if (window.__discordiaActivityClock) return;
-  window.__discordiaActivityClock = true;
+  if (window.__gromiActivityClock) return;
+  window.__gromiActivityClock = true;
   let focused = document.hasFocus();
   let clocks = [];
   let timer = null;

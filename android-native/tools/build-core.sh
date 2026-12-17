@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Rust core for the native app (#566): libdiscordia.so without the Dioxus UI, its
+# Builds the Rust core for the native app (#566): libgromi.so without the Dioxus UI, its
 # Kotlin bindings read from that same library, WebRTC's Java jar, and the copies Gradle packages.
 #
 #   android-native/tools/build-core.sh [--debug] [--target aarch64-linux-android]
@@ -42,10 +42,10 @@ export AR_aarch64_linux_android="${AR_aarch64_linux_android:-$bin/llvm-ar}"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="${CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER:-$bin/aarch64-linux-android26-clang}"
 
 cd "$root"
-flags=(-p discordia --no-default-features --features ffi --target "$target" --lib)
+flags=(-p gromi --no-default-features --features ffi --target "$target" --lib)
 if [ "$profile" = release ]; then flags+=(--release); fi
 cargo build "${flags[@]}"
-library="$root/target/$target/$profile/libdiscordia.so"
+library="$root/target/$target/$profile/libgromi.so"
 
 bindings="$app/build/generated/uniffi/kotlin"
 mkdir -p "$bindings"
@@ -56,7 +56,7 @@ python3 "$root/android-native/tools/webrtc_jar.py" "$root/target/$target/$profil
 
 jni="$app/src/main/jniLibs/$abi"
 mkdir -p "$jni"
-cp "$library" "$jni/libdiscordia.so"
+cp "$library" "$jni/libgromi.so"
 rm -f "$jni/libc++_shared.so"
 
 # Every library the core needs must be the phone's own or shipped beside it.
@@ -66,8 +66,8 @@ for needed in $("$bin/llvm-readelf" -d "$library" | sed -n 's/.*(NEEDED).*\[\(.*
   elif [ -e "$sysroot/26/$needed" ]; then
     :
   else
-    echo "build-core: libdiscordia.so needs $needed, which is neither an Android system library nor packaged" >&2
+    echo "build-core: libgromi.so needs $needed, which is neither an Android system library nor packaged" >&2
     exit 1
   fi
 done
-echo "build-core: $jni/libdiscordia.so, $app/libs/libwebrtc.jar and $bindings"
+echo "build-core: $jni/libgromi.so, $app/libs/libwebrtc.jar and $bindings"

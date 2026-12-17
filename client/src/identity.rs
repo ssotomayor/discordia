@@ -11,7 +11,7 @@ use zeroize::Zeroizing;
 const FILE_VERSION: u32 = 2;
 const PLAINTEXT_FILE_VERSION: u32 = 1;
 const ACTIVE_VERSION: u32 = 2;
-const IDENTITIES_DIR_POINTER: &str = "identities-dir";
+pub(crate) const IDENTITIES_DIR_POINTER: &str = "identities-dir";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IdentitySource {
@@ -19,7 +19,8 @@ pub enum IdentitySource {
     Nsec(String),
 }
 
-const MEDIA_KEY_DOMAIN: &[u8] = b"discordia/media-key/v1";
+// The old name, frozen: every client in a call must derive the same secret.
+const LEGACY_MEDIA_KEY_DOMAIN: &[u8] = b"discordia/media-key/v1";
 
 #[derive(Clone)]
 pub struct Identity {
@@ -133,7 +134,7 @@ impl Identity {
     }
 
     pub fn shared_secret_with(&self, their_pubkey_hex: &str) -> Result<[u8; 32], String> {
-        self.secret_with_domain(their_pubkey_hex, MEDIA_KEY_DOMAIN)
+        self.secret_with_domain(their_pubkey_hex, LEGACY_MEDIA_KEY_DOMAIN)
     }
 
     fn secret_with_domain(
@@ -676,7 +677,7 @@ pub(crate) struct Dirs {
 
 static PROCESS_DIRS: std::sync::RwLock<Option<Dirs>> = std::sync::RwLock::new(None);
 
-// Thread-local and not the env var, because `DISCORDIA_CONFIG_DIR` is
+// Thread-local and not the env var, because `GROMI_CONFIG_DIR` is
 // process-global and another test in this binary sets and clears it.
 #[cfg(test)]
 thread_local! {
@@ -750,12 +751,10 @@ pub fn config_dir() -> PathBuf {
     }
     #[cfg(not(target_os = "android"))]
     {
-        if let Some(dir) = std::env::var_os("DISCORDIA_CONFIG_DIR") {
+        if let Some(dir) = crate::protocol::legacy::var_os("GROMI_CONFIG_DIR") {
             return PathBuf::from(dir);
         }
-        dirs::config_dir()
-            .unwrap_or_else(std::env::temp_dir)
-            .join("discordia")
+        crate::legacy_folder::resolve(&dirs::config_dir().unwrap_or_else(std::env::temp_dir))
     }
 }
 
@@ -773,27 +772,20 @@ pub fn cache_dir() -> PathBuf {
     }
 }
 
-/// Before the rename the folder was `dioxusfun`; it holds the keys, so it moves
-/// rather than starting a new account. Runs before anything opens the folder.
+/// Runs before anything opens the folder; returns the line to log once
+/// logging is up.
 #[cfg(not(target_os = "android"))]
-pub fn migrate_legacy_config_dir() {
-    if std::env::var_os("DISCORDIA_CONFIG_DIR").is_some() {
-        return;
+pub fn migrate_legacy_config_dir() -> Option<String> {
+    if crate::protocol::legacy::var_os("GROMI_CONFIG_DIR").is_some() {
+        return None;
     }
-    let Some(base) = dirs::config_dir() else {
-        return;
-    };
-    let (old, new) = (base.join("dioxusfun"), base.join("discordia"));
-    if old.is_dir()
-        && !new.exists()
-        && let Err(e) = std::fs::rename(&old, &new)
-    {
-        eprintln!(
-            "[discordia] could not move {} to {}: {e}",
-            old.display(),
-            new.display()
-        );
+    let base = dirs::config_dir()?;
+    let outcome = crate::legacy_folder::migrate(&base);
+    let line = outcome.describe(&base.join(crate::legacy_folder::FOLDER));
+    if let Some(line) = &line {
+        eprintln!("[gromi] {line}");
     }
+    line
 }
 
 fn active_path() -> PathBuf {
@@ -1067,7 +1059,7 @@ mod store_tests {
     /// scan sees only what the test put there.
     fn sandbox(name: &str) -> PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("discordia-identity-{}-{name}", std::process::id()));
+            std::env::temp_dir().join(format!("gromi-identity-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("sandbox");
         TEST_CONFIG_DIR.with(|d| {
@@ -1478,7 +1470,7 @@ mod tests {
     #[test]
     fn signing_round_trips() {
         let id = Identity::create("alice").unwrap();
-        let msg = b"hello discordia";
+        let msg = b"hello gromi";
         let sig_hex = id.sign_hex(msg);
 
         let secp = Secp256k1::new();

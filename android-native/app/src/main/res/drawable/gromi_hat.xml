@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The hat from "Gromi Brand.dc.html", section 5; tinted where it is drawn. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp" android:height="20dp"
+    android:viewportWidth="20" android:viewportHeight="20">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M3 18 C6 11 10 4 15 2 C18 1 20 4 18 7 C17 6 16 7 16 8 C16 11 17 15 18 18 C13 16 8 16 3 18Z"/>
+</vector>

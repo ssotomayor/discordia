@@ -6,15 +6,15 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use chrono::Utc;
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::media::MediaStore;
-use discordia_server::protocol::{
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::media::MediaStore;
+use gromi_server::protocol::{
     ChannelAccess, ChannelKind, ClientMessage, EventDraft, EventRepeat, GuildEvent, Id,
     ServerMessage, User,
 };
-use discordia_server::state::AppState;
-use discordia_server::store::Store;
+use gromi_server::state::AppState;
+use gromi_server::store::Store;
 
 async fn next_timeout(session: &mut Bot) -> ServerMessage {
     tokio::time::timeout(Duration::from_secs(5), session.next_event())
@@ -36,15 +36,15 @@ async fn next_matching<T>(
 
 fn temp_dir(tag: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!(
-        "discordia-events-{tag}-{}-{}",
+        "gromi-events-{tag}-{}-{}",
         std::process::id(),
         uuid::Uuid::new_v4()
     ))
 }
 
-async fn spawn_gateway() -> (String, discordia_server::ServerHandle) {
+async fn spawn_gateway() -> (String, gromi_server::ServerHandle) {
     let dir = temp_dir("gateway");
-    let cfg = discordia_server::ServerConfig {
+    let cfg = gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators: Default::default(),
         identities: Default::default(),
@@ -53,7 +53,7 @@ async fn spawn_gateway() -> (String, discordia_server::ServerHandle) {
         admission: Default::default(),
     };
     let preferred: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let handle = discordia_server::spawn(preferred, 100, cfg)
+    let handle = gromi_server::spawn(preferred, 100, cfg)
         .await
         .expect("spawn server");
     (format!("ws://{}", handle.addr), handle)
@@ -205,11 +205,8 @@ async fn only_manage_events_schedules_and_a_hidden_host_hides_the_event() {
 async fn fresh_state() -> AppState {
     let dir = temp_dir("state");
     let store = Store::open_in(&dir).await.expect("open store");
-    let media = MediaStore::open(
-        dir.join("media"),
-        discordia_server::media::DEFAULT_MAX_BYTES,
-    )
-    .expect("open media");
+    let media = MediaStore::open(dir.join("media"), gromi_server::media::DEFAULT_MAX_BYTES)
+        .expect("open media");
     AppState::load_or_seed(store, media, HashSet::new())
         .await
         .expect("load_or_seed")

@@ -7,15 +7,15 @@ import SiteNav from "@/components/SiteNav";
 import "./globals.css";
 
 const display = localFont({
-  src: "./fonts/bricolage.woff2",
+  src: "./fonts/fredoka.woff2",
   variable: "--font-display",
-  weight: "400 800",
+  weight: "300 700",
   display: "swap",
 });
 const body = localFont({
-  src: "./fonts/spacegrotesk.woff2",
+  src: "./fonts/figtree.woff2",
   variable: "--font-body",
-  weight: "300 700",
+  weight: "300 900",
   display: "swap",
 });
 const mono = localFont({
@@ -30,22 +30,22 @@ const description =
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://discordia.world"),
-  title: "Discordia",
+  title: "Gromi",
   description,
   openGraph: {
-    title: "Discordia",
+    title: "Gromi",
     description,
     url: "https://discordia.world",
-    siteName: "Discordia",
+    siteName: "Gromi",
     type: "website",
-    images: [{ url: "/og.png", width: 1200, height: 630, alt: "Discordia" }],
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "Gromi" }],
   },
-  twitter: { card: "summary_large_image", title: "Discordia", description, images: ["/og.png"] },
+  twitter: { card: "summary_large_image", title: "Gromi", description, images: ["/og.png"] },
   icons: { icon: "/icon.svg", apple: "/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#121110",
+  themeColor: "#1C1220",
   colorScheme: "dark",
 };
 

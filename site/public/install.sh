@@ -1,17 +1,17 @@
 #!/bin/sh
-# Installs discordia-server on a Linux x86_64 machine, then runs its setup.
+# Installs gromi-server on a Linux x86_64 machine, then runs its setup.
 #
 #   curl -fsSL https://discordia.world/install.sh | sh
 #   curl -fsSL https://discordia.world/install.sh | sh -s -- --docker --role rendezvous
 #
-# Arguments go to `discordia-server setup`. Rerun to upgrade: an installed
+# Arguments go to `gromi-server setup`. Rerun to upgrade: an installed
 # machine keeps its config and restarts onto the new binary.
-# DISCORDIA_VERSION=v0.1.0-pre.123 pins a release.
+# GROMI_VERSION=v0.1.0-pre.123 pins a release.
 set -eu
 
 REPO=ssotomayor/discordia
-ASSET=discordia-server-linux
-BIN=/usr/local/bin/discordia-server
+ASSET=gromi-server-linux
+BIN=/usr/local/bin/gromi-server
 # release-signing.pub at the repository root; a signature that does not verify stops here.
 PUBKEY=RWRC4u05WSE3oLs4o2ZKddADDC0QrOba58PqVBVYxog366q5Hk3wrTdM
 
@@ -28,7 +28,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 command -v curl >/dev/null || die "curl is required"
-tag=${DISCORDIA_VERSION:-}
+tag=${GROMI_VERSION:-${DISCORDIA_VERSION:-}}
 if ! command -v minisign >/dev/null || { [ -z "$tag" ] && ! command -v jq >/dev/null; }; then
   if command -v apt-get >/dev/null; then
     say "installing jq and minisign to find and verify the server"
@@ -65,13 +65,13 @@ minisign -Vq -P "$PUBKEY" -m "$tmp/$ASSET" || die "signature check failed; nothi
 $SUDO install -m 0755 "$tmp/$ASSET" "$BIN"
 say "installed $BIN ($tag)"
 
-if [ $# -eq 0 ] && [ -f /etc/discordia/discordia.toml ]; then
-  for unit in discordia-server discordia-rendezvous; do
+if [ $# -eq 0 ] && [ -f /etc/gromi/gromi.toml ]; then
+  for unit in gromi-server gromi-rendezvous; do
     if systemctl is-enabled --quiet "$unit" 2>/dev/null; then
       $SUDO systemctl restart "$unit" && say "restarted $unit"
     fi
   done
-  say "upgraded; \`sudo discordia-server setup\` changes the answers"
+  say "upgraded; \`sudo gromi-server setup\` changes the answers"
   exit 0
 fi
 

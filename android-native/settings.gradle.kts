@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "discordia-android"
+rootProject.name = "gromi-android"
 include(":app")

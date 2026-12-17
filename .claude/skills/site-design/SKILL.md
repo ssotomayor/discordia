@@ -1,6 +1,6 @@
 ---
 name: site-design
-description: "Design rules for the discordia.world website in site/ (Next.js static export): audit, fix order, and the site's design values (the client's Ember palette and fonts, warm glows and grain, spacing/radius/type scales, motion). Use whenever building, restyling, reviewing or writing copy for anything under site/. Never for the Dioxus desktop client, which keeps its own Ember theme in client/src/app.rs."
+description: "Design rules for the discordia.world website in site/ (Next.js static export): audit, fix order, and the site's design values (the client's Burrow palette and fonts, glows and grain, spacing/radius/type scales, motion). Use whenever building, restyling, reviewing or writing copy for anything under site/. Never for the Dioxus desktop client, which owns its themes in client/src/themes.rs."
 ---
 
 # Site design
@@ -11,8 +11,8 @@ Adapted from elayadesign's `redesign-existing-projects`, with this site's values
 
 | Rule | Why |
 |---|---|
-| Scope is `site/` only; never apply this to the Dioxus client. | The site borrows the client's Ember palette and fonts; the client owns them (`client/src/app.rs`). |
-| Ember overrides the audit: warm glows, the hero grid, grain, text gradients on accent words, the tile spotlight and the violet second glow are the brand. The audit's no gradient, one typeface, single accent and grey palette rules do not apply. | A strict pass (Geist, flat `#000`, greys) was tried in November 2026 and read as bland; the user reverted it. |
+| Scope is `site/` only; never apply this to the Dioxus client. | The site borrows the client's Burrow palette and fonts; the client owns them (`client/src/themes.rs`). |
+| Burrow overrides the audit: glows, the hero grid, grain, text gradients on accent words, the tile spotlight and the violet second glow are the brand. The audit's no gradient, one typeface, single accent and grey palette rules do not apply. | A strict pass (Geist, flat `#000`, greys) was tried in November 2026 and read as bland; the user reverted it. |
 | Tokens live once, in `:root` of `site/app/globals.css`; text styles are its `--type-*` vars and `.heading-1`… classes, `lg-*` switches at 900px. | A value enters Design values below first, then the tokens. |
 | Every claim comes from `docs/OPS.md`, `README.md` or the privacy page. Platforms: `docs/OPS.md` "Release platforms". | No invented stats or testimonials. The repo has no LICENSE file, so never say "open source". |
 | `site/app/privacy` and `site/app/terms`: restyle only, never reword. | Google's OAuth verification reviewed that text. |
@@ -208,15 +208,15 @@ Maximum visual impact, minimum risk, in this order:
 
 The single source of truth for this skill. Edit this section to adapt it to your own design system.
 
-**Fonts:** Bricolage Grotesque for headings (`--display`), Space Grotesk for text (`--sans`), JetBrains Mono for code, keys, tags and section labels. The client ships the same three. No italics; never above 700.
+**Fonts:** Fredoka for headings (`--display`), Figtree for text (`--sans`), JetBrains Mono for code, keys, tags and section labels. The client ships the same three. No italics; never above 700.
 
-**Surfaces (Ember):** `#121110` page · `#0E0B08` deep · `#17150F` panel · `#1B1813` raised · `#262219` edge · `#322C24` strong edge · `#3A342B` border.
+**Surfaces (Burrow):** `#1C1220` page · `#120A14` deep · `#241828` panel · `#2C1E31` raised · `#33243A` edge · `#46334D` strong edge · `#55405C` border.
 
-**Text:** `#F2ECE3`, muted `#9A9287`, dim `#857D72`.
+**Text:** `#FFF2DD`, muted `#BBA8B8`, dim `#A48FA2`.
 
-**Accent:** `#E8933A`, hover `#F5AB5C`, text on it `#1A1208`; `#FFC46B` amber starts accent text gradients and is the focus ring. `#B98CFF` violet appears only as a faint second glow. `#6DBF6A` means live or in voice.
+**Accent:** wine `#C4174E` for fills, with `#FFF2DD` text on it; text and icons in the accent use `#F2809A` (`--accent-strong`), since wine on these grounds is under 4.5:1. `#F2C14E` amber starts accent text gradients and is the focus ring. `#C79BE8` violet appears only as a faint second glow. `#6FAE5E` means live or in voice. The full mark (`public/gromi-mark-on-dark.svg`) heads the hero.
 
-**Depth:** radial accent glows behind the hero, the tagline and the download panel; a 64px grid masked behind the globe; SVG grain over the page at 7% overlay. Accent words in headings use the amber to accent text gradient.
+**Depth:** radial accent glows behind the hero, the tagline and the download panel; a 64px grid masked behind the globe; SVG grain over the page at 7% overlay. Accent words in headings use the amber to accent-strong text gradient.
 
 **Spacing:** 0, 2, 4, 8, 12, 16, 24, 32, 40, 48, 64, 80, 96px. Main buttons 8px vertical, 12px horizontal; large buttons 12 and 24. Sections 96px from 900px up, 64px below.
 

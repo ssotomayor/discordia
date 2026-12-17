@@ -16,7 +16,7 @@
 .dxf-ico.dxf-ico-sm svg { width: 15px; height: 15px; }
 .dxf-ico.dxf-ico-lg svg { width: 20px; height: 20px; }
 .dxf-link {
-  background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer;
+  background: none; border: 0; padding: 0; font: inherit; color: var(--accent-strong); cursor: pointer;
   text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 2px;
 }
 .dxf-link:hover { color: var(--accent-strong); text-decoration-color: currentColor; }
@@ -32,12 +32,20 @@
 }
 .dxf-icon-btn:hover:not(:disabled) { color: var(--text); border-color: var(--border-strong); }
 .dxf-icon-btn[aria-pressed='true'], .dxf-icon-btn[aria-expanded='true'] {
-  color: var(--accent); border-color: var(--accent); background-color: var(--accent-soft);
+  color: var(--accent-strong); border-color: var(--accent); background-color: var(--accent-soft);
 }
 .dxf-icon-btn.dxf-icon-btn-sm { width: 28px; height: 28px; border-radius: 9px; }
 .dxf-icon-btn.dxf-icon-btn-quiet { border-color: transparent; background-color: transparent; }
 .dxf-icon-btn.dxf-danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
 .dxf-icon-btn svg { width: 17px; height: 17px; }
+.dxf-status-pick { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 10px 8px; }
+.dxf-status-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 8px;
+  border: 1px solid var(--border); color: var(--text-muted); font-size: calc(11.5px * var(--ui-scale, 1));
+}
+.dxf-status-chip:hover { color: var(--text); border-color: var(--border-strong); }
+.dxf-status-chip[aria-pressed='true'] { color: var(--text); border-color: var(--accent); background-color: var(--accent-soft); }
+.dxf-status-chip:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 1px; }
 
 /* Dialog: the header and footer stay put while the body scrolls. */
 .dxf-dialog-backdrop {
@@ -60,7 +68,7 @@
   padding: 14px 24px; border-top: 1px solid var(--border); background-color: var(--panel);
 }
 .dxf-dialog-title {
-  margin: 0; font-family: 'Bricolage Grotesque', 'Space Grotesk', sans-serif; font-weight: 700;
+  margin: 0; font-family: 'Fredoka', 'Figtree', sans-serif; font-weight: 700;
   font-size: calc(21px * var(--ui-scale, 1)); letter-spacing: -.01em; line-height: 1.2;
 }
 .dxf-dialog-sub { margin: 4px 0 0; color: var(--text-muted); font-size: calc(13px * var(--ui-scale, 1)); line-height: 1.45; }
@@ -101,7 +109,7 @@
 .dxf-route:hover { border-color: var(--border-strong); }
 .dxf-route-icon {
   width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0; display: inline-flex; align-items: center;
-  justify-content: center; background-color: var(--accent-soft); color: var(--accent);
+  justify-content: center; background-color: var(--accent-soft); color: var(--accent-strong);
 }
 .dxf-route-icon svg { width: 20px; height: 20px; }
 .dxf-route-title { display: block; font-weight: 600; font-size: calc(14.5px * var(--ui-scale, 1)); }
@@ -155,7 +163,7 @@
 .dxf-radio-card:has(input:checked) { border-color: var(--accent); background-color: var(--accent-soft); }
 .dxf-radio-card:has(input:focus-visible) { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
 .dxf-radio-card input { margin-top: 3px; }
-.dxf-radio-card .dxf-ico { color: var(--accent); }
+.dxf-radio-card .dxf-ico { color: var(--accent-strong); }
 .dxf-section { margin-top: 20px; }
 .dxf-section:first-child { margin-top: 0; }
 .dxf-disclose { border: 1px solid var(--border); border-radius: 14px; background-color: var(--panel2); }
@@ -215,7 +223,7 @@
   font-size: calc(13px * var(--ui-scale, 1)); font-weight: 600; white-space: nowrap;
 }
 .dxf-pill-btn:hover { color: var(--text); border-color: var(--border-strong); }
-.dxf-pill-btn[aria-pressed='true'], .dxf-pill-btn[aria-expanded='true'] { color: var(--accent); border-color: var(--accent); background-color: var(--accent-soft); }
+.dxf-pill-btn[aria-pressed='true'], .dxf-pill-btn[aria-expanded='true'] { color: var(--accent-strong); border-color: var(--accent); background-color: var(--accent-soft); }
 .dxf-account-btn { padding-left: 4px; gap: 7px; }
 .dxf-pill-btn.dxf-palette { width: 32px; padding: 0; justify-content: center; }
 .dxf-titlebar .dxf-account-name { max-width: min(16ch, 140px); }
@@ -231,7 +239,7 @@
   color: var(--text-muted); font-weight: 700; font-size: calc(12px * var(--ui-scale, 1)); overflow: visible;
 }
 .dxf-rail-tile:hover { color: var(--text); border-color: var(--border-strong); }
-.dxf-rail-tile[aria-pressed='true'] { color: var(--accent); border-color: var(--accent); background-color: var(--accent-soft); }
+.dxf-rail-tile[aria-pressed='true'] { color: var(--accent-strong); border-color: var(--accent); background-color: var(--accent-soft); }
 .dxf-rail-tile.dxf-rail-dashed { border-style: dashed; background-color: transparent; }
 .dxf-rail-tile svg { width: 20px; height: 20px; }
 .dxf-rail-label {
@@ -259,7 +267,7 @@
   width: calc(100% - 8px); min-height: 22px; margin-block: -5px -3px; border-radius: 8px;
   font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-muted);
 }
-.dxf-guild-toggle:hover, .dxf-guild-toggle:focus-visible { color: var(--accent); background-color: var(--accent-soft); }
+.dxf-guild-toggle:hover, .dxf-guild-toggle:focus-visible { color: var(--accent-strong); background-color: var(--accent-soft); }
 .dxf-guild-toggle .dxf-rail-count { top: -6px; right: -6px; }
 .dxf-server-chip-wrap { width: 100%; display: flex; justify-content: center; }
 /* Framed at rest, unlike the guild tiles under it: it opens a menu, not a guild. */
@@ -275,7 +283,7 @@
 .dxf-server-chip-icon .dxf-ico svg { width: 20px; height: 20px; }
 .dxf-server-chip-icon .dxf-rail-dot { right: -4px; bottom: -3px; width: 10px; height: 10px; }
 .dxf-server-chip:hover .dxf-server-chip-icon { color: var(--text); }
-.dxf-server-chip[aria-expanded='true'] .dxf-server-chip-icon { color: var(--accent); }
+.dxf-server-chip[aria-expanded='true'] .dxf-server-chip-icon { color: var(--accent-strong); }
 @media (prefers-reduced-motion: reduce) { .dxf-server-chip { transition: none; } }
 .dxf-status-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .dxf-rail-spacer { flex: 1; min-height: 8px; }
@@ -298,9 +306,10 @@
 
 /* Find a server (1a). */
 .dxf-find { flex: 1; min-height: 0; overflow-y: auto; display: flex; justify-content: center; padding: 40px 32px; }
+.dxf-find-mark { width: 72px; height: 78px; }
 .dxf-find-inner { width: 100%; max-width: 660px; display: flex; flex-direction: column; gap: 22px; margin: auto 0; }
 .dxf-find-title {
-  margin: 0; font-family: 'Bricolage Grotesque', 'Space Grotesk', sans-serif; font-weight: 800;
+  margin: 0; font-family: 'Fredoka', 'Figtree', sans-serif; font-weight: 800;
   font-size: calc(40px * var(--ui-scale, 1)); letter-spacing: -.02em; line-height: 1.05; color: var(--text);
 }
 .dxf-find-intro { margin: 10px 0 0; color: var(--text-muted); font-size: calc(15px * var(--ui-scale, 1)); line-height: 1.55; }
@@ -340,7 +349,7 @@
 }
 .dxf-menu-item:hover:not(:disabled), .dxf-menu-item:focus-visible { background-color: color-mix(in srgb, var(--text) 6%, transparent); }
 .dxf-menu-item .dxf-ico { color: var(--text-muted); }
-.dxf-menu-item.dxf-accent, .dxf-menu-item.dxf-accent .dxf-ico { color: var(--accent); }
+.dxf-menu-item.dxf-accent, .dxf-menu-item.dxf-accent .dxf-ico { color: var(--accent-strong); }
 .dxf-menu-item.dxf-danger, .dxf-menu-item.dxf-danger .dxf-ico { color: var(--danger); }
 .dxf-menu-item.dxf-warn, .dxf-menu-item.dxf-warn .dxf-ico { color: var(--warn); }
 .dxf-menu-item .dxf-menu-end { margin-left: auto; color: var(--text-dim); font-size: calc(11.5px * var(--ui-scale, 1)); }
@@ -366,7 +375,7 @@
 .dxf-appearance { --dialog-w: 400px; }
 .dxf-appearance-head { flex-shrink: 0; display: flex; align-items: flex-start; gap: 10px; padding: 16px 16px 12px; border-bottom: 1px solid var(--border); }
 .dxf-appearance-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 20px; display: flex; flex-direction: column; gap: 22px; }
-.dxf-appearance-title { margin: 0; font-family: 'Bricolage Grotesque', 'Space Grotesk', sans-serif; font-weight: 700; font-size: calc(17px * var(--ui-scale, 1)); }
+.dxf-appearance-title { margin: 0; font-family: 'Fredoka', 'Figtree', sans-serif; font-weight: 700; font-size: calc(17px * var(--ui-scale, 1)); }
 .dxf-group-name { margin: 10px 0 6px; color: var(--text-muted); font-size: calc(12px * var(--ui-scale, 1)); }
 .dxf-theme-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; }
 .dxf-theme-pick { display: flex; flex-direction: column; gap: 5px; padding: 0; border: 0; background: transparent; color: var(--text-muted); text-align: left; font: inherit; font-size: calc(11.5px * var(--ui-scale, 1)); min-width: 0; }
@@ -433,4 +442,4 @@
 @media (hover: hover) {
   [data-voice-channel]:not(:hover):not(:focus-within) .dxf-voice-count[data-full="false"] { opacity: 0; }
 }
-.dxf-voice-count[data-full="true"] { color: var(--accent); background: var(--accent-soft); }
+.dxf-voice-count[data-full="true"] { color: var(--accent-strong); background: var(--accent-soft); }

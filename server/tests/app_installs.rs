@@ -1,9 +1,9 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::{
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::{
     BotCommand, ChannelKind, ClientMessage, Id, Intent, Permission, ServerMessage,
 };
 
@@ -22,15 +22,15 @@ async fn next_error(bot: &mut Bot) -> String {
     }
 }
 
-fn test_config() -> discordia_server::ServerConfig {
+fn test_config() -> gromi_server::ServerConfig {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "discordia-test-installs-{}-{}",
+        "gromi-test-installs-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
-    discordia_server::ServerConfig {
+    gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators: Default::default(),
         identities: Default::default(),
@@ -42,7 +42,7 @@ fn test_config() -> discordia_server::ServerConfig {
 
 struct World {
     url: String,
-    handle: discordia_server::ServerHandle,
+    handle: gromi_server::ServerHandle,
     owner: Bot,
     owner_id: BotIdentity,
     guild_id: Id,
@@ -51,7 +51,7 @@ struct World {
 
 async fn world() -> World {
     let preferred: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let handle = discordia_server::spawn(preferred, 100, test_config())
+    let handle = gromi_server::spawn(preferred, 100, test_config())
         .await
         .expect("spawn server");
     let url = format!("ws://{}", handle.addr);

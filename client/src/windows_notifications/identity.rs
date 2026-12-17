@@ -32,7 +32,7 @@ pub(super) fn register() -> Result<(), String> {
     let executable = std::env::current_exe().map_err(|e| e.to_string())?;
     let programs = dirs::data_dir()
         .ok_or("Windows application data directory is unavailable")?
-        .join("Microsoft/Windows/Start Menu/Programs/Discordia.lnk");
+        .join("Microsoft/Windows/Start Menu/Programs/Gromi.lnk");
     ensure_shortcut(&programs, &executable)
         .map(|_| ())
         .map_err(|e| e.to_string())
@@ -62,7 +62,7 @@ pub(super) fn ensure_shortcut(
                 .unwrap_or(current.len());
             let current = std::path::PathBuf::from(std::ffi::OsString::from_wide(&current[..end]));
             if std::fs::canonicalize(current)? != std::fs::canonicalize(executable)? {
-                return Err("Notification shortcut belongs to another Discordia executable".into());
+                return Err("Notification shortcut belongs to another Gromi executable".into());
             }
             let existing = properties.GetValue(&APP_ID_KEY)?;
             if BSTR::try_from(&existing).is_ok_and(|id| id == super::APP_ID) {
@@ -73,7 +73,7 @@ pub(super) fn ensure_shortcut(
                 std::fs::create_dir_all(parent)?;
             }
             link.SetPath(PCWSTR(target.as_ptr()))?;
-            link.SetDescription(windows::core::w!("Discordia"))?;
+            link.SetDescription(windows::core::w!("Gromi"))?;
         }
         properties.SetValue(&APP_ID_KEY, &PROPVARIANT::from(super::APP_ID))?;
         properties.Commit()?;
@@ -89,10 +89,10 @@ mod tests {
     #[test]
     fn an_existing_shortcut_is_repaired_without_changing_its_arguments() {
         let directory =
-            std::env::temp_dir().join(format!("discordia-shortcut-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("gromi-shortcut-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&directory).unwrap();
-        let executable = directory.join("Discordia.exe");
-        let shortcut = directory.join("Discordia.lnk");
+        let executable = directory.join("Gromi.exe");
+        let shortcut = directory.join("Gromi.lnk");
         std::fs::write(&executable, b"test executable").unwrap();
         // SAFETY: this test balances COM initialization and uses live, NUL-terminated buffers.
         unsafe {
@@ -132,11 +132,11 @@ mod tests {
     #[test]
     fn registration_is_idempotent_and_does_not_retarget_another_installation() {
         let directory =
-            std::env::temp_dir().join(format!("discordia-shortcut-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("gromi-shortcut-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&directory).unwrap();
-        let executable = directory.join("Discordia.exe");
+        let executable = directory.join("Gromi.exe");
         let other = directory.join("Other.exe");
-        let shortcut = directory.join("Discordia.lnk");
+        let shortcut = directory.join("Gromi.lnk");
         std::fs::write(&executable, b"test executable").unwrap();
         std::fs::write(&other, b"another executable").unwrap();
         assert!(ensure_shortcut(&shortcut, &executable).unwrap());

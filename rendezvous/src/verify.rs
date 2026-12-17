@@ -1,4 +1,4 @@
-use discordia_protocol::rendezvous::{Proof, ownership_payload};
+use gromi_protocol::rendezvous::{Proof, legacy_ownership_payload, ownership_payload};
 use rand::RngCore;
 use secp256k1::schnorr::Signature;
 use secp256k1::{Message, Secp256k1, XOnlyPublicKey};
@@ -24,6 +24,8 @@ pub fn verify_ownership(
 ) -> Result<(), String> {
     let payload = ownership_payload(proof, audience, nonce, pubkey_hex, claimed)
         .ok_or("the signed fields are malformed")?;
+    let legacy = legacy_ownership_payload(proof, audience, nonce, pubkey_hex, claimed)
+        .ok_or("the signed fields are malformed")?;
     let pubkey_bytes = hex::decode(pubkey_hex).map_err(|e| format!("pubkey not hex: {e}"))?;
     let xonly = XOnlyPublicKey::from_slice(&pubkey_bytes)
         .map_err(|e| format!("invalid nostr pubkey: {e}"))?;
@@ -32,11 +34,13 @@ pub fn verify_ownership(
     let sig =
         Signature::from_slice(&sig_bytes).map_err(|e| format!("invalid schnorr signature: {e}"))?;
 
-    let digest: [u8; 32] = Sha256::digest(&payload).into();
-    let msg = Message::from_digest(digest);
-
     let secp = Secp256k1::verification_only();
-    secp.verify_schnorr(&sig, &msg, &xonly)
+    let verify = |payload: &[u8]| {
+        let digest: [u8; 32] = Sha256::digest(payload).into();
+        secp.verify_schnorr(&sig, &Message::from_digest(digest), &xonly)
+    };
+    verify(&payload)
+        .or_else(|_| verify(&legacy))
         .map_err(|e| format!("ownership signature did not verify: {e}"))
 }
 
@@ -71,5 +75,20 @@ mod tests {
         assert!(verify_ownership(Proof::Name, here, &other, &pk, &sig, "acme").is_err());
         assert!(verify_ownership(Proof::Release, here, &nonce, &pk, &sig, "acme").is_err());
         assert!(verify_ownership(Proof::Name, "evil.example", &nonce, &pk, &sig, "acme").is_err());
+    }
+
+    #[test]
+    fn a_discordia_host_signature_still_verifies() {
+        let secp = Secp256k1::new();
+        let secret = SecretKey::from_slice(&[8u8; 32]).unwrap();
+        let (xonly, _) = Keypair::from_secret_key(&secp, &secret).x_only_public_key();
+        let pk = hex::encode(xonly.serialize());
+        let nonce = fresh_nonce();
+        let payload =
+            legacy_ownership_payload(Proof::Name, "r.example", &nonce, &pk, "acme").unwrap();
+        assert!(payload.starts_with(b"discordia-rendezvous-ownership-v1\n"));
+        let sig = sign(&secret, &payload);
+        assert!(verify_ownership(Proof::Name, "r.example", &nonce, &pk, &sig, "acme").is_ok());
+        assert!(verify_ownership(Proof::Release, "r.example", &nonce, &pk, &sig, "acme").is_err());
     }
 }

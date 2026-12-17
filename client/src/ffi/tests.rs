@@ -477,7 +477,7 @@ fn the_rail_adds_an_address_and_refuses_a_code_no_rendezvous_knows() {
 
     let refused = front.ask(front.core.add_server("purple-fox-42".into()));
     assert!(
-        matches!(refused, Err(CoreError::Failed { detail }) if detail.starts_with("No rendezvous in your list knows that code."))
+        matches!(refused, Err(CoreError::Failed { detail }) if detail.starts_with("No Signpost in your list knows that code."))
     );
     front.call(front.core.add_server("   ".into()));
     assert_eq!(front.call(front.core.known_servers()).len(), 1);

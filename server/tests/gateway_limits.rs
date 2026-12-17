@@ -4,16 +4,16 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::ClientMessage;
 use futures_util::{SinkExt, StreamExt};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::ClientMessage;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 
 fn temp_data_dir() -> PathBuf {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     std::env::temp_dir().join(format!(
-        "discordia-limits-{}-{}-{n}",
+        "gromi-limits-{}-{}-{n}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -22,16 +22,16 @@ fn temp_data_dir() -> PathBuf {
     ))
 }
 
-async fn spawn_gateway() -> (String, discordia_server::ServerHandle) {
+async fn spawn_gateway() -> (String, gromi_server::ServerHandle) {
     spawn_gateway_with(Default::default()).await
 }
 
 async fn spawn_gateway_with(
-    admission: discordia_server::admission::Admission,
-) -> (String, discordia_server::ServerHandle) {
+    admission: gromi_server::admission::Admission,
+) -> (String, gromi_server::ServerHandle) {
     let preferred: SocketAddr = "127.0.0.1:0".parse().unwrap();
     let dir = temp_data_dir();
-    let cfg = discordia_server::ServerConfig {
+    let cfg = gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators: Default::default(),
         identities: Default::default(),
@@ -39,7 +39,7 @@ async fn spawn_gateway_with(
         data_dir: dir,
         admission,
     };
-    let handle = discordia_server::spawn(preferred, 100, cfg)
+    let handle = gromi_server::spawn(preferred, 100, cfg)
         .await
         .expect("spawn");
     (format!("ws://{}/gateway", handle.addr), handle)
@@ -65,19 +65,19 @@ type Socket =
 /// A raw socket past Identify and Ready, so what follows is held to the
 /// identified cap rather than the pre-Identify one.
 async fn identified(url: &str) -> Socket {
-    use discordia_server::protocol::ServerMessage;
+    use gromi_server::protocol::ServerMessage;
     let (mut ws, _) = tokio_tungstenite::connect_async(url)
         .await
         .expect("connect");
     let nonce = loop {
         if let Some(Ok(WsMessage::Text(t))) = ws.next().await
-            && let Ok(ServerMessage::Hello { nonce }) = serde_json::from_str(&t)
+            && let Ok(ServerMessage::Hello { nonce, .. }) = serde_json::from_str(&t)
         {
             break nonce;
         }
     };
-    let id = discordia_bot::BotIdentity::generate();
-    let origin = discordia_server::protocol::dial_origin(url).expect("origin");
+    let id = gromi_bot::BotIdentity::generate();
+    let origin = gromi_server::protocol::dial_origin(url).expect("origin");
     let identify = ClientMessage::Identify {
         username: "big".into(),
         signature: id.sign_identify(&nonce, &origin, "big"),
@@ -180,7 +180,7 @@ async fn an_oversized_frame_ends_the_connection() {
         .await
         .expect("connect");
 
-    let huge = "x".repeat(discordia_server::gateway::MAX_FRAME_BYTES + 1);
+    let huge = "x".repeat(gromi_server::gateway::MAX_FRAME_BYTES + 1);
     let _ = ws.send(WsMessage::Text(huge)).await;
 
     assert!(
@@ -196,7 +196,7 @@ async fn a_frame_under_the_cap_is_still_read() {
     let (url, _h) = spawn_gateway().await;
     let mut ws = identified(&url).await;
 
-    let big = "x".repeat(discordia_server::state::MAX_IMAGE_LEN);
+    let big = "x".repeat(gromi_server::state::MAX_IMAGE_LEN);
     ws.send(WsMessage::Text(big))
         .await
         .expect("send a legal-sized frame");
@@ -224,7 +224,7 @@ async fn a_frame_under_the_cap_is_still_read() {
 async fn a_combined_profile_upload_reaches_the_handler() {
     let (url, _h) = spawn_gateway().await;
     let mut ws = identified(&url).await;
-    let image = "x".repeat(discordia_server::state::MAX_IMAGE_LEN);
+    let image = "x".repeat(gromi_server::state::MAX_IMAGE_LEN);
     let profile = ClientMessage::SetProfile {
         avatar: Some(image.clone()),
         banner: Some(image),
@@ -261,10 +261,10 @@ async fn a_combined_profile_upload_reaches_the_handler() {
 /// one NAT is locked out a socket at a time.
 #[tokio::test]
 async fn a_socket_dropped_for_a_full_queue_gives_its_address_the_slot_back() {
-    use discordia_server::media::{DEFAULT_MAX_BYTES, MediaStore};
-    use discordia_server::protocol::ServerMessage;
-    use discordia_server::state::{AppState, MAX_CONNECTIONS_PER_IP};
-    use discordia_server::store::Store;
+    use gromi_server::media::{DEFAULT_MAX_BYTES, MediaStore};
+    use gromi_server::protocol::ServerMessage;
+    use gromi_server::state::{AppState, MAX_CONNECTIONS_PER_IP};
+    use gromi_server::store::Store;
 
     let dir = temp_data_dir();
     let store = Store::open_in(&dir).await.expect("store");
@@ -301,7 +301,7 @@ async fn a_socket_dropped_for_a_full_queue_gives_its_address_the_slot_back() {
 /// past the cap the newcomer is told why and closed before it costs a queue.
 #[tokio::test]
 async fn one_address_cannot_hold_more_than_its_share_of_sockets() {
-    use discordia_server::state::MAX_CONNECTIONS_PER_IP;
+    use gromi_server::state::MAX_CONNECTIONS_PER_IP;
 
     let (url, _h) = spawn_gateway().await;
     let mut held = Vec::new();
@@ -389,15 +389,15 @@ async fn a_ten_mb_image_with_maximum_preview_reaches_the_handler() {
     let image = format!(
         "data:image/gif;base64,{}",
         base64::engine::general_purpose::STANDARD
-            .encode(vec![0; discordia_server::protocol::MAX_GUILD_UPLOAD_BYTES])
+            .encode(vec![0; gromi_server::protocol::MAX_GUILD_UPLOAD_BYTES])
     );
     let preview = format!(
         "data:image/png;base64,{}",
         base64::engine::general_purpose::STANDARD
-            .encode(vec![0; discordia_image_policy::MAX_OUTPUT_BYTES])
+            .encode(vec![0; gromi_image_policy::MAX_OUTPUT_BYTES])
     );
     let message = ClientMessage::SendMessage {
-        channel_id: discordia_server::protocol::Id::new_v4(),
+        channel_id: gromi_server::protocol::Id::new_v4(),
         content: String::new(),
         image: Some(image),
         image_preview: Some(preview),
@@ -405,7 +405,7 @@ async fn a_ten_mb_image_with_maximum_preview_reaches_the_handler() {
         reply_to: None,
     };
     let json = serde_json::to_string(&message).unwrap();
-    assert!(json.len() < discordia_server::gateway::MAX_FRAME_BYTES);
+    assert!(json.len() < gromi_server::gateway::MAX_FRAME_BYTES);
     ws.send(WsMessage::Text(json)).await.unwrap();
     let answered = tokio::time::timeout(Duration::from_secs(5), async {
         while let Some(Ok(message)) = ws.next().await {
@@ -435,7 +435,7 @@ async fn a_large_frame_before_identify_ends_the_connection_unparsed() {
         .expect("connect");
     let content_first = format!(
         "{{\"d\":[{}],\"op\":\"identify\"}}",
-        vec!["[]"; discordia_server::gateway::PRE_IDENTIFY_FRAME_BYTES / 2].join(",")
+        vec!["[]"; gromi_server::gateway::PRE_IDENTIFY_FRAME_BYTES / 2].join(",")
     );
     ws.send(WsMessage::Text(content_first)).await.unwrap();
     assert!(
@@ -457,10 +457,10 @@ async fn a_large_frame_before_identify_ends_the_connection_unparsed() {
 /// and is told to end: a slot handed back while the task ran was uncounted.
 #[tokio::test]
 async fn a_socket_dropped_for_a_full_queue_is_closed_before_its_slot_returns() {
-    use discordia_server::media::{DEFAULT_MAX_BYTES, MediaStore};
-    use discordia_server::protocol::ServerMessage;
-    use discordia_server::state::{AppState, MAX_CONNECTIONS_PER_IP};
-    use discordia_server::store::Store;
+    use gromi_server::media::{DEFAULT_MAX_BYTES, MediaStore};
+    use gromi_server::protocol::ServerMessage;
+    use gromi_server::state::{AppState, MAX_CONNECTIONS_PER_IP};
+    use gromi_server::store::Store;
 
     let dir = temp_data_dir();
     let store = Store::open_in(&dir).await.expect("store");
@@ -469,7 +469,7 @@ async fn a_socket_dropped_for_a_full_queue_is_closed_before_its_slot_returns() {
         .await
         .expect("state");
     let ip: std::net::IpAddr = "203.0.113.8".parse().unwrap();
-    let origin = Some(discordia_server::admission::Origin::ip(ip));
+    let origin = Some(gromi_server::admission::Origin::ip(ip));
     let mut held = Vec::new();
     for _ in 0..MAX_CONNECTIONS_PER_IP {
         held.push(
@@ -501,9 +501,9 @@ async fn a_socket_dropped_for_a_full_queue_is_closed_before_its_slot_returns() {
 }
 
 fn limited(
-    f: impl FnOnce(&mut discordia_server::admission::Limits),
-) -> discordia_server::admission::Admission {
-    let mut admission = discordia_server::admission::Admission::default();
+    f: impl FnOnce(&mut gromi_server::admission::Limits),
+) -> gromi_server::admission::Admission {
+    let mut admission = gromi_server::admission::Admission::default();
     f(&mut admission.limits);
     admission
 }
@@ -611,10 +611,10 @@ async fn an_unfinished_request_is_cut_off_and_counted() {
 /// peer's key, and relayed peers together hold only a share of the server.
 #[tokio::test]
 async fn relayed_sockets_count_per_peer_and_in_all() {
-    use discordia_server::admission::{Limits, Origin};
-    use discordia_server::media::{DEFAULT_MAX_BYTES, MediaStore};
-    use discordia_server::state::AppState;
-    use discordia_server::store::Store;
+    use gromi_server::admission::{Limits, Origin};
+    use gromi_server::media::{DEFAULT_MAX_BYTES, MediaStore};
+    use gromi_server::state::AppState;
+    use gromi_server::store::Store;
 
     let dir = temp_data_dir();
     let store = Store::open_in(&dir).await.expect("store");

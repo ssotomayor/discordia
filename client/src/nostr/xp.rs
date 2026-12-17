@@ -21,7 +21,10 @@ use super::event::{self, Event};
 pub const KIND_APP_DATA: u16 = 30078;
 
 /// Ours, and namespaced because the kind is shared with every other app.
-pub const D_TAG: &str = "discordia:xp";
+pub const D_TAG: &str = "gromi:xp";
+pub const LEGACY_D_TAG: &str = "discordia:xp";
+/// Written under `D_TAG` only; a copy saved before the rename still reads.
+pub const D_TAGS: [&str; 2] = [D_TAG, LEGACY_D_TAG];
 
 /// Past this the number is a claim about a lifetime nobody has, and treating it
 /// as a `u64` in the level curve is a long loop. Clamped, never rejected.
@@ -127,7 +130,8 @@ pub fn parse_xp(event: &Event) -> Option<GlobalXp> {
         return None;
     }
     let ours = event.tags.iter().any(|t| {
-        t.first().map(String::as_str) == Some("d") && t.get(1).map(String::as_str) == Some(D_TAG)
+        t.first().map(String::as_str) == Some("d")
+            && t.get(1).is_some_and(|d| D_TAGS.contains(&d.as_str()))
     });
     if !ours {
         return None;
@@ -156,6 +160,22 @@ mod tests {
         let e = xp_event(&key(1), &mine, 1_700_000_000);
         assert!(e.verify());
         assert_eq!(parse_xp(&e), Some(mine));
+    }
+
+    #[test]
+    fn a_total_discordia_published_still_reads() {
+        let e = event::sign_with(
+            &key(1),
+            1,
+            KIND_APP_DATA,
+            vec![vec!["d".into(), LEGACY_D_TAG.into()]],
+            r#"{"xp":42,"servers":2}"#.into(),
+        );
+        assert_eq!(parse_xp(&e), Some(GlobalXp { xp: 42, servers: 2 }));
+        assert_eq!(
+            xp_event(&key(1), &GlobalXp::default(), 1).tag("d"),
+            Some(D_TAG)
+        );
     }
 
     #[test]

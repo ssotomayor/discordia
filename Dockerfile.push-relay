@@ -14,18 +14,18 @@ ENV LIVEKIT_BUNDLE_SKIP=1
 # The recipe leaves out the `[patch]` crates, which the workspace excludes.
 COPY vendor vendor
 COPY --from=planner /src/recipe.json recipe.json
-RUN cargo chef cook --release -p discordia-push-relay --recipe-path recipe.json
+RUN cargo chef cook --release -p gromi-push-relay --recipe-path recipe.json
 COPY . .
-RUN cargo build --release -p discordia-push-relay
+RUN cargo build --release -p gromi-push-relay
 
 FROM debian:bookworm-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=builder /src/target/release/discordia-push-relay /usr/local/bin/discordia-push-relay
+COPY --from=builder /src/target/release/gromi-push-relay /usr/local/bin/gromi-push-relay
 
-ENV DISCORDIA_PUSH_ADDR=0.0.0.0:7720 \
-    DISCORDIA_PUSH_DATA_DIR=/data
+ENV GROMI_PUSH_ADDR=0.0.0.0:7720 \
+    GROMI_PUSH_DATA_DIR=/data
 VOLUME /data
 EXPOSE 7720
-ENTRYPOINT ["discordia-push-relay"]
+ENTRYPOINT ["gromi-push-relay"]

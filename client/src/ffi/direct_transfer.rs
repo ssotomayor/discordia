@@ -52,6 +52,7 @@ impl Core {
                 offer,
                 name,
                 endpoint: endpoint.addr(),
+                legacy: false,
             };
             let text = invitation.to_message().map_err(file_error)?;
             if !crate::compose::dm_has_room(&state.peek())

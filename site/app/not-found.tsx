@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Sprite from "@/components/Sprite";
 
 export const metadata: Metadata = {
-  title: "Not found · Discordia",
+  title: "Not found · Gromi",
   robots: { index: false },
 };
 
@@ -20,7 +20,7 @@ export default function NotFound() {
             Back to the home page
           </a>
           <a className="link-arrow button-md" href="/#download">
-            Download Discordia
+            Download Gromi
             <ArrowRight size={18} weight="bold" aria-hidden="true" />
           </a>
         </div>

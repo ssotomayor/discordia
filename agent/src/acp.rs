@@ -72,7 +72,7 @@ impl Acp {
                     "fs": { "readTextFile": false, "writeTextFile": false },
                     "terminal": false,
                 },
-                "clientInfo": { "name": "discordia", "version": env!("CARGO_PKG_VERSION") },
+                "clientInfo": { "name": "gromi", "version": env!("CARGO_PKG_VERSION") },
             }),
         )
         .await?;
@@ -267,7 +267,7 @@ send({"jsonrpc": "2.0", "id": prompt["id"], "result": {"stopReason": "end_turn"}
             eprintln!("no python: skipped");
             return;
         };
-        let dir = std::env::temp_dir().join(format!("discordia-acp-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("gromi-acp-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let script = dir.join("fake_agent.py");
         std::fs::write(&script, FAKE_AGENT).unwrap();

@@ -17,27 +17,27 @@ use crate::{Config, Relay, local_audiences, router};
 #[serde(deny_unknown_fields)]
 pub struct Options {
     /// HTTP bind, behind a TLS proxy [default: 127.0.0.1:7720]
-    #[arg(long, env = "DISCORDIA_PUSH_ADDR")]
+    #[arg(long, env = "GROMI_PUSH_ADDR")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub addr: Option<SocketAddr>,
     /// Devices and handles, `push.db` (SQLite) [default: ./push-relay-data]
-    #[arg(long, env = "DISCORDIA_PUSH_DATA_DIR")]
+    #[arg(long, env = "GROMI_PUSH_DATA_DIR")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data_dir: Option<PathBuf>,
     /// Comma-separated host names (or URLs) phones dial this relay by; loopback always counts
-    #[arg(long, env = "DISCORDIA_PUSH_PUBLIC_HOSTS")]
+    #[arg(long, env = "GROMI_PUSH_PUBLIC_HOSTS")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub public_hosts: Option<String>,
     /// Peers whose X-Forwarded-For names the client, such as the TLS proxy's address; nobody's by default
-    #[arg(long, env = "DISCORDIA_PUSH_TRUSTED_PROXIES", value_delimiter = ',')]
+    #[arg(long, env = "GROMI_PUSH_TRUSTED_PROXIES", value_delimiter = ',')]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trusted_proxies: Option<Vec<IpAddr>>,
     /// Service-account JSON for FCM; unset, sends are logged instead of made
-    #[arg(long, env = "DISCORDIA_PUSH_FCM_CREDENTIALS")]
+    #[arg(long, env = "GROMI_PUSH_FCM_CREDENTIALS")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fcm_credentials: Option<PathBuf>,
     /// Comma-separated relays the DM watcher may dial [default: its built-in list]
-    #[arg(long, env = "DISCORDIA_PUSH_DM_RELAYS")]
+    #[arg(long, env = "GROMI_PUSH_DM_RELAYS")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dm_relays: Option<String>,
 }
@@ -87,7 +87,7 @@ impl Options {
             } else {
                 format!("https://{host}")
             };
-            let audience = discordia_protocol::push::push_audience(&url)
+            let audience = gromi_protocol::push::push_audience(&url)
                 .ok_or_else(|| format!("not a host name: {host}"))?;
             audiences.insert(audience);
         }
@@ -169,7 +169,7 @@ pub async fn run(opts: Options) -> Result<(), String> {
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .map_err(|e| format!("cannot bind {addr}: {e}"))?;
-    tracing::info!(%addr, "discordia-push-relay listening");
+    tracing::info!(%addr, "gromi-push-relay listening");
     let watcher = Watcher::spawn(
         relay.clone(),
         WatcherConfig::new(relay.config.dm_allow_list()),
@@ -188,7 +188,7 @@ pub async fn run(opts: Options) -> Result<(), String> {
 /// Opens the running relay's database beside it: SQLite in WAL mode with a
 /// busy timeout serialises the one write a ping may make (a dead token's row).
 pub async fn ping(opts: Options, pubkey: &str) -> Result<(), String> {
-    if !discordia_protocol::is_canonical_pubkey(pubkey) {
+    if !gromi_protocol::is_canonical_pubkey(pubkey) {
         return Err("the key must be 64 lowercase hex characters".into());
     }
     let (sender, live) = opts.sender()?;
@@ -269,7 +269,7 @@ mod tests {
     fn a_misspelt_key_is_refused_and_other_tables_ignored() {
         let dir = std::env::temp_dir().join(format!("push-opts-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("discordia.toml");
+        let path = dir.join("gromi.toml");
         std::fs::write(
             &path,
             "[server]\nquic_port = 9001\n[push_relay]\npublic_hosts = \"push.example\"\n",

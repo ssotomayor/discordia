@@ -14,7 +14,7 @@ pub fn AppearanceButton() -> Element {
     rsx! {
         div {
             button {
-                class: "w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors",
+                class: "w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:border-[var(--accent)] transition-colors",
                 title: crate::i18n::text("Theme, accent and background", &[]),
                 onclick: move |e| {
                     let c = e.client_coordinates();
@@ -59,7 +59,7 @@ pub fn AppearancePanel(mut open: Signal<bool>, at: Option<(f64, f64)>) -> Elemen
             class: if at.is_some() { "dxf-pop-in fixed z-[60] w-80 bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl p-4" } else { "dxf-pop-in fixed z-[60] bg-[var(--panel-solid)] border border-[var(--border)] rounded-xl shadow-xl p-4" },
             style: "{place}",
             onclick: move |e| e.stop_propagation(),
-            h3 { class: "text-sm font-medium text-[var(--accent)] mb-3", {crate::i18n::text("Appearance", &[])} }
+            h3 { class: "text-sm font-medium text-[var(--accent-strong)] mb-3", {crate::i18n::text("Appearance", &[])} }
 
             for (label, kind) in [
                 ("Text size", SizeKind::Text),
@@ -152,7 +152,7 @@ pub fn AppearancePanel(mut open: Signal<bool>, at: Option<(f64, f64)>) -> Elemen
                 input {
                     r#type: "color",
                     class: "w-8 h-8 rounded border border-[var(--border)] bg-transparent cursor-pointer",
-                    value: "{current.accent.clone().unwrap_or_else(|| \"#e0a06a\".into())}",
+                    value: "{current.accent.clone().unwrap_or_else(|| \"#c4174e\".into())}",
                     oninput: move |e| {
                         let v = e.value();
                         update(&move |s| s.accent = Some(v.clone()));
@@ -284,14 +284,12 @@ pub fn AppearancePanel(mut open: Signal<bool>, at: Option<(f64, f64)>) -> Elemen
     }
 }
 
-/// The themes drawn under "Discordia"; every other one is an editor classic.
-const DISCORDIA_THEMES: [&str; 5] = ["ember", "midnight", "violet", "forest", "daylight"];
+/// The themes drawn under "Gromi"; every other one is an editor classic.
+const GROMI_THEMES: [&str; 5] = ["burrow", "midnight", "violet", "forest", "meadow"];
 
 fn theme_groups() -> [(&'static str, Vec<&'static crate::themes::ThemeDef>); 2] {
-    let (ours, classics) = THEMES
-        .iter()
-        .partition(|t| DISCORDIA_THEMES.contains(&t.id));
-    [("Discordia", ours), ("Editor classics", classics)]
+    let (ours, classics) = THEMES.iter().partition(|t| GROMI_THEMES.contains(&t.id));
+    [("Gromi", ours), ("Editor classics", classics)]
 }
 
 /// `layout` is the workspace's; Home has no panels to arrange and leaves it out.
@@ -413,7 +411,7 @@ pub fn AppearanceDialog(
                                     r#type: "color",
                                     class: "sr-only",
                                     aria_label: crate::i18n::text("Custom colour…", &[]),
-                                    value: "{current.accent.clone().unwrap_or_else(|| \"#e0a06a\".into())}",
+                                    value: "{current.accent.clone().unwrap_or_else(|| \"#c4174e\".into())}",
                                     oninput: move |e| {
                                         let v = e.value();
                                         update(&move |s| s.accent = Some(v.clone()));
@@ -673,7 +671,7 @@ mod tests {
     #[test]
     fn every_theme_sits_in_one_group_and_ours_are_all_there() {
         let [(_, ours), (_, classics)] = theme_groups();
-        assert_eq!(ours.len(), DISCORDIA_THEMES.len());
+        assert_eq!(ours.len(), GROMI_THEMES.len());
         assert_eq!(ours.len() + classics.len(), THEMES.len());
     }
 }

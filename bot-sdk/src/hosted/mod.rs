@@ -15,11 +15,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use discordia_nostr::app_notice::{self, Opened};
-use discordia_nostr::event::Event as NostrEvent;
-use discordia_nostr::nip59;
-use discordia_nostr::relay::{DEFAULT_RELAYS, Filter, RelayEvent, RelayPool};
 use futures_util::{SinkExt, StreamExt};
+use gromi_nostr::app_notice::{self, Opened};
+use gromi_nostr::event::Event as NostrEvent;
+use gromi_nostr::nip59;
+use gromi_nostr::relay::{DEFAULT_RELAYS, Filter, RelayEvent, RelayPool};
 use secp256k1::SecretKey;
 use sha2::{Digest, Sha256};
 use tokio::sync::{mpsc, oneshot};

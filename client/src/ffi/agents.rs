@@ -771,7 +771,7 @@ pub(crate) fn guild_agents(
 mod tests {
     use super::*;
     use crate::agents::service::RunKey;
-    use discordia_agent::Status;
+    use gromi_agent::Status;
     use std::collections::HashMap;
 
     fn form() -> AgentForm {

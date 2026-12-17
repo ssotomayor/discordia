@@ -33,13 +33,13 @@ fn portable_dir() -> Option<std::path::PathBuf> {
 
 pub fn asset_name() -> Option<&'static str> {
     match (std::env::consts::OS, std::env::consts::ARCH) {
-        ("windows", _) if portable_dir().is_some() => Some("Discordia-windows-portable.zip"),
-        ("windows", _) => Some("Discordia-windows-setup.exe"),
-        ("macos", "aarch64") => Some("Discordia-macos-arm64.dmg"),
-        ("linux", "x86_64") => Some("Discordia-linux-x86_64.AppImage"),
+        ("windows", _) if portable_dir().is_some() => Some("Gromi-windows-portable.zip"),
+        ("windows", _) => Some("Gromi-windows-setup.exe"),
+        ("macos", "aarch64") => Some("Gromi-macos-arm64.dmg"),
+        ("linux", "x86_64") => Some("Gromi-linux-x86_64.AppImage"),
         #[cfg(target_os = "android")]
         ("android", "aarch64") if crate::android::update_version().ok().flatten().is_some() => {
-            Some("Discordia-android-arm64.apk")
+            Some("Gromi-android-arm64.apk")
         }
         _ => None,
     }
@@ -72,24 +72,24 @@ impl std::fmt::Display for VerifyError {
 /// before the bytes: a genuine signature from an older release must not
 /// install that release.
 pub fn trusted_comment(tag: &str, asset: &str) -> String {
-    format!("discordia {tag} {asset}")
+    format!("gromi {tag} {asset}")
 }
 
 pub fn verify(data: &[u8], sig: &str, tag: &str, asset: &str) -> Result<(), VerifyError> {
-    let (key, signature) = signing_material(sig, tag, asset)?;
+    verify_comment(data, sig, &trusted_comment(tag, asset))
+}
+
+fn verify_comment(data: &[u8], sig: &str, comment: &str) -> Result<(), VerifyError> {
+    let (key, signature) = signing_material(sig, comment)?;
     key.verify(data, &signature, false)
         .map_err(|e| VerifyError::Mismatch(e.to_string()))
 }
 
-fn signing_material(
-    sig: &str,
-    tag: &str,
-    asset: &str,
-) -> Result<(PublicKey, Signature), VerifyError> {
+fn signing_material(sig: &str, comment: &str) -> Result<(PublicKey, Signature), VerifyError> {
     let key = PublicKey::from_base64(trim_key(PUBLIC_KEY))
         .map_err(|e| VerifyError::BadPublicKey(e.to_string()))?;
     let signature = Signature::decode(sig).map_err(|e| VerifyError::BadSignature(e.to_string()))?;
-    if signature.trusted_comment() != trusted_comment(tag, asset) {
+    if signature.trusted_comment() != comment {
         return Err(VerifyError::WrongArtifact(
             signature.trusted_comment().to_string(),
         ));
@@ -570,11 +570,13 @@ mod tests {
     }
 
     const REAL_TAG: &str = "v0.1.0-pre.332";
-    const REAL_ASSET: &str = "Discordia-macos-arm64.dmg";
+    const REAL_ASSET: &str = "Gromi-macos-arm64.dmg";
+    // Signed by the release key before the rename; swap in a Gromi release's once one exists.
+    const REAL_COMMENT: &str = "discordia v0.1.0-pre.332 Discordia-macos-arm64.dmg";
 
     #[test]
     fn content_that_was_not_signed_is_refused() {
-        let err = verify(b"not the dmg", REAL_SIGNATURE, REAL_TAG, REAL_ASSET).unwrap_err();
+        let err = verify_comment(b"not the dmg", REAL_SIGNATURE, REAL_COMMENT).unwrap_err();
         assert!(
             matches!(err, VerifyError::Mismatch(_)),
             "expected a mismatch, got {err:?}"
@@ -584,9 +586,10 @@ mod tests {
     #[test]
     fn a_genuine_signature_for_another_release_or_file_is_refused() {
         for (tag, asset) in [
+            (REAL_TAG, REAL_ASSET),
+            (REAL_TAG, "Discordia-macos-arm64.dmg"),
             ("v0.1.0-pre.333", REAL_ASSET),
-            ("v0.1.0-pre.331", REAL_ASSET),
-            (REAL_TAG, "Discordia-windows-setup.exe"),
+            (REAL_TAG, "Gromi-windows-setup.exe"),
         ] {
             let err = verify(b"anything", REAL_SIGNATURE, tag, asset).unwrap_err();
             assert!(
@@ -596,7 +599,7 @@ mod tests {
         }
         assert_eq!(
             trusted_comment(REAL_TAG, REAL_ASSET),
-            "discordia v0.1.0-pre.332 Discordia-macos-arm64.dmg",
+            "gromi v0.1.0-pre.332 Gromi-macos-arm64.dmg",
             "must match what ci.yml passes to -t"
         );
     }
@@ -616,8 +619,8 @@ mod tests {
     fn swap_replaces_the_target_in_one_step() {
         let dir = std::env::temp_dir().join(format!("dxf-swap-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let target = dir.join("Discordia.AppImage");
-        let staged = dir.join(".Discordia.AppImage.partial");
+        let target = dir.join("Gromi.AppImage");
+        let staged = dir.join(".Gromi.AppImage.partial");
         std::fs::write(&target, b"old").unwrap();
         std::fs::write(&staged, b"new").unwrap();
 
@@ -632,7 +635,7 @@ mod tests {
     fn a_swap_that_cannot_run_leaves_the_original_alone() {
         let dir = std::env::temp_dir().join(format!("dxf-swap-fail-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let target = dir.join("Discordia.AppImage");
+        let target = dir.join("Gromi.AppImage");
         std::fs::write(&target, b"old").unwrap();
 
         let err = swap(&dir.join("was-never-downloaded"), &target).unwrap_err();
@@ -703,7 +706,7 @@ mod tests {
     #[test]
     fn moving_aside_frees_the_name_and_restoring_gives_it_back() {
         let dir = scratch("aside");
-        let exe = dir.join("Discordia.exe");
+        let exe = dir.join("Gromi.exe");
         std::fs::write(&exe, b"running").unwrap();
 
         let aside = move_aside(&exe).expect("rename");
@@ -721,7 +724,7 @@ mod tests {
     #[test]
     fn restoring_never_clobbers_a_binary_that_took_the_name() {
         let dir = scratch("aside-taken");
-        let exe = dir.join("Discordia.exe");
+        let exe = dir.join("Gromi.exe");
         std::fs::write(&exe, b"old").unwrap();
 
         let aside = move_aside(&exe).expect("rename");
@@ -742,7 +745,7 @@ mod tests {
     #[test]
     fn a_portable_update_replaces_the_folder_and_parks_the_old_program() {
         let dir = scratch("portable-ok");
-        std::fs::write(dir.join("Discordia.exe"), b"old program").unwrap();
+        std::fs::write(dir.join("Gromi.exe"), b"old program").unwrap();
         std::fs::create_dir_all(dir.join("assets")).unwrap();
         std::fs::write(dir.join("assets/font.woff2"), b"old font").unwrap();
         std::fs::write(dir.join("PORTABLE"), b"marker").unwrap();
@@ -750,15 +753,15 @@ mod tests {
         let zip = zip_of(
             &dir,
             &[
-                ("Discordia.exe", b"new program"),
+                ("Gromi.exe", b"new program"),
                 ("assets/font.woff2", b"new font"),
                 ("PORTABLE", b"marker"),
             ],
         );
-        replace_portable(&zip, &dir, "Discordia.exe").unwrap();
+        replace_portable(&zip, &dir, "Gromi.exe").unwrap();
 
         assert_eq!(
-            std::fs::read(dir.join("Discordia.exe")).unwrap(),
+            std::fs::read(dir.join("Gromi.exe")).unwrap(),
             b"new program"
         );
         assert_eq!(
@@ -766,7 +769,7 @@ mod tests {
             b"new font"
         );
         assert_eq!(
-            std::fs::read(dir.join("Discordia.exe.old")).unwrap(),
+            std::fs::read(dir.join("Gromi.exe.old")).unwrap(),
             b"old program",
             "the outgoing program must survive until the next start can delete it"
         );
@@ -780,15 +783,15 @@ mod tests {
     #[test]
     fn an_archive_without_the_program_changes_nothing() {
         let dir = scratch("portable-noexe");
-        std::fs::write(dir.join("Discordia.exe"), b"old program").unwrap();
+        std::fs::write(dir.join("Gromi.exe"), b"old program").unwrap();
         std::fs::write(dir.join("keep.txt"), b"untouched").unwrap();
 
         let zip = zip_of(&dir, &[("assets/font.woff2", b"new font")]);
-        let err = replace_portable(&zip, &dir, "Discordia.exe").unwrap_err();
+        let err = replace_portable(&zip, &dir, "Gromi.exe").unwrap_err();
 
-        assert!(err.contains("no Discordia.exe"), "unhelpful: {err}");
+        assert!(err.contains("no Gromi.exe"), "unhelpful: {err}");
         assert_eq!(
-            std::fs::read(dir.join("Discordia.exe")).unwrap(),
+            std::fs::read(dir.join("Gromi.exe")).unwrap(),
             b"old program"
         );
         assert_eq!(std::fs::read(dir.join("keep.txt")).unwrap(), b"untouched");
@@ -802,7 +805,7 @@ mod tests {
     #[test]
     fn a_failure_part_way_through_puts_every_file_back() {
         let dir = scratch("portable-midway");
-        std::fs::write(dir.join("Discordia.exe"), b"old program").unwrap();
+        std::fs::write(dir.join("Gromi.exe"), b"old program").unwrap();
         std::fs::create_dir_all(dir.join("assets")).unwrap();
         std::fs::write(dir.join("assets/a.woff2"), b"old a").unwrap();
         std::fs::write(dir.join("assets/b.woff2"), b"old b").unwrap();
@@ -814,10 +817,10 @@ mod tests {
                 ("assets/a.woff2", b"new a"),
                 ("blocker/inner.txt", b"cannot land"),
                 ("assets/b.woff2", b"new b"),
-                ("Discordia.exe", b"new program"),
+                ("Gromi.exe", b"new program"),
             ],
         );
-        let err = replace_portable(&zip, &dir, "Discordia.exe").unwrap_err();
+        let err = replace_portable(&zip, &dir, "Gromi.exe").unwrap_err();
         assert!(err.contains("blocker"), "unhelpful error: {err}");
 
         assert_eq!(
@@ -827,11 +830,11 @@ mod tests {
         );
         assert_eq!(std::fs::read(dir.join("assets/b.woff2")).unwrap(), b"old b");
         assert_eq!(
-            std::fs::read(dir.join("Discordia.exe")).unwrap(),
+            std::fs::read(dir.join("Gromi.exe")).unwrap(),
             b"old program"
         );
         assert!(
-            !dir.join("Discordia.exe.old").exists(),
+            !dir.join("Gromi.exe.old").exists(),
             "the program was parked by an update that did not happen"
         );
         assert!(
@@ -844,13 +847,13 @@ mod tests {
     #[test]
     fn a_download_that_is_not_a_zip_changes_nothing() {
         let dir = scratch("portable-notzip");
-        std::fs::write(dir.join("Discordia.exe"), b"old program").unwrap();
+        std::fs::write(dir.join("Gromi.exe"), b"old program").unwrap();
         let fake = dir.join("update.zip");
         std::fs::write(&fake, b"<!doctype html>").unwrap();
 
-        assert!(replace_portable(&fake, &dir, "Discordia.exe").is_err());
+        assert!(replace_portable(&fake, &dir, "Gromi.exe").is_err());
         assert_eq!(
-            std::fs::read(dir.join("Discordia.exe")).unwrap(),
+            std::fs::read(dir.join("Gromi.exe")).unwrap(),
             b"old program"
         );
         std::fs::remove_dir_all(&dir).ok();
@@ -859,10 +862,10 @@ mod tests {
     #[test]
     fn an_entry_escaping_the_folder_is_refused() {
         let dir = scratch("portable-escape");
-        std::fs::write(dir.join("Discordia.exe"), b"old program").unwrap();
+        std::fs::write(dir.join("Gromi.exe"), b"old program").unwrap();
         let zip = zip_of(&dir, &[("../escaped.txt", b"nope")]);
 
-        assert!(replace_portable(&zip, &dir, "Discordia.exe").is_err());
+        assert!(replace_portable(&zip, &dir, "Gromi.exe").is_err());
         assert!(!dir.parent().unwrap().join("escaped.txt").exists());
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -875,10 +878,10 @@ mod tests {
     #[test]
     fn the_asset_name_matches_what_ci_uploads() {
         let published = [
-            "Discordia-windows-setup.exe",
-            "Discordia-macos-arm64.dmg",
-            "Discordia-linux-x86_64.AppImage",
-            "Discordia-windows-portable.zip",
+            "Gromi-windows-setup.exe",
+            "Gromi-macos-arm64.dmg",
+            "Gromi-linux-x86_64.AppImage",
+            "Gromi-windows-portable.zip",
         ];
         if let Some(name) = asset_name() {
             assert!(

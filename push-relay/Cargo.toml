@@ -1,11 +1,11 @@
 [package]
-name = "discordia-push-relay"
+name = "gromi-push-relay"
 version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-discordia-protocol = { workspace = true }
-discordia-nostr = { path = "../nostr" }
+gromi-protocol = { workspace = true }
+gromi-nostr = { path = "../nostr" }
 axum = { workspace = true }
 tokio = { workspace = true, features = ["full"] }
 reqwest = { workspace = true }

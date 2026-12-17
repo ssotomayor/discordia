@@ -2,12 +2,12 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use discordia_agent::{
+use gromi_agent::{
     AgentConfig, ApiKey, Harness, HarnessError, Ledger, Limits, Look, ModelConfig, Prompt, Reply,
 };
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::{
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::{
     AppAccess, ArgValue, ChannelKind, ClientMessage, CommandArg, Id, Intent, Member, Message,
     Permission, Profile, ServerMessage,
 };
@@ -42,7 +42,7 @@ impl Harness for Echo {
 }
 
 struct World {
-    _handle: discordia_server::ServerHandle,
+    _handle: gromi_server::ServerHandle,
     owner: Bot,
     member: Bot,
     guild_id: Id,
@@ -83,11 +83,11 @@ async fn world_dressed(limits: Limits, owner_only: bool, look: Option<Look>) -> 
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "discordia-agents-{}-{}",
+        "gromi-agents-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
-    let server = discordia_server::ServerConfig {
+    let server = gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators: Default::default(),
         identities: Default::default(),
@@ -96,7 +96,7 @@ async fn world_dressed(limits: Limits, owner_only: bool, look: Option<Look>) -> 
         admission: Default::default(),
     };
     let preferred: SocketAddr = "127.0.0.1:19700".parse().unwrap();
-    let handle = discordia_server::spawn(preferred, 100, server)
+    let handle = gromi_server::spawn(preferred, 100, server)
         .await
         .expect("spawn server");
     let url = format!("ws://{}", handle.addr);
@@ -173,7 +173,7 @@ async fn world_dressed(limits: Limits, owner_only: bool, look: Option<Look>) -> 
     let ledger = Ledger::new(config.limits.clone());
     let held = ledger.clone();
     let agent = tokio::spawn(async move {
-        discordia_agent::run(bot, &identity, config, harness, held)
+        gromi_agent::run(bot, &identity, config, harness, held)
             .await
             .unwrap();
     });
@@ -328,7 +328,7 @@ async fn a_reconnect_keeps_what_the_ledger_has_counted() {
     let bot = Bot::connect(&w.url, &identity, "Helper").await.unwrap();
     let ledger = w.ledger.clone();
     let _again = tokio::spawn(async move {
-        let _ = discordia_agent::run(bot, &identity, config(limits), Echo::default(), ledger).await;
+        let _ = gromi_agent::run(bot, &identity, config(limits), Echo::default(), ledger).await;
     });
     while !matches!(
         next_timeout(&mut w.member).await,
@@ -599,7 +599,7 @@ async fn an_agent_wears_its_look_and_does_not_upload_it_again_on_reconnect() {
     let bot = Bot::connect(&w.url, &identity, "Helper").await.unwrap();
     let _again = tokio::spawn(async move {
         let ledger = Ledger::new(again.limits.clone());
-        let _ = discordia_agent::run(bot, &identity, again, Echo::default(), ledger).await;
+        let _ = gromi_agent::run(bot, &identity, again, Echo::default(), ledger).await;
     });
     loop {
         match next_timeout(&mut w.member).await {

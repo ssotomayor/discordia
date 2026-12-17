@@ -1,6 +1,6 @@
-//! Kind 30078 `discordia:read`: read marks follow the key across devices,
+//! Kind 30078 `gromi:read`: read marks follow the key across devices,
 //! encrypted to ourselves, since who we talk to and when we read is no relay's
-//! business. No Discordia server ever holds them.
+//! business. No Gromi server ever holds them.
 
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -14,7 +14,10 @@ use crate::protocol::Id;
 
 pub use super::xp::KIND_APP_DATA;
 
-pub const D_TAG: &str = "discordia:read";
+pub const D_TAG: &str = "gromi:read";
+pub const LEGACY_D_TAG: &str = "discordia:read";
+/// Written under `D_TAG` only; a copy saved before the rename still reads.
+pub const D_TAGS: [&str; 2] = [D_TAG, LEGACY_D_TAG];
 
 /// Marks only move forward, so a burst of reading needs only its last state
 /// out; replaceable, so each publish is a write on every relay (#198).
@@ -187,7 +190,10 @@ pub fn marks_event(
 /// `None` for anything that is not our own marks event. Decrypting is the
 /// proof: only our key derives the conversation key with itself.
 pub fn parse_marks(secret: &SecretKey, our_pubkey: &str, event: &Event) -> Option<ReadMarks> {
-    if event.kind != KIND_APP_DATA || event.pubkey != our_pubkey || event.tag("d") != Some(D_TAG) {
+    if event.kind != KIND_APP_DATA
+        || event.pubkey != our_pubkey
+        || !event.tag("d").is_some_and(|d| D_TAGS.contains(&d))
+    {
         return None;
     }
     let key = nip44::conversation_key(secret, our_pubkey).ok()?;
@@ -445,6 +451,23 @@ mod tests {
 
         let (other, other_pubkey) = identity(9);
         assert_eq!(parse_marks(&other, &other_pubkey, &event), None);
+    }
+
+    #[test]
+    fn marks_discordia_saved_still_load() {
+        let (secret, pubkey) = identity(7);
+        let mut marks = ReadMarks::default();
+        marks.dms.insert("b".repeat(64), 200);
+        let event = marks_event(&secret, &pubkey, &marks, 1_000).unwrap();
+        assert_eq!(event.tag("d"), Some(D_TAG));
+        let old = event::sign_with(
+            &secret,
+            event.created_at,
+            KIND_APP_DATA,
+            vec![vec!["d".into(), LEGACY_D_TAG.into()]],
+            event.content.clone(),
+        );
+        assert_eq!(parse_marks(&secret, &pubkey, &old), Some(marks));
     }
 
     #[test]

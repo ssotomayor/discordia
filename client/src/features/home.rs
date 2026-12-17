@@ -223,6 +223,7 @@ fn FindServer(
                         {crate::i18n::text("Identity ready · {0}", std::slice::from_ref(&identity.display_name))}
                     }
                 }
+                crate::app::GromiMark { kind: crate::app::Mark::Full, class: "dxf-find-mark" }
                 div {
                     h1 { class: "dxf-find-title", {crate::i18n::text("Find a server", &[])} }
                     p { class: "dxf-find-intro",
@@ -271,7 +272,7 @@ fn FindServer(
                             span { class: "dxf-route-sub",
                                 match listed {
                                     Some(n) => crate::i18n::text("{0} listed right now · list and globe", &[n.to_string()]),
-                                    None => crate::i18n::text("Asking your rendezvous servers…", &[]),
+                                    None => crate::i18n::text("Asking your Signposts…", &[]),
                                 }
                             }
                         }
@@ -291,7 +292,7 @@ fn FindServer(
                     }
                 }
                 div { class: "dxf-note",
-                    span { class: "dxf-ico", style: "color: var(--accent);", dangerous_inner_html: icons::CHAT }
+                    span { class: "dxf-ico", style: "color: var(--accent-strong);", dangerous_inner_html: icons::CHAT }
                     span { class: "dxf-grow", {crate::i18n::text("Messages don't need a server. Find friends by their npub in Messages.", &[])} }
                     button {
                         r#type: "button",
@@ -622,11 +623,7 @@ pub(super) fn TalkPane() -> Element {
                 crate::features::chat::ChatView {}
             } else {
                 div { class: "flex-1 flex flex-col items-center justify-center p-10",
-                    div {
-                        class: "w-14 h-14 rounded-2xl border border-[var(--edge-strong)] flex items-center justify-center",
-                        style: "background: linear-gradient(150deg, color-mix(in srgb, var(--accent) 12%, var(--panel2)), var(--panel2));",
-                        crate::app::DiscordiaLogo { class: "w-[22px] h-[22px]" }
-                    }
+                    crate::app::PeekingGnome {}
                     if any_dms {
                         div { class: "mt-5 dxf-display text-xl font-semibold tracking-tight text-[var(--text)]",
                             {crate::i18n::text("Pick a conversation", &[])}

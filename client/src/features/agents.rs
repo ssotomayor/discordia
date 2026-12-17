@@ -78,7 +78,7 @@ pub fn AgentsDialog() -> Element {
                 aria_modal: "true",
                 onclick: move |e| e.stop_propagation(),
                 div { class: "dxf-sheet-heading px-4 py-3 border-b border-[var(--border)] flex items-center",
-                    h3 { class: "text-sm font-medium text-[var(--accent)] flex-1", {crate::i18n::text("Agents", &[])} }
+                    h3 { class: "text-sm font-medium text-[var(--accent-strong)] flex-1", {crate::i18n::text("Agents", &[])} }
                     button {
                         class: "text-[var(--text-dim)] hover:text-[var(--text)] text-lg leading-none",
                         aria_label: crate::i18n::text("Close", &[]),
@@ -184,7 +184,7 @@ pub fn AgentsDialog() -> Element {
                             None => rsx! {
                                 div { class: "text-xs text-[var(--text-dim)] space-y-2",
                                     p { {crate::i18n::text("An agent is an app whose replies come from an AI model you choose. It answers when someone mentions it, replies to it, or uses /ask.", &[])} }
-                                    p { {crate::i18n::text("It runs on this device while Discordia is open, with your API key, which never leaves this device. A guild admin adds it from that guild's Integrations.", &[])} }
+                                    p { {crate::i18n::text("It runs on this device while Gromi is open, with your API key, which never leaves this device. A guild admin adds it from that guild's Integrations.", &[])} }
                                     if operator() {
                                         p { {crate::i18n::text("As this server's operator you can also run agents inside the server, so they stay online when your app is closed.", &[])} }
                                     }
@@ -302,7 +302,7 @@ fn AgentFields(
         }
         if f.preset == Preset::Acp {
             div { class: "rounded border border-[var(--danger)]/40 p-2 text-[11px] text-[var(--danger)] space-y-1",
-                p { {crate::i18n::text("This starts a coding agent on this computer, in an empty folder of its own. It is given no file or terminal access by Discordia and every permission it asks for is refused, but it can still read what its own program can.", &[])} }
+                p { {crate::i18n::text("This starts a coding agent on this computer, in an empty folder of its own. It is given no file or terminal access by Gromi and every permission it asks for is refused, but it can still read what its own program can.", &[])} }
                 p { {crate::i18n::text("Only you can trigger it: everyone else is ignored, in guilds and in direct messages. Use the program's full path; apps opened from the dock don't see your shell's PATH.", &[])} }
             }
         }
@@ -896,7 +896,7 @@ pub fn MyAgentsSection(guild_id: Id) -> Element {
                     {crate::i18n::text("Your agents", &[])}
                 }
                 button {
-                    class: "text-[10px] text-[var(--accent)] hover:underline",
+                    class: "text-[10px] text-[var(--accent-strong)] hover:underline",
                     onclick: move |_| state.write().agents_open = true,
                     {crate::i18n::text("Manage", &[])}
                 }
@@ -1067,7 +1067,7 @@ pub fn ServerAppsPanel() -> Element {
                     div { key: "b-{key}", class: "flex items-center gap-2 py-0.5",
                         span { class: "flex-1 font-mono text-[10px] text-[var(--text)] truncate", "{key}" }
                         button {
-                            class: "text-[10px] text-[var(--text-dim)] hover:text-[var(--accent)]",
+                            class: "text-[10px] text-[var(--text-dim)] hover:text-[var(--accent-strong)]",
                             onclick: { let ban = ban.clone(); let k = key.clone(); move |_| ban(k.clone(), false) },
                             {crate::i18n::text("Lift ban", &[])}
                         }
@@ -1260,7 +1260,7 @@ pub fn AppAccessRow(guild_id: Id, bot: crate::protocol::BotInstall) -> Element {
             div { class: "flex items-center gap-2",
                 div { class: "flex-1 min-w-0 text-[10px] text-[var(--text-dim)] truncate", "{summary}" }
                 button {
-                    class: "text-[10px] text-[var(--accent)] hover:underline shrink-0",
+                    class: "text-[10px] text-[var(--accent-strong)] hover:underline shrink-0",
                     onclick: move |_| {
                         let now = open();
                         open.set(!now)

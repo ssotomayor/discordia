@@ -1,6 +1,6 @@
-# discordia-bot
+# gromi-bot
 
-Write a Discordia bot or app in Rust. A bot is a Nostr key that connects to a
+Write a Gromi bot or app in Rust. A bot is a Nostr key that connects to a
 server like any member; an app adds a signed manifest, buttons and an activity.
 
 | You want | Use |
@@ -48,4 +48,4 @@ one sender, pending dials and the total may add, and remembers a server that
 showed no install. Every field, its default and what a relay learns:
 `docs/OPS.md`, "Hosted apps".
 
-Example: `cargo run -p discordia-bot --example wizards -- --hosted`.
+Example: `cargo run -p gromi-bot --example wizards -- --hosted`.

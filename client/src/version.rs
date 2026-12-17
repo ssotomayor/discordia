@@ -3,7 +3,7 @@ use std::time::Duration;
 #[cfg(feature = "ui")]
 use dioxus::prelude::*;
 
-pub const VERSION: &str = env!("DISCORDIA_VERSION");
+pub const VERSION: &str = env!("GROMI_VERSION");
 
 const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -126,7 +126,7 @@ pub async fn check_for_update() -> Result<CheckResult, String> {
         let response = client
             .get(&url)
             .query(&[("per_page", 100), ("page", page)])
-            .header("User-Agent", format!("Discordia/{VERSION}"))
+            .header("User-Agent", format!("Gromi/{VERSION}"))
             .header("Accept", "application/vnd.github+json")
             .send()
             .await
@@ -212,8 +212,8 @@ mod tests {
     #[test]
     fn another_platforms_artifact_is_not_mistaken_for_ours() {
         let foreign = [
-            asset("Discordia-solaris-sparc.tar.gz"),
-            asset("Discordia-solaris-sparc.tar.gz.minisig"),
+            asset("Gromi-solaris-sparc.tar.gz"),
+            asset("Gromi-solaris-sparc.tar.gz.minisig"),
         ];
         assert_eq!(download_for(&foreign), None);
     }

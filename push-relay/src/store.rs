@@ -3,7 +3,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use discordia_protocol::push::{HANDLE_BYTES, RegisterDevice};
+use gromi_protocol::push::{HANDLE_BYTES, RegisterDevice};
 use rand::RngCore;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -403,7 +403,7 @@ mod tests {
     fn reg(token: &str) -> RegisterDevice {
         RegisterDevice {
             token: token.into(),
-            package: "com.discordia.app".into(),
+            package: "com.gromi.app".into(),
             dm: false,
             relays: vec![],
             replaces: None,

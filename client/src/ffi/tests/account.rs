@@ -16,7 +16,7 @@ fn saved_settings(front: &Front) -> ClientSettings {
 
 /// A rendezvous with `fox` listed, as a host's registration leaves it.
 async fn rendezvous_listing_fox() -> String {
-    use discordia_rendezvous::registry::{HostEntry, Registry};
+    use gromi_rendezvous::registry::{HostEntry, Registry};
     let registry = std::sync::Arc::new(Registry::new());
     registry
         .claim_host(
@@ -39,14 +39,14 @@ async fn rendezvous_listing_fox() -> String {
             },
         )
         .unwrap();
-    let ctx = discordia_rendezvous::AppCtx {
+    let ctx = gromi_rendezvous::AppCtx {
         registry,
-        config: std::sync::Arc::new(discordia_rendezvous::Config::default()),
+        config: std::sync::Arc::new(gromi_rendezvous::Config::default()),
     };
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        let app = discordia_rendezvous::router(ctx)
+        let app = gromi_rendezvous::router(ctx)
             .into_make_service_with_connect_info::<std::net::SocketAddr>();
         axum::serve(listener, app).await.unwrap();
     });
@@ -166,7 +166,7 @@ fn home_and_the_account_card_go_through_the_exported_core() {
 
     let missed = failed(front.ask(front.core.join_by_code("owl".into(), None)));
     assert!(
-        missed.starts_with("No rendezvous in your list knows"),
+        missed.starts_with("No Signpost in your list knows"),
         "{missed}"
     );
     assert!(front.call(front.core.session()).is_none());

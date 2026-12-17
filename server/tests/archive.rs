@@ -1,15 +1,15 @@
 use std::collections::HashSet;
 
 use chrono::Utc;
-use discordia_server::media::MediaStore;
-use discordia_server::protocol::{Message, User};
-use discordia_server::state::AppState;
-use discordia_server::store::Store;
+use gromi_server::media::MediaStore;
+use gromi_server::protocol::{Message, User};
+use gromi_server::state::AppState;
+use gromi_server::store::Store;
 use uuid::Uuid;
 
 fn temp_dir(tag: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!(
-        "discordia-archive-{tag}-{}-{}",
+        "gromi-archive-{tag}-{}-{}",
         std::process::id(),
         Uuid::new_v4()
     ))
@@ -18,11 +18,8 @@ fn temp_dir(tag: &str) -> std::path::PathBuf {
 async fn fresh_state() -> AppState {
     let dir = temp_dir("state");
     let store = Store::open_in(&dir).await.expect("open store");
-    let media = MediaStore::open(
-        dir.join("media"),
-        discordia_server::media::DEFAULT_MAX_BYTES,
-    )
-    .expect("open media");
+    let media = MediaStore::open(dir.join("media"), gromi_server::media::DEFAULT_MAX_BYTES)
+        .expect("open media");
     AppState::load_or_seed(store, media, HashSet::new())
         .await
         .expect("load_or_seed")
@@ -94,7 +91,7 @@ async fn export_import_round_trip_preserves_structure_and_pubkeys() {
         .await
         .unwrap()
         .expect("guild exists");
-    assert_eq!(archive.version, discordia_server::archive::ARCHIVE_VERSION);
+    assert_eq!(archive.version, gromi_server::archive::ARCHIVE_VERSION);
 
     let new_id = state.store.import_guild(&archive).await.unwrap();
     assert_ne!(new_id, guild.id, "imported guild gets a fresh id");
@@ -161,14 +158,14 @@ async fn export_import_round_trip_preserves_structure_and_pubkeys() {
 // here builds its own Store, so none of them saw the two open different files.
 #[tokio::test]
 async fn the_export_cli_opens_the_database_the_server_wrote() {
-    use discordia_bot::{Bot, BotIdentity};
-    use discordia_server::livekit::LiveKitConfig;
-    use discordia_server::protocol::{ClientMessage, ServerMessage};
+    use gromi_bot::{Bot, BotIdentity};
+    use gromi_server::livekit::LiveKitConfig;
+    use gromi_server::protocol::{ClientMessage, ServerMessage};
     use std::time::Duration;
 
     let dir = temp_dir("cli");
     let guild_id = {
-        let cfg = discordia_server::ServerConfig {
+        let cfg = gromi_server::ServerConfig {
             livekit: LiveKitConfig::from_env(&dir),
             operators: Default::default(),
             identities: Default::default(),
@@ -176,7 +173,7 @@ async fn the_export_cli_opens_the_database_the_server_wrote() {
             data_dir: dir.clone(),
             admission: Default::default(),
         };
-        let handle = discordia_server::spawn("127.0.0.1:0".parse().unwrap(), 100, cfg)
+        let handle = gromi_server::spawn("127.0.0.1:0".parse().unwrap(), 100, cfg)
             .await
             .expect("spawn");
         let identity = BotIdentity::generate();
@@ -275,8 +272,8 @@ fn hex_key(fill: char) -> String {
 /// so the import gets every filter the gateway applies to a live client.
 #[tokio::test]
 async fn a_hostile_archive_is_filtered_on_import() {
-    use discordia_server::archive::{ARCHIVE_VERSION, GuildArchive};
-    use discordia_server::protocol::{
+    use gromi_server::archive::{ARCHIVE_VERSION, GuildArchive};
+    use gromi_server::protocol::{
         AuditEntry, BotInstall, Channel, ChannelKind, Guild, GuildEmoji, GuildSound, Intent,
         Member, Permission, Role,
     };
@@ -400,7 +397,7 @@ async fn a_hostile_archive_is_filtered_on_import() {
             may_call: Vec::new(),
             app: None,
             pending: None,
-            look: discordia_server::protocol::GuildLook {
+            look: gromi_server::protocol::GuildLook {
                 avatar: Some("https://tracker.example/pixel.png".into()),
                 banner: None,
                 bio: Some(" ".into()),
@@ -519,7 +516,7 @@ async fn a_hostile_archive_is_filtered_on_import() {
 /// the one moment every row passes through, so that is where they are cleaned.
 #[tokio::test]
 async fn rows_written_before_the_filters_are_cleaned_at_load() {
-    use discordia_server::protocol::Guild;
+    use gromi_server::protocol::Guild;
 
     let dir = temp_dir("legacy");
     let store = Store::open_in(&dir).await.expect("open store");
@@ -544,11 +541,8 @@ async fn rows_written_before_the_filters_are_cleaned_at_load() {
         .await
         .expect("write the dirty row directly");
 
-    let media = MediaStore::open(
-        dir.join("media"),
-        discordia_server::media::DEFAULT_MAX_BYTES,
-    )
-    .expect("open media");
+    let media = MediaStore::open(dir.join("media"), gromi_server::media::DEFAULT_MAX_BYTES)
+        .expect("open media");
     let state = AppState::load_or_seed(store, media, HashSet::new())
         .await
         .expect("load");
@@ -567,7 +561,7 @@ async fn rows_written_before_the_filters_are_cleaned_at_load() {
 
 #[tokio::test]
 async fn a_poll_keeps_its_votes_through_export_and_import() {
-    use discordia_server::poll::{NewPoll, StoredPoll};
+    use gromi_server::poll::{NewPoll, StoredPoll};
     let state = fresh_state().await;
     let owner = User {
         pubkey: "11".repeat(32),
@@ -581,7 +575,7 @@ async fn a_poll_keeps_its_votes_through_export_and_import() {
         .unwrap()
         .channels
         .into_iter()
-        .find(|c| c.guild_id == guild.id && c.kind == discordia_server::protocol::ChannelKind::Text)
+        .find(|c| c.guild_id == guild.id && c.kind == gromi_server::protocol::ChannelKind::Text)
         .unwrap();
     let mut poll = StoredPoll::new(
         NewPoll {

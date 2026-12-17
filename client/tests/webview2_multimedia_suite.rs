@@ -7,7 +7,7 @@ mod webview_tests {
     use dioxus_desktop::tao::platform::windows::EventLoopBuilderExtWindows;
     use dioxus_desktop::tao::window::WindowBuilder;
     use dioxus_desktop::wry::WebViewBuilder;
-    use discordia::{SCREEN_JS, livekit_bundle_js};
+    use gromi::{SCREEN_JS, livekit_bundle_js};
 
     fn pump_win_messages(duration: Duration) {
         let start = Instant::now();

@@ -1,0 +1,12 @@
+<resources>
+    <color name="gromi_background">#1C1220</color>
+    <color name="gromi_icon_background">#FFF2DD</color>
+    <style name="GromiTheme" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowBackground">@drawable/gromi_splash</item>
+        <item name="android:colorAccent">#C4174E</item>
+        <item name="android:statusBarColor">@color/gromi_background</item>
+        <item name="android:navigationBarColor">@color/gromi_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

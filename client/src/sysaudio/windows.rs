@@ -69,7 +69,7 @@ fn application_target(
     if process_tree_contains(process_id, own_process, parents)
         || process_tree_contains(own_process, process_id, parents)
     {
-        return Err("This audio source includes Discordia; its audio cannot be shared".into());
+        return Err("This audio source includes Gromi; its audio cannot be shared".into());
     }
     Ok(LoopbackTarget {
         process_id,
@@ -578,7 +578,7 @@ mod tests {
     }
 
     #[test]
-    fn display_audio_excludes_discordia_and_a_missing_window_never_falls_back_to_it() {
+    fn display_audio_excludes_gromi_and_a_missing_window_never_falls_back_to_it() {
         let target = super::loopback_target(crate::sysvideo::Target::WindowsMonitor(0)).unwrap();
         assert_eq!(target.process_id, std::process::id());
         assert_eq!(

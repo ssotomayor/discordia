@@ -46,7 +46,7 @@ pub mod replies;
 pub mod service;
 pub mod xp;
 
-pub use discordia_nostr::{event, nip44, nip59, relay};
+pub use gromi_nostr::{event, nip44, nip59, relay};
 
 /// The push relay watches the same relays the Nostr service dials, or misses DMs.
 pub(crate) fn dm_relays(saved: &crate::settings::ClientSettings) -> Vec<String> {

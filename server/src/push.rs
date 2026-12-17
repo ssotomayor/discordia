@@ -282,7 +282,7 @@ pub fn seal(payload: &MentionPayload, key: &[u8; 32]) -> Option<String> {
         let Ok(json) = serde_json::to_string(&p) else {
             return None;
         };
-        if let Ok(body) = discordia_nostr::nip44::encrypt(key, &json)
+        if let Ok(body) = gromi_nostr::nip44::encrypt(key, &json)
             && body.len() <= MAX_PUSH_BODY_BYTES
         {
             return Some(body);
@@ -756,7 +756,7 @@ mod tests {
     }
 
     fn open(body: &str, key: &[u8; 32]) -> MentionPayload {
-        serde_json::from_str(&discordia_nostr::nip44::decrypt(key, body).unwrap()).unwrap()
+        serde_json::from_str(&gromi_nostr::nip44::decrypt(key, body).unwrap()).unwrap()
     }
 
     #[test]

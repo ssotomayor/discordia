@@ -22,13 +22,16 @@ pub struct HostKey {
     keypair: secp256k1::Keypair,
 }
 
+// The old name, frozen: a new one would cost a host its Signpost name.
+const LEGACY_NAME_KEY_DOMAIN: &[u8] = b"discordia:rendezvous-name-key";
+
 impl HostKey {
     /// Derived rather than stored, so `quic-secret` stays the one file to back
     /// up: losing the name key would strand the name until its reservation expires.
     pub fn derived_from(quic_secret: &iroh::SecretKey) -> Self {
         use sha2::Digest as _;
         let mut seed = sha2::Sha256::new();
-        seed.update(b"discordia:rendezvous-name-key");
+        seed.update(LEGACY_NAME_KEY_DOMAIN);
         seed.update(quic_secret.to_bytes());
         let mut digest: [u8; 32] = seed.finalize().into();
         let secp = secp256k1::Secp256k1::new();
@@ -500,7 +503,7 @@ pub struct ControlStream {
     >,
 }
 
-pub use discordia_gateway_common::host::HostUpdate;
+pub use gromi_gateway_common::host::HostUpdate;
 
 /// Everything a second registration needs; the frame is signed afresh each time.
 pub struct Registration {
@@ -779,14 +782,14 @@ mod name_tests {
     use super::*;
 
     async fn rendezvous() -> String {
-        let ctx = discordia_rendezvous::AppCtx {
-            registry: Arc::new(discordia_rendezvous::registry::Registry::new()),
-            config: Arc::new(discordia_rendezvous::Config::default()),
+        let ctx = gromi_rendezvous::AppCtx {
+            registry: Arc::new(gromi_rendezvous::registry::Registry::new()),
+            config: Arc::new(gromi_rendezvous::Config::default()),
         };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         tokio::spawn(async move {
-            axum::serve(listener, discordia_rendezvous::router(ctx))
+            axum::serve(listener, gromi_rendezvous::router(ctx))
                 .await
                 .unwrap();
         });
@@ -810,11 +813,9 @@ mod name_tests {
         assert!(sign(&crafted, "x").is_err());
         assert!(sign(&honest, "\nalice").is_err());
         let payload = ownership_payload(Proof::Release, "r.example", &honest, &me.pubkey(), "acme");
-        assert!(
-            payload
-                .unwrap()
-                .starts_with(b"discordia-rendezvous-ownership-v1\n")
-        );
+        assert!(payload.unwrap().starts_with(
+            format!("{}\n", crate::protocol::rendezvous::OWNERSHIP_DOMAIN).as_bytes()
+        ));
         assert!(sign(&honest, "acme").is_ok());
     }
 

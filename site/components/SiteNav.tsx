@@ -68,7 +68,7 @@ export default function SiteNav() {
       <nav className="nav-pill" aria-label="Primary">
         <a className="brand heading-6" href="/">
           <img src="/icon.svg" alt="" width={24} height={24} />
-          Discordia
+          Gromi
         </a>
         <ul className="nav-links title-4">
           {LINKS.map((l) => (

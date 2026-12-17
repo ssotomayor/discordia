@@ -20,7 +20,7 @@ Thumbs.db
 .claude/settings.local.json
 # Isolated checkouts for parallel Claude Code sessions — never ours to commit.
 .claude/worktrees/
-discordia-data/
+gromi-data/
 rendezvous-data/
 push-relay-data/
 
@@ -49,4 +49,4 @@ wizards.key
 google-services*.json
 
 # Google service-account keys dropped at the root; a private key, never committed.
-/discordia-*.json
+/gromi-*.json

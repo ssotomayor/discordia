@@ -18,9 +18,9 @@ pub mod server_settings;
 pub mod sfu_proxy;
 pub mod state;
 pub mod store;
-pub use discordia_gateway_common::watchdog;
+pub use gromi_gateway_common::watchdog;
 
-pub use discordia_protocol as protocol;
+pub use gromi_protocol as protocol;
 
 use std::collections::HashSet;
 use std::net::SocketAddr;
@@ -93,7 +93,7 @@ pub struct ServerConfig {
     pub identities: HashSet<String>,
     /// What the launch configuration fixed of Server Settings.
     pub launch: server_settings::LaunchSettings,
-    /// Trusted proxies (`DISCORDIA_TRUSTED_PROXIES`) and the connection caps.
+    /// Trusted proxies (`GROMI_TRUSTED_PROXIES`) and the connection caps.
     pub admission: admission::Admission,
 }
 
@@ -115,7 +115,7 @@ pub fn local_identities(port: u16) -> HashSet<String> {
     out
 }
 
-/// `DISCORDIA_PUBLIC_HOSTS`: comma-separated `host`, `host:port` or URLs a
+/// `GROMI_PUBLIC_HOSTS`: comma-separated `host`, `host:port` or URLs a
 /// reverse proxy or DNS name presents this gateway as.
 pub fn declared_identities(list: &str, default_port: u16) -> HashSet<String> {
     list.split(',')
@@ -278,7 +278,7 @@ pub fn serve_router_with(
     let addr = listener
         .local_addr()
         .unwrap_or_else(|_| SocketAddr::from(([0, 0, 0, 0], 0)));
-    tracing::info!(%addr, "discordia-server listening");
+    tracing::info!(%addr, "gromi-server listening");
     let admission = admission.clone();
     let limits = admission.limits.clone();
     let pending = admission::Budget::new(limits.pending_per_origin, limits.pending);

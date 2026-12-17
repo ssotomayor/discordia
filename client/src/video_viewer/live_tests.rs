@@ -63,16 +63,16 @@ async fn eventually(what: &str, mut done: impl FnMut() -> bool) {
 
 /// The bundled SFU on its own ports, and a server whose voice goes to it.
 struct Media {
-    _sfu: discordia_server::livekit_bundle::LivekitSubprocess,
-    _server: discordia_server::ServerHandle,
+    _sfu: gromi_server::livekit_bundle::LivekitSubprocess,
+    _server: gromi_server::ServerHandle,
     server_url: String,
 }
 
 async fn media() -> Media {
-    use discordia_server::livekit_bundle::{
+    use gromi_server::livekit_bundle::{
         Advertise, Credentials, ports_from, spawn_livekit_with_ports,
     };
-    let dir = std::env::temp_dir().join(format!("discordia-viewer-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("gromi-viewer-{}", uuid::Uuid::new_v4()));
     let creds = Credentials::generate();
     let base = 21_000 + (std::process::id() % 3000) as u16 * 3;
     let ports = ports_from(Some(&base.to_string()));
@@ -84,13 +84,13 @@ async fn media() -> Media {
     )
     .await
     .expect("the bundled SFU: build without LIVEKIT_BUNDLE_SKIP");
-    let livekit = discordia_server::livekit::LiveKitConfig::new(
+    let livekit = gromi_server::livekit::LiveKitConfig::new(
         &dir,
         Some(format!("ws://127.0.0.1:{}", ports.ws)),
         Some((creds.key.clone(), creds.secret.clone())),
         Vec::new(),
     );
-    let cfg = discordia_server::ServerConfig {
+    let cfg = gromi_server::ServerConfig {
         livekit,
         operators: Default::default(),
         identities: Default::default(),
@@ -98,7 +98,7 @@ async fn media() -> Media {
         data_dir: dir,
         admission: Default::default(),
     };
-    let server = discordia_server::spawn("127.0.0.1:0".parse().unwrap(), 100, cfg)
+    let server = gromi_server::spawn("127.0.0.1:0".parse().unwrap(), 100, cfg)
         .await
         .expect("spawn server");
     Media {

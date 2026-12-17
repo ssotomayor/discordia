@@ -1,9 +1,9 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use discordia_bot::{Bot, BotIdentity};
-use discordia_server::livekit::LiveKitConfig;
-use discordia_server::protocol::{ChannelKind, ClientMessage, Id, ServerMessage};
+use gromi_bot::{Bot, BotIdentity};
+use gromi_server::livekit::LiveKitConfig;
+use gromi_server::protocol::{ChannelKind, ClientMessage, Id, ServerMessage};
 
 const PIXEL_PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
@@ -14,15 +14,15 @@ async fn next_timeout(session: &mut Bot) -> ServerMessage {
         .expect("connection closed unexpectedly")
 }
 
-fn test_config(operators: std::collections::HashSet<String>) -> discordia_server::ServerConfig {
+fn test_config(operators: std::collections::HashSet<String>) -> gromi_server::ServerConfig {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "discordia-test-{}-{}",
+        "gromi-test-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
-    discordia_server::ServerConfig {
+    gromi_server::ServerConfig {
         livekit: LiveKitConfig::from_env(&dir),
         operators,
         identities: Default::default(),
@@ -32,9 +32,9 @@ fn test_config(operators: std::collections::HashSet<String>) -> discordia_server
     }
 }
 
-async fn spawn_gateway() -> (String, discordia_server::ServerHandle) {
+async fn spawn_gateway() -> (String, gromi_server::ServerHandle) {
     let preferred: SocketAddr = "127.0.0.1:19260".parse().unwrap();
-    let handle = discordia_server::spawn(preferred, 100, test_config(Default::default()))
+    let handle = gromi_server::spawn(preferred, 100, test_config(Default::default()))
         .await
         .expect("spawn server");
     let url = format!("ws://{}", handle.addr);
@@ -74,7 +74,7 @@ async fn create_guild(owner: &mut Bot, name: &str) -> (Id, Id) {
     }
 }
 
-async fn next_emojis(session: &mut Bot) -> Vec<discordia_server::protocol::GuildEmoji> {
+async fn next_emojis(session: &mut Bot) -> Vec<gromi_server::protocol::GuildEmoji> {
     loop {
         if let ServerMessage::GuildEmojis { emojis, .. } = next_timeout(session).await {
             return emojis;
@@ -160,7 +160,7 @@ async fn a_guild_emoji_reacts_by_shortcode_and_an_unknown_one_is_refused() {
 
 #[tokio::test]
 async fn a_message_holds_a_bounded_number_of_reactions_and_each_toggle_is_one_entry() {
-    use discordia_server::state::MAX_MESSAGE_REACTIONS;
+    use gromi_server::state::MAX_MESSAGE_REACTIONS;
     let (url, handle) = spawn_gateway().await;
     let owner_id = BotIdentity::generate();
     let mut owner = connect_user(&url, &owner_id, "Owner").await;

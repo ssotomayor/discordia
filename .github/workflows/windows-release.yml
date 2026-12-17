@@ -18,7 +18,7 @@ jobs:
     name: bundle windows client
     runs-on: windows-latest
     env:
-      DISCORDIA_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      GROMI_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-windows-nvenc
@@ -55,17 +55,17 @@ jobs:
           Get-ChildItem $root.FullName -Recurse | Select-Object FullName | Out-String | Write-Host
 
           New-Item -ItemType Directory -Force -Path portable | Out-Null
-          Copy-Item "$($root.FullName)/Discordia.exe" portable/
+          Copy-Item "$($root.FullName)/Gromi.exe" portable/
           $assets = Join-Path $root.FullName 'nsis/_staging/assets'
           if (Test-Path $assets) { Copy-Item $assets portable/assets -Recurse }
 
           Copy-Item client/nsis/MicrosoftEdgeWebview2Setup.exe portable/
           Copy-Item .github/portable/WEBVIEW2.txt portable/
 
-          Compress-Archive -Path portable/* -DestinationPath Discordia-windows-portable.zip
+          Compress-Archive -Path portable/* -DestinationPath Gromi-windows-portable.zip
 
           $setup = Get-ChildItem -Recurse -Filter '*-setup.exe' $root.FullName | Select-Object -First 1
-          if ($setup) { Copy-Item $setup.FullName Discordia-windows-setup.exe }
+          if ($setup) { Copy-Item $setup.FullName Gromi-windows-setup.exe }
 
           $tools = Join-Path $env:USERPROFILE '.dx/tools'
           if (Test-Path $tools) {
@@ -73,15 +73,15 @@ jobs:
               throw "offline WebView2 runtime was downloaded - webview_install_mode regressed away from Skip"
             }
           }
-          "setup:    {0:N1} MB" -f ((Get-Item Discordia-windows-setup.exe).Length / 1MB) | Write-Host
-          "portable: {0:N1} MB" -f ((Get-Item Discordia-windows-portable.zip).Length / 1MB) | Write-Host
+          "setup:    {0:N1} MB" -f ((Get-Item Gromi-windows-setup.exe).Length / 1MB) | Write-Host
+          "portable: {0:N1} MB" -f ((Get-Item Gromi-windows-portable.zip).Length / 1MB) | Write-Host
 
       - uses: actions/upload-artifact@v4
         with:
-          name: discordia-windows
+          name: gromi-windows
           path: |
-            Discordia-windows-portable.zip
-            Discordia-windows-setup.exe
+            Gromi-windows-portable.zip
+            Gromi-windows-setup.exe
           retention-days: 14
 
       - name: Attach to release
@@ -89,5 +89,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            Discordia-windows-portable.zip
-            Discordia-windows-setup.exe
+            Gromi-windows-portable.zip
+            Gromi-windows-setup.exe

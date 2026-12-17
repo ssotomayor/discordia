@@ -50,7 +50,7 @@ pub fn LockedChannelNotice() -> Element {
                 onclick: move |e: MouseEvent| e.stop_propagation(),
                 div { class: "px-4 py-3 border-b border-[var(--border)] flex items-center gap-2",
                     span { "🔒" }
-                    h3 { class: "text-sm font-medium text-[var(--accent)] flex-1 truncate",
+                    h3 { class: "text-sm font-medium text-[var(--accent-strong)] flex-1 truncate",
                         {crate::i18n::text("{0} is locked", &[name])}
                     }
                 }
@@ -153,7 +153,7 @@ fn ChannelAccessDialog(channel: Channel) -> Element {
                 "data-dxf-steady": "true",
                 onclick: move |e: MouseEvent| e.stop_propagation(),
                 div { class: "px-4 py-3 border-b border-[var(--border)] flex items-center shrink-0",
-                    h3 { class: "text-sm font-medium text-[var(--accent)] flex-1 truncate", {crate::i18n::text("Who can see {0}", &[(channel . name).to_string()])} }
+                    h3 { class: "text-sm font-medium text-[var(--accent-strong)] flex-1 truncate", {crate::i18n::text("Who can see {0}", &[(channel . name).to_string()])} }
                     button {
                         class: "text-[var(--text-dim)] hover:text-[var(--text)] text-lg leading-none",
                         onclick: close,

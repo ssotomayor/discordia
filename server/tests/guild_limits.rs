@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
-use discordia_server::gateway::MAX_FRAME_BYTES;
-use discordia_server::media::{DEFAULT_MAX_BYTES, MediaStore};
-use discordia_server::protocol::{
+use gromi_server::gateway::MAX_FRAME_BYTES;
+use gromi_server::media::{DEFAULT_MAX_BYTES, MediaStore};
+use gromi_server::protocol::{
     Activity, BotCommand, ChannelAccess, ChannelKind, Choice, CommandOption, Guild, Id, Intent,
     JoinGate, LevelTier, Leveling, MAX_ACCESS_ROLES, MAX_ACCESS_USERS, MAX_ACTIVITY_NAME,
     MAX_ACTIVITY_TEXT, MAX_COMMAND_CHOICES, MAX_COMMAND_DESCRIPTION, MAX_COMMAND_LABEL,
@@ -10,10 +10,10 @@ use discordia_server::protocol::{
     MAX_TIER_NAME, MAX_TIERS, OptionKind, Permission, Profile, ServerMessage, ShownWhen, User,
     validate_commands,
 };
-use discordia_server::state::{
+use gromi_server::state::{
     AppState, MAX_CHANNELS_PER_GUILD, MAX_GUILD_INSTALLS, MAX_ROLES_PER_GUILD,
 };
-use discordia_server::store::Store;
+use gromi_server::store::Store;
 
 /// Four UTF-8 bytes a character: the widest a capped name can be on the wire.
 fn wide(chars: usize) -> String {
@@ -24,7 +24,7 @@ fn key(n: usize) -> String {
     format!("{n:064x}")
 }
 
-fn channels_of(state: &AppState, gid: Id) -> Vec<discordia_server::protocol::Channel> {
+fn channels_of(state: &AppState, gid: Id) -> Vec<gromi_server::protocol::Channel> {
     state
         .channels
         .iter()
@@ -41,7 +41,7 @@ struct Fixture {
 }
 
 async fn fixture() -> Fixture {
-    let dir = std::env::temp_dir().join(format!("discordia-limits-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("gromi-limits-{}", uuid::Uuid::new_v4()));
     let store = Store::open_in(&dir).await.unwrap();
     let media = MediaStore::open(dir.join("media"), DEFAULT_MAX_BYTES).unwrap();
     let state = AppState::load_or_seed(store, media, Default::default())
@@ -98,7 +98,7 @@ fn widest_commands() -> Vec<BotCommand> {
     };
     let mut commands = Vec::new();
     for make in [&command as &dyn Fn(usize) -> BotCommand, &bare] {
-        while commands.len() < discordia_server::protocol::MAX_BOT_COMMANDS {
+        while commands.len() < gromi_server::protocol::MAX_BOT_COMMANDS {
             commands.push(make(commands.len()));
             if validate_commands(commands.clone()).is_err() {
                 commands.pop();
@@ -341,7 +341,7 @@ async fn a_guild_row_keeps_canonical_colours_and_only_its_own_channels() {
         channels: (0..10_000).map(|_| uuid::Uuid::new_v4()).collect(),
         ..Default::default()
     };
-    let loaded = discordia_server::protocol::sanitize_leveling(foreign);
+    let loaded = gromi_server::protocol::sanitize_leveling(foreign);
     assert_eq!(
         loaded.channels.len(),
         MAX_CHANNELS_PER_GUILD,

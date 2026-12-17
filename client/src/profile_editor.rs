@@ -80,6 +80,28 @@ pub(crate) const STATUSES: [(&str, &str); 3] = [
     ("dnd", "Do not disturb"),
 ];
 
+/// Saves `status` and keeps every other field as saved.
+pub(crate) fn save_status(
+    state: Store<AppState>,
+    nostr: &NostrTx,
+    gateway: &GatewayTx,
+    owner: &str,
+    status: &str,
+) -> Result<bool, String> {
+    let mut draft = saved_fields(&state.read(), || crate::profile::load(owner)).unwrap_or_default();
+    draft.status = status.to_string();
+    let mut original = String::new();
+    save(
+        state,
+        nostr,
+        gateway,
+        owner,
+        &draft,
+        &mut original,
+        None::<fn(String) -> Result<(), String>>,
+    )
+}
+
 fn trimmed(text: &str, at_most: usize) -> Option<String> {
     let t = text.trim();
     if t.is_empty() {

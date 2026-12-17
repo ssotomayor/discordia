@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 
-use crate::protocol::GATEWAY_ALPN;
-pub use discordia_gateway_common::Coordination;
+use crate::protocol::{GATEWAY_ALPN, LEGACY_GATEWAY_ALPN};
+pub use gromi_gateway_common::Coordination;
 use iroh::endpoint::presets;
 use iroh::{Endpoint, EndpointAddr, EndpointId, SecretKey, TransportAddr};
 
@@ -179,8 +179,13 @@ pub async fn dial(
     };
 
     let addr = EndpointAddr::new(endpoint_id).with_addrs(addrs.iter().cloned());
+    // A Discordia gateway knows only the old protocol name; the host picks one of the two.
+    let options = iroh::endpoint::ConnectOptions::default()
+        .with_additional_alpns(vec![LEGACY_GATEWAY_ALPN.to_vec()]);
     let conn = endpoint
-        .connect(addr, GATEWAY_ALPN)
+        .connect_with_opts(addr, GATEWAY_ALPN, options)
+        .await
+        .map_err(|e| format!("quic connect: {e}"))?
         .await
         .map_err(|e| format!("quic connect: {e}"))?;
 
@@ -229,6 +234,27 @@ mod tests {
         tokio::time::timeout(std::time::Duration::from_secs(5), probe.closed())
             .await
             .expect("cancelled dial must close its endpoint");
+    }
+
+    #[tokio::test]
+    async fn a_discordia_host_is_reached_under_its_protocol_name() {
+        let host = Endpoint::builder(presets::Minimal)
+            .relay_mode(iroh::RelayMode::Disabled)
+            .alpns(vec![LEGACY_GATEWAY_ALPN.to_vec()])
+            .bind()
+            .await
+            .unwrap();
+        let port = host.bound_sockets()[0].port();
+        let addrs = [TransportAddr::Ip(SocketAddr::from(([127, 0, 0, 1], port)))];
+        let accepted = tokio::spawn({
+            let host = host.clone();
+            async move { host.accept().await.unwrap().await.unwrap() }
+        });
+        let (_io, _guard) = dial(host.id(), &addrs, &coordination_from(&addrs))
+            .await
+            .expect("a host that offers only the old name still answers");
+        assert_eq!(accepted.await.unwrap().alpn(), LEGACY_GATEWAY_ALPN);
+        host.close().await;
     }
 
     #[tokio::test]

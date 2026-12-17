@@ -39,7 +39,7 @@ pub fn IntegrationsDialog(guild_id: Id, on_close: EventHandler<()>) -> Element {
                 aria_modal: "true",
                 onclick: move |e| e.stop_propagation(),
                 div { class: "dxf-sheet-heading px-4 py-3 border-b border-[var(--border)] flex items-center",
-                    h3 { class: "text-sm font-medium text-[var(--accent)] flex-1", {crate::i18n::text("Integrations", &[])} }
+                    h3 { class: "text-sm font-medium text-[var(--accent-strong)] flex-1", {crate::i18n::text("Integrations", &[])} }
                     button {
                         class: "text-[var(--text-dim)] hover:text-[var(--text)] text-lg leading-none",
                         onclick: move |_| on_close.call(()),
@@ -121,7 +121,7 @@ fn InstalledRow(guild_id: Id, bot: BotInstall, others: Vec<BotInstall>) -> Eleme
                         class: if i.is_privileged() {
                             "text-[9px] px-1.5 py-px rounded bg-[var(--warn)]/15 text-[var(--warn)]"
                         } else {
-                            "text-[9px] px-1.5 py-px rounded bg-[var(--accent-soft)] text-[var(--accent)]"
+                            "text-[9px] px-1.5 py-px rounded bg-[var(--accent-soft)] text-[var(--accent-strong)]"
                         },
                         {crate::i18n::label(i.label())}
                     }

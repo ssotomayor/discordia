@@ -1,7 +1,7 @@
-use discordia_server::media::{DEFAULT_MAX_BYTES, MediaStore};
-use discordia_server::protocol::{ChannelAccess, ChannelKind, Leveling, User, XpAction};
-use discordia_server::state::AppState;
-use discordia_server::store::Store;
+use gromi_server::media::{DEFAULT_MAX_BYTES, MediaStore};
+use gromi_server::protocol::{ChannelAccess, ChannelKind, Leveling, User, XpAction};
+use gromi_server::state::AppState;
+use gromi_server::store::Store;
 
 fn person(n: u32, name: &str) -> User {
     User {
@@ -14,7 +14,7 @@ fn person(n: u32, name: &str) -> User {
 /// hidden room would say who is in it; such a room earns nothing, by any action.
 #[tokio::test]
 async fn a_hidden_room_earns_no_experience_even_when_the_guild_lists_it() {
-    let dir = std::env::temp_dir().join(format!("discordia-hidden-xp-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("gromi-hidden-xp-{}", uuid::Uuid::new_v4()));
     let store = Store::open_in(&dir).await.unwrap();
     let media = MediaStore::open(dir.join("media"), DEFAULT_MAX_BYTES).unwrap();
     let state = AppState::load_or_seed(store, media, Default::default())

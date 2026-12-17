@@ -156,7 +156,7 @@ pub fn BotCommandsSection(bot_pubkey: String) -> Element {
                                 } else if done {
                                     span { class: "w-9 h-9 shrink-0 rounded-[11px] flex items-center justify-center [&>svg]:w-5 [&>svg]:h-5", style: "background: color-mix(in srgb, var(--up) 16%, transparent); color: var(--up);", dangerous_inner_html: icons::CHECK }
                                 } else {
-                                    span { class: "w-9 h-9 shrink-0 rounded-[11px] flex items-center justify-center [&>svg]:w-[18px] [&>svg]:h-[18px]", style: if usable { "background: var(--accent-soft); color: var(--accent);" } else { "background: var(--bg2); color: var(--border);" }, dangerous_inner_html: icons::PLAY }
+                                    span { class: "w-9 h-9 shrink-0 rounded-[11px] flex items-center justify-center [&>svg]:w-[18px] [&>svg]:h-[18px]", style: if usable { "background: var(--accent-soft); color: var(--accent-strong);" } else { "background: var(--bg2); color: var(--border);" }, dangerous_inner_html: icons::PLAY }
                                 }
                             }
                             }
@@ -725,7 +725,7 @@ pub fn CommandNotes(channel_id: Id) -> Element {
                 key: "{id}",
                 class: "dxf-fade mt-2 rounded-lg border border-dashed border-[var(--border)] px-3 py-2",
                 div { class: "flex items-center gap-2",
-                    span { class: "font-semibold text-[var(--accent)] text-xs", "{bot}" }
+                    span { class: "font-semibold text-[var(--accent-strong)] text-xs", "{bot}" }
                     span { class: "text-[10px] uppercase tracking-wider text-[var(--text-dim)]", {crate::i18n::text("only you can see this", &[])} }
                     button {
                         class: "ml-auto text-[10px] uppercase tracking-wider text-[var(--text-dim)] hover:text-[var(--text)]",
