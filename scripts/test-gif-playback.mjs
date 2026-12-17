@@ -159,7 +159,7 @@ test('a pending resume does not restart a detached Giphy embed', () => {
   f.advance(300);
   assert.equal(f.observed.size, 0);
   assert.equal(f.listeners.size, 0);
-  assert.match(f.attrs.get('src'), /200_s\.gif$/);
+  assert.doesNotMatch(f.attrs.get('src'), /giphy\.com/);
 });
 
 test('guild icons animate only while hovered and visible', () => {

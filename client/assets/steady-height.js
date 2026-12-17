@@ -10,9 +10,9 @@
 
   const steady = el => {
     if (el.__dxfSteady) return;
-    el.__dxfSteady = true;
+    el.__dxfSteady = stop;
     let held = 0;
-    let queued = false;
+    let queued = null;
     let sliding = 0;
     let shrinking = 0;
 
@@ -39,7 +39,7 @@
       sliding = setTimeout(() => { sliding = 0; queue(); }, 220);
     };
     const settle = () => {
-      queued = false;
+      queued = null;
       if (!el.isConnected) return stop();
       // Measuring mid-slide would cut it short; the slide's end looks again.
       if (sliding) return;
@@ -63,17 +63,20 @@
       if (held && el.style.height !== held + 'px') el.style.height = held + 'px';
     };
     function queue() {
-      if (queued) return;
-      queued = true;
-      requestAnimationFrame(settle);
+      if (queued !== null) return;
+      queued = requestAnimationFrame(settle);
     }
     const ours = r => r.target === el && r.attributeName === 'style' && (!held || el.style.height === held + 'px');
     const watch = new MutationObserver(records => { if (!records.every(ours)) queue(); });
     function stop() {
       watch.disconnect();
+      if (queued !== null) cancelAnimationFrame(queued);
+      el.removeEventListener('toggle', queue, true);
+      el.removeEventListener('load', queue, true);
       removeEventListener('resize', queue);
       clearTimeout(sliding);
       clearTimeout(shrinking);
+      delete el.__dxfSteady;
     }
     watch.observe(el, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['open', 'class', 'hidden', 'style'] });
     el.addEventListener('toggle', queue, true);
@@ -88,8 +91,15 @@
     node.querySelectorAll('[data-dxf-steady]').forEach(steady);
   };
   const start = () => {
-    new MutationObserver(records => records.forEach(r => r.addedNodes.forEach(scan)))
-      .observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(records => records.forEach(r => {
+      r.removedNodes.forEach(node => {
+        if (node.nodeType !== 1 || node.isConnected) return;
+        node.__dxfSteady?.();
+        node.querySelectorAll('[data-dxf-steady]').forEach(el => el.__dxfSteady?.());
+      });
+      r.addedNodes.forEach(node => { if (node.isConnected) scan(node); });
+    }))
+      .observe(document, { childList: true, subtree: true });
     scan(document.body);
   };
   if (document.body) start();

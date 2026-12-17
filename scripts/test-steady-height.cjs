@@ -57,6 +57,25 @@ const height = p => p.locator('#d').evaluate(n => n.offsetHeight);
     await p.click('summary');
     await p.waitForTimeout(30);
     assert.doesNotMatch(await p.locator('#d').evaluate(n => n.style.transition), /height/, 'no slide under reduced motion');
+    const cleanup = await p.evaluate(async () => {
+      const wrapper = document.createElement('section');
+      const dialog = document.getElementById('d');
+      document.body.append(wrapper);
+      wrapper.append(dialog);
+      await Promise.resolve();
+      const moved = !!dialog.__dxfSteady;
+      dialog.dispatchEvent(new Event('load'));
+      wrapper.remove();
+      await Promise.resolve();
+      const released = !dialog.__dxfSteady;
+      document.body.append(wrapper);
+      await Promise.resolve();
+      const rebound = !!dialog.__dxfSteady;
+      dialog.remove();
+      await Promise.resolve();
+      return [moved, released, rebound, !dialog.__dxfSteady];
+    });
+    assert.deepEqual(cleanup, [true, true, true, true], 'moves keep tracking and removal releases without waiting for resize');
     console.log('Steady dialog height: slides taller and shorter, does not bob, respects max-height and reduced motion');
   } finally { await browser.close(); console.log('Temporary browser closed:', !browser.isConnected()); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
