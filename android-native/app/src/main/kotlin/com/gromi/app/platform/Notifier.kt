@@ -48,7 +48,7 @@ object Notifier {
     private val RETIRED = mapOf("gromi-dm-v1" to DM_CHANNEL, "gromi-mention-v1" to MENTION_CHANNEL)
     // Two long pulses; the default's two short taps went unnoticed in a pocket.
     private val VIBRATION = longArrayOf(0, 400, 200, 400)
-    private const val BRAND = 0xFFFFD21A.toInt()
+    private const val BRAND = 0xFFC4174E.toInt()
     private const val AVATAR_BYTES = 256 * 1024
 
     @Volatile var resumed = false

@@ -116,6 +116,11 @@ pub const THEMES: &[ThemeDef] = &[
     },
 ];
 
+/// Marks the app root so the logo takes its light-ground colouring.
+pub fn is_light(id: &str) -> bool {
+    theme_vars(id).contains("color-scheme:light")
+}
+
 pub fn theme_vars(id: &str) -> &'static str {
     THEMES
         .iter()

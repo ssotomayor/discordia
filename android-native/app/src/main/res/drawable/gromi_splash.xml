@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/gromi_background" />
-    <item android:width="96dp" android:height="96dp" android:gravity="center"
-        android:drawable="@drawable/gromi_splash_mark" />
+    <item android:width="89dp" android:height="96dp" android:gravity="center"
+        android:drawable="@drawable/gromi_mark_on_dark" />
 </layer-list>

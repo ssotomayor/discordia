@@ -13,3 +13,4 @@
 .dxf-update-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px;margin-bottom:12px}.dxf-update-card progress{width:100%;height:12px;accent-color:var(--accent)}.dxf-updates .dxf-update-error{color:var(--danger)}
 .dxf-update-footer{display:flex;align-items:center;justify-content:space-between;gap:16px;border-top:1px solid var(--border);margin-top:20px;padding-top:18px}.dxf-update-footer p{font-size:12px}.dxf-update-footer button{flex-shrink:0}
 @media(max-width:650px){.dxf-update-banner{gap:10px;padding:12px;margin:6px 8px 0;flex-wrap:wrap}.dxf-update-banner .dxf-update-icon{width:34px;height:34px}.dxf-update-banner strong{font-size:14px}.dxf-update-banner p{display:none}.dxf-update-card{padding:16px}.dxf-update-card-heading{align-items:flex-start}.dxf-update-footer{align-items:stretch;flex-direction:column}.dxf-update-footer button{width:100%}}
+.dxf-updates-lockup{width:71px;height:96px;margin-bottom:18px}

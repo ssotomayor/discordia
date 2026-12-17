@@ -5,20 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
     <title>Gromi</title>
     <style>
-      html, body { height: 100%; margin: 0; background-color: #121110; color: #f2ece3; }
+      html, body { height: 100%; margin: 0; background-color: #1C1220; color: #FFF2DD; }
       #main { visibility: hidden; }
       #main[data-ready] { visibility: visible; }
       #startup {
         position: fixed; inset: 0; display: flex; flex-direction: column;
         align-items: center; justify-content: center; gap: 20px;
-        background-color: #121110; font: 14px system-ui, sans-serif; color: #9a9287;
+        background-color: #1C1220; font: 14px system-ui, sans-serif; color: #BBA8B8;
       }
       .startup-spinner {
         width: 32px; height: 32px; box-sizing: border-box; border-radius: 50%;
-        border: 3px solid #322c24; border-top-color: #e8933a;
+        border: 3px solid #46334D; border-top-color: #C4174E;
         animation: startup-spin 1s linear infinite;
       }
-      .startup-logo { width: 96px; height: 96px; }
+      .startup-logo { width: 90px; height: 96px; }
       .startup-logo svg { display: block; width: 100%; height: 100%; }
       @keyframes startup-spin { to { transform: rotate(360deg); } }
       @media (prefers-reduced-motion: reduce) { .startup-spinner { animation: none; } }

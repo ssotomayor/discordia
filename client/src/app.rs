@@ -82,47 +82,7 @@ pub fn init_tray_quit_bridge() {
     ));
 }
 
-const GROMI_LOGO_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Gromi">
-  <defs>
-    <linearGradient id="dxfYellowGrad" x1="250" y1="325" x2="565" y2="760" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#ffd21a"/>
-      <stop offset="0.45" stop-color="#ffdb24"/>
-      <stop offset="1" stop-color="#ffc400"/>
-    </linearGradient>
-    <radialGradient id="dxfDarkGrad" cx="610" cy="445" r="340" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#2d303c"/>
-      <stop offset="0.65" stop-color="#242733"/>
-      <stop offset="1" stop-color="#181b25"/>
-    </radialGradient>
-    <filter id="dxfSoftShadow" x="-15%" y="-15%" width="130%" height="130%">
-      <feDropShadow dx="0" dy="7" stdDeviation="7" flood-color="#000000" flood-opacity="0.30"/>
-    </filter>
-  </defs>
-  <g filter="url(#dxfSoftShadow)">
-    <g class="dxf-logo-left">
-      <path d="M315 301 C253 354 223 428 230 507 C237 598 288 684 370 727 C421 754 481 766 553 761 L455 659 L499 609 L376 530 L445 434 Z" fill="url(#dxfYellowGrad)"/>
-    </g>
-    <g class="dxf-logo-right">
-      <path d="M326 278 C420 218 553 205 657 245 C752 282 814 366 828 467 C842 570 801 667 724 719 C686 745 639 759 584 758 L503 661 L558 602 L432 530 L490 434 Z" fill="url(#dxfDarkGrad)" stroke="#11141c" stroke-width="2"/>
-      <path d="M323 278 L490 434 L432 530 L558 602 L503 661 L584 758" fill="none" stroke="#050608" stroke-width="18" stroke-linejoin="miter" stroke-linecap="butt" opacity="0.92"/>
-      <path d="M326 278 C420 218 553 205 657 245 C752 282 814 366 828 467 C842 570 801 667 724 719 C686 745 639 759 584 758 L503 661 L558 602 L432 530 L490 434 Z" fill="url(#dxfDarkGrad)" stroke="#11141c" stroke-width="2"/>
-      <rect x="588" y="395" width="70" height="164" rx="35" ry="35" fill="url(#dxfYellowGrad)" stroke="#050608" stroke-width="2"/>
-    </g>
-  </g>
-  <g class="dxf-splat">
-    <circle cx="418" cy="468" r="11" fill="#ffd21a"/>
-    <circle cx="560" cy="456" r="8" fill="#2d303c"/>
-    <circle cx="596" cy="520" r="12" fill="#ffd21a"/>
-    <circle cx="540" cy="586" r="7" fill="#ffc400"/>
-    <circle cx="448" cy="592" r="9" fill="#2d303c"/>
-    <circle cx="398" cy="540" r="7" fill="#ffd21a"/>
-    <circle cx="512" cy="414" r="9" fill="#ffdb24"/>
-    <circle cx="470" cy="648" r="6" fill="#2d303c"/>
-    <circle cx="608" cy="566" r="7" fill="#ffdb24"/>
-    <circle cx="428" cy="416" r="6" fill="#ffc400"/>
-    <circle cx="556" cy="646" r="8" fill="#ffd21a"/>
-  </g>
-</svg>"##;
+
 
 pub fn start_window_drag() {
     crate::platform::window().drag();
@@ -165,20 +125,57 @@ fn openable(url: &str) -> Option<Url> {
     (matches!(url.scheme(), "http" | "https") && url.host_str().is_some()).then_some(url)
 }
 
-#[component]
-pub fn GromiLogo(#[props(into)] class: String, #[props(default = false)] compact: bool) -> Element {
-    static COMPACT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-        GROMI_LOGO_SVG.replace("viewBox=\"0 0 1024 1024\"", "viewBox=\"200 190 650 630\"")
-    });
-    let svg = if compact {
-        COMPACT.as_str()
-    } else {
-        GROMI_LOGO_SVG
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mark {
+    /// The head alone, for 16–32px.
+    Small,
+    /// The head with headphones, for 64px and up.
+    Full,
+    /// The full mark over the wordmark.
+    Lockup,
+}
+
+impl Mark {
+    fn svgs(self) -> (&'static str, &'static str) {
+        match self {
+            Mark::Small => (
+                include_str!("../assets/brand/gromi-mark-small.svg"),
+                include_str!("../assets/brand/gromi-mark-small-on-dark.svg"),
+            ),
+            Mark::Full => (
+                include_str!("../assets/brand/gromi-mark.svg"),
+                include_str!("../assets/brand/gromi-mark-on-dark.svg"),
+            ),
+            Mark::Lockup => (include_str!("../assets/brand/gromi-lockup.svg"), &LOCKUP_ON_DARK),
+        }
+    }
+}
+
+/// No lockup ships for dark grounds; it is the dark mark over the light wordmark,
+/// which share the lockup's coordinates.
+static LOCKUP_ON_DARK: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    let lockup = include_str!("../assets/brand/gromi-lockup.svg");
+    let open = &lockup[..lockup.find("</title>").map_or(0, |i| i + "</title>".len())];
+    let body = |svg: &'static str| {
+        let start = svg.find("</title>").map_or(0, |i| i + "</title>".len());
+        svg[start..].trim_end().trim_end_matches("</svg>")
     };
+    format!(
+        "{open}{}{}</svg>",
+        body(include_str!("../assets/brand/gromi-mark-on-dark.svg")),
+        body(include_str!("../assets/brand/gromi-wordmark-light.svg"))
+    )
+});
+
+/// Both colourings are in the page; `.dxf-light` on the app root picks which shows,
+/// so a theme change needs no re-render here.
+#[component]
+pub fn GromiMark(kind: Mark, #[props(into)] class: String) -> Element {
+    let (light, dark) = kind.svgs();
     rsx! {
-        div {
-            class: "dxf-logo {class}",
-            dangerous_inner_html: svg,
+        span { class: "dxf-mark {class}", "aria-hidden": "true",
+            span { class: "dxf-mark-light", dangerous_inner_html: light }
+            span { class: "dxf-mark-dark", dangerous_inner_html: dark }
         }
     }
 }
@@ -725,59 +722,11 @@ button:active:not(:disabled) { transform: scale(0.985); }
 .dxf-drag-region { -webkit-app-region: drag; user-select: none; }
 .dxf-no-drag { -webkit-app-region: no-drag; }
 
-/* Inline SVG (see GromiLogo) so the halves and splatter are real DOM
-   nodes this stylesheet can drive. */
-@keyframes dxf-logo-bob {
-  0%, 100% { transform: translateY(0); }
-  50%      { transform: translateY(-3%); }
-}
-.dxf-logo {
-  display: inline-block;
-  transform-origin: center;
-  animation: dxf-logo-bob 6s var(--ease) infinite;
-  transition: filter 0.4s var(--ease);
-  will-change: transform, filter;
-}
-.dxf-logo svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.dxf-logo:hover {
-  filter: drop-shadow(0 0 16px rgba(255, 210, 26, 0.55));
-  animation-play-state: paused;
-}
-
-/* fill-box pins each rotation to that half's own centre; translates are in
-   viewBox units (~1024 wide) so they scale with the logo. */
-.dxf-logo-left, .dxf-logo-right {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-@keyframes dxf-part-left {
-  0%   { transform: translate(0, 0) rotate(0deg); }
-  38%  { transform: translate(-130px, -58px) rotate(-15deg); }
-  58%  { transform: translate(-130px, -58px) rotate(-15deg); }
-  85%  { transform: translate(18px, 8px) rotate(2.5deg); }
-  100% { transform: translate(0, 0) rotate(0deg); }
-}
-@keyframes dxf-part-right {
-  0%   { transform: translate(0, 0) rotate(0deg); }
-  38%  { transform: translate(130px, 58px) rotate(15deg); }
-  58%  { transform: translate(130px, 58px) rotate(15deg); }
-  85%  { transform: translate(-18px, -8px) rotate(-2.5deg); }
-  100% { transform: translate(0, 0) rotate(0deg); }
-}
-.dxf-logo:hover .dxf-logo-left  { animation: dxf-part-left  0.95s cubic-bezier(0.65, 0, 0.35, 1) both; }
-.dxf-logo:hover .dxf-logo-right { animation: dxf-part-right 0.95s cubic-bezier(0.65, 0, 0.35, 1) both; }
-
-.dxf-splat {
-  transform-box: view-box;
-  transform-origin: 495px 515px;
-  opacity: 0;
-}
-@keyframes dxf-splat-burst {
-  0%, 76% { opacity: 0; transform: scale(0.1); }
-  85%     { opacity: 0.95; transform: scale(0.8); }
-  100%    { opacity: 0; transform: scale(1.55); }
-}
-.dxf-logo:hover .dxf-splat { animation: dxf-splat-burst 0.95s cubic-bezier(0.65, 0, 0.35, 1) both; }
+.dxf-mark { display: inline-flex; flex-shrink: 0; }
+.dxf-mark > span { display: contents; }
+.dxf-mark svg { display: block; width: 100%; height: 100%; }
+.dxf-mark .dxf-mark-light, .dxf-light .dxf-mark .dxf-mark-dark { display: none; }
+.dxf-light .dxf-mark .dxf-mark-light { display: contents; }
 ";
 
 pub use crate::themes::{THEMES, theme_vars};
@@ -821,7 +770,10 @@ pub(crate) fn desktop_config(language: crate::i18n::Language) -> crate::platform
 fn desktop_index(language: crate::i18n::Language) -> String {
     include_str!("../assets/desktop.html")
         .replace("__LANGUAGE__", language.tag())
-        .replace("<!-- STARTUP_LOGO -->", include_str!("../assets/icon.svg"))
+        .replace(
+            "<!-- STARTUP_LOGO -->",
+            include_str!("../assets/brand/gromi-mark-on-dark.svg"),
+        )
         .replace(
             "Loading Gromi…",
             &crate::i18n::translate(language, "Loading Gromi…", &[]),
@@ -1086,6 +1038,7 @@ pub fn App() -> Element {
         background_pattern_class(&pattern)
     };
 
+    let ground = if crate::themes::is_light(&theme) { "dxf-light" } else { "" };
     let mut root_style = theme_vars(&theme).to_string();
     if let Some(a) = &accent {
         root_style.push_str(&accent_vars(a));
@@ -1098,7 +1051,7 @@ pub fn App() -> Element {
         style { "{size_css}" }
 
         div {
-            class: "dxf-ui h-screen w-screen bg-[var(--bg)] text-[var(--text)] antialiased overflow-hidden",
+            class: "dxf-ui {ground} h-screen w-screen bg-[var(--bg)] text-[var(--text)] antialiased overflow-hidden",
             style: "{root_style}; display:flex; flex-direction:column;",
             if !pattern_class.is_empty() {
                 div { class: "{pattern_class}" }
@@ -1349,7 +1302,7 @@ mod tests {
             assert!(html.contains(&format!("<span>{loading}</span>")));
             assert!(!html.contains("/* STARTUP_SCRIPT */"));
             assert!(!html.contains("<!-- STARTUP_LOGO -->"));
-            assert!(html.contains("viewBox=\"0 0 1024 1024\""));
+            assert!(html.contains("viewBox=\"14 6 256 276\""), "the full mark");
         }
     }
 

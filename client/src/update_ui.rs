@@ -198,6 +198,7 @@ pub fn UpdatePanel() -> Element {
     rsx! {
         style { {include_str!("../assets/updates.css")} }
         section { class: "dxf-updates",
+            crate::app::GromiMark { kind: crate::app::Mark::Lockup, class: "dxf-updates-lockup" }
             h3 { {crate::i18n::text("Updates", &[])} }
             div { class: "dxf-update-card",
                 div { class: "dxf-update-card-heading", role: "status", "aria-live": "polite",

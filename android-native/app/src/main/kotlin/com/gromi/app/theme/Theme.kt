@@ -19,6 +19,10 @@ val LocalEmber = staticCompositionLocalOf { EmberColors.Default }
 object Ember {
     val colors: EmberColors
         @Composable get() = LocalEmber.current
+
+    /** Whether the theme's ground is light, so a logo takes its plum colouring. */
+    val light: Boolean
+        @Composable get() = LocalLight.current
 }
 
 /** `ClientSettings`' emoji sizes, as percentages (`appearance.rs` `SizeKind`). */

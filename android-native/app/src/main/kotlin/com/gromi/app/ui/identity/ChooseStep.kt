@@ -1,55 +1,50 @@
 package com.gromi.app.ui.identity
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.text.style.TextOverflow
-import com.gromi.app.model.Fingerprint
-import com.gromi.app.model.FoundIdentity
-import com.gromi.app.ui.components.Avatar
-import com.gromi.app.ui.components.IconAction
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -57,12 +52,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gromi.app.i18n.Language
 import com.gromi.app.i18n.LocalI18n
 import com.gromi.app.i18n.t
+import com.gromi.app.model.Fingerprint
+import com.gromi.app.model.FoundIdentity
 import com.gromi.app.theme.DisplayFamily
 import com.gromi.app.theme.Ember
 import com.gromi.app.theme.MonoFamily
+import com.gromi.app.ui.components.Avatar
 import com.gromi.app.ui.components.DxIcons
+import com.gromi.app.ui.components.GromiMark
 import com.gromi.app.ui.components.GroupedList
 import com.gromi.app.ui.components.GroupedRow
+import com.gromi.app.ui.components.IconAction
+import com.gromi.app.ui.components.MarkKind
 import com.gromi.app.ui.components.PrimaryButton
 import com.gromi.app.ui.components.RowChevron
 
@@ -305,13 +306,7 @@ private fun ChooseFrame(language: Language, onLanguage: (Language) -> Unit, cont
             Modifier.fillMaxWidth().padding(start = 22.dp, top = 10.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val mark = RoundedCornerShape(10.dp)
-            Box(
-                Modifier.size(36.dp).clip(mark).background(colors.accentSoft).border(1.dp, colors.borderStrong, mark).clearAndSetSemantics {},
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(t("Gromi").take(1), color = colors.accent, fontFamily = DisplayFamily, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
-            }
+            GromiMark(MarkKind.Full, Modifier.size(64.dp))
             Spacer(Modifier.weight(1f))
             LanguageChip(language, onLanguage)
         }

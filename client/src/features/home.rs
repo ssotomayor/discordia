@@ -223,6 +223,7 @@ fn FindServer(
                         {crate::i18n::text("Identity ready · {0}", std::slice::from_ref(&identity.display_name))}
                     }
                 }
+                crate::app::GromiMark { kind: crate::app::Mark::Full, class: "dxf-find-mark" }
                 div {
                     h1 { class: "dxf-find-title", {crate::i18n::text("Find a server", &[])} }
                     p { class: "dxf-find-intro",
@@ -625,7 +626,7 @@ pub(super) fn TalkPane() -> Element {
                     div {
                         class: "w-14 h-14 rounded-2xl border border-[var(--edge-strong)] flex items-center justify-center",
                         style: "background: linear-gradient(150deg, color-mix(in srgb, var(--accent) 12%, var(--panel2)), var(--panel2));",
-                        crate::app::GromiLogo { class: "w-[22px] h-[22px]" }
+                        crate::app::GromiMark { kind: crate::app::Mark::Small, class: "w-[22px] h-[22px]" }
                     }
                     if any_dms {
                         div { class: "mt-5 dxf-display text-xl font-semibold tracking-tight text-[var(--text)]",

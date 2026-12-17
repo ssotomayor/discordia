@@ -42,7 +42,7 @@ pub fn IdentitySetupView(notice: Option<String>, on_done: EventHandler<Identity>
                     style: "background: linear-gradient(160deg, var(--panel2), var(--bg2)); \
                             border: 1px solid var(--edge); \
                             box-shadow: 0 0 60px -12px color-mix(in srgb, var(--accent) 45%, transparent);",
-                    crate::app::GromiLogo { class: "w-16 h-16" }
+                    crate::app::GromiMark { kind: crate::app::Mark::Full, class: "w-16 h-16" }
                 }
                 h1 { class: "dxf-display dxf-wordmark text-6xl font-extrabold tracking-tight",
                     {crate::i18n::text("Gromi", &[])}

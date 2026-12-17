@@ -272,7 +272,7 @@ fn ConnectingOverlay(target: String) -> Element {
             div { class: "dxf-crt-roll absolute inset-x-0 top-0 pointer-events-none" }
 
             div { class: "dxf-connect-bob",
-                crate::app::GromiLogo { class: "w-20 h-20" }
+                crate::app::GromiMark { kind: crate::app::Mark::Full, class: "w-20 h-20" }
             }
             div { class: "flex flex-col items-center gap-1.5 z-10",
                 div { class: "dxf-display text-lg font-bold tracking-tight text-[var(--text)]",
@@ -699,7 +699,7 @@ pub fn WorkspaceView(
                 onmousedown: move |_| crate::app::start_window_drag(),
                 if !cfg!(any(target_os = "windows", target_os = "macos")) {
                     div { class: "dxf-workspace-brand shrink-0 flex items-center px-1",
-                        crate::app::GromiLogo { class: "dxf-workspace-logo w-6 h-6" }
+                        crate::app::GromiMark { kind: crate::app::Mark::Small, class: "dxf-workspace-logo w-[18px] h-[18px]" }
                     }
                 }
                 HostBanner {}

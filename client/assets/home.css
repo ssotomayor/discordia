@@ -298,6 +298,7 @@
 
 /* Find a server (1a). */
 .dxf-find { flex: 1; min-height: 0; overflow-y: auto; display: flex; justify-content: center; padding: 40px 32px; }
+.dxf-find-mark { width: 72px; height: 78px; }
 .dxf-find-inner { width: 100%; max-width: 660px; display: flex; flex-direction: column; gap: 22px; margin: auto 0; }
 .dxf-find-title {
   margin: 0; font-family: 'Bricolage Grotesque', 'Space Grotesk', sans-serif; font-weight: 800;

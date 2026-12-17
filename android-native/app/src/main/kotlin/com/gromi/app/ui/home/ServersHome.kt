@@ -1,6 +1,5 @@
 package com.gromi.app.ui.home
 
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -67,8 +67,10 @@ import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.DxTextField
 import com.gromi.app.ui.components.FieldAction
 import com.gromi.app.ui.components.FieldShape
+import com.gromi.app.ui.components.GromiMark
 import com.gromi.app.ui.components.GroupedRow
 import com.gromi.app.ui.components.IconAction
+import com.gromi.app.ui.components.MarkKind
 import com.gromi.app.ui.components.PrimaryButton
 import com.gromi.app.ui.components.RowChevron
 import com.gromi.app.ui.components.ScreenTitle
@@ -94,6 +96,7 @@ fun ServersHome(vm: HomeViewModel, modifier: Modifier = Modifier) {
 
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
+            if (firstVisit) GromiMark(MarkKind.Full, Modifier.padding(start = 20.dp, top = 16.dp).size(72.dp))
             ScreenTitle(t("Servers"))
             val scroll = rememberScrollState()
             // The failure is drawn near the top; an Enter far down the list must not fail out of sight.

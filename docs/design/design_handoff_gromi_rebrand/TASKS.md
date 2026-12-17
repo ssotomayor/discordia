@@ -55,13 +55,13 @@ Work top to bottom. Paths are from the repo root, using today's names. Many of t
 - [x] **2.6 Docs and website.** `README.md`, `docs/` and `site/` (name, title, meta tags, Open Graph image, download links). Add "Moving from Discordia" to `docs/OPS.md`: install Gromi by hand once; on desktop, your data moves by itself; on Android, restore with your recovery phrase or Drive backup; on macOS, allow the permission prompts again.
 
 ## 3. Logo
-- [ ] **3.1** Generate from `gromi-logo/gromi-app-icon.svg`:
+- [x] **3.1** Generate from `gromi-logo/gromi-app-icon.svg`:
   - `client/assets/icon-1024.png`, `icon.icns`, `icon.ico` (16–256) and `icon.svg`
   - the Android adaptive icon: foreground is `gromi-mark-small.svg` in the safe zone, background is `#fff2dd`, plus a monochrome layer and the legacy mipmaps
   - the site favicon and the Apple touch icon
 
   Check 16px and 32px by eye.
-- [ ] **3.2** In the app:
+- [x] **3.2** In the app:
   - title bar: the small mark at 18px beside the guild name
   - first run, Find a server and the splash: the full mark at 64–96px
   - About: the lockup
@@ -146,4 +146,6 @@ Grouped by pattern, not one row per hit: at 5,733 hits, a per-line table would b
 | 2.6 | `site/public/og.png` is a picture of the old logo and name, so it is rebuilt with the logo work in 3.1. The site keeps the `discordia.world` domain (Open question 5 puts DNS out of scope). |
 | 1.7 | The server database is `gromi.db`. On first open, a data folder that still holds only `discordia.db` gets a copy, made with `VACUUM INTO` (so what is still in the WAL comes along), integrity-checked and compared table by table before it is moved into place. A failed copy refuses to start rather than open an empty database. This also covers the desktop self-host, whose data folder moves with the config folder. |
 | 1.7 | Not moved: the bundled SFU's ownership record (`discordia-media-ownership` in the runtime dir). An SFU left running by Discordia at the moment of the upgrade is not reclaimed by that record, though the binary sweep still removes its old files. |
+| 3.1 | The Android launcher foreground and monochrome layer are vector drawables made from `gromi-mark-small.svg` (paths copied as they are, scaled to 0.2 so the mark fits the 66dp safe circle); the monochrome is the hat and beard silhouette. The status-bar icon is that silhouette too. The PNG copy of `icon-1024.png` into `drawable-nodpi` is gone. The `.icns` is written by hand (PNG entries, 16–1024 and @2x). |
+| 3.2 | Neither app has an About screen, so the lockup heads the Updates panel, next to the installed version. No dark-ground lockup ships, so the `-on-dark` one is `gromi-mark-on-dark.svg` over `gromi-wordmark-light.svg`, which share the lockup's coordinates. Desktop draws both colourings and `.dxf-light` on the app root (light themes) picks one, so a theme change needs no re-render. The title-bar mark now shows on macOS too, past the window controls. Android has no title bar, so its mark is on first run (64dp), on the Servers screen until the first visit (72dp), on the splash (the full on-dark mark, and on Android 12+ the system splash icon), and over Updates. |
 | 2.2 | The Android release keystore's key alias is still `discordia`, because it lives in the GitHub secret, and `sign_release.py --alias` keeps that as its default. |

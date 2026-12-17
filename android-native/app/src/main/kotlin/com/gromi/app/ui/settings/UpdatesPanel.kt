@@ -52,7 +52,9 @@ import com.gromi.app.theme.Ember
 import com.gromi.app.theme.colorMix
 import com.gromi.app.ui.components.Disclosure
 import com.gromi.app.ui.components.DxIcons
+import com.gromi.app.ui.components.GromiMark
 import com.gromi.app.ui.components.IconAction
+import com.gromi.app.ui.components.MarkKind
 import com.gromi.app.ui.components.ModalCard
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -98,6 +100,7 @@ fun UpdatesPanel(state: UpdateState, commands: UpdateCommands) {
     val colors = Ember.colors
     val i18n = LocalI18n.current
     val actions = updateActions(state)
+    GromiMark(MarkKind.Lockup, Modifier.padding(bottom = 18.dp).height(96.dp))
     SettingsHeading(t("Updates"))
     val shape = RoundedCornerShape(12.dp)
     Column(
