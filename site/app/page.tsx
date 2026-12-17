@@ -82,7 +82,7 @@ const FEATURES: { title: string; body: string; icon: Icon; size?: Size; art?: "c
 const FAQ: { q: string; a: string }[] = [
   {
     q: "Do I need an email or a phone number?",
-    a: "No. Your account is a Nostr keypair made on your device. There is no Discordia account to sign up for and nothing to verify.",
+    a: "No. Your account is a Nostr keypair made on your device. There is no Gromi account to sign up for and nothing to verify.",
   },
   {
     q: "Who can read my messages?",
@@ -110,10 +110,10 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Can I use the Nostr key I already have?",
-    a: "Yes. Import it as an nsec and the same identity works on every Discordia server and in any other Nostr client.",
+    a: "Yes. Import it as an nsec and the same identity works on every Gromi server and in any other Nostr client.",
   },
   {
-    q: "Is Discordia finished?",
+    q: "Is Gromi finished?",
     a: "Not yet. Every change to the main branch publishes a new prerelease, and the open issues on GitHub are the honest list of what is missing.",
   },
 ];
@@ -159,15 +159,15 @@ function Art({ kind }: { kind: "channels" | "cipher" | "ways" }) {
   return (
     <ul className="ways" aria-hidden="true">
       <li>
-        <code className="caption-2">Discordia app</code>
+        <code className="caption-2">Gromi app</code>
         <span className="caption-2">server inside</span>
       </li>
       <li>
-        <code className="caption-2">discordia-server</code>
+        <code className="caption-2">gromi-server</code>
         <span className="caption-2">one binary</span>
       </li>
       <li>
-        <code className="caption-2">ghcr.io/…/discordia-server</code>
+        <code className="caption-2">ghcr.io/…/gromi-server</code>
         <span className="caption-2">Docker</span>
       </li>
     </ul>
@@ -199,14 +199,14 @@ export default function Page() {
               <span className="accent-text">actually own.</span>
             </h1>
             <p className="hero-lede body-7 lg-body-8">
-              Discordia is a Discord alternative you host yourself, and your keypair is your account. Text and voice,
+              Gromi is a Discord alternative you host yourself, and your keypair is your account. Text and voice,
               screen sharing, bots, roles, and DMs no server can read. Run it from your own machine and friends join
               with a code.
             </p>
             <div className="hero-actions">
               <a className="btn btn-primary btn-lg button-md" href="#download">
                 <DownloadSimple size={20} weight="bold" aria-hidden="true" />
-                Download Discordia
+                Download Gromi
               </a>
               <a className="link-arrow button-md" href="#self-host">
                 Or host a server for friends
@@ -245,7 +245,7 @@ export default function Page() {
             <p className="body-7">
               No email, no phone number, no company in the middle. Your identity is a Nostr keypair you hold. Create
               one and save a twelve word recovery phrase, or import the key you already use in another Nostr app. The
-              same identity works on every Discordia server and in any Nostr client, and no operator can take it from
+              same identity works on every Gromi server and in any Nostr client, and no operator can take it from
               you.
             </p>
           </div>
@@ -277,7 +277,7 @@ export default function Page() {
             <Eyebrow n="02">Ownership</Eyebrow>
             <h2 className="heading-4 lg-heading-2">What is actually yours</h2>
             <p className="body-7">
-              Hosting it yourself is not the same as decentralised, and Discordia is deliberate about that. The
+              Hosting it yourself is not the same as decentralised, and Gromi is deliberate about that. The
               decentralisation is portable identity plus independent servers. A community&apos;s data lives with its
               operator, on purpose.
             </p>
@@ -362,7 +362,7 @@ export default function Page() {
           <ol className="steps">
             <li>
               <h3 className="heading-6">Create a server</h3>
-              <p>Open Discordia, choose Create a server, and give it a name. Pick a spot on the globe or leave it off.</p>
+              <p>Open Gromi, choose Create a server, and give it a name. Pick a spot on the globe or leave it off.</p>
             </li>
             <li>
               <h3 className="heading-6">Launch</h3>
@@ -425,7 +425,7 @@ export default function Page() {
             <div className="section-head">
               <Eyebrow n="06">Download</Eyebrow>
               <h2 className="heading-4 lg-heading-1">
-                Get Discordia <span className="accent-text">tonight.</span>
+                Get Gromi <span className="accent-text">tonight.</span>
               </h2>
               <p className="body-7">
                 Every build comes from a public GitHub Actions run and is signed. Nothing in the app reports back to
@@ -441,7 +441,7 @@ export default function Page() {
               <code>release-signing.pub</code>, and every file has a <code>.minisig</code> beside it.
             </p>
             <pre className="codeblock">
-              <b>minisign -Vm</b> Discordia-macos-arm64.dmg <b>-P</b>{" "}
+              <b>minisign -Vm</b> Gromi-macos-arm64.dmg <b>-P</b>{" "}
               RWRC4u05WSE3oLs4o2ZKddADDC0QrOba58PqVBVYxog366q5Hk3wrTdM
             </pre>
           </div>

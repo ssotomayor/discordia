@@ -30,17 +30,17 @@ const description =
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://discordia.world"),
-  title: "Discordia",
+  title: "Gromi",
   description,
   openGraph: {
-    title: "Discordia",
+    title: "Gromi",
     description,
     url: "https://discordia.world",
-    siteName: "Discordia",
+    siteName: "Gromi",
     type: "website",
-    images: [{ url: "/og.png", width: 1200, height: 630, alt: "Discordia" }],
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "Gromi" }],
   },
-  twitter: { card: "summary_large_image", title: "Discordia", description, images: ["/og.png"] },
+  twitter: { card: "summary_large_image", title: "Gromi", description, images: ["/og.png"] },
   icons: { icon: "/icon.svg", apple: "/apple-touch-icon.png" },
 };
 

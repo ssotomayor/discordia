@@ -27,7 +27,7 @@ and the decisions taken deliberately.
 
 ## Accepted trade-offs — recorded, not tracked
 
-- Windows uses Windows Graphics Capture through Rust; system audio excludes Discordia but includes other applications.
+- Windows uses Windows Graphics Capture through Rust; system audio excludes Gromi but includes other applications.
 - Stream audio is subscribed on publication, not on watch.
 - Every Windows activation leaks its 12-byte blob, deliberately.
 - Voice Opus always expects 30% loss and ignores measured loss. Every packet

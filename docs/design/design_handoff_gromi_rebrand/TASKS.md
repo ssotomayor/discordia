@@ -39,20 +39,20 @@ Work top to bottom. Paths are from the repo root, using today's names. Many of t
 - [x] **1.7 Server.** The server reads `gromi.toml`; if that's missing and `discordia.toml` exists, it copies it to `gromi.toml` and logs this. Data paths move the same way as 1.1. `gromi-server setup` detects old `discordia-*` systemd units and Docker containers or volumes, and offers to move them while keeping the data. It never does this silently.
 
 ## 2. Rename everything
-- [ ] **2.1 Desktop.**
+- [x] **2.1 Desktop.**
   - `client/Dioxus.toml`: `name`, `display_name`, `internal_name` and `original_file_name` become Gromi (`Gromi.exe`), and `identifier` becomes `com.gromi.app`.
   - `single_instance.rs` (mutex `Local\com.gromi.app`) and `windows_notifications.rs` (`APP_ID`).
   - Window titles, log prefix and log file (`gromi.log`), internal event names (`gromi-quit`), IPC names.
-- [ ] **2.2 Android.**
+- [x] **2.2 Android.**
   - `applicationId` and `namespace` become `com.gromi.app`.
   - Move the Kotlin packages from `com.discordia.app` to `com.gromi.app`, rename `DiscordiaApp` to `GromiApp`, and update the manifest, `strings.xml` and the styles.
   - Check `google-services.json` and any OAuth client or Drive settings registered to the old package name and signing key. Note in `TASKS.md` anything that needs changing in a Google console, since you can't change it from here.
-- [ ] **2.3 Crates and binaries.** Rename `discordia-server` to `gromi-server` and `discordia-core` to `gromi-core`. Rename the Docker images and the compose services. Update `bundle-macos.sh` (`Gromi.app`, TCC hints using `com.gromi.app`), `launch_user.sh`, `dev*.sh`, `dev*.ps1` and the Dockerfiles.
-- [ ] **2.4 Updater.** `client/src/update.rs` and Android `Updater.kt` / `UpdateLogic.kt`: the assets are `Gromi-windows-setup.exe`, `Gromi-macos-arm64.dmg` and `Gromi-android-arm64.apk`, and the trusted comment is `gromi {tag} {asset}`. Update the release pipeline to match.
-- [ ] **2.5 Visible text.**
+- [x] **2.3 Crates and binaries.** Rename `discordia-server` to `gromi-server` and `discordia-core` to `gromi-core`. Rename the Docker images and the compose services. Update `bundle-macos.sh` (`Gromi.app`, TCC hints using `com.gromi.app`), `launch_user.sh`, `dev*.sh`, `dev*.ps1` and the Dockerfiles.
+- [x] **2.4 Updater.** `client/src/update.rs` and Android `Updater.kt` / `UpdateLogic.kt`: the assets are `Gromi-windows-setup.exe`, `Gromi-macos-arm64.dmg` and `Gromi-android-arm64.apk`, and the trusted comment is `gromi {tag} {asset}`. Update the release pipeline to match.
+- [x] **2.5 Visible text.**
   - Every "Discordia" becomes "Gromi" in `client/locales/messages.json` (rename the keys and fix every call site) and in Android `i18n/Strings.kt`, in all five languages.
   - "Rendezvous server" becomes "Signpost" in visible text only.
-- [ ] **2.6 Docs and website.** `README.md`, `docs/` and `site/` (name, title, meta tags, Open Graph image, download links). Add "Moving from Discordia" to `docs/OPS.md`: install Gromi by hand once; on desktop, your data moves by itself; on Android, restore with your recovery phrase or Drive backup; on macOS, allow the permission prompts again.
+- [x] **2.6 Docs and website.** `README.md`, `docs/` and `site/` (name, title, meta tags, Open Graph image, download links). Add "Moving from Discordia" to `docs/OPS.md`: install Gromi by hand once; on desktop, your data moves by itself; on Android, restore with your recovery phrase or Drive backup; on macOS, allow the permission prompts again.
 
 ## 3. Logo
 - [ ] **3.1** Generate from `gromi-logo/gromi-app-icon.svg`:
@@ -138,4 +138,10 @@ Grouped by pattern, not one row per hit: at 5,733 hits, a per-line table would b
 | 1.5 | Android settings come through the Rust core's `settings.json` (`SettingsMapping.kt` copies `theme`), so the mapping in `settings.rs` covers both apps. A fresh `com.gromi.app` starts on the default anyway. No setting names a font. |
 | 1.6 | The card sits above Create, with Restore from 12 words and Sign in with Google (Drive) inside it. Import a private key stays under "Already have one?". `identity_backup.rs` tests that a Discordia backup opens with and without a password. Drive sign-in on `com.gromi.app` still needs an Android OAuth client for the new package (see 2.2). The Kotlin hasn't been compiled here; CI's `android-native` job is the check. |
 | 1.7 | Serving moves the default `./discordia-data` to `./gromi-data`; one-off commands (`share`, `export`, `import`) read whichever exists. A `data_dir` the config names explicitly stays where it is: only `setup` moves `/var/lib/discordia`, and it rewrites the path in the copied `gromi.toml`. Under `--yes`, setup moves nothing unless `--move-discordia` is also passed. Docker volumes are copied in a throwaway `debian:bookworm-slim` container, then compared with `diff -r`. Old units are disabled, not deleted. |
+| 2.1–2.5 | Landed as one commit: renaming a crate breaks every `use` of it, so the tree only compiles once all of them have moved. The pass rewrote every `discordia`/`Discordia` except `LEGACY_*` constants, fallback reads, migration code and their tests, and kept the domains (`discordia.world` and subdomains), the GitHub repo URL, the devcontainer paths and the VPS's `/opt/discordia`. |
+| 2.2 | Google console, for whoever owns it: an Android OAuth client for `com.gromi.app` (and `.debug`) with the release and debug SHA-1, so Drive sign-in works. Firebase apps for both packages exist in `gromi-app`, and the `FIREBASE_*` secrets must point at them. |
+| 2.3 | There is no `discordia-core` crate. The client package `discordia` became `gromi` (`libgromi.so`, binary `Gromi`). The Windows SFU helper is `Gromi-RTC.exe`, and the orphan sweep still recognises `Discordia-RTC` and `Discordia-media`. |
+| 2.4 | The real-key updater test keeps its pre-rename signature (`discordia v0.1.0-pre.332 …`) until a Gromi release is signed. It checks the key against that comment, and checks that a Discordia release is refused as a Gromi update. The Android fixture was re-signed with a throwaway key. |
+| 2.5 | "Rendezvous server" became "Signpost" in the 29 catalog strings and their call sites, in all five languages (ZH 路标, JA 道しるべ; ES and PT keep "Signpost" as a name). Code identifiers, env vars and the crate keep `rendezvous`. |
+| 2.6 | `site/public/og.png` is a picture of the old logo and name, so it is rebuilt with the logo work in 3.1. The site keeps the `discordia.world` domain (Open question 5 puts DNS out of scope). |
 | 2.2 | The Android release keystore's key alias is still `discordia`, because it lives in the GitHub secret, and `sign_release.py --alias` keeps that as its default. |

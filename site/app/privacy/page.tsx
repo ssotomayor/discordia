@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import { GITHUB } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "Privacy · Discordia",
-  description: "What Discordia does with your data, including Google Drive backups.",
+  title: "Privacy · Gromi",
+  description: "What Gromi does with your data, including Google Drive backups.",
   alternates: { canonical: "/privacy/" },
 };
 
@@ -18,14 +18,14 @@ export default function Privacy() {
           <p className="caption-2 muted">Last updated 5 November 2026.</p>
 
           <p>
-            Discordia is an open-source app. There is no Discordia account, no analytics and no telemetry: the
-            people who make Discordia receive nothing about you from the app. Your identity is a key pair kept on
+            Gromi is an open-source app. There is no Gromi account, no analytics and no telemetry: the
+            people who make Gromi receive nothing about you from the app. Your identity is a key pair kept on
             your device.
           </p>
 
           <h2 className="heading-5">Servers and relays you connect to</h2>
           <p>
-            A Discordia server stores what you send to it (messages, uploads, your profile) and is run by its
+            A Gromi server stores what you send to it (messages, uploads, your profile) and is run by its
             operator, not by us. Direct messages travel through the Nostr relays you choose, encrypted so that the
             relays cannot read them. GIF searches go from your device to GIPHY.
           </p>
@@ -33,12 +33,12 @@ export default function Privacy() {
           <h2 className="heading-5">Google Drive backup and &ldquo;Sign in with Google&rdquo;</h2>
           <p>
             These are optional. When you use them, the app on your device talks to Google directly; nothing passes
-            through any Discordia server.
+            through any Gromi server.
           </p>
           <ul>
             <li>
               <b>What we ask for.</b> Only the <code>drive.appdata</code> permission: a hidden folder in your
-              Google Drive that only Discordia can read or write. Discordia cannot see your other files, your
+              Google Drive that only Gromi can read or write. Gromi cannot see your other files, your
               email or your contacts.
             </li>
             <li>
@@ -53,13 +53,13 @@ export default function Privacy() {
               one backup or restore you asked for and then discarded.
             </li>
             <li>
-              <b>Deleting it.</b> In Google Drive, open Settings → Manage apps → Discordia → Options → Delete
-              hidden app data. You can remove Discordia&apos;s access at{" "}
+              <b>Deleting it.</b> In Google Drive, open Settings → Manage apps → Gromi → Options → Delete
+              hidden app data. You can remove Gromi&apos;s access at{" "}
               <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.
             </li>
           </ul>
           <p>
-            Discordia&apos;s use and transfer of information received from Google APIs adheres to the{" "}
+            Gromi&apos;s use and transfer of information received from Google APIs adheres to the{" "}
             <a href="https://developers.google.com/terms/api-services-user-data-policy">
               Google API Services User Data Policy
             </a>

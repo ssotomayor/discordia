@@ -1,6 +1,6 @@
 # Push notifications (Android)
 
-Plan for the implementer. Goal: a person installs only Discordia and is alerted
+Plan for the implementer. Goal: a person installs only Gromi and is alerted
 to a DM or a mention when the app is backgrounded or its process is dead. No
 second app, no permanent notification, no running cost beyond the existing VPS.
 
@@ -12,8 +12,8 @@ phase merges — `docs/MAP.md`, `docs/OPS.md` and `CLAUDE.md` carry what stays t
 
 | Phase | State |
 |---|---|
-| 0 Spike | Not run on its own: the real cold path was built instead. In the native app every process runs `DiscordiaApp.onCreate`, which loads `libdiscordia` (`NativeRuntime`); a push waking a dead process is unproven until tried on a phone. |
-| 1 `discordia-nostr` | Built, tested. |
+| 0 Spike | Not run on its own: the real cold path was built instead. In the native app every process runs `GromiApp.onCreate`, which loads `libgromi` (`NativeRuntime`); a push waking a dead process is unproven until tried on a phone. |
+| 1 `gromi-nostr` | Built, tested. |
 | 2 Push relay | Built, tested against a fake Google; never against FCM itself. |
 | 3 Android plumbing | Built in the native app (`android-native/`): `PushService`, `Notifier`, Firebase values in Gradle; CI compiles it. |
 | 4 DMs | Relay watcher and phone handler built, tested. |
@@ -41,7 +41,7 @@ Slack's published notification flowchart is one ordered decision: cheapest and
 most decisive checks first, one YES/NO out. Take that shape — **one pure function per
 place, returning a reason, table-tested** — and split it by where the data lives.
 
-| Slack step | Discordia now | Runs on |
+| Slack step | Gromi now | Runs on |
 |---|---|---|
 | Channel muted? | `muted_channels`, `muted_guilds`, DM mute | phone (mutes never leave it) |
 | User in DnD? | profile status `dnd` | server (`profiles`) for mentions, phone for both |
@@ -79,12 +79,12 @@ sequenceDiagram
 
 | Part | Where | Role |
 |---|---|---|
-| `discordia-nostr` | new crate `nostr/` | `event`, `nip44`, `relay` moved out of `client/src/nostr/` so the relay and server can use them. Client re-exports; no call site changes. |
-| `discordia-push-relay` | new crate `push-relay/` | Device registry, handles, `/v1/push`, FCM sender, DM watcher. Own Dockerfile, compose service and `deploy-images` row, like the rendezvous. |
+| `gromi-nostr` | new crate `nostr/` | `event`, `nip44`, `relay` moved out of `client/src/nostr/` so the relay and server can use them. Client re-exports; no call site changes. |
+| `gromi-push-relay` | new crate `push-relay/` | Device registry, handles, `/v1/push`, FCM sender, DM watcher. Own Dockerfile, compose service and `deploy-images` row, like the rendezvous. |
 | `protocol/src/push.rs` | protocol | Signed-request payload, relay DTOs, FCM data shapes, mention payload. |
 | `server/src/push.rs` | server | Registration store, `decide`, `PushRelay` trait and HTTP impl, bounded send queue. |
 | `client/src/push/` | client | Registration (all platforms compile it; only Android registers), and `headless` — the wake handler. |
-| `PushService.kt`, `Notifier.kt`, `NotificationRules.kt` | `android-native/app/src/main/kotlin/com/discordia/app/platform/` | FCM service; Context-only notification posting, channels and dedup. |
+| `PushService.kt`, `Notifier.kt`, `NotificationRules.kt` | `android-native/app/src/main/kotlin/com/gromi/app/platform/` | FCM service; Context-only notification posting, channels and dedup. |
 
 ## Wire formats
 
@@ -94,10 +94,10 @@ Same construction as the rendezvous ownership proof (`protocol/src/rendezvous.rs
 `rendezvous/src/verify.rs`): BIP-340 over SHA-256 of a domain-separated payload.
 
 ```
-discordia-push-v1\n{method}\n{path}\n{audience}\n{unix_secs}\n{pubkey}\n{sha256_hex(body)}
+gromi-push-v1\n{method}\n{path}\n{audience}\n{unix_secs}\n{pubkey}\n{sha256_hex(body)}
 ```
 
-Headers `X-Discordia-Pubkey`, `X-Discordia-Time`, `X-Discordia-Signature`. `audience` is
+Headers `X-Gromi-Pubkey`, `X-Gromi-Time`, `X-Gromi-Signature`. `audience` is
 the relay's host as the client dialed it. It is not sent: the relay tries each of its own
 names (`GROMI_PUSH_PUBLIC_HOSTS`, plus loopback). Time window ±300 s. Pubkey must pass `is_canonical_pubkey`.
 
@@ -122,7 +122,7 @@ Data-only (no `notification` block, or `onMessageReceived` is skipped in the bac
 | `dm` | `p` recipient key, `e` the wrap as JSON | wrap JSON ≤ 3000 bytes (a text DM is about 1.7 KB) |
 | `dm` | `p`, `id` event id, `r` relay URL | larger; the phone fetches it |
 | `m` | `h` handle, `c` ciphertext | a server pushed |
-| `ping` | — | `discordia-push-relay ping <pubkey>` diagnostic |
+| `ping` | — | `gromi-push-relay ping <pubkey>` diagnostic |
 
 ### Mention payload
 
@@ -194,7 +194,7 @@ a pre-release). CI is the Android build (job `android-native`); the devcontainer
 
 Throwaway branch; the outcome decides whether phases 3–5 stand as written.
 
-The native app has no tao: `NativeRuntime` sets `ndk_context` in `DiscordiaApp.onCreate`,
+The native app has no tao: `NativeRuntime` sets `ndk_context` in `GromiApp.onCreate`,
 which every process runs, and the cold path is `ffi::handle_push`, a free function that
 makes no `Core` (trap 40). `android::config_dir()` still exits before the front end has
 given the folders, so the cold path takes its directory and language as arguments.
@@ -206,7 +206,7 @@ Prove on a phone:
 3. `KeystoreColdVault` derives the vault passphrase from AndroidKeyStore (the HMAC key has no user-auth requirement) and the identity decrypts. Record wall time for scrypt `LOG_N = 16`; budget is 20 s total per push.
 4. Check whether the Android profile sets `panic = "abort"`. If so `catch_unwind` (`ffi::handle_push`) is useless and the path must be panic-free by construction.
 
-### 1 — Extract `discordia-nostr`
+### 1 — Extract `gromi-nostr`
 
 Move `event.rs`, `nip44.rs` (+ vectors), `relay.rs` to `nostr/`. `relay.rs` calls
 `crate::android::nostr_wakeups()`; pass that in as a hook. Client `nostr/mod.rs`
@@ -234,7 +234,7 @@ group (trap 14).
 ### 3 — Android plumbing and registration
 
 - `firebase-messaging` in the version catalog (`android-native/gradle/libs.versions.toml`), beside `play-services-auth`.
-- No `google-services` plugin: its JSON is not shipped. `app/build.gradle.kts` writes the four values as `resValue` strings (`google_app_id`, `google_api_key`, `gcm_defaultSenderId`, `project_id`) from env or `-P` — `FIREBASE_PROJECT_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_APP_ID_DEBUG` — the release id for `com.discordia.app`, the `.debug` app's for the debug variant. Unset: the build ships without push and the setting is hidden, the `GIPHY_API_KEY` rule. Firebase lives in the Google Cloud project that already holds the Drive sign-in client (`discordia-513801`); the owner's `google-services*.json` at the repo root is git-ignored and is only where those five values come from.
+- No `google-services` plugin: its JSON is not shipped. `app/build.gradle.kts` writes the four values as `resValue` strings (`google_app_id`, `google_api_key`, `gcm_defaultSenderId`, `project_id`) from env or `-P` — `FIREBASE_PROJECT_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_APP_ID_DEBUG` — the release id for `com.gromi.app`, the `.debug` app's for the debug variant. Unset: the build ships without push and the setting is hidden, the `GIPHY_API_KEY` rule. Firebase lives in the Google Cloud project that already holds the Drive sign-in client (`discordia-513801`); the owner's `google-services*.json` at the repo root is git-ignored and is only where those five values come from.
 - `PushService` in the manifest (`com.google.firebase.MESSAGING_EVENT`, not exported).
 - `Notifier` (an `object`, Context only) creates channels, posts, dedups and holds `resumed`; `AndroidPlatform` keeps permission prompts and tap intents. Channel names come from Rust — `Notifier.saveLabels` persists the last localized names so a cold process has them.
 - Rust `push::registration`: relay URL from `option_env!("GROMI_PUSH_RELAY_URL")` with a runtime override, default `https://push.discordia.world`. On account mount: token → `PUT /v1/devices`. On token rotation: PUT with `replaces`. On sign-out or switch: `DELETE` signed by the outgoing key *before* it is dropped. State in `<config_dir>/push.json` (token, per-origin handle and key), written atomically like `write_private`.
@@ -268,8 +268,8 @@ Client:
 
 - On Ready: if `ServerInfo.push` matches, ensure a handle and key for this origin, send `RegisterPush`. Leaving a server: `UnregisterPush`, `DELETE /v1/handles/{handle}`.
 - `SetAttention` from `AppState::attending` (`desk::idle` on macOS and Windows, else `app_foreground`: `use_foreground` on desktop, `resumed` on Android), sent on change and after Ready when false.
-- `handle_push` for `t = m`: handle → origin and key from `push.json`, `nip44::decrypt`, filters, notice. Channel `Notifier.MENTION_CHANNEL`, tag `discordia-mention:<account>:<origin>:<channel>`, title guild · channel, text "<author> mentioned you".
-- Tap: `discordia://mention/…` → `on_mention_notification_opened` beside `on_dm_notification_opened` (`ffi/os_events.rs`) → the account task selects the guild and channel, connecting to that saved server first if it is not the live session.
+- `handle_push` for `t = m`: handle → origin and key from `push.json`, `nip44::decrypt`, filters, notice. Channel `Notifier.MENTION_CHANNEL`, tag `gromi-mention:<account>:<origin>:<channel>`, title guild · channel, text "<author> mentioned you".
+- Tap: `gromi://mention/…` → `on_mention_notification_opened` beside `on_dm_notification_opened` (`ffi/os_events.rs`) → the account task selects the guild and channel, connecting to that saved server first if it is not the live session.
 
 ### 6 — Docs and validation
 
@@ -304,9 +304,9 @@ Client:
 
 | Step | State |
 |---|---|
-| Firebase in `discordia-513801`; Android apps `com.discordia.app` and `com.discordia.app.debug` | done |
+| Firebase in `discordia-513801`; Android apps `com.gromi.app` and `com.gromi.app.debug` | done |
 | The five `FIREBASE_*` GitHub secrets | done |
-| Service account `push-relay` (Firebase Cloud Messaging API Admin only); key on the VPS at `/opt/discordia/secrets/fcm-service-account.json` | done |
+| Service account `push-relay` (Firebase Cloud Messaging API Admin only); key on the VPS at `/opt/gromi/secrets/fcm-service-account.json` | done |
 | `push.discordia.world`: DNS-only record, nginx vhost to `127.0.0.1:7720`, its own certificate | done; answers 502 until phase 2 deploys the relay |
 | A physical Android phone with Play services, for phase 0 and phase 6 | repo owner |
 
@@ -317,7 +317,7 @@ Client:
 | A reply to you notifies | `Message.reply_to.author_pubkey` is already there; must also count in `channel_mentions` so the badge agrees. |
 | Per-channel level (Everything / Mentions / Nothing) and a guild default | Needs a server-side preference, or it costs a wake per message. |
 | Incoming DM call rings through push | The watcher skips `expiration` wraps today; a call needs a full-screen intent and its own design. |
-| Fresh read marks on wake | Fetch `discordia:read` before alerting so a DM read on desktop stays quiet. |
+| Fresh read marks on wake | Fetch `gromi:read` before alerting so a DM read on desktop stays quiet. |
 | Desktop tells the relay it is attended | Would quiet DM pushes while the person is at their desk; costs the relay a presence signal. |
 | Live in-process mention alert | Covers servers with no relay configured. |
 | Phones without Play services | Opt-in keep-alive foreground service, or UnifiedPush behind the same `/v1/push` contract. |
