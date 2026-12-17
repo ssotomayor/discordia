@@ -14,6 +14,16 @@ struct Connection {
     gateway: Signal<Option<Runtime>>,
 }
 
+impl Connection {
+    // These signals live in the pool's scope. Removing a row from the pool alone
+    // leaves its runtime senders, history and image cache alive until sign-out.
+    // Only release a retired server after the account has moved to its successor.
+    fn release(mut self) {
+        self.gateway.set(None);
+        self.state.set(AppState::empty());
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct ConnectionsState {
     account: Signal<AppState>,
@@ -121,6 +131,7 @@ impl ConnectionsState {
         self.servers.write().retain(|c| c.key != next.key);
         if replacing {
             self.servers.write().retain(|c| c.key != previous.key);
+            previous.release();
         }
         Self::select(&mut next, &target);
         let params = next.params.clone();
@@ -172,14 +183,18 @@ impl ConnectionsState {
         if was_active || self.account.peek().browsing_server.as_deref() == Some(key) {
             self.account.write().browsing_server = None;
         }
-        let old = self.servers.write().remove(index);
+        let mut old = self.servers.write().remove(index);
         let next = self.servers.peek().last().cloned();
         let Some(next) = next else {
+            old.gateway.set(None);
             disconnect.call(reason);
             return;
         };
         if was_active {
             self.focus(old.state, next.state);
+        }
+        old.release();
+        if was_active {
             connect.call(next.params);
         }
         if !reason.is_empty() {
@@ -653,6 +668,18 @@ mod tests {
             }
             let mut disconnected = Signal::new(false);
             let expected = b.key();
+            let retired = pool
+                .servers
+                .peek()
+                .iter()
+                .find(|c| c.key == a.key())
+                .unwrap()
+                .clone();
+            let bytes = std::sync::Arc::new("cached attachment".to_string());
+            let weak = std::sync::Arc::downgrade(&bytes);
+            one.write()
+                .emoji_images
+                .insert_shared("retired".into(), bytes);
             pool.ended(
                 &a.key(),
                 String::new(),
@@ -662,6 +689,9 @@ mod tests {
                 EventHandler::new(move |_| disconnected.set(true)),
             );
             assert!(!disconnected());
+            assert!(retired.gateway.peek().is_none());
+            assert!(weak.upgrade().is_none());
+            assert!(one.peek().messages.is_empty());
             assert_eq!(pool.servers.peek().len(), 1);
             assert!(pool.account.peek().messages.contains_key(&dm));
             assert!(

@@ -1417,6 +1417,10 @@ impl AppState {
             if Some(*cid) != active_channel && !dm_channels.contains(cid) && msgs.len() > 50 {
                 let drain_count = msgs.len() - 50;
                 msgs.drain(0..drain_count);
+                // Draining drops the messages but retains the entire scrollback allocation.
+                if msgs.capacity() > 2 * msgs.len() {
+                    msgs.shrink_to_fit();
+                }
                 self.history_loaded.remove(cid);
             }
         }
@@ -4841,13 +4845,14 @@ mod tests {
             .insert(dm_channel, (0..60).map(|_| dummy_msg(dm_channel)).collect());
         s.messages.insert(
             guild_channel,
-            (0..60).map(|_| dummy_msg(guild_channel)).collect(),
+            (0..500).map(|_| dummy_msg(guild_channel)).collect(),
         );
         s.history_loaded.insert(guild_channel);
 
         s.evict_inactive_dm_images(Some(dm_channel));
         assert_eq!(s.messages[&dm_channel].len(), 60);
         assert_eq!(s.messages[&guild_channel].len(), 50);
+        assert!(s.messages[&guild_channel].capacity() <= 100);
         assert!(!s.history_loaded.contains(&guild_channel));
 
         s.evict_inactive_dm_images(None);

@@ -109,6 +109,7 @@
     state.hoverTarget.removeEventListener('mouseenter', state.enter);
     state.hoverTarget.removeEventListener('mouseleave', state.leave);
     images.delete(img);
+    if (state.managed && !img.isConnected) img.setAttribute('src', empty);
   }
 
   function scan(root) {
