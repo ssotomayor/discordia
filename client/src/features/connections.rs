@@ -111,7 +111,13 @@ impl ConnectionsState {
             .peek()
             .copy_server_settings(&mut next.state.write());
         next.state.write().app_foreground = false;
-        Self::select(&mut next, target);
+        // The call's secondary panel only shows guild chats. A regular server
+        // switch must instead restore Home when that is where the user left it.
+        let guild = target.guild.or_else(|| {
+            let s = next.state.peek();
+            s.dm_mode.then_some(s.selected_guild).flatten()
+        });
+        Self::select(&mut next, guild, None);
         let key = next.key.clone();
         if !self.servers.peek().iter().any(|c| c.key == key) {
             // Keeping the call last keeps its workspace and all media bridges mounted.
@@ -133,36 +139,36 @@ impl ConnectionsState {
             self.servers.write().retain(|c| c.key != previous.key);
             previous.release();
         }
-        Self::select(&mut next, &target);
+        Self::select(&mut next, target.guild, target.voice_invite);
         let params = next.params.clone();
         self.servers.write().push(next);
         Some(params)
     }
 
-    fn select(next: &mut Connection, target: &Switch) {
+    fn select(
+        next: &mut Connection,
+        guild: Option<crate::protocol::Id>,
+        voice_invite: Option<crate::state::PendingVoiceInvite>,
+    ) {
         if let Some(runtime) = next.gateway.peek().clone()
             && next.state.peek().status == crate::state::ConnectionStatus::Ready
         {
             let gateway = runtime.gateway_tx;
-            let guild = target.guild.or_else(|| {
-                let s = next.state.peek();
-                s.dm_mode.then_some(s.selected_guild).flatten()
-            });
             if let Some(guild) = guild {
                 let channel = crate::channel_selection::pick_guild(&mut next.state.write(), guild);
                 if let Some(channel) = channel {
                     crate::channel_selection::open_text_channel(&mut next.state, &gateway, channel);
                 }
             }
-            if let Some(invite) = target.voice_invite.clone()
+            if let Some(invite) = voice_invite
                 && let Some(message) = next.state.write().follow_voice_invite(invite)
             {
                 gateway.send(message);
             }
         } else {
             let mut s = next.state.write();
-            s.open_guild_on_ready = target.guild;
-            s.voice_invite_on_ready = target.voice_invite.clone();
+            s.open_guild_on_ready = guild;
+            s.voice_invite_on_ready = voice_invite;
         }
     }
 
@@ -541,7 +547,7 @@ mod tests {
         });
         until(&mut dom, || one.peek().status == ConnectionStatus::Ready).await;
         let call = Id::new_v4();
-        let (two, second_gateway) = dom.in_scope(ScopeId::ROOT, || {
+        let (mut two, second_gateway) = dom.in_scope(ScopeId::ROOT, || {
             one.write()
                 .voice
                 .force(crate::state::CallState::Connected(call));
@@ -584,6 +590,11 @@ mod tests {
             assert_eq!(one.peek().voice.channel_id(), Some(call));
             assert!(two.peek().voice.channel_id().is_none());
             assert_eq!(two.peek().selected_guild, target.guild);
+            crate::rail::open_dm_home(&mut two.write(), false);
+            assert!(two.peek().dm_mode);
+            assert!(pool.browse_during_call(&Switch::to(b.clone())));
+            assert!(!two.peek().dm_mode);
+            assert_eq!(two.peek().selected_guild, target.guild);
             assert_eq!(two.peek().readies, 1);
             (target, two.peek().selected_channel.unwrap())
         });
@@ -621,6 +632,14 @@ mod tests {
             assert!(pool.account.peek().messages.contains_key(&dm));
             assert!(!one.peek().app_foreground);
             assert!(!one.peek().messages.contains_key(&dm));
+            let guild = two.peek().selected_guild.unwrap();
+            crate::rail::open_dm_home(&mut two.write(), false);
+            let home_channel = two.peek().selected_channel;
+            pool.open(Switch::to(a.clone()), false).unwrap();
+            pool.open(Switch::to(b.clone()), false).unwrap();
+            assert!(two.peek().dm_mode);
+            assert_eq!(two.peek().selected_channel, home_channel);
+            assert_eq!(two.peek().selected_guild, Some(guild));
         });
         first_gateway.gateway_tx.send(ClientMessage::CreateGuild {
             name: "First only".into(),
