@@ -62,6 +62,25 @@ test('stage exactly the selected outputs and fail closed on missing, empty or du
   const output = name => path.join(root, name);
   stage(files, root, output('full'));
   assert.deepEqual(fs.readdirSync(output('full')).sort(), [...files].sort());
+  // Windows and macOS jobs each produce a client, a server, or both.
+  // Exercise every non-empty combination with the unselected files absent.
+  const inputs = ['android-native/app', 'client/nsis/setup', 'bundle-macos.sh', 'server/src/bin/main.rs'];
+  for (let mask = 1; mask < 16; mask++) {
+    const wanted = plan(inputs.filter((_, i) => mask & (1 << i))).files;
+    const source = output('source-' + mask);
+    for (const name of wanted) {
+      const os = name.endsWith('-linux') ? 'linux' : name.includes('macos') ? 'macos'
+        : name.endsWith('.apk') ? 'android' : 'windows';
+      const dir = path.join(source, 'prerelease-' + os, 'target', 'release');
+      fs.mkdirSync(dir, { recursive: true });
+      const raw = name.startsWith('discordia-server-') ? 'discordia-server' : name;
+      fs.writeFileSync(path.join(dir, raw), name);
+    }
+    const dest = output('release-' + mask);
+    stage(wanted, source, dest);
+    assert.deepEqual(fs.readdirSync(dest).sort(), [...wanted].sort());
+    for (const name of wanted) assert.equal(fs.readFileSync(path.join(dest, name), 'utf8'), name);
+  }
   const apk = plan(['android-native/app']).files;
   stage(apk, root, output('android'));
   assert.deepEqual(fs.readdirSync(output('android')), apk);
