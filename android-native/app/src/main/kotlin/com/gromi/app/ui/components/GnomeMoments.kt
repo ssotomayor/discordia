@@ -1,14 +1,11 @@
 package com.gromi.app.ui.components
 
 import android.provider.Settings
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -44,21 +40,6 @@ fun reduceMotion(): Boolean {
 @Composable
 private fun Hat(tint: Color, size: Dp, modifier: Modifier = Modifier) {
     Icon(painterResource(R.drawable.gromi_hat), contentDescription = null, tint = tint, modifier = modifier.size(size))
-}
-
-/** `dxf-speaking-hat`: worn over the speaking ring, bobbing unless motion is reduced. */
-@Composable
-fun SpeakingHat(modifier: Modifier = Modifier) {
-    val still = reduceMotion()
-    val bob by rememberInfiniteTransition(label = "hat").animateFloat(
-        0f, 1f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bob",
-    )
-    val lift = if (still) 0f else bob
-    Hat(
-        Gromi.colors.accent,
-        12.dp,
-        modifier.graphicsLayer { translationY = -2.dp.toPx() * lift }.rotate(-12f + 6f * lift),
-    )
 }
 
 /** `HopHats`: three hats hopping in turn where dots would say something is coming. */

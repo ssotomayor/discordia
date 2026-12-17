@@ -181,7 +181,7 @@ pub fn GromiMark(kind: Mark, #[props(into)] class: String) -> Element {
     }
 }
 
-/// The hat from the brand page, alone: speaking, loading and typing wear it.
+/// The hat from the brand page, alone, for the typing and loading hats.
 pub const HAT_SVG: &str = r#"<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M3 18 C6 11 10 4 15 2 C18 1 20 4 18 7 C17 6 16 7 16 8 C16 11 17 15 18 18 C13 16 8 16 3 18Z"/></svg>"#;
 
 /// Three hats hopping in turn, where dots would say "something is coming".
@@ -749,16 +749,7 @@ button:active:not(:disabled) { transform: scale(0.985); }
 .dxf-drag-region { -webkit-app-region: drag; user-select: none; }
 .dxf-no-drag { -webkit-app-region: no-drag; }
 
-.dxf-speaking-hat {
-  position: absolute; left: 5px; top: -9px; width: 12px; height: 12px;
-  color: var(--accent); pointer-events: none; transform: rotate(-12deg);
-  animation: dxf-hat-bob 0.9s var(--ease) infinite alternate;
-}
-.dxf-speaking-hat svg, .dxf-hats svg { display: block; width: 100%; height: 100%; }
-@keyframes dxf-hat-bob {
-  from { transform: translateY(0) rotate(-12deg); }
-  to   { transform: translateY(-2px) rotate(-6deg); }
-}
+.dxf-hats svg { display: block; width: 100%; height: 100%; }
 .dxf-hats { display: inline-flex; align-items: flex-end; gap: 2px; margin-right: 6px; vertical-align: -1px; }
 .dxf-hats > span { width: 10px; height: 10px; animation: dxf-hat-hop 1.2s var(--ease) infinite; }
 .dxf-hats > span:nth-child(1) { color: var(--accent); }
@@ -779,7 +770,7 @@ button:active:not(:disabled) { transform: scale(0.985); }
   background-position: 26px 21px, 76px 10px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .dxf-speaking-hat, .dxf-hats > span { animation: none; }
+  .dxf-hats > span { animation: none; }
 }
 .dxf-mark { display: inline-flex; flex-shrink: 0; }
 .dxf-mark > span { display: contents; }
