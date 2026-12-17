@@ -1146,9 +1146,9 @@ fn typing_label(typers: &[String]) -> Option<String> {
 }
 
 /// The server's, not a person's: its author has no key, so there is no name,
-/// avatar or menu to draw, and the mention inside is what rings.
+/// avatar or menu to draw, and a level-up's mention is what rings.
 #[component]
-fn LevelUpRow(message: Message) -> Element {
+fn NoticeRow(message: Message) -> Element {
     let state = use_app_state();
     let gateway = use_gateway();
     let settings = use_context::<Signal<crate::settings::ClientSettings>>();
@@ -1185,11 +1185,18 @@ fn LevelUpRow(message: Message) -> Element {
         .to_string();
     rsx! {
         div { class: "group relative",
-            div { style: "display: flex; align-items: center; gap: 10px; padding: 8px 12px; margin: 6px 0 2px; border: 1px solid {accent}; border-radius: 10px; background-color: var(--bg2);",
-                div { style: "flex: 1; min-width: 0; font-size: 13px; color: var(--text); overflow-wrap: anywhere;",
-                    MessageContent { content: message.content.clone(), channel_id, message_id }
+            if let Some(notice) = message.event_notice.as_ref() {
+                div { style: "display: flex; align-items: center; gap: 10px; margin: 6px 0 2px;",
+                    super::events::EventNoticeCard { name: message.content.clone(), channel_id: notice.channel_id }
+                    time { style: "font-size: 11px; color: var(--text-dim);", "{time}" }
                 }
-                time { style: "font-size: 11px; color: var(--text-dim);", "{time}" }
+            } else {
+                div { style: "display: flex; align-items: center; gap: 10px; padding: 8px 12px; margin: 6px 0 2px; border: 1px solid {accent}; border-radius: 10px; background-color: var(--bg2);",
+                    div { style: "flex: 1; min-width: 0; font-size: 13px; color: var(--text); overflow-wrap: anywhere;",
+                        MessageContent { content: message.content.clone(), channel_id, message_id }
+                    }
+                    time { style: "font-size: 11px; color: var(--text-dim);", "{time}" }
+                }
             }
             ReactionChips { reactions: message.reactions.clone(), guild_id, on_react: react }
             div { class: "absolute -top-2 right-3 {bar_visibility} transition-opacity",
@@ -1262,8 +1269,11 @@ pub(super) fn MessageRow(
     grouped: bool,
     #[props(default)] on_jump: Option<EventHandler<()>>,
 ) -> Element {
-    if message.level_up.is_some() {
-        rsx! { LevelUpRow { message } }
+    // Old event notices carry their creator's key and still draw as theirs.
+    if message.level_up.is_some()
+        || (message.event_notice.is_some() && message.author.pubkey.is_empty())
+    {
+        rsx! { NoticeRow { message } }
     } else {
         rsx! { PersonRow { message, grouped, on_jump } }
     }

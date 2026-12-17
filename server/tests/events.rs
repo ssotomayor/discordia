@@ -262,5 +262,9 @@ async fn a_started_run_is_announced_once_in_its_text_channel() {
         "one notice per run, and none before a run starts"
     );
     assert_eq!(notices[0].content, "Movie night");
-    assert_eq!(notices[0].author.pubkey, owner.pubkey);
+    assert_eq!(
+        notices[0].author.pubkey, "",
+        "the guild posts it, not its creator"
+    );
+    assert_eq!(notices[0].author.username, guild.name);
 }

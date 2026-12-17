@@ -191,14 +191,15 @@ impl AppState {
         )? {
             return Ok(());
         }
-        let author = self
-            .users
-            .get(&event.created_by)
-            .map(|u| u.clone())
-            .unwrap_or_else(|| User {
-                pubkey: event.created_by.clone(),
-                username: String::new(),
-            });
+        // The guild posts it, as a level-up: under the creator's key it read as theirs.
+        let author = User {
+            pubkey: String::new(),
+            username: self
+                .guilds
+                .get(&event.guild_id)
+                .map(|g| g.name.clone())
+                .unwrap_or_default(),
+        };
         let message = Message {
             poll: None,
             event_notice: Some(EventNotice {
