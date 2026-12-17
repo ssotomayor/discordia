@@ -9,7 +9,7 @@
 # GROMI_VERSION=v0.1.0-pre.123 pins a release.
 set -eu
 
-REPO=ssotomayor/discordia
+REPO=ssotomayor/gromi
 ASSET=gromi-server-linux
 BIN=/usr/local/bin/gromi-server
 # release-signing.pub at the repository root; a signature that does not verify stops here.

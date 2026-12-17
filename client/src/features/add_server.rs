@@ -19,7 +19,7 @@ const CODE_INPUT_ID: &str = "dxf-add-code";
 /// Long enough not to ask a rendezvous on every keystroke.
 const LOOKUP_PAUSE: std::time::Duration = std::time::Duration::from_millis(350);
 const OPS_GUIDE: &str =
-    "https://github.com/ssotomayor/discordia/blob/master/docs/OPS.md#setting-up-a-box";
+    "https://github.com/ssotomayor/gromi/blob/master/docs/OPS.md#setting-up-a-box";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AddView {
