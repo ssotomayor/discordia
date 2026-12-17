@@ -53,7 +53,7 @@ export default function Downloads() {
   }, []);
 
   const assetFor = (name: string) => release?.assets.find((a) => a.name === name);
-  const hrefFor = (t: Target) => assetFor(t.asset)?.browser_download_url ?? release?.html_url ?? RELEASES;
+  const hrefFor = (t: Target) => assetFor(t.asset)?.browser_download_url ?? RELEASES;
   const primary = TARGETS.find((t) => t.platform === platform) ?? null;
   const primaryAsset = primary ? assetFor(primary.asset) : undefined;
 
@@ -65,12 +65,12 @@ export default function Downloads() {
           {primary ? `Download for ${primary.label}` : "Download Discordia"}
         </a>
         <p className="dl-version caption-2">
-          {release ? (
+          {primaryAsset ? (
             <>
-              <span className="mono">{release.tag_name}</span>, published {releaseDate(release)}
-              {primaryAsset ? `, ${megabytes(primaryAsset.size)}` : ""}. <a href={RELEASES}>All releases</a>
+              <span className="mono">{primaryAsset.tag_name}</span>, published {releaseDate(primaryAsset)}
+              {", "}{megabytes(primaryAsset.size)}. <a href={RELEASES}>All releases</a>
             </>
-          ) : failed ? (
+          ) : failed || release ? (
             <>
               Builds for macOS, Windows and Android. <a href={RELEASES}>All releases</a>
             </>
@@ -91,7 +91,7 @@ export default function Downloads() {
               </a>
               <span className="dl-note caption-2">
                 {t.note}
-                {asset ? `, ${megabytes(asset.size)}` : ""}
+                {asset ? `, ${megabytes(asset.size)} · ${asset.tag_name}` : ""}
                 {sig ? (
                   <>
                     {" · "}

@@ -89,4 +89,7 @@ test('PR and malformed contexts cannot write tags', async () => {
   }
   await assert.rejects(main({ ...context, GITHUB_EVENT_NAME: 'pull_request_target' }, 'prepare'), /push context/);
   await assert.rejects(main(context, 'prepare'), /GITHUB_OUTPUT is required/);
+  const manual = { ...context, GITHUB_EVENT_NAME: 'workflow_dispatch' };
+  await assert.rejects(main(manual, 'prepare'), /GITHUB_OUTPUT is required/);
+  await assert.rejects(main({ ...manual, GITHUB_REF: 'refs/heads/feature' }, 'prepare'), /push context/);
 });

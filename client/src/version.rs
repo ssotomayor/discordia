@@ -81,14 +81,21 @@ fn newest_release(releases: Vec<Release>, mine: u64) -> Option<Update> {
     releases
         .into_iter()
         .filter(|r| !r.draft)
-        .filter_map(|r| release_number(&r.tag_name).map(|n| (n, r)))
+        .filter_map(|r| {
+            let number = release_number(&r.tag_name)?;
+            let download = download_for(&r.assets)?;
+            Some((
+                number,
+                Update {
+                    tag: r.tag_name,
+                    url: r.html_url,
+                    download: Some(download),
+                },
+            ))
+        })
         .filter(|(n, _)| *n > mine)
         .max_by_key(|(n, _)| *n)
-        .map(|(_, r)| Update {
-            tag: r.tag_name,
-            url: r.html_url,
-            download: download_for(&r.assets),
-        })
+        .map(|(_, update)| update)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -111,20 +118,31 @@ pub async fn check_for_update() -> Result<CheckResult, String> {
         .timeout(CHECK_TIMEOUT)
         .build()
         .map_err(|error| error.to_string())?;
-    let response = client
-        .get(&url)
-        .header("User-Agent", format!("Discordia/{VERSION}"))
-        .header("Accept", "application/vnd.github+json")
-        .send()
-        .await
-        .map_err(|error| error.to_string())?
-        .error_for_status()
-        .map_err(|error| error.to_string())?;
-    let releases = response.json().await.map_err(|error| error.to_string())?;
-    Ok(match newest_release(releases, mine) {
-        Some(update) => CheckResult::Available(update),
-        None => CheckResult::Current,
-    })
+    if crate::update::asset_name().is_none() {
+        return Ok(CheckResult::Current);
+    }
+    // A platform can go many releases without a new build.
+    for page in 1.. {
+        let response = client
+            .get(&url)
+            .query(&[("per_page", 100), ("page", page)])
+            .header("User-Agent", format!("Discordia/{VERSION}"))
+            .header("Accept", "application/vnd.github+json")
+            .send()
+            .await
+            .map_err(|error| error.to_string())?
+            .error_for_status()
+            .map_err(|error| error.to_string())?;
+        let releases: Vec<Release> = response.json().await.map_err(|error| error.to_string())?;
+        let done = releases.len() < 100 || releases.iter().any(|r| r.tag_name == VERSION);
+        if let Some(update) = newest_release(releases, mine) {
+            return Ok(CheckResult::Available(update));
+        }
+        if done {
+            break;
+        }
+    }
+    Ok(CheckResult::Current)
 }
 
 pub fn is_release() -> bool {
@@ -166,7 +184,9 @@ mod tests {
             tag_name: tag.into(),
             html_url: format!("https://example.invalid/{tag}"),
             draft: false,
-            assets: vec![],
+            assets: crate::update::asset_name()
+                .map(|name| vec![asset(name), asset(&crate::update::signature_name(name))])
+                .unwrap_or_default(),
         }
     }
 
@@ -246,6 +266,19 @@ mod tests {
             "CARGO_PKG_REPOSITORY is {:?}",
             env!("CARGO_PKG_REPOSITORY")
         );
+    }
+
+    #[test]
+    fn selective_releases_skip_foreign_and_unsigned_builds() {
+        let Some(name) = crate::update::asset_name() else {
+            return;
+        };
+        let mut foreign = release("v0.1.0-pre.103");
+        foreign.assets = vec![asset("foreign"), asset("foreign.minisig")];
+        let mut unsigned = release("v0.1.0-pre.102");
+        unsigned.assets = vec![asset(name)];
+        let listing = vec![foreign, unsigned, release("v0.1.0-pre.101")];
+        assert_eq!(newest_release(listing, 100).unwrap().tag, "v0.1.0-pre.101");
     }
 
     #[test]
