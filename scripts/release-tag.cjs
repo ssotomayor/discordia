@@ -1,4 +1,4 @@
-const { appendFileSync } = require('node:fs');
+const { appendFileSync, readdirSync, statSync } = require('node:fs');
 
 async function tagCommit(api, tag) {
   let ref;
@@ -38,8 +38,37 @@ async function prepare(api, { tag, sha, branch }) {
   return true;
 }
 
+async function checkDestination(api, tag, sha) {
+  await verify(api, tag, sha);
+  const release = await api('GET', 'releases/tags/' + tag).catch(error => {
+    if (error.status !== 404) throw error;
+  });
+  if (release && !release.draft) throw new Error('Refusing to overwrite published release ' + tag);
+}
+
+async function publishDraft(api, { tag, sha, id, files }) {
+  if (!/^\d+$/.test(id) || !files.size) throw new Error('Missing release ID or files');
+  const endpoint = 'releases/' + id;
+  const draft = await api('GET', endpoint);
+  if (!draft.draft || draft.tag_name !== tag) throw new Error('Unexpected release draft');
+  const remaining = new Map(files);
+  for (const asset of draft.assets) {
+    if (asset.state !== 'uploaded' || !asset.size || remaining.get(asset.name) !== asset.size)
+      throw new Error('Unexpected or incomplete upload: ' + asset.name);
+    remaining.delete(asset.name);
+  }
+  if (remaining.size) throw new Error('Missing uploads: ' + [...remaining.keys()].join(', '));
+  await verify(api, tag, sha);
+  await api('PATCH', endpoint, { draft: false, prerelease: true, make_latest: 'false' });
+}
+
+async function checkRetry(api, branch, sha) {
+  const head = await api('GET', 'git/ref/heads/' + branch);
+  if (head.object.sha !== sha) throw new Error('Cannot deploy an obsolete build as latest');
+}
+
 async function main(env, mode) {
-  if (!['prepare', 'verify'].includes(mode)) throw new Error('Expected prepare or verify');
+  if (!['prepare', 'verify', 'publish', 'retry'].includes(mode)) throw new Error('Unexpected release operation');
   const { GITHUB_REPOSITORY: repo, GITHUB_SHA: sha, GITHUB_REF: ref, GITHUB_RUN_NUMBER: run, GH_TOKEN: token } = env;
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? '') || !/^[a-f0-9]{40}$/.test(sha ?? '')
       || !/^refs\/heads\/(main|master)$/.test(ref ?? '') || !/^\d+$/.test(run ?? '')
@@ -63,17 +92,23 @@ async function main(env, mode) {
     }
     return response.json();
   };
+  const branch = ref.slice('refs/heads/'.length);
+  if (mode === 'retry') return checkRetry(api, branch, sha);
+  if (mode === 'publish') {
+    const files = new Map(readdirSync('release').map(name => [name, statSync('release/' + name).size]));
+    return publishDraft(api, { tag, sha, id: env.RELEASE_ID, files });
+  }
   if (mode === 'verify') {
-    await verify(api, tag, sha);
+    await checkDestination(api, tag, sha);
     console.log(`Verified ${tag} at ${sha}`);
     return;
   }
-  const ready = await prepare(api, { tag, sha, branch: ref.slice('refs/heads/'.length) });
+  const ready = await prepare(api, { tag, sha, branch });
   appendFileSync(env.GITHUB_OUTPUT, `tag=${tag}\nready=${ready}\n`);
   console.log(ready ? `Reserved ${tag} at ${sha}` : 'Publication skipped: a newer push superseded this run before tag preparation');
 }
 
-module.exports = { prepare, verify, main };
+module.exports = { prepare, verify, checkDestination, checkRetry, publishDraft, main };
 if (require.main === module) main(process.env, process.argv[2]).catch(error => {
   console.error(error.message);
   process.exitCode = 1;

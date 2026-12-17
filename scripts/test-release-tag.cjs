@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { prepare, verify, main } = require('./release-tag.cjs');
+const { prepare, verify, checkDestination, checkRetry, publishDraft, main } = require('./release-tag.cjs');
 
 const sha = 'a'.repeat(40);
 const newer = 'b'.repeat(40);
@@ -92,4 +92,37 @@ test('PR and malformed contexts cannot write tags', async () => {
   const manual = { ...context, GITHUB_EVENT_NAME: 'workflow_dispatch' };
   await assert.rejects(main(manual, 'prepare'), /GITHUB_OUTPUT is required/);
   await assert.rejects(main({ ...manual, GITHUB_REF: 'refs/heads/feature' }, 'prepare'), /push context/);
+});
+
+test('only the current branch head can retry a latest image deployment', async () => {
+  await checkRetry(fixture().api, 'master', sha);
+  await assert.rejects(checkRetry(fixture({ head: newer }).api, 'master', sha), /obsolete/);
+});
+
+test('a retry may resume a draft but must never overwrite a public release', async () => {
+  const api = result => (method, path) => path.startsWith('releases/')
+    ? Promise.resolve(result) : fixture({ tagged: sha }).api(method, path);
+  await checkDestination(api({ draft: true }), tag, sha);
+  await assert.rejects(checkDestination(api({ draft: false }), tag, sha), /overwrite/);
+});
+
+test('publishing requires an exact uploaded set, the expected draft and a matching tag', async () => {
+  const files = new Map([['app.apk', 500], ['app.apk.minisig', 20]]);
+  const assets = Array.from(files, ([name, size]) => ({ name, size, state: 'uploaded' }));
+  const writes = [];
+  const publish = (overrides, tagged = sha) => publishDraft(async (method, path, body) => {
+    if (path !== 'releases/42') return fixture({ tagged }).api(method, path, body);
+    if (method === 'GET') return { draft: true, tag_name: tag, assets, ...overrides };
+    writes.push([method, body]);
+  }, { tag, sha, id: '42', files });
+  await assert.rejects(publish({ draft: false }), /draft/);
+  await assert.rejects(publish({ tag_name: 'another' }), /draft/);
+  await assert.rejects(publish({ assets: assets.slice(0, 1) }), /Missing uploads/);
+  await assert.rejects(publish({ assets: [...assets, assets[0]] }), /incomplete/);
+  await assert.rejects(publish({ assets: [{ ...assets[0], state: 'starter' }] }), /incomplete/);
+  await assert.rejects(publish({ assets: [{ ...assets[0], size: 1 }] }), /incomplete/);
+  await assert.rejects(publish({}, newer), /must point/);
+  assert.deepEqual(writes, []);
+  await publish({});
+  assert.deepEqual(writes, [['PATCH', { draft: false, prerelease: true, make_latest: 'false' }]]);
 });
