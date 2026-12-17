@@ -285,12 +285,12 @@ pub fn AppearancePanel(mut open: Signal<bool>, at: Option<(f64, f64)>) -> Elemen
 }
 
 /// The themes drawn under "Discordia"; every other one is an editor classic.
-const DISCORDIA_THEMES: [&str; 5] = ["ember", "midnight", "violet", "forest", "daylight"];
+const GROMI_THEMES: [&str; 5] = ["ember", "midnight", "violet", "forest", "daylight"];
 
 fn theme_groups() -> [(&'static str, Vec<&'static crate::themes::ThemeDef>); 2] {
     let (ours, classics) = THEMES
         .iter()
-        .partition(|t| DISCORDIA_THEMES.contains(&t.id));
+        .partition(|t| GROMI_THEMES.contains(&t.id));
     [("Discordia", ours), ("Editor classics", classics)]
 }
 
@@ -673,7 +673,7 @@ mod tests {
     #[test]
     fn every_theme_sits_in_one_group_and_ours_are_all_there() {
         let [(_, ours), (_, classics)] = theme_groups();
-        assert_eq!(ours.len(), DISCORDIA_THEMES.len());
+        assert_eq!(ours.len(), GROMI_THEMES.len());
         assert_eq!(ours.len() + classics.len(), THEMES.len());
     }
 }

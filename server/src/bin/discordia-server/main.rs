@@ -21,7 +21,7 @@ pub const SYSTEM_CONFIG: &str = "/etc/discordia/discordia.toml";
 struct Cli {
     /// TOML file with [server] and [rendezvous] tables; flags and variables win over it
     /// [default: /etc/discordia/discordia.toml when it exists]
-    #[arg(long, global = true, env = "DISCORDIA_CONFIG")]
+    #[arg(long, global = true, env = "GROMI_CONFIG")]
     config: Option<PathBuf>,
     #[command(flatten)]
     server: ServerOptions,
@@ -49,11 +49,16 @@ enum Command {
 }
 
 fn main() {
+    // SAFETY: first thing in main, before any thread exists.
+    let adopted = unsafe { discordia_protocol::legacy::adopt_legacy_env() };
     drop_empty_env(&Cli::command());
     let cli = Cli::parse();
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
+    if !adopted.is_empty() {
+        tracing::info!("read old DISCORDIA_* variables as {}", adopted.join(", "));
+    }
 
     let config_path = cli.config.clone().or_else(|| {
         let system = PathBuf::from(SYSTEM_CONFIG);

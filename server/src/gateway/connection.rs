@@ -283,7 +283,7 @@ pub(crate) async fn handle_connection_with_route<S>(
                             Some(format!(
                                 "{IDENTIFY_REJECTED}: this server does not answer to '{origin}'. \
                                  A host reached through another name has to list it in \
-                                 DISCORDIA_PUBLIC_HOSTS"
+                                 GROMI_PUBLIC_HOSTS"
                             ))
                         } else {
                             auth::verify_identify(&pubkey, &signature, &nonce, &origin, &username)

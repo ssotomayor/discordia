@@ -99,7 +99,7 @@ discordia-push-v1\n{method}\n{path}\n{audience}\n{unix_secs}\n{pubkey}\n{sha256_
 
 Headers `X-Discordia-Pubkey`, `X-Discordia-Time`, `X-Discordia-Signature`. `audience` is
 the relay's host as the client dialed it. It is not sent: the relay tries each of its own
-names (`DISCORDIA_PUSH_PUBLIC_HOSTS`, plus loopback). Time window ±300 s. Pubkey must pass `is_canonical_pubkey`.
+names (`GROMI_PUSH_PUBLIC_HOSTS`, plus loopback). Time window ±300 s. Pubkey must pass `is_canonical_pubkey`.
 
 ### Relay API
 
@@ -224,12 +224,12 @@ group (trap 14).
 
 | Env | Meaning |
 |---|---|
-| `DISCORDIA_PUSH_ADDR` | Listen address, default `127.0.0.1:7720` behind nginx. |
-| `DISCORDIA_PUSH_DATA_DIR` | SQLite. |
-| `DISCORDIA_PUSH_PUBLIC_HOSTS` | Accepted audiences. |
-| `DISCORDIA_PUSH_TRUSTED_PROXIES` | Whose `X-Forwarded-For` to believe, as the gateway's `DISCORDIA_TRUSTED_PROXIES`. nginx on the VPS fronts the relay, so without it every caller is one address to the limiter — under compose that address is the bridge gateway, not 127.0.0.1. |
-| `DISCORDIA_PUSH_FCM_CREDENTIALS` | Path to the service-account JSON (on the VPS: `/opt/discordia/secrets/fcm-service-account.json`, mounted read-only). Unset: the relay starts, accepts registrations and logs sends instead of making them. |
-| `DISCORDIA_PUSH_DM_RELAYS` | Relays the watcher may dial. Default: `relay::DEFAULT_RELAYS`. |
+| `GROMI_PUSH_ADDR` | Listen address, default `127.0.0.1:7720` behind nginx. |
+| `GROMI_PUSH_DATA_DIR` | SQLite. |
+| `GROMI_PUSH_PUBLIC_HOSTS` | Accepted audiences. |
+| `GROMI_PUSH_TRUSTED_PROXIES` | Whose `X-Forwarded-For` to believe, as the gateway's `GROMI_TRUSTED_PROXIES`. nginx on the VPS fronts the relay, so without it every caller is one address to the limiter — under compose that address is the bridge gateway, not 127.0.0.1. |
+| `GROMI_PUSH_FCM_CREDENTIALS` | Path to the service-account JSON (on the VPS: `/opt/discordia/secrets/fcm-service-account.json`, mounted read-only). Unset: the relay starts, accepts registrations and logs sends instead of making them. |
+| `GROMI_PUSH_DM_RELAYS` | Relays the watcher may dial. Default: `relay::DEFAULT_RELAYS`. |
 
 ### 3 — Android plumbing and registration
 
@@ -237,7 +237,7 @@ group (trap 14).
 - No `google-services` plugin: its JSON is not shipped. `app/build.gradle.kts` writes the four values as `resValue` strings (`google_app_id`, `google_api_key`, `gcm_defaultSenderId`, `project_id`) from env or `-P` — `FIREBASE_PROJECT_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_APP_ID_DEBUG` — the release id for `com.discordia.app`, the `.debug` app's for the debug variant. Unset: the build ships without push and the setting is hidden, the `GIPHY_API_KEY` rule. Firebase lives in the Google Cloud project that already holds the Drive sign-in client (`discordia-513801`); the owner's `google-services*.json` at the repo root is git-ignored and is only where those five values come from.
 - `PushService` in the manifest (`com.google.firebase.MESSAGING_EVENT`, not exported).
 - `Notifier` (an `object`, Context only) creates channels, posts, dedups and holds `resumed`; `AndroidPlatform` keeps permission prompts and tap intents. Channel names come from Rust — `Notifier.saveLabels` persists the last localized names so a cold process has them.
-- Rust `push::registration`: relay URL from `option_env!("DISCORDIA_PUSH_RELAY_URL")` with a runtime override, default `https://push.discordia.world`. On account mount: token → `PUT /v1/devices`. On token rotation: PUT with `replaces`. On sign-out or switch: `DELETE` signed by the outgoing key *before* it is dropped. State in `<config_dir>/push.json` (token, per-origin handle and key), written atomically like `write_private`.
+- Rust `push::registration`: relay URL from `option_env!("GROMI_PUSH_RELAY_URL")` with a runtime override, default `https://push.discordia.world`. On account mount: token → `PUT /v1/devices`. On token rotation: PUT with `replaces`. On sign-out or switch: `DELETE` signed by the outgoing key *before* it is dropped. State in `<config_dir>/push.json` (token, per-origin handle and key), written atomically like `write_private`.
 - Settings: the existing DM opt-in becomes Notifications with DMs and Mentions toggles. Turning both off deletes the device.
 - `ping` reaches a killed app and posts a test notification.
 
@@ -258,7 +258,7 @@ Phone:
 
 Server:
 
-- `DISCORDIA_PUSH_RELAY` in `ServerOptions` (and `ServerOptions::or`), `ServerConfig`, `host.rs` for the embedded self-host. Default: the project relay; empty turns it off. Give `ServerConfig` a default for the field — every integration test builds a literal.
+- `GROMI_PUSH_RELAY` in `ServerOptions` (and `ServerOptions::or`), `ServerConfig`, `host.rs` for the embedded self-host. Default: the project relay; empty turns it off. Give `ServerConfig` a default for the field — every integration test builds a literal.
 - Table `push_registrations(handle PRIMARY KEY, pubkey, key, updated_at)`, ≤ 4 per pubkey, pruned after 30 days. Commit before the in-memory map changes (trap 2). Excluded from export.
 - `AppState::notify_offline_mentions(guild, &Message)` after the `deliver` at the three sites that commit a text message: `SendMessage`, `CompleteImageUpload`, `SendFile`. Not `BeginImageUpload` (nothing is committed), not edits.
 - `trait PushRelay` on `ServerConfig`, shaped like `VoiceTokenMinter`; the HTTP impl sits behind a bounded queue and worker so no socket loop waits on it (trap 26's rule, `watchdog::ArmWatch`). Full queue drops. 404 deletes the registration. Read what you need out of each `DashMap` before any await or write (trap 27).

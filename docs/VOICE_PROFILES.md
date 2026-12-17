@@ -195,7 +195,7 @@ preferences directory, without an account or microphone recording. Audio, microp
 profiles and expanded advanced controls were inspected.
 
 The opt-in `recorded_speech_produces_a_bounded_stable_recommendation` test takes
-`DISCORDIA_MIC_AUDIT_WAV`: mono PCM WAV with 3 s quiet, 7 s normal speech, 3 s soft
+`GROMI_MIC_AUDIT_WAV`: mono PCM WAV with 3 s quiet, 7 s normal speech, 3 s soft
 speech and 2 s quiet at 48 kHz. A controlled fixture built from the public
 [whisper.cpp JFK sample](https://github.com/ggml-org/whisper.cpp/blob/master/samples/jfk.wav)
 passed with fixed gain and retained soft speech. Its 16 kHz source validates speech

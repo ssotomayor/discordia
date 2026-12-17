@@ -18,7 +18,7 @@ jobs:
     name: bundle windows client
     runs-on: windows-latest
     env:
-      DISCORDIA_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      GROMI_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-windows-nvenc

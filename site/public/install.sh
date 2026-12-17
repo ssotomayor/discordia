@@ -6,7 +6,7 @@
 #
 # Arguments go to `discordia-server setup`. Rerun to upgrade: an installed
 # machine keeps its config and restarts onto the new binary.
-# DISCORDIA_VERSION=v0.1.0-pre.123 pins a release.
+# GROMI_VERSION=v0.1.0-pre.123 pins a release.
 set -eu
 
 REPO=ssotomayor/discordia
@@ -28,7 +28,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 command -v curl >/dev/null || die "curl is required"
-tag=${DISCORDIA_VERSION:-}
+tag=${GROMI_VERSION:-${DISCORDIA_VERSION:-}}
 if ! command -v minisign >/dev/null || { [ -z "$tag" ] && ! command -v jq >/dev/null; }; then
   if command -v apt-get >/dev/null; then
     say "installing jq and minisign to find and verify the server"

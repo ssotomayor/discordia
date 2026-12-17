@@ -127,8 +127,8 @@ those platforms. Resolution/FPS budgets and encoder quality settings are unchang
 The 60 FPS comparison supplies 1800 frames per run; each version encodes 1789.
 The previous/current receiver decodes 1772/1780 frames before the final sample.
 Detailed SDK logging is disabled for both measurements. Reproduce with
-`DISCORDIA_TEST_REQUIRE_NVENC=1`, `DISCORDIA_TEST_NVENC_RATES=1`,
-`DISCORDIA_TEST_NVENC_1440P60=1`, `DISCORDIA_TEST_MEDIA_LOG=warn`, then run
+`GROMI_TEST_REQUIRE_NVENC=1`, `GROMI_TEST_NVENC_RATES=1`,
+`GROMI_TEST_NVENC_1440P60=1`, `GROMI_TEST_MEDIA_LOG=warn`, then run
 `cargo test -p discordia native_screen_codecs_reach_a_real_decoder -- --ignored --nocapture`.
 The rate assertion checks that allocation reaches the budget during the run;
 congestion control may lower the final allocation even on loopback.

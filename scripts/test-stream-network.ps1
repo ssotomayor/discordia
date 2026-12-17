@@ -23,30 +23,30 @@ function Stop-OwnedProcess($process){
  if(-not $process.WaitForExit(1000)){$process.Kill();if(-not $process.WaitForExit(3000)){throw "Task process did not stop: $($process.Id)"}}
 }
 $values=@{
- DISCORDIA_TEST_REQUIRE_NVENC=$null
- DISCORDIA_TEST_NVENC_RATES=$null
- DISCORDIA_TEST_GPU_CONTENTION=$null
- DISCORDIA_TEST_NVENC_1440P=$null
- DISCORDIA_TEST_NVENC_1440P60=$null
- DISCORDIA_TEST_SIMULCAST=$null
- DISCORDIA_TEST_REQUIRE_MF=$null
- DISCORDIA_TEST_MF_LOAD=$null
- DISCORDIA_TEST_MF_FALLBACK=$null
- DISCORDIA_TEST_MODERN_CODEC=$null
- DISCORDIA_TEST_MODERN_NO_E2EE=$null
- DISCORDIA_TEST_CAPTURE_DELAY_MS=$null
- DISCORDIA_TEST_MONOTONIC_CAPTURE=$null
- DISCORDIA_TEST_LEGACY_START=$null
- DISCORDIA_TEST_SFU_URL=$null
- DISCORDIA_TEST_EXPECT_MEDIA_FAMILY=$null
- DISCORDIA_TEST_EXPECT_MEDIA_PROTOCOL=$null
- DISCORDIA_TEST_REQUIRE_RELAY=$null
- DISCORDIA_TEST_MEDIA_LOG='libwebrtc=warn,webrtc_sys=warn,livekit=warn'
+ GROMI_TEST_REQUIRE_NVENC=$null
+ GROMI_TEST_NVENC_RATES=$null
+ GROMI_TEST_GPU_CONTENTION=$null
+ GROMI_TEST_NVENC_1440P=$null
+ GROMI_TEST_NVENC_1440P60=$null
+ GROMI_TEST_SIMULCAST=$null
+ GROMI_TEST_REQUIRE_MF=$null
+ GROMI_TEST_MF_LOAD=$null
+ GROMI_TEST_MF_FALLBACK=$null
+ GROMI_TEST_MODERN_CODEC=$null
+ GROMI_TEST_MODERN_NO_E2EE=$null
+ GROMI_TEST_CAPTURE_DELAY_MS=$null
+ GROMI_TEST_MONOTONIC_CAPTURE=$null
+ GROMI_TEST_LEGACY_START=$null
+ GROMI_TEST_SFU_URL=$null
+ GROMI_TEST_EXPECT_MEDIA_FAMILY=$null
+ GROMI_TEST_EXPECT_MEDIA_PROTOCOL=$null
+ GROMI_TEST_REQUIRE_RELAY=$null
+ GROMI_TEST_MEDIA_LOG='libwebrtc=warn,webrtc_sys=warn,livekit=warn'
 }
 $saved=@{}
 $results=@()
 $secret=[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')
-$values['DISCORDIA_TEST_SFU_SECRET']=$secret
+$values['GROMI_TEST_SFU_SECRET']=$secret
 try{
  foreach($name in $values.Keys){$saved[$name]=[Environment]::GetEnvironmentVariable($name,'Process');if($null -eq $values[$name]){if(Test-Path "Env:$name"){Remove-Item "Env:$name"}}else{[Environment]::SetEnvironmentVariable($name,$values[$name],'Process')}}
  foreach($case in $Cases){
@@ -103,10 +103,10 @@ $turn
     try{$socket.Connect('127.0.0.1',27880);$ready=$true;break}catch{Start-Sleep -Milliseconds 100}finally{$socket.Dispose()}
    }
    if(-not $ready){throw 'SFU startup timed out'}
-   $env:DISCORDIA_TEST_SFU_URL="ws://${signalHost}:27880"
-   $env:DISCORDIA_TEST_EXPECT_MEDIA_FAMILY=if($v6){'ipv6'}else{'ipv4'}
-   $env:DISCORDIA_TEST_EXPECT_MEDIA_PROTOCOL=if($case -eq 'tcp'){'tcp'}else{'udp'}
-   if($case -eq 'turn'){$env:DISCORDIA_TEST_REQUIRE_RELAY='1'}elseif(Test-Path Env:DISCORDIA_TEST_REQUIRE_RELAY){Remove-Item Env:DISCORDIA_TEST_REQUIRE_RELAY}
+   $env:GROMI_TEST_SFU_URL="ws://${signalHost}:27880"
+   $env:GROMI_TEST_EXPECT_MEDIA_FAMILY=if($v6){'ipv6'}else{'ipv4'}
+   $env:GROMI_TEST_EXPECT_MEDIA_PROTOCOL=if($case -eq 'tcp'){'tcp'}else{'udp'}
+   if($case -eq 'turn'){$env:GROMI_TEST_REQUIRE_RELAY='1'}elseif(Test-Path Env:GROMI_TEST_REQUIRE_RELAY){Remove-Item Env:GROMI_TEST_REQUIRE_RELAY}
    $test=Start-Process -FilePath $testExe -ArgumentList @('--ignored','--exact','features::voice::tests::native_screen_codecs_reach_a_real_decoder','--nocapture','--test-threads=1') -WindowStyle Hidden -RedirectStandardOutput (Join-Path $output "$case-test.out.log") -RedirectStandardError (Join-Path $output "$case-test.err.log") -PassThru
    Write-Output "$case test PID: $($test.Id)"
    if(-not $test.WaitForExit(60000)){throw 'Video test exceeded 60 seconds'}

@@ -83,7 +83,7 @@ fn compose_file(a: &Answers, tag: &str) -> String {
              \x20     - \"127.0.0.1:9000:9000\"\n\
              \x20     - \"9001:9001/udp\"\n\
              \x20   environment:\n\
-             \x20     DISCORDIA_CONFIG: /etc/discordia/discordia.toml\n\
+             \x20     GROMI_CONFIG: /etc/discordia/discordia.toml\n\
              \x20     LIVEKIT_API_KEY: ${{LIVEKIT_API_KEY:?}}\n\
              \x20     LIVEKIT_API_SECRET: ${{LIVEKIT_API_SECRET:?}}\n\
              \x20   volumes:\n\
@@ -117,7 +117,7 @@ fn compose_file(a: &Answers, tag: &str) -> String {
         }
         out.push_str(
             "    environment:\n\
-             \x20     DISCORDIA_CONFIG: /etc/discordia/discordia.toml\n",
+             \x20     GROMI_CONFIG: /etc/discordia/discordia.toml\n",
         );
         if a.shared_voice {
             out.push_str(

@@ -93,7 +93,7 @@ pub struct ServerConfig {
     pub identities: HashSet<String>,
     /// What the launch configuration fixed of Server Settings.
     pub launch: server_settings::LaunchSettings,
-    /// Trusted proxies (`DISCORDIA_TRUSTED_PROXIES`) and the connection caps.
+    /// Trusted proxies (`GROMI_TRUSTED_PROXIES`) and the connection caps.
     pub admission: admission::Admission,
 }
 
@@ -115,7 +115,7 @@ pub fn local_identities(port: u16) -> HashSet<String> {
     out
 }
 
-/// `DISCORDIA_PUBLIC_HOSTS`: comma-separated `host`, `host:port` or URLs a
+/// `GROMI_PUBLIC_HOSTS`: comma-separated `host`, `host:port` or URLs a
 /// reverse proxy or DNS name presents this gateway as.
 pub fn declared_identities(list: &str, default_port: u16) -> HashSet<String> {
     list.split(',')

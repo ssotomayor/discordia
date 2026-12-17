@@ -201,7 +201,7 @@ jobs:
 
       - name: Bundled SFU startup and encrypted audio
         env:
-          DISCORDIA_LIVEKIT_PORT: "17880"
+          GROMI_LIVEKIT_PORT: "17880"
           LIVEKIT_URL: "ws://127.0.0.1:17880"
         run: |
           cargo test -p discordia-server --lib livekit_bundle::tests -- --ignored --test-threads=1
@@ -278,7 +278,7 @@ jobs:
         run: cargo test -p dioxus-desktop --lib edits::tests
       - name: Bundled SFU startup and encrypted audio
         env:
-          DISCORDIA_LIVEKIT_PORT: "17880"
+          GROMI_LIVEKIT_PORT: "17880"
           LIVEKIT_URL: "ws://127.0.0.1:17880"
         run: |
           cargo test -p discordia-server --lib livekit_bundle::tests -- --ignored --test-threads=1
@@ -347,7 +347,7 @@ jobs:
           codesign --force --sign - "$app"
           # `open -W` fails ("kevent() failed: No such process") when the probe exits before it
           # starts waiting, so the log line, not its status, is the check.
-          open -n -W "$app" --env "DISCORDIA_CONFIG_DIR=$probe" --args --ignored --nocapture --exact logging_tests::bundle_stderr_reaches_the_log || true
+          open -n -W "$app" --env "GROMI_CONFIG_DIR=$probe" --args --ignored --nocapture --exact logging_tests::bundle_stderr_reaches_the_log || true
           for _ in $(seq 40); do
             grep -qFx 'stderr from Launch Services' "$probe/logs/discordia.log" 2>/dev/null && exit 0
             sleep 0.5
@@ -360,7 +360,7 @@ jobs:
 
       - name: Bundled SFU startup and encrypted audio
         env:
-          DISCORDIA_LIVEKIT_PORT: "17880"
+          GROMI_LIVEKIT_PORT: "17880"
           LIVEKIT_URL: "ws://127.0.0.1:17880"
         run: |
           cargo test -p discordia-server --lib livekit_bundle::tests -- --ignored --test-threads=1
@@ -380,7 +380,7 @@ jobs:
     env:
       CARGO_PROFILE_RELEASE_STRIP: debuginfo
       # The core's update check compares against this; unset, a build calls itself local and never updates.
-      DISCORDIA_VERSION: ${{ github.event_name != 'pull_request' && format('v0.1.0-pre.{0}', github.run_number) || '' }}
+      GROMI_VERSION: ${{ github.event_name != 'pull_request' && format('v0.1.0-pre.{0}', github.run_number) || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -540,7 +540,7 @@ jobs:
     env:
       # Per publishing job, never at workflow level: a check job that inherited
       # it would build a binary claiming to be a release nobody published.
-      DISCORDIA_VERSION: v0.1.0-pre.${{ github.run_number }}
+      GROMI_VERSION: v0.1.0-pre.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -575,7 +575,7 @@ jobs:
     runs-on: windows-latest
     env:
       RUSTFLAGS: "-C target-feature=+crt-static"
-      DISCORDIA_VERSION: v0.1.0-pre.${{ github.run_number }}
+      GROMI_VERSION: v0.1.0-pre.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-windows-nvenc
@@ -681,7 +681,7 @@ jobs:
     if: github.event_name != 'pull_request' && (fromJSON(needs.release-plan.outputs.plan).server || fromJSON(needs.release-plan.outputs.plan).macos)
     runs-on: macos-latest
     env:
-      DISCORDIA_VERSION: v0.1.0-pre.${{ github.run_number }}
+      GROMI_VERSION: v0.1.0-pre.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

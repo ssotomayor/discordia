@@ -3,7 +3,7 @@
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BASE_DIR="${DISCORDIA_DEV_BASE:-/tmp/discordia-users}"
+BASE_DIR="${GROMI_DEV_BASE:-${DISCORDIA_DEV_BASE:-/tmp/gromi-users}}"
 
 if [[ $# -lt 1 || "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   echo "usage: $(basename "$0") <username> [extra args...]" >&2
@@ -30,4 +30,4 @@ echo "  config dir: ${CONFIG_DIR}"
 
 ( cd "$REPO_DIR" && cargo build -p discordia )
 
-DISCORDIA_CONFIG_DIR="$CONFIG_DIR" exec "$REPO_DIR/target/debug/Discordia" "$@"
+GROMI_CONFIG_DIR="$CONFIG_DIR" exec "$REPO_DIR/target/debug/Discordia" "$@"

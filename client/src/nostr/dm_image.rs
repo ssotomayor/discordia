@@ -2348,7 +2348,7 @@ mod tests {
     #[ignore = "uploads to public file servers; run where they are reachable"]
     async fn measure_which_file_servers_take_encrypted_images() {
         let secret = secp256k1::SecretKey::new(&mut rand::thread_rng());
-        let extra = std::env::var("DISCORDIA_PROBE_SERVERS").unwrap_or_default();
+        let extra = crate::protocol::legacy::var("GROMI_PROBE_SERVERS").unwrap_or_default();
         let mut servers: Vec<String> = blossom::PRESETS
             .iter()
             .map(|s| s.to_string())

@@ -426,7 +426,7 @@ mod tests {
         tokio::time::timeout(std::time::Duration::from_secs(15), async {
             let dir = tempfile::tempdir().unwrap();
             let mut payload = vec![0x5a; BLOCK_BYTES];
-            if std::env::var_os("DISCORDIA_DM_TRANSFER_BENCH").is_some() {
+            if crate::protocol::legacy::var_os("GROMI_DM_TRANSFER_BENCH").is_some() {
                 payload.resize(128 * BLOCK_BYTES, 0x7c);
             }
             payload.extend(0..73);

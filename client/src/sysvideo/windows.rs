@@ -674,7 +674,7 @@ mod tests {
     #[ignore = "needs an interactive Windows desktop and a visible window"]
     async fn selected_windows_and_monitors_feed_livekit_and_stop() {
         let sources = sources().expect("enumerate sources");
-        let load = std::env::var_os("DISCORDIA_TEST_CAPTURE_1440P60").is_some();
+        let load = crate::protocol::legacy::var_os("GROMI_TEST_CAPTURE_1440P60").is_some();
         let (max_width, max_height, fps) = if load {
             (2560, 1440, 60)
         } else {

@@ -96,7 +96,7 @@ def sample_benchmark(binary, scenario):
     query = ctypes.WinDLL("psapi", use_last_error=True).GetProcessMemoryInfo
     query.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
     query.restype = wintypes.BOOL
-    env = dict(os.environ, DISCORDIA_UI_RAM_SCENARIO=scenario)
+    env = dict(os.environ, GROMI_UI_RAM_SCENARIO=scenario)
     process = subprocess.Popen(
         [binary, "benchmark_ram_ui", "--ignored", "--nocapture", "--test-threads=1"],
         stdout=subprocess.PIPE,

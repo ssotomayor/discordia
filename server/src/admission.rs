@@ -37,7 +37,7 @@ impl Origin {
 #[derive(Debug, Clone, Default)]
 pub struct Admission {
     /// Peers whose `X-Forwarded-For` names the real client
-    /// (`DISCORDIA_TRUSTED_PROXIES`). Nobody's, by default.
+    /// (`GROMI_TRUSTED_PROXIES`). Nobody's, by default.
     pub trusted_proxies: Vec<IpAddr>,
     pub limits: Limits,
 }

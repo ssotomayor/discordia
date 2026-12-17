@@ -12,7 +12,7 @@ const css = [
 ].join('\n');
 const cls = prefix => shell.match(new RegExp('class: "(' + prefix + '[^"]*)"'))[1];
 const icon = name => icons.match(new RegExp('pub const ' + name + ': &str = r##"([\\s\\S]*?)"##;'))[1];
-const logo = app.match(/const DISCORDIA_LOGO_SVG: &str = r##"([\s\S]*?)"##;/)[1];
+const logo = app.match(/const GROMI_LOGO_SVG: &str = r##"([\s\S]*?)"##;/)[1];
 const macClear = shell.match(/"(padding-left: \d+px;)"/)[1];
 const longName = 'Nombre de usuario muy largo que no cabe';
 const html = mac => `<style>${css}

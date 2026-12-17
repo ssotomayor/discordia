@@ -22,7 +22,7 @@ fn claim(path: &Path) -> Result<OwnershipLock, String> {
         .truncate(false)
         .open(path)
         .map_err(|e| format!("cannot open host ownership lock: {e}"))?;
-    file.try_lock().map_err(|_| "Another host is using this data directory or media port. Use a separate configuration directory and a different DISCORDIA_LIVEKIT_PORT block.".to_string())?;
+    file.try_lock().map_err(|_| "Another host is using this data directory or media port. Use a separate configuration directory and a different GROMI_LIVEKIT_PORT block.".to_string())?;
     Ok(OwnershipLock { file })
 }
 

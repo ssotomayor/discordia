@@ -24,10 +24,10 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /src/target/release/discordia-server /usr/local/bin/discordia-server
 
-ENV DISCORDIA_ADDR=0.0.0.0:9000 \
-    DISCORDIA_QUIC_PORT=9001 \
-    DISCORDIA_DATA_DIR=/data \
-    DISCORDIA_LIVEKIT_AUTOSPAWN=0
+ENV GROMI_ADDR=0.0.0.0:9000 \
+    GROMI_QUIC_PORT=9001 \
+    GROMI_DATA_DIR=/data \
+    GROMI_LIVEKIT_AUTOSPAWN=0
 VOLUME /data
 EXPOSE 9000 9001/udp
 ENTRYPOINT ["discordia-server"]

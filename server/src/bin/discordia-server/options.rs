@@ -14,43 +14,43 @@ pub const DEFAULT_DATA_DIR: &str = "./discordia-data";
 #[serde(deny_unknown_fields)]
 pub struct ServerOptions {
     /// Plaintext gateway bind, for loopback and a TLS proxy; clients refuse ws:// to anything else [default: 0.0.0.0:9000]
-    #[arg(long, env = "DISCORDIA_ADDR")]
+    #[arg(long, env = "GROMI_ADDR")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub addr: Option<SocketAddr>,
     /// UDP port of the QUIC gateway, the one to open; 0 takes a random free one [default: 9001]
-    #[arg(long, env = "DISCORDIA_QUIC_PORT")]
+    #[arg(long, env = "GROMI_QUIC_PORT")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quic_port: Option<u16>,
     /// SQLite, media blobs, livekit-keys and quic-secret (back that one up) [default: ./discordia-data]
-    #[arg(long, env = "DISCORDIA_DATA_DIR")]
+    #[arg(long, env = "GROMI_DATA_DIR")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data_dir: Option<PathBuf>,
     /// The IP or DNS name friends reach this machine at: put in the share string and advertised by the bundled SFU
-    #[arg(long, env = "DISCORDIA_PUBLIC_ADDRESS")]
+    #[arg(long, env = "GROMI_PUBLIC_ADDRESS")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub public_address: Option<String>,
     /// Names clients dial through a TLS proxy (host, host:port or URL); loopback and interface IPs are always accepted
-    #[arg(long, env = "DISCORDIA_PUBLIC_HOSTS", value_delimiter = ',')]
+    #[arg(long, env = "GROMI_PUBLIC_HOSTS", value_delimiter = ',')]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub public_hosts: Option<Vec<String>>,
     /// Peers whose X-Forwarded-For names the client, such as the TLS proxy's address; nobody's by default
-    #[arg(long, env = "DISCORDIA_TRUSTED_PROXIES", value_delimiter = ',')]
+    #[arg(long, env = "GROMI_TRUSTED_PROXIES", value_delimiter = ',')]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trusted_proxies: Option<Vec<std::net::IpAddr>>,
     /// An iroh relay (a rendezvous's /config names one) for friends behind NAT
-    #[arg(long, env = "DISCORDIA_RELAY_URL")]
+    #[arg(long, env = "GROMI_RELAY_URL")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relay_url: Option<String>,
     /// Hex pubkeys who moderate system guilds
-    #[arg(long, env = "DISCORDIA_OPERATORS", value_delimiter = ',')]
+    #[arg(long, env = "GROMI_OPERATORS", value_delimiter = ',')]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub operators: Option<Vec<String>>,
     /// Cap on <data dir>/media; uploads are refused past it [default: 2 GiB]
-    #[arg(long, env = "DISCORDIA_MEDIA_MAX_BYTES")]
+    #[arg(long, env = "GROMI_MEDIA_MAX_BYTES")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub media_max_bytes: Option<u64>,
     /// JSON list of {urls, username, credential} handed to every voice client
-    #[arg(long, env = "DISCORDIA_ICE_SERVERS")]
+    #[arg(long, env = "GROMI_ICE_SERVERS")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ice_servers: Option<IceServers>,
     /// An external SFU; unset runs the bundled one [default: derived per connection]
@@ -65,31 +65,31 @@ pub struct ServerOptions {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub livekit_api_secret: Option<String>,
     /// Start the bundled SFU when no livekit_url is set [default: true]
-    #[arg(long, env = "DISCORDIA_LIVEKIT_AUTOSPAWN", value_parser = clap::builder::BoolishValueParser::new())]
+    #[arg(long, env = "GROMI_LIVEKIT_AUTOSPAWN", value_parser = clap::builder::BoolishValueParser::new())]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub livekit_autospawn: Option<bool>,
     /// Rendezvous URLs to register on, so friends join by name or code; unset publishes nowhere
-    #[arg(long, env = "DISCORDIA_PUBLISH_TO", value_delimiter = ',')]
+    #[arg(long, env = "GROMI_PUBLISH_TO", value_delimiter = ',')]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub publish_to: Option<Vec<String>>,
     /// The name friends type to join, held by a key derived from quic-secret [default: a random code]
-    #[arg(long, env = "DISCORDIA_PUBLISH_NAME")]
+    #[arg(long, env = "GROMI_PUBLISH_NAME")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub publish_name: Option<String>,
     /// One line shown beside the name in a directory
-    #[arg(long, env = "DISCORDIA_PUBLISH_DESCRIPTION")]
+    #[arg(long, env = "GROMI_PUBLISH_DESCRIPTION")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub publish_description: Option<String>,
     /// List it in each rendezvous's public directory, not only behind its name [default: false]
-    #[arg(long, env = "DISCORDIA_PUBLISH_PUBLIC", value_parser = clap::builder::BoolishValueParser::new())]
+    #[arg(long, env = "GROMI_PUBLISH_PUBLIC", value_parser = clap::builder::BoolishValueParser::new())]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub publish_public: Option<bool>,
     /// "lat,lon" for the directory's globe; self-declared, kept to a tenth of a degree
-    #[arg(long, env = "DISCORDIA_PUBLISH_LOCATION")]
+    #[arg(long, env = "GROMI_PUBLISH_LOCATION")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub publish_location: Option<Location>,
     /// Push relay for members' mention notifications; only ciphertext leaves. "off" (or empty here or in the file) sends none [default: https://push.discordia.world]
-    #[arg(long, env = "DISCORDIA_PUSH_RELAY")]
+    #[arg(long, env = "GROMI_PUSH_RELAY")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub push_relay: Option<String>,
 }

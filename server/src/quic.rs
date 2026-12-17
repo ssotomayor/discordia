@@ -8,7 +8,7 @@ use iroh::{Endpoint, EndpointId, SecretKey};
 
 pub use discordia_protocol::GATEWAY_ALPN;
 
-/// UDP port the standalone server binds unless `DISCORDIA_QUIC_PORT` says otherwise;
+/// UDP port the standalone server binds unless `GROMI_QUIC_PORT` says otherwise;
 /// `RANDOM_PORT` is what a self-host uses, since a port mapping takes whatever it got.
 pub const DEFAULT_PORT: u16 = 9001;
 pub const RANDOM_PORT: u16 = 0;

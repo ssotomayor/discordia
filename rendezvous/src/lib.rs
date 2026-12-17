@@ -47,7 +47,7 @@ impl Config {
             Ok(())
         } else {
             Err(format!(
-                "this rendezvous does not answer to '{audience}' — set DISCORDIA_RENDEZVOUS_PUBLIC_HOSTS"
+                "this rendezvous does not answer to '{audience}' — set GROMI_RENDEZVOUS_PUBLIC_HOSTS"
             ))
         }
     }

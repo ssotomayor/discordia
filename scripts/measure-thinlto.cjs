@@ -43,7 +43,7 @@ async function run(profile, run) {
   const started = performance.now();
   const child = spawn(exe, [], {
     cwd: root,
-    env: { ...process.env, DISCORDIA_CONFIG_DIR: path.join(folder, 'config'), DISCORDIA_VAULT: 'file',
+    env: { ...process.env, GROMI_CONFIG_DIR: path.join(folder, 'config'), GROMI_VAULT: 'file',
       WEBVIEW2_USER_DATA_FOLDER: path.join(folder, 'webview'),
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-address=127.0.0.1 --remote-debugging-port=${port}` },
     stdio: ['ignore', log, log], windowsHide: false,

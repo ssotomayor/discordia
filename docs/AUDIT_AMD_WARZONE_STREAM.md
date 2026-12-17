@@ -212,7 +212,7 @@ and fell again without restarting, so stopping/restarting alone cannot distingui
 encoder state from congestion control or SFU allocation. Sparse samples do not
 establish which network leg caused the allocation changes.
 
-`DISCORDIA_TEST_NVENC_RECOVERY_SECONDS` extends the ignored native decoder probe
+`GROMI_TEST_NVENC_RECOVERY_SECONDS` extends the ignored native decoder probe
 with congestion or idle recovery enabled, bounded to 30–120 seconds. Production
 voice-protection thresholds and `TX-BITRATE` warnings are unchanged. Tests use an isolated local
 SFU, not WAN impairment or Call of Duty. Diagnostic dialogs can temporarily report
@@ -231,7 +231,7 @@ current loss, latency or a codec-independent quality score.
 
 | Idle recovery probe | Measured result / boundary |
 |---|---|
-| `DISCORDIA_TEST_NVENC_IDLE_RECOVERY=1` with NVENC rate/1440p60 probes | Five seconds of moving frames, 15 s with no new frames, then 40 s of motion; no duplicate frames supplied. Duration defaults to 60 s. Requires allocation ≥90% of the local cap within 5 s of resumption, ≥85% encoded active frames and ≥80% decoder delivery. `DISCORDIA_TEST_NVENC_LOW_MOTION=1` instead supplies one fresh cursor update/s |
+| `GROMI_TEST_NVENC_IDLE_RECOVERY=1` with NVENC rate/1440p60 probes | Five seconds of moving frames, 15 s with no new frames, then 40 s of motion; no duplicate frames supplied. Duration defaults to 60 s. Requires allocation ≥90% of the local cap within 5 s of resumption, ≥85% encoded active frames and ≥80% decoder delivery. `GROMI_TEST_NVENC_LOW_MOTION=1` instead supplies one fresh cursor update/s |
 | Unmodified transport, idle run | Target 10.42 Mbps before idle, 2.94 Mbps on resumption, 7.10 Mbps at the end; 2,690 encoded / 2,668 decoded. Allocation assertion failed while final output remained 60 FPS |
 | Unmodified transport, continuous-motion control | Reached 33.90 Mbps and 60 FPS within 30 s; 1,789 encoded / 1,776 decoded; rate assertions passed |
 | Experimental periodic ALR probing enabled | Post-idle target peaked at 6.68 Mbps and ended at 6.55 Mbps; 2,690 encoded / 2,660 decoded. Did not fix recovery; experiment removed from production code |

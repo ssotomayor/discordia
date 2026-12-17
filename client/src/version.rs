@@ -3,7 +3,7 @@ use std::time::Duration;
 #[cfg(feature = "ui")]
 use dioxus::prelude::*;
 
-pub const VERSION: &str = env!("DISCORDIA_VERSION");
+pub const VERSION: &str = env!("GROMI_VERSION");
 
 const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 

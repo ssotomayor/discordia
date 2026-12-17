@@ -17,27 +17,27 @@ use crate::{Config, Relay, local_audiences, router};
 #[serde(deny_unknown_fields)]
 pub struct Options {
     /// HTTP bind, behind a TLS proxy [default: 127.0.0.1:7720]
-    #[arg(long, env = "DISCORDIA_PUSH_ADDR")]
+    #[arg(long, env = "GROMI_PUSH_ADDR")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub addr: Option<SocketAddr>,
     /// Devices and handles, `push.db` (SQLite) [default: ./push-relay-data]
-    #[arg(long, env = "DISCORDIA_PUSH_DATA_DIR")]
+    #[arg(long, env = "GROMI_PUSH_DATA_DIR")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data_dir: Option<PathBuf>,
     /// Comma-separated host names (or URLs) phones dial this relay by; loopback always counts
-    #[arg(long, env = "DISCORDIA_PUSH_PUBLIC_HOSTS")]
+    #[arg(long, env = "GROMI_PUSH_PUBLIC_HOSTS")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub public_hosts: Option<String>,
     /// Peers whose X-Forwarded-For names the client, such as the TLS proxy's address; nobody's by default
-    #[arg(long, env = "DISCORDIA_PUSH_TRUSTED_PROXIES", value_delimiter = ',')]
+    #[arg(long, env = "GROMI_PUSH_TRUSTED_PROXIES", value_delimiter = ',')]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trusted_proxies: Option<Vec<IpAddr>>,
     /// Service-account JSON for FCM; unset, sends are logged instead of made
-    #[arg(long, env = "DISCORDIA_PUSH_FCM_CREDENTIALS")]
+    #[arg(long, env = "GROMI_PUSH_FCM_CREDENTIALS")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fcm_credentials: Option<PathBuf>,
     /// Comma-separated relays the DM watcher may dial [default: its built-in list]
-    #[arg(long, env = "DISCORDIA_PUSH_DM_RELAYS")]
+    #[arg(long, env = "GROMI_PUSH_DM_RELAYS")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dm_relays: Option<String>,
 }

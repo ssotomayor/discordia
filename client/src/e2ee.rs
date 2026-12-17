@@ -1,15 +1,15 @@
 //! Every failure here is *digital silence*, not noise — indistinguishable
 //! from a peer not speaking, which is why three key bugs were invisible.
 
-pub const KEY_VAR: &str = "DISCORDIA_E2EE_KEY";
+pub const KEY_VAR: &str = "GROMI_E2EE_KEY";
 
-pub const OFF_VAR: &str = "DISCORDIA_E2EE";
+pub const OFF_VAR: &str = "GROMI_E2EE";
 
 pub fn enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
         let on = !matches!(
-            std::env::var(OFF_VAR).ok().as_deref(),
+            crate::protocol::legacy::var(OFF_VAR).ok().as_deref(),
             Some("0") | Some("off") | Some("false") | Some("no")
         );
         if !on {
@@ -61,7 +61,7 @@ pub async fn ensure_channel_key(
 pub fn shared_key() -> Option<&'static str> {
     static KEY: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     KEY.get_or_init(|| {
-        let key = usable_key(std::env::var(KEY_VAR).ok());
+        let key = usable_key(crate::protocol::legacy::var(KEY_VAR).ok());
         match &key {
             Some(_) => eprintln!(
                 "[e2ee] {KEY_VAR} is set — media will be encrypted end to end. \
@@ -116,13 +116,13 @@ const RING_SLOTS: u32 = 16;
 /// otherwise. Voice straying onto it would break rekeying.
 const SCREEN_SLOT: i32 = 0;
 
-pub const OVERLAP_VAR: &str = "DISCORDIA_E2EE_OVERLAP";
+pub const OVERLAP_VAR: &str = "GROMI_E2EE_OVERLAP";
 
 fn overlap_enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
         let on = matches!(
-            std::env::var(OVERLAP_VAR).ok().as_deref(),
+            crate::protocol::legacy::var(OVERLAP_VAR).ok().as_deref(),
             Some("1") | Some("on") | Some("true") | Some("yes")
         );
         if on {

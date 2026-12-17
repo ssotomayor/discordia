@@ -24,8 +24,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /src/target/release/discordia-rendezvous /usr/local/bin/discordia-rendezvous
 
-ENV DISCORDIA_RENDEZVOUS_ADDR=0.0.0.0:7700 \
-    DISCORDIA_RENDEZVOUS_DATA_DIR=/data
+ENV GROMI_RENDEZVOUS_ADDR=0.0.0.0:7700 \
+    GROMI_RENDEZVOUS_DATA_DIR=/data
 VOLUME /data
 EXPOSE 7700 7701 7702/udp 7710-7809/udp
 ENTRYPOINT ["discordia-rendezvous"]

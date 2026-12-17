@@ -130,7 +130,7 @@ pub fn folder() -> Option<PathBuf> {
 }
 
 pub fn start_from_env() {
-    if let Some(root) = std::env::var_os("DISCORDIA_VOICE_RECORD").filter(|v| !v.is_empty())
+    if let Some(root) = crate::protocol::legacy::var_os("GROMI_VOICE_RECORD").filter(|v| !v.is_empty())
         && let Err(error) = start(Some(root.into()))
     {
         tracing::warn!(%error, "voice recording unavailable");

@@ -9,7 +9,7 @@ fi
 
 # Signed here, not via `dx --codesign`: that flag signs the inner executable
 # only, leaving no CodeResources seal, and the identity is per-developer.
-identity="${DISCORDIA_SIGNING_IDENTITY:-}"
+identity="${GROMI_SIGNING_IDENTITY:-${DISCORDIA_SIGNING_IDENTITY:-}}"
 
 if [[ -n "$identity" ]]; then
   if command -v xmllint >/dev/null 2>&1; then
@@ -20,7 +20,7 @@ if [[ -n "$identity" ]]; then
   fi
 else
   cat >&2 <<'WARN'
-warn: DISCORDIA_SIGNING_IDENTITY unset — building ad-hoc signed.
+warn: GROMI_SIGNING_IDENTITY unset — building ad-hoc signed.
       The bundle will run, but macOS will treat it as a different app from your
       last build, so Screen Recording, Microphone and Camera grants will not
       carry over. Reset them with:

@@ -32,7 +32,7 @@ const LIVEKIT_BIN_EXT: &str = "";
 
 pub const DEFAULT_LIVEKIT_PORT: u16 = 7880;
 
-pub const LIVEKIT_PORT_ENV: &str = "DISCORDIA_LIVEKIT_PORT";
+pub const LIVEKIT_PORT_ENV: &str = "GROMI_LIVEKIT_PORT";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LivekitPorts {
@@ -63,7 +63,7 @@ pub fn ports_from(raw: Option<&str>) -> LivekitPorts {
 
 pub fn ports() -> LivekitPorts {
     static PORTS: std::sync::OnceLock<LivekitPorts> = std::sync::OnceLock::new();
-    *PORTS.get_or_init(|| ports_from(std::env::var(LIVEKIT_PORT_ENV).ok().as_deref()))
+    *PORTS.get_or_init(|| ports_from(discordia_protocol::legacy::var(LIVEKIT_PORT_ENV).ok().as_deref()))
 }
 
 pub const DEFAULT_LIVEKIT_TCP_PORT: u16 = 7881;

@@ -30,7 +30,7 @@ use crate::store::{Store, prelude::*};
 use crate::voice_cmd::VoiceCmd;
 
 fn gateway_diagnostic(detail: std::fmt::Arguments<'_>) {
-    if option_env!("DISCORDIA_GATEWAY_DIAGNOSTICS") == Some("1") {
+    if option_env!("GROMI_GATEWAY_DIAGNOSTICS") == Some("1") {
         eprintln!("[gateway-diag] {detail}");
     }
 }

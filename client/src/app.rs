@@ -82,7 +82,7 @@ pub fn init_tray_quit_bridge() {
     ));
 }
 
-const DISCORDIA_LOGO_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Discordia">
+const GROMI_LOGO_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Discordia">
   <defs>
     <linearGradient id="dxfYellowGrad" x1="250" y1="325" x2="565" y2="760" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#ffd21a"/>
@@ -171,12 +171,12 @@ pub fn DiscordiaLogo(
     #[props(default = false)] compact: bool,
 ) -> Element {
     static COMPACT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-        DISCORDIA_LOGO_SVG.replace("viewBox=\"0 0 1024 1024\"", "viewBox=\"200 190 650 630\"")
+        GROMI_LOGO_SVG.replace("viewBox=\"0 0 1024 1024\"", "viewBox=\"200 190 650 630\"")
     });
     let svg = if compact {
         COMPACT.as_str()
     } else {
-        DISCORDIA_LOGO_SVG
+        GROMI_LOGO_SVG
     };
     rsx! {
         div {
