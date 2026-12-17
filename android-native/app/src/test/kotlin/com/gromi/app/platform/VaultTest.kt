@@ -30,8 +30,8 @@ class VaultTest {
         assertEquals("gromi/identity-vault/passphrase/v1", Vault.LABEL)
         assertEquals("android-keystore-hmac-v1", Vault.MARKER)
         assertEquals("vault.backend", Vault.MARKER_FILE)
-        assertEquals(38, Vault.labelBytes().size)
-        assertArrayEquals(byteArrayOf(100, 105, 115, 99, 111), Vault.labelBytes().copyOf(5))
+        assertEquals(34, Vault.labelBytes().size)
+        assertArrayEquals(byteArrayOf(103, 114, 111, 109, 105), Vault.labelBytes().copyOf(5))
     }
 
     @Test
@@ -40,7 +40,7 @@ class VaultTest {
         // HMAC-SHA256(key = 32 × 0x0b, LABEL), from Python's hmac: what the Keystore key computes, formatted.
         val mac = hmacSha256(ByteArray(32) { 0x0b }, Vault.labelBytes())
         assertEquals(
-            "7f5189dd7a89ead90678b62497b093094f8054967cc2d9542ca252bb1171945f",
+            "e6c8d50fff0905515489c561b9d692277ba98da35e97d0d79ca19dc343fae156",
             String(Vault.hex(mac), Charsets.US_ASCII),
         )
     }
