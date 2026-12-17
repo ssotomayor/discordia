@@ -1,8 +1,8 @@
 #!/bin/sh
 # Installs gromi-server on a Linux x86_64 machine, then runs its setup.
 #
-#   curl -fsSL https://discordia.world/install.sh | sh
-#   curl -fsSL https://discordia.world/install.sh | sh -s -- --docker --role rendezvous
+#   curl -fsSL https://usegromi.xyz/install.sh | sh
+#   curl -fsSL https://usegromi.xyz/install.sh | sh -s -- --docker --role rendezvous
 #
 # Arguments go to `gromi-server setup`. Rerun to upgrade: an installed
 # machine keeps its config and restarts onto the new binary.

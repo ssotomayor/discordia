@@ -348,8 +348,8 @@ mod tests {
     fn the_audience_is_the_dialled_host_without_its_port() {
         for (url, host) in [
             (
-                "ws://Rendezvous.Discordia.World:7700",
-                "rendezvous.discordia.world",
+                "ws://Rendezvous.UseGromi.XYZ:7700",
+                "rendezvous.usegromi.xyz",
             ),
             ("wss://rendezvous.example/", "rendezvous.example"),
             ("ws://127.0.0.1:41234", "127.0.0.1"),

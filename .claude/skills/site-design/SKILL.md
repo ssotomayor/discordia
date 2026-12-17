@@ -1,6 +1,6 @@
 ---
 name: site-design
-description: "Design rules for the discordia.world website in site/ (Next.js static export): audit, fix order, and the site's design values (the client's Burrow palette and fonts, glows and grain, spacing/radius/type scales, motion). Use whenever building, restyling, reviewing or writing copy for anything under site/. Never for the Dioxus desktop client, which owns its themes in client/src/themes.rs."
+description: "Design rules for the usegromi.xyz website in site/ (Next.js static export): audit, fix order, and the site's design values (the client's Burrow palette and fonts, glows and grain, spacing/radius/type scales, motion). Use whenever building, restyling, reviewing or writing copy for anything under site/. Never for the Dioxus desktop client, which owns its themes in client/src/themes.rs."
 ---
 
 # Site design

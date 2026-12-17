@@ -179,7 +179,7 @@ mod tests {
     use super::*;
     use crate::push::registration::ServerHandle;
 
-    const RELAY: &str = "https://push.discordia.world";
+    const RELAY: &str = "https://push.usegromi.xyz";
     const ORIGIN: &str = "chat.example:443";
 
     fn me() -> String {
@@ -218,9 +218,10 @@ mod tests {
     fn a_ready_registers_only_where_the_server_pushes_through_our_relay() {
         let state = registered();
         for advertised in [
+            "https://push.usegromi.xyz",
+            "https://push.usegromi.xyz/",
+            "HTTPS://PUSH.usegromi.xyz",
             "https://push.discordia.world",
-            "https://push.discordia.world/",
-            "HTTPS://PUSH.discordia.world",
         ] {
             assert_eq!(
                 step(&state, &me(), RELAY, &live(Some(advertised)), None),

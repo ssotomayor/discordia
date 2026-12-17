@@ -88,7 +88,7 @@ pub struct ServerOptions {
     #[arg(long, env = "GROMI_PUBLISH_LOCATION")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub publish_location: Option<Location>,
-    /// Push relay for members' mention notifications; only ciphertext leaves. "off" (or empty here or in the file) sends none [default: https://push.discordia.world]
+    /// Push relay for members' mention notifications; only ciphertext leaves. "off" (or empty here or in the file) sends none [default: https://push.usegromi.xyz]
     #[arg(long, env = "GROMI_PUSH_RELAY")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub push_relay: Option<String>,

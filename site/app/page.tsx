@@ -98,7 +98,7 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Do I need to open ports to host a server?",
-    a: "No. The rendezvous at discordia.world introduces your friends to your machine without showing them your address, punches through your NAT where it can, and relays encrypted traffic where it cannot.",
+    a: "No. The rendezvous at usegromi.xyz introduces your friends to your machine without showing them your address, punches through your NAT where it can, and relays encrypted traffic where it cannot.",
   },
   {
     q: "Which platforms does it run on?",
@@ -356,7 +356,7 @@ export default function Page() {
             <h2 className="heading-4 lg-heading-2">Run it from the app.</h2>
             <p className="body-7">
               Hosting is a button, not a weekend. The desktop app starts a gateway and a bundled voice server inside
-              itself, and the rendezvous at discordia.world introduces your friends to it without showing them your
+              itself, and the rendezvous at usegromi.xyz introduces your friends to it without showing them your
               address.
             </p>
           </div>

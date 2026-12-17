@@ -12,8 +12,9 @@ use sha2::{Digest, Sha256};
 
 use crate::identity::Identity;
 use crate::protocol::push::{
-    CreateHandle, DeviceRegistered, HandleCreated, PUBKEY_HEADER, RegisterDevice, SIGNATURE_HEADER,
-    TIME_HEADER, UnregisterDevice, push_audience, request_payload,
+    CreateHandle, DEFAULT_PUSH_RELAY, DeviceRegistered, HandleCreated, LEGACY_PUSH_RELAY,
+    PUBKEY_HEADER, RegisterDevice, SIGNATURE_HEADER, TIME_HEADER, UnregisterDevice, push_audience,
+    request_payload,
 };
 
 pub use crate::push_relay::{RELAY_URL_ENV, relay_url};
@@ -22,7 +23,7 @@ const TIMEOUT: Duration = Duration::from_secs(15);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// One relay under two spellings: scheme and host in any case, default port
-/// or not, with or without a trailing `/`.
+/// or not, with or without a trailing `/`, and the official relay's old address.
 pub fn same_relay(a: &str, b: &str) -> bool {
     fn parts(raw: &str) -> Option<(String, String, u16, String)> {
         let url = url::Url::parse(raw.trim()).ok()?;
@@ -33,7 +34,14 @@ pub fn same_relay(a: &str, b: &str) -> bool {
             url.path().trim_end_matches('/').to_owned(),
         ))
     }
-    parts(a).is_some_and(|a| parts(b) == Some(a))
+    fn canonical(raw: &str) -> Option<(String, String, u16, String)> {
+        let found = parts(raw)?;
+        if parts(LEGACY_PUSH_RELAY).as_ref() == Some(&found) {
+            return parts(DEFAULT_PUSH_RELAY);
+        }
+        Some(found)
+    }
+    canonical(a).is_some_and(|a| canonical(b) == Some(a))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -581,26 +589,47 @@ pub(crate) mod tests {
 
     #[test]
     fn a_relay_matches_itself_under_any_spelling() {
-        let ours = "https://push.discordia.world";
+        let ours = "https://push.usegromi.xyz";
         for same in [
-            "https://push.discordia.world/",
-            "HTTPS://Push.Discordia.World",
-            "https://push.discordia.world:443",
-            " https://push.discordia.world ",
+            "https://push.usegromi.xyz/",
+            "HTTPS://Push.UseGromi.XYZ",
+            "https://push.usegromi.xyz:443",
+            " https://push.usegromi.xyz ",
         ] {
             assert!(same_relay(same, ours), "{same}");
         }
         for other in [
-            "http://push.discordia.world",
-            "https://push.discordia.world:8443",
+            "http://push.usegromi.xyz",
+            "https://push.usegromi.xyz:8443",
             "https://push.example",
-            "https://push.discordia.world/v2",
+            "https://push.usegromi.xyz/v2",
             "",
             "off",
         ] {
             assert!(!same_relay(other, ours), "{other}");
         }
         assert!(!same_relay("off", "off"), "only a URL is a relay");
+    }
+
+    #[test]
+    fn the_official_relay_is_one_relay_under_its_old_and_new_address() {
+        for (a, b) in [
+            (LEGACY_PUSH_RELAY, DEFAULT_PUSH_RELAY),
+            (DEFAULT_PUSH_RELAY, LEGACY_PUSH_RELAY),
+            (
+                "https://Push.Discordia.World/",
+                "https://push.usegromi.xyz:443",
+            ),
+        ] {
+            assert!(same_relay(a, b), "{a} {b}");
+        }
+        for other in [
+            "http://push.discordia.world",
+            "https://push.discordia.world/v2",
+            "https://push.example",
+        ] {
+            assert!(!same_relay(other, DEFAULT_PUSH_RELAY), "{other}");
+        }
     }
 
     #[test]

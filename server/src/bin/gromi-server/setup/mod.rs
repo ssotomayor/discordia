@@ -380,7 +380,7 @@ fn gather_publish(
             let previous = old.publish_to.clone().unwrap_or_default().join(",");
             let answer = ask.text(
                 "Rendezvous to publish on, so friends join by name: ws:// URLs, comma-separated \
-                 (e.g. ws://rendezvous.discordia.world:7700; `none` or empty for none)",
+                 (e.g. ws://rendezvous.usegromi.xyz:7700; `none` or empty for none)",
                 Some(previous.as_str()),
             )?;
             answer.split(',').map(str::to_string).collect()

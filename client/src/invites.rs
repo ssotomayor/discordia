@@ -88,8 +88,8 @@ mod tests {
     #[test]
     fn a_remote_server_offers_the_address_it_was_dialled_at() {
         assert_eq!(
-            server_addresses(&remote(" wss://app.discordia.world "), None, None),
-            vec!["wss://app.discordia.world".to_string()]
+            server_addresses(&remote(" wss://app.usegromi.xyz "), None, None),
+            vec!["wss://app.usegromi.xyz".to_string()]
         );
         assert_eq!(
             server_addresses(&remote("quic://abc@203.0.113.7:9001"), None, None),
@@ -114,7 +114,7 @@ mod tests {
     #[test]
     fn a_code_is_offered_with_the_quic_address_it_resolved_to() {
         let mode = SessionMode::ByCode {
-            rendezvous_url: "ws://rendezvous.discordia.world:7700".into(),
+            rendezvous_url: "ws://rendezvous.usegromi.xyz:7700".into(),
             code: "purple-fox-42".into(),
         };
         assert_eq!(
