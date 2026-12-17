@@ -336,7 +336,6 @@ pub struct ReplyPreview {
     /// ARGB.
     pub name_color: i64,
     pub excerpt: String,
-    pub author_avatar: Option<String>,
 }
 
 /// One emoji's pill; `others` are the other reactors' names, at most twelve.
@@ -455,7 +454,6 @@ pub struct MessageRow {
     pub can_pin: bool,
     pub can_bookmark: bool,
     pub bookmarked: bool,
-    pub author_avatar: Option<String>,
     /// The GIPHY rendition to draw instead of the text, when the text is one GIPHY link.
     pub gif: Option<String>,
 }
@@ -514,6 +512,7 @@ pub struct ChatWindow {
     pub syncing: bool,
     /// Oldest first.
     pub rows: Vec<MessageRow>,
+    pub avatars: std::collections::HashMap<String, String>,
     pub has_older: bool,
     pub loading_older: bool,
     pub first_unread_id: Option<String>,
@@ -1533,7 +1532,6 @@ pub(crate) fn message_row(
             name_color: argb(&crate::chat_view::name_color(s, guild_id, &q.author_pubkey))
                 .unwrap_or(0xFF00_0000),
             excerpt: markup_parse::plain(&q.excerpt),
-            author_avatar: picture(s, &q.author_pubkey, false, false),
         }),
         reactions: m
             .reactions
@@ -1607,9 +1605,28 @@ pub(crate) fn message_row(
                 .iter()
                 .any(|saved| &saved.conversation == c && saved.id == m.id)
         }),
-        author_avatar: picture(s, &m.author.pubkey, false, false),
         gif: crate::giphy::message_gif(&m.content).map(|id| crate::giphy::embed_url(&id)),
     }
+}
+
+// Inline avatars can exceed a MiB. UniFFI would allocate a separate JVM string per row.
+pub(super) fn row_avatars(
+    s: &AppState,
+    rows: &[MessageRow],
+) -> std::collections::HashMap<String, String> {
+    let mut avatars = std::collections::HashMap::new();
+    for row in rows {
+        for key in std::iter::once(&row.author_pubkey)
+            .chain(row.reply.iter().map(|reply| &reply.author_pubkey))
+        {
+            if !avatars.contains_key(key)
+                && let Some(avatar) = picture(s, key, false, false)
+            {
+                avatars.insert(key.clone(), avatar);
+            }
+        }
+    }
+    avatars
 }
 
 pub(crate) fn chat_window(
@@ -1631,6 +1648,7 @@ pub(crate) fn chat_window(
         .filter(|(id, _)| *id == channel_id)
         .map(|(_, mark)| mark);
     let customs = crate::compose::guild_emojis_of(s, channel_id).0;
+    let rows: Vec<_> = held.iter().map(|m| message_row(s, m, cx)).collect();
     ChatWindow {
         channel_id: channel_id.to_string(),
         name: match (dm, channel) {
@@ -1643,7 +1661,8 @@ pub(crate) fn chat_window(
         dm_peer: dm.map(|d| d.other_pubkey.clone()),
         loading: crate::chat_view::history_loading(s, channel_id, dm.is_some(), false),
         syncing: dm.is_some() && s.dm_syncing,
-        rows: held.iter().map(|m| message_row(s, m, cx)).collect(),
+        avatars: row_avatars(s, &rows),
+        rows,
         has_older: if dm.is_some() {
             !s.dm_older.exhausted
         } else {
@@ -1951,6 +1970,42 @@ mod tests {
             "created_at": "2026-11-30T10:00:00Z",
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn a_window_transfers_inline_avatars_once_even_for_quote_only_authors() {
+        let mut s = AppState::empty();
+        let avatar = format!("data:image/png;base64,{}", "A".repeat(1_451_660));
+        for (key, image) in [("pat", avatar.as_str()), ("lee", "media:lee.png")] {
+            s.profiles.insert(
+                key.into(),
+                crate::protocol::Profile {
+                    pubkey: key.into(),
+                    avatar: Some(image.into()),
+                    ..Default::default()
+                },
+            );
+        }
+        let channel = Id::new_v4();
+        let quote = crate::protocol::ReplyRef {
+            message_id: Id::new_v4(),
+            author_pubkey: "lee".into(),
+            author_username: "Lee".into(),
+            excerpt: "hello".into(),
+        };
+        let rows = (0..100)
+            .map(|_| Message {
+                channel_id: channel,
+                reply_to: Some(quote.clone()),
+                ..message("pat", "reply")
+            })
+            .collect();
+        s.messages.insert(channel, rows);
+        let window = chat_window(&s, &Default::default(), channel, None, &NO_BOOKMARKS);
+        assert_eq!(window.rows.len(), 100);
+        assert_eq!(window.avatars.len(), 2);
+        assert_eq!(window.avatars["pat"], avatar);
+        assert_eq!(window.avatars["lee"], "media:lee.png");
     }
 
     fn with_channel(markdown: bool) -> (AppState, Id) {
@@ -2770,6 +2825,8 @@ mod tests {
         };
         let row = message_row(&s, &gif, &NO_BOOKMARKS);
         assert_eq!(row.gif, Some(crate::giphy::embed_url("abc123")));
-        assert_eq!(row.author_avatar.as_deref(), Some("media:pat.png"));
+        let avatars = row_avatars(&s, &[row.clone(), row]);
+        assert_eq!(avatars.len(), 1);
+        assert_eq!(avatars["pat"], "media:pat.png");
     }
 }

@@ -53,7 +53,7 @@ import com.discordia.app.ffi.SearchResults as FfiSearchResults
 
 fun ffiSearchQuery(q: SearchQuery) = FfiSearchQuery(q.text, q.author, q.after, q.before, q.hasAttachment, q.pinnedOnly)
 
-fun searchResults(r: FfiSearchResults) = SearchResults(r.rows.map(::messageRow), r.offset.toInt(), r.hasNewer, r.hasOlder)
+fun searchResults(r: FfiSearchResults) = SearchResults(r.rows.map { messageRow(it, r.avatars) }, r.offset.toInt(), r.hasNewer, r.hasOlder)
 
 fun fileLimits(l: FfiFileLimits) = FileLimits(
     filesKb = l.filesKb.toLong(),
