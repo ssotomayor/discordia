@@ -216,8 +216,18 @@ pub(super) fn StickerPicker(
     let crop_id = use_hook(|| format!("dxf-sticker-crop-{}", uuid::Uuid::new_v4().simple()));
     let manage = state.read().can(guild_id, Permission::ManageEmojis);
     let fetch = gateway.clone();
+    let mut fetched = use_signal(|| None);
+    let readies = use_memo(move || state.read().readies);
     use_effect(move || {
-        fetch.send(ClientMessage::FetchGuildStickers { guild_id });
+        if open() {
+            let session = (guild_id, readies());
+            if *fetched.peek() != Some(session)
+                || !state.peek().guild_stickers.contains_key(&guild_id)
+            {
+                fetch.send(ClientMessage::FetchGuildStickers { guild_id });
+                fetched.set(Some(session));
+            }
+        }
     });
     let stickers = state
         .read()
