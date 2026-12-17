@@ -2802,5 +2802,7 @@
   "Guild banner": ["Banner de la comunidad", "Banner da comunidade", "社区横幅", "コミュニティのバナー"],
   "Your image": ["Tu imagen", "Sua imagem", "你的图片", "自分の画像"],
   "Editor classics": ["Clásicos de editor", "Clássicos de editor", "编辑器经典主题", "エディターの定番"],
-  "{0} · {1} — click for server options": ["{0} · {1} — haz clic para ver las opciones del servidor", "{0} · {1} — clique para ver as opções do servidor", "{0} · {1} — 点击查看服务器选项", "{0} · {1} — クリックでサーバーのオプション"]
+  "{0} · {1} — click for server options": ["{0} · {1} — haz clic para ver las opciones del servidor", "{0} · {1} — clique para ver as opções do servidor", "{0} · {1} — 点击查看服务器选项", "{0} · {1} — クリックでサーバーのオプション"],
+  "Coming from Discordia?": ["¿Vienes de Discordia?", "Vindo do Discordia?", "从 Discordia 过来？", "Discordia から移行しますか？"],
+  "Your key moves with you. Bring it back with your 12 words or a Drive backup.": ["Tu clave viene contigo. Recupérala con tus 12 palabras o con una copia de Drive.", "Sua chave vem com você. Recupere-a com suas 12 palavras ou com um backup do Drive.", "你的密钥会跟着你。用你的 12 个单词或云端硬盘备份把它找回来。", "キーはそのまま使えます。12 個の単語かドライブのバックアップで復元してください。"]
 }

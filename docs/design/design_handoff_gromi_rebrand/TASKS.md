@@ -35,7 +35,7 @@ Work top to bottom. Paths are from the repo root, using today's names. Many of t
   - Links: register `gromi://` (macOS `Info.plist`, Windows registry, Linux `.desktop`, Android intent filter), and keep handling `discordia://` the same way.
   - Add tests that old-format events, backups and links still parse.
 - [x] **1.5 Saved settings.** In `client/src/settings.rs` and Android `SettingsLogic.kt`, map the saved theme `ember` to `burrow` and `daylight` to `meadow` when settings load, then save. Do the same for anything else that names a removed theme or font.
-- [ ] **1.6 Android first run.** `com.gromi.app` can't read Discordia's files. If no identity exists, the identity screen (`ui/identity/ChooseStep.kt`) starts with a short "Coming from Discordia?" card that leads to Restore from recovery phrase and Restore from Drive, with Create new below it. Check that a Drive backup made by Discordia restores.
+- [x] **1.6 Android first run.** `com.gromi.app` can't read Discordia's files. If no identity exists, the identity screen (`ui/identity/ChooseStep.kt`) starts with a short "Coming from Discordia?" card that leads to Restore from recovery phrase and Restore from Drive, with Create new below it. Check that a Drive backup made by Discordia restores.
 - [ ] **1.7 Server.** The server reads `gromi.toml`; if that's missing and `discordia.toml` exists, it copies it to `gromi.toml` and logs this. Data paths move the same way as 1.1. `gromi-server setup` detects old `discordia-*` systemd units and Docker containers or volumes, and offers to move them while keeping the data. It never does this silently.
 
 ## 2. Rename everything
@@ -136,4 +136,5 @@ Grouped by pattern, not one row per hit: at 5,733 hits, a per-line table would b
 | 1.4 | Activities: the bridge is `window.gromi`, and `window.discordia` is kept as an alias, so published activity bundles keep working. |
 | 1.4 | Crypto derivation labels (`discordia/media-key/v1`, `discordia/bookmarks/v1`, `discordia/dm-call-history/1`, `discordia:rendezvous-name-key`) are frozen as `LEGACY_*` constants, because renaming them would orphan data instead of moving it. |
 | 1.5 | Android settings come through the Rust core's `settings.json` (`SettingsMapping.kt` copies `theme`), so the mapping in `settings.rs` covers both apps. A fresh `com.gromi.app` starts on the default anyway. No setting names a font. |
+| 1.6 | The card sits above Create, with Restore from 12 words and Sign in with Google (Drive) inside it. Import a private key stays under "Already have one?". `identity_backup.rs` tests that a Discordia backup opens with and without a password. Drive sign-in on `com.gromi.app` still needs an Android OAuth client for the new package (see 2.2). The Kotlin hasn't been compiled here; CI's `android-native` job is the check. |
 | 2.2 | The Android release keystore's key alias is still `discordia`, because it lives in the GitHub secret, and `sign_release.py --alias` keeps that as its default. |

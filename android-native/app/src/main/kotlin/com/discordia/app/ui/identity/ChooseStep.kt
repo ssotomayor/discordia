@@ -83,6 +83,7 @@ private fun NoKeyYet(vm: IdentitySetupViewModel, error: String?) {
         brand = true,
     )
     error?.let { ErrorBox(LocalI18n.current.message(it)) }
+    ComingFromDiscordia(vm)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PrimaryButton(t("Create a new key"), onClick = vm::create, icon = DxIcons.Key)
         Text(
@@ -97,6 +98,55 @@ private fun NoKeyYet(vm: IdentitySetupViewModel, error: String?) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LabelledRule(t("Already have one?"))
         GroupedList(dividerInset = 50.dp) {
+            GroupedRow(
+                t("Import a private key"),
+                icon = DxIcons.Key,
+                subtitle = t("A key you copied from another Nostr app"),
+                minHeight = 60.dp,
+                onClick = { vm.choose(SetupStep.ImportKey) },
+            ) { RowChevron() }
+        }
+    }
+}
+
+/** A new package cannot read the old one's files, so a tester's key comes back by phrase or Drive. */
+@Composable
+private fun ComingFromDiscordia(vm: IdentitySetupViewModel) {
+    val colors = Ember.colors
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.panel2)
+            .border(1.dp, colors.edgeStrong, shape)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                t("Coming from Discordia?"), // LEGACY: names the old app on purpose
+                color = colors.text,
+                fontFamily = DisplayFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 17.sp,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                t("Your key moves with you. Bring it back with your 12 words or a Drive backup."),
+                color = colors.textMuted,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+            )
+        }
+        GroupedList(dividerInset = 50.dp) {
+            GroupedRow(
+                t("Restore from 12 words"),
+                icon = DxIcons.ChannelList,
+                subtitle = t("Works with the words from any Nostr wallet"),
+                minHeight = 60.dp,
+                onClick = { vm.choose(SetupStep.RestorePhrase) },
+            ) { RowChevron() }
             if (vm.googleAvailable) {
                 GroupedRow(
                     t("Sign in with Google"),
@@ -106,20 +156,6 @@ private fun NoKeyYet(vm: IdentitySetupViewModel, error: String?) {
                     onClick = vm::startGoogle,
                 ) { RowChevron() }
             }
-            GroupedRow(
-                t("Restore from 12 words"),
-                icon = DxIcons.ChannelList,
-                subtitle = t("Works with the words from any Nostr wallet"),
-                minHeight = 60.dp,
-                onClick = { vm.choose(SetupStep.RestorePhrase) },
-            ) { RowChevron() }
-            GroupedRow(
-                t("Import a private key"),
-                icon = DxIcons.Key,
-                subtitle = t("A key you copied from another Nostr app"),
-                minHeight = 60.dp,
-                onClick = { vm.choose(SetupStep.ImportKey) },
-            ) { RowChevron() }
         }
     }
 }
