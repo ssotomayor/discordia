@@ -290,6 +290,11 @@ fn ConnectingOverlay(target: String) -> Element {
     }
 }
 
+fn mobile_layout(width: f64, height: f64, minimized: bool) -> Option<bool> {
+    // WebView2 can report a tiny viewport during minimize. Switching trees remounts the chat.
+    (!minimized && width > 32.0 && height > 32.0).then_some(width <= 768.0)
+}
+
 #[component]
 pub fn WorkspaceView(
     params: SessionParams,
@@ -498,20 +503,7 @@ pub fn WorkspaceView(
     let events_target = use_signal(|| None::<crate::protocol::Id>);
     use_context_provider(|| super::events::EventsTarget(events_target));
 
-    use_effect(move || {
-        let mut eval = document::eval(
-            r#"
-            const mql = window.matchMedia('(max-width: 768px)');
-            dioxus.send(mql.matches);
-            mql.addEventListener('change', (e) => dioxus.send(e.matches));
-        "#,
-        );
-        spawn(async move {
-            while let Ok(matches) = eval.recv::<bool>().await {
-                is_mobile.set(matches);
-            }
-        });
-    });
+    let window = crate::platform::use_window();
 
     let guild_accent_style = {
         let keep_mine = use_context::<Signal<crate::settings::ClientSettings>>()
@@ -565,6 +557,14 @@ pub fn WorkspaceView(
 
     rsx! {
         div { class: "h-full w-full min-w-0 flex flex-col dxf-window p-2 gap-2 {mac_top_pad} {mobile_class}",
+            onresize: move |event| {
+                if let Ok(size) = event.get_border_box_size()
+                    && let Some(mobile) = mobile_layout(size.width, size.height, window.window.is_minimized())
+                    && *is_mobile.peek() != mobile
+                {
+                    is_mobile.set(mobile);
+                }
+            },
             style: "{guild_accent_style}; padding-top: max(var(--safe-top), 0.5rem); padding-left: max(var(--safe-left), 0.5rem); padding-right: max(var(--safe-right), 0.5rem);",
             onpointerdown: move |_| {
                 if state.peek().soundboard_open { state.write().soundboard_open = false; }
@@ -743,6 +743,7 @@ pub fn WorkspaceView(
                         let data = event.data();
                         spawn(async move {
                             if let Ok(rect) = data.get_client_rect().await
+                                && rect.size.width > 0.0 && rect.size.height > 0.0
                                 && workspace_size.peek().is_none()
                             {
                                 workspace_size.set(Some((rect.size.width, rect.size.height)));
@@ -750,7 +751,8 @@ pub fn WorkspaceView(
                         });
                     },
                     onresize: move |event| {
-                        if let Ok(size) = event.get_content_box_size() {
+                        if let Ok(size) = event.get_content_box_size()
+                            && size.width > 0.0 && size.height > 0.0 {
                             let next = (size.width, size.height);
                             if workspace_size
                                 .peek()
@@ -1519,6 +1521,25 @@ mod rail_layout_tests {
     use crate::features::{stream_layout, workspace_layout};
 
     const RAIL: f64 = workspace_layout::RAIL_DEFAULT as f64;
+
+    #[test]
+    fn minimizing_and_restoring_keeps_the_same_chat_tree() {
+        for width in [768.0, 769.0, 1440.0] {
+            let mobile = width <= 768.0;
+            for _ in 0..10 {
+                for (w, h, minimized) in [
+                    (0.0, 0.0, false),
+                    (16.0, 16.0, false),
+                    (400.0, 300.0, true),
+                    (width, 900.0, false),
+                ] {
+                    assert_eq!(mobile_layout(w, h, minimized).unwrap_or(mobile), mobile);
+                }
+            }
+        }
+        assert_eq!(mobile_layout(768.0, 600.0, false), Some(true));
+        assert_eq!(mobile_layout(769.0, 600.0, false), Some(false));
+    }
 
     #[test]
     fn rail_keeps_its_pixels_across_templates_and_window_resize_cycles() {
