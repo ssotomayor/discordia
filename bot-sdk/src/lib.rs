@@ -278,7 +278,7 @@ impl Bot {
                     let parsed: ServerMessage =
                         serde_json::from_str(&t).map_err(|e| BotError::Json(e.to_string()))?;
                     match parsed {
-                        ServerMessage::Hello { nonce } => break nonce,
+                        ServerMessage::Hello { nonce, .. } => break nonce,
                         other => {
                             return Err(BotError::Handshake(format!(
                                 "expected Hello, got {other:?}"

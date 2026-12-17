@@ -71,7 +71,7 @@ async fn identified(url: &str) -> Socket {
         .expect("connect");
     let nonce = loop {
         if let Some(Ok(WsMessage::Text(t))) = ws.next().await
-            && let Ok(ServerMessage::Hello { nonce }) = serde_json::from_str(&t)
+            && let Ok(ServerMessage::Hello { nonce, .. }) = serde_json::from_str(&t)
         {
             break nonce;
         }

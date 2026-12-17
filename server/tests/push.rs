@@ -547,7 +547,7 @@ mod upload {
     pub async fn connect(url: &str, identity: &BotIdentity) -> Socket {
         let (mut socket, _) = tokio_tungstenite::connect_async(url).await.unwrap();
         let nonce = loop {
-            if let ServerMessage::Hello { nonce } = next(&mut socket).await {
+            if let ServerMessage::Hello { nonce, .. } = next(&mut socket).await {
                 break nonce;
             }
         };

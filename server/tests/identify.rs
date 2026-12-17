@@ -110,7 +110,8 @@ async fn raw_identify(url: &str, identity: &BotIdentity, signed_for: &str, sent:
         .expect("connect");
     let nonce = loop {
         if let Some(Ok(WsMessage::Text(t))) = ws.next().await
-            && let Ok(ServerMessage::Hello { nonce }) = serde_json::from_str::<ServerMessage>(&t)
+            && let Ok(ServerMessage::Hello { nonce, .. }) =
+                serde_json::from_str::<ServerMessage>(&t)
         {
             break nonce;
         }

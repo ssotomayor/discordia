@@ -72,7 +72,7 @@ async fn open(ctx: &Arc<AppContext>) -> Client {
     let WsMessage::Text(hello) = outgoing.recv().await.unwrap() else {
         panic!("expected hello")
     };
-    let ServerMessage::Hello { nonce } = serde_json::from_str(&hello).unwrap() else {
+    let ServerMessage::Hello { nonce, .. } = serde_json::from_str(&hello).unwrap() else {
         panic!("expected nonce")
     };
     (incoming, outgoing, task, nonce)

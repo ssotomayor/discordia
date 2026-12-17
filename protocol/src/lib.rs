@@ -88,6 +88,22 @@ pub fn identify_payload(nonce: &str, origin: &str, pubkey: &str, username: &str)
     identify_payload_in(IDENTIFY_DOMAIN, nonce, origin, pubkey, username)
 }
 
+/// What to sign for the gateway that sent `Hello`: a Discordia one knows only the old domain.
+pub fn identify_payload_for(
+    gromi_gateway: bool,
+    nonce: &str,
+    origin: &str,
+    pubkey: &str,
+    username: &str,
+) -> Vec<u8> {
+    let domain = if gromi_gateway {
+        IDENTIFY_DOMAIN
+    } else {
+        LEGACY_IDENTIFY_DOMAIN
+    };
+    identify_payload_in(domain, nonce, origin, pubkey, username)
+}
+
 /// Every payload a login signature may cover, the current one first.
 pub fn identify_payloads(nonce: &str, origin: &str, pubkey: &str, username: &str) -> [Vec<u8>; 2] {
     [IDENTIFY_DOMAIN, LEGACY_IDENTIFY_DOMAIN]
@@ -3730,6 +3746,9 @@ pub enum ServerMessage {
     },
     Hello {
         nonce: String,
+        /// Set by a Gromi gateway; a Discordia one leaves it out and checks only the old login domain.
+        #[serde(default)]
+        gromi: bool,
     },
     Ready {
         #[serde(default)]
@@ -4591,6 +4610,24 @@ mod origin_tests {
             "moving a byte across a field boundary changes the payload"
         );
         assert!(a.starts_with(IDENTIFY_DOMAIN.as_bytes()));
+    }
+
+    #[test]
+    fn a_discordia_gateway_gets_the_login_it_can_check() {
+        let old: ServerMessage =
+            serde_json::from_str(r#"{"op":"hello","d":{"nonce":"n"}}"#).unwrap();
+        let ServerMessage::Hello { gromi, .. } = old else {
+            panic!("a Hello")
+        };
+        assert!(!gromi, "a Discordia Hello has no flag");
+        assert!(
+            identify_payload_for(gromi, "n", "o", "pk", "u")
+                .starts_with(LEGACY_IDENTIFY_DOMAIN.as_bytes())
+        );
+        assert_eq!(
+            identify_payload_for(true, "n", "o", "pk", "u"),
+            identify_payload("n", "o", "pk", "u")
+        );
     }
 }
 

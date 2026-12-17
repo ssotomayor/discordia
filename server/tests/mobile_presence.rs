@@ -11,7 +11,7 @@ async fn connect(url: &str, identity: &BotIdentity, mobile: bool) -> (Socket, Ve
     let (mut socket, _) = tokio_tungstenite::connect_async(url).await.unwrap();
     let nonce = loop {
         if let Some(Ok(WsMessage::Text(text))) = socket.next().await
-            && let ServerMessage::Hello { nonce } = serde_json::from_str(&text).unwrap()
+            && let ServerMessage::Hello { nonce, .. } = serde_json::from_str(&text).unwrap()
         {
             break nonce;
         }

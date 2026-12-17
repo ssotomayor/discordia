@@ -65,6 +65,7 @@ pub(crate) async fn handle_connection_with_route<S>(
         &mut ws_tx,
         &ServerMessage::Hello {
             nonce: nonce.clone(),
+            gromi: true,
         },
     )
     .await
