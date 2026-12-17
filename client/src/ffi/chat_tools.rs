@@ -20,6 +20,7 @@ pub struct SearchQuery {
 pub struct SearchResults {
     /// Newest first, as the server answers.
     pub rows: Vec<MessageRow>,
+    pub avatars: std::collections::HashMap<String, String>,
     /// The offset this page starts at: `Newer` asks `offset - 100`, `Older` `offset + 100`.
     pub offset: u32,
     pub has_newer: bool,
@@ -102,13 +103,15 @@ impl Core {
                 bookmarks: Some(&saved),
             };
             let s = state.read();
+            let rows: Vec<_> = found
+                .iter()
+                .map(|m| project::message_row(&s, m, &cx))
+                .collect();
             Ok(SearchResults {
                 has_newer: offset > 0,
                 has_older: found.len() == PAGE as usize,
-                rows: found
-                    .iter()
-                    .map(|m| project::message_row(&s, m, &cx))
-                    .collect(),
+                avatars: project::row_avatars(&s, &rows),
+                rows,
                 offset,
             })
         })

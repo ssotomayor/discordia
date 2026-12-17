@@ -57,6 +57,22 @@ import com.discordia.app.ffi.VoicePhase as FfiVoicePhase
 
 /** UniFFI's records are plain data classes: building one here never loads the core's library. */
 class MappingTest {
+    private fun messageRow(row: FfiMessageRow) = messageRow(row, emptyMap())
+
+    @Test
+    fun rowsAndQuotesShareAvatarsOnlyWithinTheirPage() {
+        val first = row()
+        val avatar = "data:image/png;base64," + "A".repeat(1024)
+        val avatars = mapOf(first.authorPubkey to avatar)
+        val quote = com.discordia.app.ffi.ReplyPreview("m1", first.authorPubkey, "Ana", 0L, "hi")
+        val second = first.copy(id = "m2", authorPubkey = "other", reply = quote)
+        val mapped = messageRow(second, avatars)
+        assertNull(mapped.authorAvatar)
+        assertTrue(messageRow(first, avatars).authorAvatar === mapped.reply?.authorAvatar)
+        assertEquals(avatar, mapped.reply?.authorAvatar)
+        assertNull(messageRow(first, emptyMap()).authorAvatar)
+    }
+
     private fun row(
         content: String = "hi **there**",
         delivery: FfiDelivery? = null,
@@ -108,7 +124,6 @@ class MappingTest {
         canPin = false,
         canBookmark = true,
         bookmarked = false,
-        authorAvatar = null,
         gif = null,
     )
 
@@ -148,7 +163,7 @@ class MappingTest {
     fun aDmWindowNamesThePeerItsCallButtonRings() {
         val window = FfiChatWindow(
             channelId = "c1", name = "Ben", topic = null, isDm = true, dmPeer = "cd".repeat(32), loading = false,
-            syncing = true, rows = listOf(row()), hasOlder = false, loadingOlder = true, firstUnreadId = "m1", unread = true,
+            syncing = true, avatars = emptyMap(), rows = listOf(row()), hasOlder = false, loadingOlder = true, firstUnreadId = "m1", unread = true,
             typing = listOf("Ben"), canSend = true, quickReactions = listOf("👍"), customEmoji = emptyList(),
             gifs = true, stickers = false, polls = true,
         )

@@ -52,7 +52,7 @@ class ToolsMappingTest {
         assertEquals("2026-01-01", query.after)
         assertEquals("", query.before)
         assertTrue(query.pinnedOnly && !query.hasAttachment)
-        val page = searchResults(FfiSearchResults(emptyList(), 100u, hasNewer = true, hasOlder = false))
+        val page = searchResults(FfiSearchResults(emptyList(), emptyMap(), 100u, hasNewer = true, hasOlder = false))
         assertEquals(100, page.offset)
         assertTrue(page.hasNewer && !page.hasOlder)
         val limits = fileLimits(FfiFileLimits(10_000uL, 2_048uL, 512uL, 7u))
