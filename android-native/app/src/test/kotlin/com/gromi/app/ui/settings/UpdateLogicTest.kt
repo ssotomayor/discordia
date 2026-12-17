@@ -13,7 +13,7 @@ class UpdateLogicTest {
     private val offered = UpdateState(
         installedVersion = "v0.1.0-pre.862",
         availableVersion = "v0.1.0-pre.901",
-        releaseUrl = "https://github.com/ssotomayor/discordia/releases",
+        releaseUrl = "https://github.com/ssotomayor/gromi/releases",
         downloadable = true,
     )
 

@@ -220,15 +220,15 @@ mod tests {
 
     #[test]
     fn the_endpoint_follows_the_repository_field() {
-        let ours = "https://api.github.com/repos/ssotomayor/discordia/releases";
+        let ours = "https://api.github.com/repos/ssotomayor/gromi/releases";
         assert_eq!(
-            releases_url_from("https://github.com/ssotomayor/discordia").as_deref(),
+            releases_url_from("https://github.com/ssotomayor/gromi").as_deref(),
             Some(ours)
         );
         for variant in [
-            "https://github.com/ssotomayor/discordia/",
-            "https://github.com/ssotomayor/discordia.git",
-            "  https://github.com/ssotomayor/discordia  ",
+            "https://github.com/ssotomayor/gromi/",
+            "https://github.com/ssotomayor/gromi.git",
+            "  https://github.com/ssotomayor/gromi  ",
         ] {
             assert_eq!(
                 releases_url_from(variant).as_deref(),

@@ -1,6 +1,6 @@
 # Gromi
 
-[![CI](https://github.com/ssotomayor/discordia/actions/workflows/ci.yml/badge.svg)](https://github.com/ssotomayor/discordia/actions/workflows/ci.yml)
+[![CI](https://github.com/ssotomayor/gromi/actions/workflows/ci.yml/badge.svg)](https://github.com/ssotomayor/gromi/actions/workflows/ci.yml)
 
 A self-hostable Discord alternative where **your keypair is your account**. No
 signup, no password, no e-mail: identity is a Nostr (BIP-340 secp256k1 Schnorr)

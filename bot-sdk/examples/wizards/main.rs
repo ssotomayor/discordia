@@ -28,7 +28,7 @@ use sha2::{Digest, Sha256};
 /// is newer than the one it holds.
 const VERSION: u64 = 1;
 const BUNDLE: &str = include_str!("index.html");
-const BUNDLE_URL: &str = "https://raw.githubusercontent.com/ssotomayor/discordia/master/bot-sdk/examples/wizards/index.html";
+const BUNDLE_URL: &str = "https://raw.githubusercontent.com/ssotomayor/gromi/master/bot-sdk/examples/wizards/index.html";
 const TURN_LIMIT: Duration = Duration::from_secs(60);
 
 fn manifest() -> AppManifest {

@@ -2,7 +2,7 @@
 name = "gromi"
 version = "0.1.0"
 edition = "2024"
-repository = "https://github.com/ssotomayor/discordia"
+repository = "https://github.com/ssotomayor/gromi"
 
 [dependencies]
 dioxus = { workspace = true, optional = true }

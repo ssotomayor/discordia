@@ -605,7 +605,7 @@ internal class FakeSettings(private val scope: CoroutineScope) : SettingsCore {
                 val fresh = it.availableVersion != OFFER
                 it.copy(
                     availableVersion = OFFER,
-                    releaseUrl = "https://github.com/ssotomayor/discordia/releases/tag/$OFFER",
+                    releaseUrl = "https://github.com/ssotomayor/gromi/releases/tag/$OFFER",
                     downloadable = true,
                     check = UpdateCheck.Idle,
                     checkError = null,

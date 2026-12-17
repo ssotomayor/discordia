@@ -315,7 +315,7 @@ pub(crate) async fn download_or_cancel<T>(
 pub(crate) fn offer(tag: &str) -> Update {
     Update {
         tag: tag.into(),
-        url: "https://github.com/ssotomayor/discordia/releases".into(),
+        url: "https://github.com/ssotomayor/gromi/releases".into(),
         download: Some(crate::version::Download {
             asset: "test".into(),
             asset_url: "https://example.invalid/test".into(),

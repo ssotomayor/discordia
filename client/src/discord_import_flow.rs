@@ -23,7 +23,7 @@ pub struct Endpoints {
 }
 
 pub const DISCORD: Endpoints = Endpoints { api: API, cdn: CDN };
-const USER_AGENT: &str = "DiscordBot (https://github.com/ssotomayor/discordia, 0.1.0)";
+const USER_AGENT: &str = "DiscordBot (https://github.com/ssotomayor/gromi, 0.1.0)";
 
 /// Under the gateway's write bar of 30 per 10 s, with room for the rest of
 /// the UI to keep talking.
