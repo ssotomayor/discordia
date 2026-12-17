@@ -83,7 +83,7 @@ Work top to bottom. Paths are from the repo root, using today's names. Many of t
 - [x] **5.4 Splash and website hero:** the full mark.
 
 ## 6. Finish
-- [ ] `git grep -n -i discordia`: only `LEGACY_…` constants, the migration code and its tests, and the OPS note are left.
+- [x] `git grep -n -i discordia`: only `LEGACY_…` constants, the migration code and its tests, and the OPS note are left.
 - [ ] All tests pass on desktop and Android.
 - [ ] **Real-data check:**
   - Copy a tester's `discordia` folder into place and launch Gromi.
@@ -91,39 +91,39 @@ Work top to bottom. Paths are from the repo root, using today's names. Many of t
   - Launch it again and confirm nothing changes.
   - On Android, restore from a Discordia Drive backup.
 
-## Inventory table (fill in)
+## Inventory table
 | Pattern (5,733 hits in ~700 files, at `origin/master` b68b6e72) | Text | Rename only / needs fallback | Done |
 |---|---|---|---|
-| Rust crates, packages, `use` paths (`Cargo.toml`, `*.rs`) | `discordia-*` packages, `discordia_*::`, client package `discordia` (lib `libdiscordia.so`) | Rename only (`gromi-*`, client package `gromi`) | |
-| Kotlin packages, classes, JNI symbols (`android-native/`) | `com.discordia.app.*`, `DiscordiaApp`, `DiscordiaTheme`, `Java_com_discordia_app_*` | Rename only: `com.gromi.app` is a new app with its own storage (Open question 1) | |
-| Android local names | notification channels/tags (`discordia-dm-v2`…), `noBackupFilesDir/discordia`, `discordia://` notification URIs, keystore `Vault.ALIAS`/`LABEL`, wake lock and thread names | Rename only, because a fresh install has none of the old ones | |
-| Binaries, Docker, compose, systemd, scripts | `discordia-server`, `discordia-rendezvous`, `discordia-push-relay`, `Discordia.exe`, `Discordia.app`, `ghcr.io/ssotomayor/discordia*`, `discordia-*.service`, `dev*.sh/ps1`, `bundle-macos.sh` | Rename. `setup` detects old units/containers/volumes (1.7) | |
-| Release assets, updater | `Discordia-windows-setup.exe`, `-portable.zip`, `-macos-arm64.dmg`, `-android-arm64.apk`, `-linux-x86_64.AppImage`, trusted comment `discordia {tag} {asset}` | Rename only, no bridge (Open question 2) | |
-| Visible text (`client/locales/messages.json`, `i18n/Strings.kt`, `strings.xml`, RSX, Kotlin) | "Discordia" (366 bare + compounds) | Rename, all five languages. "Rendezvous server" → "Signpost" (Open question 6) | |
-| Test temp-dir prefixes, log targets, JS one-shot guards | `discordia-test-*`, `discordia=info`, `window.__discordia*` | Rename only | |
-| Desktop config folder (`client/src/identity.rs`) | `<config>/discordia` (and older `dioxusfun`) | **Fallback**: move to `<config>/gromi` (1.1) | |
-| Identities-folder pointer | absolute path inside the old folder | **Fallback**: repoint when it named a path inside the moved folder (1.1) | |
-| Keychain (`client/src/keyvault.rs`) | service `com.discordia.app` | **Fallback**: `LEGACY_SERVICE`, copy, verify (1.2) | |
-| Env vars, runtime and clap `env =` (client, server, rendezvous, push-relay, scripts) | `DISCORDIA_*` (~110 names) | **Fallback**: `GROMI_*` first, then `DISCORDIA_*` (1.3) | |
-| Build-time env (`build.rs`, `option_env!`, CI) | `DISCORDIA_VERSION`, `DISCORDIA_PUSH_RELAY_URL`, `DISCORDIA_GATEWAY_DIAGNOSTICS` | **Fallback** at build time (1.3) | |
-| Saved settings (`settings.rs`, `SettingsLogic.kt`) | theme `ember`, `daylight`, removed fonts | **Fallback**: map on load (1.5) | |
-| Nostr d-tags (`client/src/nostr/{profile,read_marks,xp}.rs`) | `discordia:profile`, `discordia:read`, `discordia:xp` | **Read both, write new** (1.4) | |
-| Nostr tags (`nostr/reactions.rs`, `nostr/call_history.rs`, `nostr/calls.rs`) | `discordia-reaction`, `discordia-call`, `discordia/voice-call/1` | **Read both, write new** (1.4) | |
-| Protocol (`protocol/src/lib.rs`) | `discordia-app`, `discordia-app-blocklist`, `application/x-discordia-activity` | **Read both, write new** (1.4) | |
-| Wire signatures and ALPN (`protocol/src/{lib,push,rendezvous}.rs`) | `discordia-identify-v2`, `discordia/gateway/1`, `discordia-push-v1`, `X-Discordia-*`, `discordia-rendezvous-ownership-v1` | **Read both, write new**: verifiers and servers accept both, clients offer the new one first (1.4) | |
-| DM file transfer (`client/src/dm_transfer.rs`) | `discordia-file-transfer/v{1,2}:`, ALPN `discordia/dm-file/2` | **Read both, write new** (1.4) | |
-| Identity backup (`client/src/identity_backup.rs`) | `discordia-identity-backup` | **Read both, write new** (1.4) | |
-| Links (`voice_invites.rs`, `voice_invite_link.rs`, `Info.plist`, NSIS, `.desktop`, Android manifest) | `discordia://voice/…`, `discordia://mention/…` | **Read both, write new**, register both schemes (1.4) | |
-| Screen-quality data topic (`video_viewer/policy.rs`, `screenshare.rs`) | `discordia.screen-quality.v1` | **Read both, write new** (1.4) | |
-| Activity bridge global (`features/activities.rs`, `bot-sdk/examples`) | `window.discordia.call/on` | **Read both, write new**: `window.gromi`, with `window.discordia` kept as an alias for published activities (1.4) | |
-| Windows RPC pipe (`presence/ipc.rs`) | `discordia-ipc-*` | Rename only, because nothing outside our own code dials it | |
-| Crypto derivation labels | `discordia/media-key/v1` (key wrap + ECDH), `discordia/bookmarks/v1`, `discordia/dm-call-history/1`, `discordia:rendezvous-name-key` | **Frozen** as `LEGACY_*`: these are derivation inputs, not names. A new label would orphan saved bookmarks, duplicate call records, move a host's Signpost name and silence mixed calls (same precedent as `dioxusfun/sealed/v1`) | |
-| Server config and data (`server/src/bin/discordia-server/`, rendezvous, push-relay) | `/etc/discordia/discordia.toml`, `./discordia-data`, `/var/lib/discordia`, `/opt/discordia`, `discordia.toml` in data dirs, `discordia.db` | **Fallback**: copy to `gromi.toml`, move data paths (1.7) | |
-| Push relay FCM package (`push-relay/src/{lib,store}.rs`) | `com.discordia.app` | Rename (FCM targets the new app) | |
-| Out of scope: DNS and hosting | `discordia.world`, `app.`, `push.`, `rendezvous.discordia.world`, `/var/www/discordia.world` | **Kept**: hostnames are an ops decision (Open question 5) | |
-| Out of scope: GitHub repo, Firebase project | `github.com/ssotomayor/discordia`, `api.github.com/repos/…/discordia`, `discordia-513801` | **Kept**: renaming the repo or the Firebase project can't be done from here | |
-| Devcontainer mounts | `/Users/tehsoto/Projects/discordia`, `.claude/projects/-Users-tehsoto-Projects-discordia` | **Kept**: that's the checkout's folder on the Mac | |
-| Design handoffs and history (`docs/design/`, CHANGELOG-like notes) | brief text | Kept as written | |
+| Rust crates, packages, `use` paths (`Cargo.toml`, `*.rs`) | `discordia-*` packages, `discordia_*::`, client package `discordia` (lib `libdiscordia.so`) | Rename only (`gromi-*`, client package `gromi`) | ✓ |
+| Kotlin packages, classes, JNI symbols (`android-native/`) | `com.discordia.app.*`, `DiscordiaApp`, `DiscordiaTheme`, `Java_com_discordia_app_*` | Rename only: `com.gromi.app` is a new app with its own storage (Open question 1) | ✓ |
+| Android local names | notification channels/tags (`discordia-dm-v2`…), `noBackupFilesDir/discordia`, `discordia://` notification URIs, keystore `Vault.ALIAS`/`LABEL`, wake lock and thread names | Rename only, because a fresh install has none of the old ones | ✓ |
+| Binaries, Docker, compose, systemd, scripts | `discordia-server`, `discordia-rendezvous`, `discordia-push-relay`, `Discordia.exe`, `Discordia.app`, `ghcr.io/ssotomayor/discordia*`, `discordia-*.service`, `dev*.sh/ps1`, `bundle-macos.sh` | Rename. `setup` detects old units/containers/volumes (1.7) | ✓ |
+| Release assets, updater | `Discordia-windows-setup.exe`, `-portable.zip`, `-macos-arm64.dmg`, `-android-arm64.apk`, `-linux-x86_64.AppImage`, trusted comment `discordia {tag} {asset}` | Rename only, no bridge (Open question 2) | ✓ |
+| Visible text (`client/locales/messages.json`, `i18n/Strings.kt`, `strings.xml`, RSX, Kotlin) | "Discordia" (366 bare + compounds) | Rename, all five languages. "Rendezvous server" → "Signpost" (Open question 6) | ✓ |
+| Test temp-dir prefixes, log targets, JS one-shot guards | `discordia-test-*`, `discordia=info`, `window.__discordia*` | Rename only | ✓ |
+| Desktop config folder (`client/src/identity.rs`) | `<config>/discordia` (and older `dioxusfun`) | **Fallback**: move to `<config>/gromi` (1.1) | ✓ |
+| Identities-folder pointer | absolute path inside the old folder | **Fallback**: repoint when it named a path inside the moved folder (1.1) | ✓ |
+| Keychain (`client/src/keyvault.rs`) | service `com.discordia.app` | **Fallback**: `LEGACY_SERVICE`, copy, verify (1.2) | ✓ |
+| Env vars, runtime and clap `env =` (client, server, rendezvous, push-relay, scripts) | `DISCORDIA_*` (~110 names) | **Fallback**: `GROMI_*` first, then `DISCORDIA_*` (1.3) | ✓ |
+| Build-time env (`build.rs`, `option_env!`, CI) | `DISCORDIA_VERSION`, `DISCORDIA_PUSH_RELAY_URL`, `DISCORDIA_GATEWAY_DIAGNOSTICS` | **Fallback** at build time (1.3) | ✓ |
+| Saved settings (`settings.rs`, `SettingsLogic.kt`) | theme `ember`, `daylight`, removed fonts | **Fallback**: map on load (1.5) | ✓ |
+| Nostr d-tags (`client/src/nostr/{profile,read_marks,xp}.rs`) | `discordia:profile`, `discordia:read`, `discordia:xp` | **Read both, write new** (1.4) | ✓ |
+| Nostr tags (`nostr/reactions.rs`, `nostr/call_history.rs`, `nostr/calls.rs`) | `discordia-reaction`, `discordia-call`, `discordia/voice-call/1` | **Read both, write new** (1.4) | ✓ |
+| Protocol (`protocol/src/lib.rs`) | `discordia-app`, `discordia-app-blocklist`, `application/x-discordia-activity` | **Read both, write new** (1.4) | ✓ |
+| Wire signatures and ALPN (`protocol/src/{lib,push,rendezvous}.rs`) | `discordia-identify-v2`, `discordia/gateway/1`, `discordia-push-v1`, `X-Discordia-*`, `discordia-rendezvous-ownership-v1` | **Read both, write new**: verifiers and servers accept both, clients offer the new one first (1.4) | ✓ |
+| DM file transfer (`client/src/dm_transfer.rs`) | `discordia-file-transfer/v{1,2}:`, ALPN `discordia/dm-file/2` | **Read both, write new** (1.4) | ✓ |
+| Identity backup (`client/src/identity_backup.rs`) | `discordia-identity-backup` | **Read both, write new** (1.4) | ✓ |
+| Links (`voice_invites.rs`, `voice_invite_link.rs`, `Info.plist`, NSIS, `.desktop`, Android manifest) | `discordia://voice/…`, `discordia://mention/…` | **Read both, write new**, register both schemes (1.4) | ✓ |
+| Screen-quality data topic (`video_viewer/policy.rs`, `screenshare.rs`) | `discordia.screen-quality.v1` | **Read both, write new** (1.4) | ✓ |
+| Activity bridge global (`features/activities.rs`, `bot-sdk/examples`) | `window.discordia.call/on` | **Read both, write new**: `window.gromi`, with `window.discordia` kept as an alias for published activities (1.4) | ✓ |
+| Windows RPC pipe (`presence/ipc.rs`) | `discordia-ipc-*` | Rename only, because nothing outside our own code dials it | ✓ |
+| Crypto derivation labels | `discordia/media-key/v1` (key wrap + ECDH), `discordia/bookmarks/v1`, `discordia/dm-call-history/1`, `discordia:rendezvous-name-key` | **Frozen** as `LEGACY_*`: these are derivation inputs, not names. A new label would orphan saved bookmarks, duplicate call records, move a host's Signpost name and silence mixed calls (same precedent as `dioxusfun/sealed/v1`) | ✓ |
+| Server config and data (`server/src/bin/discordia-server/`, rendezvous, push-relay) | `/etc/discordia/discordia.toml`, `./discordia-data`, `/var/lib/discordia`, `/opt/discordia`, `discordia.toml` in data dirs, `discordia.db` | **Fallback**: copy to `gromi.toml`, move data paths (1.7) | ✓ |
+| Push relay FCM package (`push-relay/src/{lib,store}.rs`) | `com.discordia.app` | Rename (FCM targets the new app) | ✓ |
+| Out of scope: DNS and hosting | `discordia.world`, `app.`, `push.`, `rendezvous.discordia.world`, `/var/www/discordia.world` | **Kept**: hostnames are an ops decision (Open question 5) | kept |
+| Out of scope: GitHub repo, Firebase project | `github.com/ssotomayor/discordia`, `api.github.com/repos/…/discordia`, `discordia-513801` | **Kept**: renaming the repo or the Firebase project can't be done from here | kept |
+| Devcontainer mounts | `/Users/tehsoto/Projects/discordia`, `.claude/projects/-Users-tehsoto-Projects-discordia` | **Kept**: that's the checkout's folder on the Mac | kept |
+| Design handoffs and history (`docs/design/`, CHANGELOG-like notes) | brief text | Kept as written | kept |
 
 Grouped by pattern, not one row per hit: at 5,733 hits, a per-line table would be unreadable.
 
@@ -155,4 +155,5 @@ Grouped by pattern, not one row per hit: at 5,733 hits, a per-line table would b
 | 5.2 | Neither app drew loading dots: the hats go before "is typing…" on both, and replace the spinner on the desktop startup page. The message history keeps its skeleton rows, which show the shape of what's coming, and the Android progress bars stay, since they show how far along something is. |
 | 5.3 | The gnome peeks over a toadstool for no messages (channels and DMs), the Home screen with no conversation open, and nothing pinned. "No servers" is Find a server, which task 3.2 gives the full mark, so it keeps that. The toadstool is `--warn` with `--on-accent` spots, the brand page's yellow cap and cream dots, so it follows the theme. |
 | 5.4 | The desktop and Android splashes have had the full mark since 3.2. The site hero now opens with it (111px tall, 148px from 1024px up), and the site moved from Ember to Burrow: tokens, glows, the globe, the pixel sprites' palette, `themeColor`, and accent-coloured text to `--accent-strong` (as in 4.3). `.claude/skills/site-design` now describes Burrow, Fredoka and Figtree. The site wasn't built here because Turbopack refuses a symlinked `node_modules`; `site.yml` builds it. |
+| 6 | `git grep -i discordia` leaves, beyond the legacy constants, migrations, their tests and the OPS note: names this repo can't change (`discordia.world` and its hosts, the `ssotomayor/discordia` repo, the `discordia-513801` Firebase project, the devcontainer's host checkout path, the release keystore alias `discordia`), the desktop-home handoff's own folder and text, and compose's `DISCORDIA_*` fallbacks. Tests: Rust lint is clean on all four CI groups; every server-side package passes; the client passes but for `version::being_current_reports_nothing` and `releases_are_ordered_by_number_not_by_string`, which fail on aarch64 Linux (no release asset for it) and on master too. A guild accent now resets `--on-accent` as well (`workspace_accent_style`), which the 4.3 change needed. Kotlin and the site build only in CI here. The real-data check needs a tester's folder and the Mac, so it is left open. |
 | 2.2 | The Android release keystore's key alias is still `discordia`, because it lives in the GitHub secret, and `sign_release.py --alias` keeps that as its default. |

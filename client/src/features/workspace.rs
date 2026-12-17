@@ -212,7 +212,7 @@ fn workspace_accent_style(accent: Option<String>) -> String {
         .map(|a| crate::app::accent_vars(&a))
         .unwrap_or_else(|| {
             // Dioxus restores omitted style properties, so explicitly reset every guild override.
-            "--accent: inherit; --accent-strong: inherit; --accent-soft: inherit;".into()
+            "--accent: inherit; --accent-strong: inherit; --accent-soft: inherit; --on-accent: inherit;".into()
         })
 }
 
