@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 
-// three.js stays out of the first chunk; the skeleton holds the hero's layout meanwhile.
+// three.js stays out of the first chunk; the skeleton holds the layout meanwhile.
 const Globe = dynamic(() => import("./Globe"), {
   ssr: false,
   loading: () => (

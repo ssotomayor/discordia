@@ -16,6 +16,7 @@ import {
 import type { Icon } from "@phosphor-icons/react";
 import ChatPeek from "@/components/ChatPeek";
 import Downloads from "@/components/Downloads";
+import Glade from "@/components/Glade";
 import GlobeLoader from "@/components/GlobeLoader";
 import LatestRelease from "@/components/LatestRelease";
 import Spotlight from "@/components/Spotlight";
@@ -230,7 +231,7 @@ export default function Page() {
             </ul>
           </div>
           <div className="hero-visual">
-            <GlobeLoader />
+            <Glade />
             <ChatPeek />
           </div>
         </div>
@@ -251,6 +252,7 @@ export default function Page() {
             </p>
           </div>
           <div className="idcard" aria-label="Example account card">
+            <Sprite name="keeper" className="blinks" />
             <div className="idcard-avatar heading-6" aria-hidden="true">
               A
             </div>
@@ -346,19 +348,24 @@ export default function Page() {
       </section>
 
       <Tagline>
-        <Sprite name="pip" />
+        <Sprite name="courier" />
       </Tagline>
 
       <section className="section" id="self-host">
         <div className="wrap" data-reveal>
-          <div className="section-head">
-            <Eyebrow n="04">Hosting</Eyebrow>
-            <h2 className="heading-4 lg-heading-2">Run it from the app.</h2>
-            <p className="body-7">
-              Hosting is a button, not a weekend. The desktop app starts a gateway and a bundled voice server inside
-              itself, and the rendezvous at usegromi.xyz introduces your friends to it without showing them your
-              address.
-            </p>
+          <div className="host-head">
+            <div className="section-head flush">
+              <Eyebrow n="04">Hosting</Eyebrow>
+              <h2 className="heading-4 lg-heading-2">Run it from the app.</h2>
+              <p className="body-7">
+                Hosting is a button, not a weekend. The desktop app starts a gateway and a bundled voice server inside
+                itself, and the rendezvous at usegromi.xyz introduces your friends to it without showing them your
+                address.
+              </p>
+            </div>
+            <div className="host-globe">
+              <GlobeLoader />
+            </div>
           </div>
           <ol className="steps">
             <li>
@@ -383,7 +390,7 @@ export default function Page() {
           <div className="share">
             <p className="caption-2">What a share string looks like, with the host&apos;s key in it:</p>
             <div className="perch">
-              <Sprite name="squish" />
+              <Sprite name="smith" />
               <code className="codeblock">
                 <b>quic://</b>c0ffee…9a2b<b>@</b>203.0.113.7:9001,192.168.1.20:9001
               </code>
@@ -398,7 +405,7 @@ export default function Page() {
 
       <section className="section" id="faq">
         <div className="wrap faq-wrap" data-reveal>
-          <Sprite name="wisp" className="drift" />
+          <Sprite name="lantern" className="bob" />
           <div className="section-head">
             <Eyebrow n="05">Questions</Eyebrow>
             <h2 className="heading-4 lg-heading-2">Questions people ask first</h2>
@@ -419,8 +426,9 @@ export default function Page() {
         <div className="wrap" data-reveal>
           <div className="cta">
             <div className="party">
-              <Sprite name="keykin" className="blinks hop" />
-              <Sprite name="squish" />
+              <Sprite name="waver" className="hop" />
+              <Sprite name="talker" />
+              <Sprite name="keeper" className="blinks" />
               <Sprite name="botto" className="blinks bob" />
             </div>
             <div className="section-head">
