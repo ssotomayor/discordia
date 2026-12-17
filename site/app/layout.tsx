@@ -7,15 +7,15 @@ import SiteNav from "@/components/SiteNav";
 import "./globals.css";
 
 const display = localFont({
-  src: "./fonts/bricolage.woff2",
+  src: "./fonts/fredoka.woff2",
   variable: "--font-display",
-  weight: "400 800",
+  weight: "300 700",
   display: "swap",
 });
 const body = localFont({
-  src: "./fonts/spacegrotesk.woff2",
+  src: "./fonts/figtree.woff2",
   variable: "--font-body",
-  weight: "300 700",
+  weight: "300 900",
   display: "swap",
 });
 const mono = localFont({

@@ -60,7 +60,7 @@
   padding: 14px 24px; border-top: 1px solid var(--border); background-color: var(--panel);
 }
 .dxf-dialog-title {
-  margin: 0; font-family: 'Bricolage Grotesque', 'Space Grotesk', sans-serif; font-weight: 700;
+  margin: 0; font-family: 'Fredoka', 'Figtree', sans-serif; font-weight: 700;
   font-size: calc(21px * var(--ui-scale, 1)); letter-spacing: -.01em; line-height: 1.2;
 }
 .dxf-dialog-sub { margin: 4px 0 0; color: var(--text-muted); font-size: calc(13px * var(--ui-scale, 1)); line-height: 1.45; }
@@ -301,7 +301,7 @@
 .dxf-find-mark { width: 72px; height: 78px; }
 .dxf-find-inner { width: 100%; max-width: 660px; display: flex; flex-direction: column; gap: 22px; margin: auto 0; }
 .dxf-find-title {
-  margin: 0; font-family: 'Bricolage Grotesque', 'Space Grotesk', sans-serif; font-weight: 800;
+  margin: 0; font-family: 'Fredoka', 'Figtree', sans-serif; font-weight: 800;
   font-size: calc(40px * var(--ui-scale, 1)); letter-spacing: -.02em; line-height: 1.05; color: var(--text);
 }
 .dxf-find-intro { margin: 10px 0 0; color: var(--text-muted); font-size: calc(15px * var(--ui-scale, 1)); line-height: 1.55; }
@@ -367,7 +367,7 @@
 .dxf-appearance { --dialog-w: 400px; }
 .dxf-appearance-head { flex-shrink: 0; display: flex; align-items: flex-start; gap: 10px; padding: 16px 16px 12px; border-bottom: 1px solid var(--border); }
 .dxf-appearance-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 20px; display: flex; flex-direction: column; gap: 22px; }
-.dxf-appearance-title { margin: 0; font-family: 'Bricolage Grotesque', 'Space Grotesk', sans-serif; font-weight: 700; font-size: calc(17px * var(--ui-scale, 1)); }
+.dxf-appearance-title { margin: 0; font-family: 'Fredoka', 'Figtree', sans-serif; font-weight: 700; font-size: calc(17px * var(--ui-scale, 1)); }
 .dxf-group-name { margin: 10px 0 6px; color: var(--text-muted); font-size: calc(12px * var(--ui-scale, 1)); }
 .dxf-theme-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; }
 .dxf-theme-pick { display: flex; flex-direction: column; gap: 5px; padding: 0; border: 0; background: transparent; color: var(--text-muted); text-align: left; font: inherit; font-size: calc(11.5px * var(--ui-scale, 1)); min-width: 0; }

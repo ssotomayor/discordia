@@ -246,9 +246,9 @@ html, body, #main { height: 100%; margin: 0; }
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Figtree', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
-.dxf-display { font-family: 'Bricolage Grotesque', 'Space Grotesk', sans-serif; letter-spacing: -0.015em; }
+.dxf-display { font-family: 'Fredoka', 'Figtree', sans-serif; letter-spacing: -0.005em; }
 code, kbd, .dxf-mono, .font-mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
 * { box-sizing: border-box; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -738,20 +738,20 @@ pub fn accent_vars(accent: &str) -> String {
     )
 }
 
-const FONT_SPACE_GROTESK: Asset = asset!("/assets/fonts/spacegrotesk.woff2");
-const FONT_BRICOLAGE: Asset = asset!("/assets/fonts/bricolage.woff2");
+const FONT_FIGTREE: Asset = asset!("/assets/fonts/figtree.woff2");
+const FONT_FREDOKA: Asset = asset!("/assets/fonts/fredoka.woff2");
 const FONT_JETBRAINS_MONO: Asset = asset!("/assets/fonts/jetbrainsmono.woff2");
 
 fn font_face_css() -> String {
     format!(
-        "@font-face{{font-family:'Space Grotesk';font-style:normal;font-weight:300 700;\
-           font-display:swap;src:url({sg}) format('woff2');}}\
-         @font-face{{font-family:'Bricolage Grotesque';font-style:normal;font-weight:400 800;\
-           font-display:swap;src:url({br}) format('woff2');}}\
+        "@font-face{{font-family:'Figtree';font-style:normal;font-weight:300 900;\
+           font-display:swap;src:url({body}) format('woff2');}}\
+         @font-face{{font-family:'Fredoka';font-style:normal;font-weight:300 700;\
+           font-display:swap;src:url({display}) format('woff2');}}\
          @font-face{{font-family:'JetBrains Mono';font-style:normal;font-weight:400 700;\
            font-display:swap;src:url({jb}) format('woff2');}}",
-        sg = FONT_SPACE_GROTESK,
-        br = FONT_BRICOLAGE,
+        body = FONT_FIGTREE,
+        display = FONT_FREDOKA,
         jb = FONT_JETBRAINS_MONO,
     )
 }

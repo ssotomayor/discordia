@@ -22,4 +22,4 @@ Needs JDK 21 and an SDK with platform 35. `GromiApp` loads the library with `Sys
 |---|---|
 | `locales/messages.json` | asset, and test resource |
 | `assets/globe-land.bin` | copied into the APK's assets at build time; tests read it through `gromi.globeLand` |
-| `assets/fonts/*.woff2` | decompressed once into `app/src/main/res/font/*.ttf` (Android cannot load woff2); redo when they change |
+| `assets/fonts/*.woff2` | the same faces as `app/src/main/res/font/*.ttf` (Android cannot load woff2): the TTFs they were compressed from; redo both when they change |

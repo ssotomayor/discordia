@@ -11,24 +11,25 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.gromi.app.R
 
-// Variable fonts, decompressed from client/assets/fonts; each weight names its point on the wght axis.
+// Variable fonts, the TTFs client/assets/fonts was compressed from; each weight names its point on the wght axis.
 @OptIn(ExperimentalTextApi::class)
-private fun variable(resId: Int, vararg weights: FontWeight): FontFamily = FontFamily(
+private fun variable(resId: Int, vararg weights: FontWeight, maxWeight: Int = 900): FontFamily = FontFamily(
     weights.map { weight ->
-        Font(resId, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
+        Font(resId, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight.coerceAtMost(maxWeight))))
     },
 )
 
-/** Space Grotesk, the body face (300–700). */
+/** Figtree, the body face (300–700 used). */
 val BodyFamily = variable(
-    R.font.space_grotesk,
+    R.font.figtree,
     FontWeight.Light, FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold,
 )
 
-/** Bricolage Grotesque, `.dxf-display` (400–800). */
+/** Fredoka, `.dxf-display` (400–700; ExtraBold asks for 700, its heaviest). */
 val DisplayFamily = variable(
-    R.font.bricolage_grotesque,
+    R.font.fredoka,
     FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold, FontWeight.ExtraBold,
+    maxWeight = 700,
 )
 
 /** JetBrains Mono, `.font-mono` (400–700). */
