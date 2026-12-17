@@ -92,8 +92,6 @@ Work top to bottom. Paths are from the repo root, using today's names. Many of t
   - On Android, restore from a Discordia Drive backup.
 
 ## Inventory table (fill in)
-| File:line | Text | Rename only / needs fallback | Done |
-|---|---|---|---|
 | Pattern (5,733 hits in ~700 files, at `origin/master` b68b6e72) | Text | Rename only / needs fallback | Done |
 |---|---|---|---|
 | Rust crates, packages, `use` paths (`Cargo.toml`, `*.rs`) | `discordia-*` packages, `discordia_*::`, client package `discordia` (lib `libdiscordia.so`) | Rename only (`gromi-*`, client package `gromi`) | |
