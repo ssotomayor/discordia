@@ -268,7 +268,7 @@ pub fn SettingsDialog() -> Element {
                                     {crate::i18n::text("Turn your camera on once to see device names.", &[])}
                                 }
                             }
-                            button { r#type: "button", class: "dxf-camera-refresh text-[12px] text-[var(--accent)] mt-2",
+                            button { r#type: "button", class: "dxf-camera-refresh text-[12px] text-[var(--accent-strong)] mt-2",
                                 onclick: move |_| super::camera::refresh_cameras(state),
                                 {crate::i18n::text("Refresh cameras", &[])}
                             }

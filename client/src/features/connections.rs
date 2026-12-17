@@ -412,7 +412,7 @@ fn ServerChat(
             button { class: "dxf-btn-quiet dxf-btn-sm", onclick: move |_| owner.write().browsing_server = None,
                 "← " {crate::i18n::text("Back", &[])}
             }
-            span { class: "truncate text-xs font-semibold text-[var(--accent)]", style: "max-width:25%", title: "{label}", "{label}" }
+            span { class: "truncate text-xs font-semibold text-[var(--accent-strong)]", style: "max-width:25%", title: "{label}", "{label}" }
             if ready {
                 select { class: field, aria_label: crate::i18n::text("Community", &[]),
                     onchange: move |event| {

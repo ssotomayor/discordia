@@ -392,7 +392,7 @@ pub fn CameraGridWindow() -> Element {
                 },
                 span { class: "text-[11px] text-[var(--text)] truncate flex-1", {crate::i18n::text("Cameras · {0}", &[(others () . len ()).to_string()])} }
                 button {
-                    class: "text-[11px] text-[var(--text-muted)] hover:text-[var(--accent)]",
+                    class: "text-[11px] text-[var(--text-muted)] hover:text-[var(--accent-strong)]",
                     title: crate::i18n::text("Stop watching every camera", &[]),
                     onmousedown: move |e| {
                         e.stop_propagation();

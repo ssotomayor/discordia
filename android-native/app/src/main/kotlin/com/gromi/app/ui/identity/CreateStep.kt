@@ -79,8 +79,8 @@ internal fun CreateStep(vm: IdentitySetupViewModel, error: String?) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Icon(if (vm.reveal) DxIcons.EyeOff else DxIcons.Eye, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
-                    Text(if (vm.reveal) t("Hide") else t("Reveal"), color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(if (vm.reveal) DxIcons.EyeOff else DxIcons.Eye, contentDescription = null, tint = colors.accentStrong, modifier = Modifier.size(18.dp))
+                    Text(if (vm.reveal) t("Hide") else t("Reveal"), color = colors.accentStrong, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             WordGrid(words, vm.reveal)

@@ -278,7 +278,7 @@ fn ConnectingOverlay(target: String) -> Element {
                 div { class: "dxf-display text-lg font-bold tracking-tight text-[var(--text)]",
                     {crate::i18n::text("Connecting to {0}", &[(target).to_string()])}
                 }
-                div { class: "dxf-ellipsis flex items-center gap-1 text-[var(--accent)] text-xl leading-none",
+                div { class: "dxf-ellipsis flex items-center gap-1 text-[var(--accent-strong)] text-xl leading-none",
                     span { "\u{00b7}" }
                     span { "\u{00b7}" }
                     span { "\u{00b7}" }
@@ -729,7 +729,7 @@ pub fn WorkspaceView(
                     onmousedown: move |e| e.stop_propagation(),
                     crate::features::appearance::AppearanceButton {}
                     button {
-                        class: "dxf-workspace-agents w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors",
+                        class: "dxf-workspace-agents w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:border-[var(--accent)] transition-colors",
                         title: crate::i18n::text("Agents", &[]),
                         aria_label: crate::i18n::text("Agents", &[]),
                         onclick: move |_| state.clone().write().agents_open = true,
@@ -737,7 +737,7 @@ pub fn WorkspaceView(
                     }
                     crate::features::server_settings::ServerSettingsButton {}
                     button {
-                        class: "w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors",
+                        class: "w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:border-[var(--accent)] transition-colors",
                         title: crate::i18n::text("Settings", &[]),
                         onclick: move |_| {
                             let open = !state.read().audio_settings;
@@ -877,7 +877,7 @@ fn RailDock(
                 ] {
                     button {
                         r#type: "button",
-                        class: "w-7 h-7 flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--accent)] hover:bg-white/[0.06] transition-colors",
+                        class: "w-7 h-7 flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:bg-white/[0.06] transition-colors",
                         title: crate::i18n::text(label, &[]),
                         aria_label: crate::i18n::text(label, &[]),
                         onclick: move |_| dock(side),
@@ -1128,7 +1128,7 @@ pub(super) fn HostBanner(#[props(default)] stacked: bool) -> Element {
                 title: crate::i18n::text("Hosting from this machine", &[]),
             }
             button {
-                class: "text-[11.5px] text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors",
+                class: "text-[11.5px] text-[var(--text-dim)] hover:text-[var(--accent-strong)] transition-colors",
                 title: crate::i18n::text("Where your data goes", &[]),
                 onclick: move |_| state.write().topology_open = true,
                 {crate::i18n::text("self-hosted", &[])}
@@ -1138,7 +1138,7 @@ pub(super) fn HostBanner(#[props(default)] stacked: bool) -> Element {
             if let Some(code) = shortcode {
                 code { class: "font-mono text-[12px] text-[var(--text)] select-all", "{code}" }
                 button {
-                    class: "w-6 h-6 shrink-0 flex items-center justify-center rounded text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors",
+                    class: "w-6 h-6 shrink-0 flex items-center justify-center rounded text-[var(--text-dim)] hover:text-[var(--accent-strong)] transition-colors",
                     title: if copied() { crate::i18n::text("Copied", &[]) } else { crate::i18n::text("Copy the invite code", &[]) },
                     onclick: move |_| {
                         copied.set(crate::clipboard::copy_text(&code));
@@ -1152,7 +1152,7 @@ pub(super) fn HostBanner(#[props(default)] stacked: bool) -> Element {
             // The share string is long and opaque; it is copied, never read.
             if let Some(share) = share {
                 button {
-                    class: "pl-2 inline-flex items-center gap-1 text-[10.5px] text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors border-l border-[var(--border)]",
+                    class: "pl-2 inline-flex items-center gap-1 text-[10.5px] text-[var(--text-muted)] hover:text-[var(--accent-strong)] transition-colors border-l border-[var(--border)]",
                     title: crate::i18n::text("Copy the quic:// address friends type to reach this machine directly. It carries the key their connection is checked against, so nothing on the way can read or pose as you.", &[]),
                     onclick: move |_| {
                         copied_share.set(crate::clipboard::copy_text(&share));

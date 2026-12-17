@@ -819,7 +819,7 @@ pub fn ActivityHost(
                     "data-dxf-steady": "true",
                     onclick: move |e| e.stop_propagation(),
                     div { class: "px-4 py-3 border-b border-[var(--border)] flex items-center",
-                        h3 { class: "text-sm font-medium text-[var(--accent)] flex-1", {crate::i18n::text("Activities", &[])} }
+                        h3 { class: "text-sm font-medium text-[var(--accent-strong)] flex-1", {crate::i18n::text("Activities", &[])} }
                         button {
                             class: "text-[var(--text-dim)] hover:text-[var(--text)] text-lg leading-none",
                             onclick: move |_| { picker_open.set(false); consenting.set(None); },
@@ -978,9 +978,9 @@ pub fn OpenActivities() -> Element {
             button {
                 r#type: "button",
                 class: if open() {
-                    "relative h-8 px-2.5 flex items-center gap-2 shrink-0 rounded-lg border border-[var(--accent)] bg-[var(--panel2)] text-[11px] text-[var(--accent)] transition-colors"
+                    "relative h-8 px-2.5 flex items-center gap-2 shrink-0 rounded-lg border border-[var(--accent)] bg-[var(--panel2)] text-[11px] text-[var(--accent-strong)] transition-colors"
                 } else {
-                    "relative h-8 px-2.5 flex items-center gap-2 shrink-0 rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[11px] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors"
+                    "relative h-8 px-2.5 flex items-center gap-2 shrink-0 rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[11px] text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:border-[var(--accent)] transition-colors"
                 },
                 "data-tip": crate::i18n::text("Activities running in this community", &[]),
                 aria_pressed: open(),
@@ -988,7 +988,7 @@ pub fn OpenActivities() -> Element {
                 onclick: move |_| open.set(!open()),
                 span { class: "w-2 h-2 rounded-full bg-[var(--accent)]" }
                 {crate::i18n::text("Activities", &[])}
-                span { class: "min-w-5 h-5 px-1.5 flex items-center justify-center rounded-md bg-[var(--accent-soft)] text-[10px] text-[var(--accent)]",
+                span { class: "min-w-5 h-5 px-1.5 flex items-center justify-center rounded-md bg-[var(--accent-soft)] text-[10px] text-[var(--accent-strong)]",
                     "{count}"
                 }
             }
@@ -1129,7 +1129,7 @@ fn ConsentPanel(
             ul { class: "space-y-1 mb-3",
                 for cap in activity.caps.iter().copied() {
                     li { class: "flex items-start gap-2 text-xs text-[var(--text)]",
-                        span { class: "text-[var(--accent)]", "•" }
+                        span { class: "text-[var(--accent-strong)]", "•" }
                         span { {crate::i18n::label(cap.label())} }
                     }
                 }

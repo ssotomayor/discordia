@@ -119,7 +119,7 @@ fun Avatar(
             .border(1.dp, colors.border, shape),
         contentAlignment = Alignment.Center,
     ) {
-        if (!shown) Text(initialOf(name), color = colors.accent, fontSize = fontSize.sp, fontWeight = FontWeight.Medium)
+        if (!shown) Text(initialOf(name), color = colors.accentStrong, fontSize = fontSize.sp, fontWeight = FontWeight.Medium)
         Picture(source, description, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) { shown = it is PictureState.Ready }
     }
 }

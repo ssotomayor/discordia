@@ -331,7 +331,7 @@ private fun LoadStatus(status: ViewerLoad, modifier: Modifier, onRetry: () -> Un
                     .clickable(role = Role.Button, onClick = onRetry),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(retry, color = colors.accent, fontSize = 13.sp)
+                Text(retry, color = colors.accentStrong, fontSize = 13.sp)
             }
         }
     }

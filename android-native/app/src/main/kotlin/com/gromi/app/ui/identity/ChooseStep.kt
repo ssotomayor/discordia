@@ -338,7 +338,7 @@ private fun Headline(title: String, blurb: String, brand: Boolean = false) {
         if (brand) {
             Text(
                 t("Gromi").uppercase(),
-                color = colors.accent,
+                color = colors.accentStrong,
                 fontFamily = MonoFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 11.sp,

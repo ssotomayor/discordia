@@ -324,7 +324,7 @@ private fun CatalogRow(entry: CatalogEntry, members: String, enabled: Boolean, o
     ) {
         val mark = entry.icon ?: entry.name.firstOrNull()?.uppercase() ?: "?"
         Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(colors.accentSoft), contentAlignment = Alignment.Center) {
-            Text(mark, color = colors.accent, fontSize = 14.sp)
+            Text(mark, color = colors.accentStrong, fontSize = 14.sp)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(entry.name, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -14,7 +14,7 @@ pub fn AppearanceButton() -> Element {
     rsx! {
         div {
             button {
-                class: "w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors",
+                class: "w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:border-[var(--accent)] transition-colors",
                 title: crate::i18n::text("Theme, accent and background", &[]),
                 onclick: move |e| {
                     let c = e.client_coordinates();
@@ -59,7 +59,7 @@ pub fn AppearancePanel(mut open: Signal<bool>, at: Option<(f64, f64)>) -> Elemen
             class: if at.is_some() { "dxf-pop-in fixed z-[60] w-80 bg-[var(--panel-solid)] border border-[var(--border)] rounded-lg shadow-xl p-4" } else { "dxf-pop-in fixed z-[60] bg-[var(--panel-solid)] border border-[var(--border)] rounded-xl shadow-xl p-4" },
             style: "{place}",
             onclick: move |e| e.stop_propagation(),
-            h3 { class: "text-sm font-medium text-[var(--accent)] mb-3", {crate::i18n::text("Appearance", &[])} }
+            h3 { class: "text-sm font-medium text-[var(--accent-strong)] mb-3", {crate::i18n::text("Appearance", &[])} }
 
             for (label, kind) in [
                 ("Text size", SizeKind::Text),

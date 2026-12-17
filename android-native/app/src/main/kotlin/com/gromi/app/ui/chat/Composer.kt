@@ -157,7 +157,7 @@ fun Composer(
         ) {
             ToolButton(DxIcons.Plus, t("Attach"), active = panel == ComposerPanel.Attach) { attachActions.onPanel(ComposerPanel.Attach) }
             val label = t("Message {0}", (if (window.isDm) "@" else "#") + window.name)
-            val chipStyle = SpanStyle(color = colors.accent, background = colors.accentSoft)
+            val chipStyle = SpanStyle(color = colors.accentStrong, background = colors.accentSoft)
             val chips = remember(chipCodes, chipStyle) { ChipTransformation(chipCodes, chipStyle) }
             val context = LocalContext.current
             val platformToolbar = LocalTextToolbar.current
@@ -285,7 +285,7 @@ private fun ReplyBar(reply: ReplyDraft, window: ChatWindow, onCancel: () -> Unit
     ) {
         Text("↩", color = colors.textDim.copy(alpha = 0.6f), fontSize = 11.sp)
         Text(t("Replying to"), color = colors.textMuted, fontSize = 11.sp, maxLines = 1)
-        Text(name, color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(name, color = colors.accentStrong, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         Text(
             reply.excerpt,
             color = colors.textDim,

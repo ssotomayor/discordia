@@ -260,7 +260,7 @@ pub fn ChannelsColumn() -> Element {
                             let cid = dm.channel_id;
                             let active = selected_channel == Some(cid);
                             let cls = if active {
-                                "text-[var(--accent)] bg-[var(--accent-soft)]"
+                                "text-[var(--accent-strong)] bg-[var(--accent-soft)]"
                             } else {
                                 "text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-white/[0.03]"
                             };
@@ -664,7 +664,7 @@ fn ToggleChip(on: bool, onclick: EventHandler<MouseEvent>, children: Element) ->
         button {
             r#type: "button",
             class: if on {
-                "flex-1 rounded px-1 py-0.5 text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--accent)] transition-colors"
+                "flex-1 rounded px-1 py-0.5 text-[10px] uppercase tracking-wider text-[var(--accent-strong)] border border-[var(--accent)] transition-colors"
             } else {
                 "flex-1 rounded px-1 py-0.5 text-[10px] uppercase tracking-wider text-[var(--text-dim)] border border-[var(--border)] hover:text-[var(--text-muted)] transition-colors"
             },
@@ -1131,7 +1131,7 @@ fn VoiceChannelRow(
             if connected && super::voice_invite::can_invite_to(&users_by_id, &channel) {
                 button {
                     r#type: "button",
-                    class: "w-8 h-8 shrink-0 flex items-center justify-center rounded text-[var(--text-dim)] hover:text-[var(--accent)]",
+                    class: "w-8 h-8 shrink-0 flex items-center justify-center rounded text-[var(--text-dim)] hover:text-[var(--accent-strong)]",
                     title: crate::i18n::text("Invite to voice by DM", &[]),
                     aria_label: crate::i18n::text("Invite to voice by DM", &[]),
                     onpointerdown: move |e: PointerEvent| e.stop_propagation(),
@@ -1777,7 +1777,7 @@ fn VoiceOccupant(
                         class: if locally_muted {
                             "w-5 h-5 flex items-center justify-center rounded text-[var(--danger)] shrink-0"
                         } else {
-                            "w-5 h-5 flex items-center justify-center rounded text-[var(--accent)] shrink-0"
+                            "w-5 h-5 flex items-center justify-center rounded text-[var(--accent-strong)] shrink-0"
                         },
                         title: if locally_muted { crate::i18n::text("Muted for you — click for options", &[]) } else { crate::i18n::text("{0}% for you — click for options", &[(volume).to_string()]) },
                         onclick: open_menu_click,
@@ -2002,7 +2002,7 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
                     if show_banner {
                         button {
                             class: if camera_on {
-                                "flex-1 h-9 flex items-center justify-center rounded-lg border transition-colors border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                                "flex-1 h-9 flex items-center justify-center rounded-lg border transition-colors border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
                             } else {
                                 "flex-1 h-9 flex items-center justify-center rounded-lg border transition-colors border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--border-strong)]"
                             },
@@ -2028,7 +2028,7 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
                         }
                         button {
                             class: if sharing {
-                                "flex-1 h-9 flex items-center justify-center rounded-lg border transition-colors border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                                "flex-1 h-9 flex items-center justify-center rounded-lg border transition-colors border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
                             } else {
                                 "flex-1 h-9 flex items-center justify-center rounded-lg border transition-colors border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--border-strong)]"
                             },
@@ -2042,7 +2042,7 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
                         }
                         button {
                             class: if soundboard_open {
-                                "[&>svg]:pointer-events-none flex-1 h-9 flex items-center justify-center rounded-lg border transition-colors border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                                "[&>svg]:pointer-events-none flex-1 h-9 flex items-center justify-center rounded-lg border transition-colors border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
                             } else {
                                 "[&>svg]:pointer-events-none flex-1 h-9 flex items-center justify-center rounded-lg border transition-colors border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--border-strong)]"
                             },

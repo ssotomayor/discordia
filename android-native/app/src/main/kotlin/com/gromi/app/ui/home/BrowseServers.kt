@@ -255,7 +255,7 @@ private fun HostRow(host: Listed, selected: Boolean, onPick: () -> Unit, onEnter
                         Icon(
                             DxIcons.Key,
                             contentDescription = t("A reserved name, proved with the host's key"),
-                            tint = colors.accent,
+                            tint = colors.accentStrong,
                             modifier = Modifier.size(14.dp),
                         )
                     }

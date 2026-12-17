@@ -292,7 +292,7 @@ fn FindServer(
                     }
                 }
                 div { class: "dxf-note",
-                    span { class: "dxf-ico", style: "color: var(--accent);", dangerous_inner_html: icons::CHAT }
+                    span { class: "dxf-ico", style: "color: var(--accent-strong);", dangerous_inner_html: icons::CHAT }
                     span { class: "dxf-grow", {crate::i18n::text("Messages don't need a server. Find friends by their npub in Messages.", &[])} }
                     button {
                         r#type: "button",

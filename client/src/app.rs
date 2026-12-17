@@ -82,8 +82,6 @@ pub fn init_tray_quit_bridge() {
     ));
 }
 
-
-
 pub fn start_window_drag() {
     crate::platform::window().drag();
 }
@@ -146,7 +144,10 @@ impl Mark {
                 include_str!("../assets/brand/gromi-mark.svg"),
                 include_str!("../assets/brand/gromi-mark-on-dark.svg"),
             ),
-            Mark::Lockup => (include_str!("../assets/brand/gromi-lockup.svg"), &LOCKUP_ON_DARK),
+            Mark::Lockup => (
+                include_str!("../assets/brand/gromi-lockup.svg"),
+                &LOCKUP_ON_DARK,
+            ),
         }
     }
 }
@@ -259,7 +260,7 @@ button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 .dxf-message-bookmark { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 28px; width: 28px; height: 28px; padding: 0; line-height: 1; color: var(--text-muted); -webkit-app-region: no-drag; }
 .dxf-message-bookmark span, .dxf-message-bookmark svg { display: block; width: 16px; height: 16px; pointer-events: none; }
-.dxf-message-bookmark:hover, .dxf-message-bookmark[aria-pressed='true'] { color: var(--accent); border-color: var(--accent); }
+.dxf-message-bookmark:hover, .dxf-message-bookmark[aria-pressed='true'] { color: var(--accent-strong); border-color: var(--accent); }
 .dxf-message-bookmark[aria-pressed='true'] { background-color: var(--accent-soft); }
 .dxf-message-bookmark[aria-pressed='true'] svg { fill: currentColor; }
 .dxf-message-bookmark:disabled { opacity: .45; }
@@ -337,8 +338,8 @@ option:disabled { color: var(--text-dim); }
     select:not([multiple]) option:is(:hover, :focus-visible):not(:disabled) {
       background-color: var(--accent-soft); outline: none;
     }
-    select:not([multiple]) option:checked { color: var(--accent); font-weight: 600; }
-    select:not([multiple]) option::checkmark { color: var(--accent); }
+    select:not([multiple]) option:checked { color: var(--accent-strong); font-weight: 600; }
+    select:not([multiple]) option::checkmark { color: var(--accent-strong); }
   }
 }
 
@@ -572,7 +573,7 @@ button:active:not(:disabled) { transform: scale(0.985); }
 .dxf-emoji-rail::-webkit-scrollbar { display: none; }
 .dxf-emoji-rail-btn { width: 28px; height: 28px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 6px; font-size: 18px; line-height: 1; color: var(--text-muted); opacity: 0.55; filter: grayscale(1); transition: opacity 120ms, filter 120ms, background-color 120ms; }
 .dxf-emoji-rail-btn:hover, .dxf-emoji-rail-btn[data-active] { opacity: 1; filter: none; background-color: color-mix(in srgb, var(--text) 8%, transparent); }
-.dxf-emoji-rail-btn[data-active] { color: var(--accent); }
+.dxf-emoji-rail-btn[data-active] { color: var(--accent-strong); }
 .dxf-emoji-rail-btn img { width: 20px; height: 20px; object-fit: contain; }
 .dxf-emoji-rail-icon { display: block; width: 16px; height: 16px; }
 .dxf-emoji-rail-icon svg { width: 100%; height: 100%; }
@@ -592,7 +593,7 @@ button:active:not(:disabled) { transform: scale(0.985); }
 
 .dxf-file-card { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; width: min(100%, 28rem); box-sizing: border-box; margin-top: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background-color: var(--panel2); }
 .dxf-file-card:focus-within { border-color: var(--accent); }
-.dxf-file-type { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 44px; height: 52px; flex-shrink: 0; border-radius: 8px; background-color: var(--accent-soft); color: var(--accent); }
+.dxf-file-type { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 44px; height: 52px; flex-shrink: 0; border-radius: 8px; background-color: var(--accent-soft); color: var(--accent-strong); }
 .dxf-file-type svg { display: block; width: 22px; height: 22px; }
 .dxf-badge svg { display: block; width: 100%; height: 100%; }
 .dxf-spoiler { background-color: var(--text-dim); border-radius: 3px; cursor: pointer; user-select: none; -webkit-user-select: none; }
@@ -600,14 +601,14 @@ button:active:not(:disabled) { transform: scale(0.985); }
 .dxf-spoiler-shown { background-color: color-mix(in srgb, var(--text-dim) 22%, transparent); cursor: auto; user-select: auto; -webkit-user-select: auto; }
 .dxf-spoiler-shown > span { visibility: visible; }
 .dxf-view-once { margin-top: 4px; display: inline-flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--panel2); color: var(--text-muted); font-size: 12px; }
-.dxf-view-once button { color: var(--accent); }
-.dxf-view-once-open { color: var(--accent); border-color: var(--accent); cursor: pointer; }
+.dxf-view-once button { color: var(--accent-strong); }
+.dxf-view-once-open { color: var(--accent-strong); border-color: var(--accent); cursor: pointer; }
 .dxf-view-once-open:disabled { color: var(--text-muted); border-color: var(--border); cursor: default; }
 .dxf-view-once-toggle { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); }
-.dxf-view-once-on { color: var(--accent); border-color: var(--accent); background-color: var(--accent-soft); }
+.dxf-view-once-on { color: var(--accent-strong); border-color: var(--accent); background-color: var(--accent-soft); }
 .dxf-format-bar { display: flex; gap: 4px; margin-bottom: 6px; }
 .dxf-format-bar button { min-width: 28px; height: 26px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border); background-color: var(--panel2); color: var(--text-muted); font-size: 12px; line-height: 1; }
-.dxf-format-bar button:hover { color: var(--accent); border-color: var(--accent); }
+.dxf-format-bar button:hover { color: var(--accent-strong); border-color: var(--accent); }
 .dxf-platform-mobile .dxf-format-bar button { min-width: 40px; height: 36px; font-size: 14px; }
 .dxf-md { white-space: normal; }
 .dxf-md > :first-child { margin-top: 0; }
@@ -628,7 +629,7 @@ button:active:not(:disabled) { transform: scale(0.985); }
 .dxf-file-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; color: var(--text-dim); font-size: 11px; }
 .dxf-file-download { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0; margin-left: auto; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 8px; color: var(--text-muted); background-color: var(--panel); font-size: 11px; font-weight: 600; }
 .dxf-file-download svg { display: block; }
-.dxf-file-download:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.dxf-file-download:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-strong); }
 .dxf-file-download:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .dxf-file-download:disabled { opacity: 0.55; cursor: default; }
 .dxf-file-card[data-expired=true] .dxf-file-type { color: var(--text-dim); background-color: var(--panel); }
@@ -732,9 +733,12 @@ button:active:not(:disabled) { transform: scale(0.985); }
 pub use crate::themes::{THEMES, theme_vars};
 
 pub fn accent_vars(accent: &str) -> String {
+    let ink = crate::themes::ink_on(accent)
+        .map(|ink| format!(" --on-accent: {ink};"))
+        .unwrap_or_default();
     format!(
         "--accent: {accent}; --accent-strong: {accent}; \
-         --accent-soft: color-mix(in srgb, {accent} 14%, transparent);"
+         --accent-soft: color-mix(in srgb, {accent} 14%, transparent);{ink}"
     )
 }
 
@@ -1038,7 +1042,11 @@ pub fn App() -> Element {
         background_pattern_class(&pattern)
     };
 
-    let ground = if crate::themes::is_light(&theme) { "dxf-light" } else { "" };
+    let ground = if crate::themes::is_light(&theme) {
+        "dxf-light"
+    } else {
+        ""
+    };
     let mut root_style = theme_vars(&theme).to_string();
     if let Some(a) = &accent {
         root_style.push_str(&accent_vars(a));

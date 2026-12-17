@@ -59,9 +59,9 @@ pub const THEMES: &[ThemeDef] = &[
         vars: "--bg:#FFF2DD; --bg2:#FFFFFF; --panel-solid:#FFFFFF; --panel:#FFFFFF; --panel2:#FFF8EC; \
                --edge:#F0DFC6; --edge-strong:#DDC9AE; \
                --border:#EAD9C0; --border-strong:#CBB497; \
-               --text:#370D37; --text-muted:#734F70; --text-dim:#7E5F7A; \
+               --text:#370D37; --text-muted:#734F70; --text-dim:#7B5D77; \
                --accent:#A70638; --accent-soft:rgba(167,6,56,.12); --accent-strong:#8A042E; \
-               --up:#3F8A3A; --success:#3F8A3A; --violet:#7B3FB8; --amber:#8F5B00; --warn:#8F5B00; --danger:#B3261E; --on-accent:#FFF2DD; --window:#EDDCC2; \
+               --up:#357431; --success:#357431; --violet:#7B3FB8; --amber:#8F5B00; --warn:#8F5B00; --danger:#B3261E; --on-accent:#FFF2DD; --window:#EDDCC2; \
                color-scheme:light;",
     },
     ThemeDef {
@@ -116,6 +116,26 @@ pub const THEMES: &[ThemeDef] = &[
     },
 ];
 
+/// Ink for text on a picked accent, as Android's `withAccent` picks it: white on a dark
+/// accent, Burrow's ground on any other, since a theme's cream ink vanishes on a light one.
+pub fn ink_on(accent: &str) -> Option<&'static str> {
+    let hex = accent.strip_prefix('#').filter(|h| h.len() == 6)?;
+    let channel = |i: usize| {
+        u8::from_str_radix(&hex[i..i + 2], 16)
+            .ok()
+            .map(|v| v as f64 / 255.0)
+    };
+    let lin = |x: f64| {
+        if x <= 0.03928 {
+            x / 12.92
+        } else {
+            ((x + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let l = 0.2126 * lin(channel(0)?) + 0.7152 * lin(channel(2)?) + 0.0722 * lin(channel(4)?);
+    Some(if l <= 0.2 { "#FFFFFF" } else { "#1C1220" })
+}
+
 /// Marks the app root so the logo takes its light-ground colouring.
 pub fn is_light(id: &str) -> bool {
     theme_vars(id).contains("color-scheme:light")
@@ -127,4 +147,64 @@ pub fn theme_vars(id: &str) -> &'static str {
         .find(|t| t.id == id)
         .map(|t| t.vars)
         .unwrap_or(THEMES[0].vars)
+}
+
+#[cfg(test)]
+mod contrast {
+    use super::theme_vars;
+
+    fn var(theme: &str, name: &str) -> [f64; 3] {
+        let vars = theme_vars(theme);
+        let start = vars.find(&format!("--{name}:")).expect(name) + name.len() + 3;
+        let hex = vars[start..].trim_start().trim_start_matches('#');
+        [0, 2, 4].map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap() as f64 / 255.0)
+    }
+
+    fn luminance(c: [f64; 3]) -> f64 {
+        let lin = |x: f64| {
+            if x <= 0.03928 {
+                x / 12.92
+            } else {
+                ((x + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+    }
+
+    fn ratio(a: [f64; 3], b: [f64; 3]) -> f64 {
+        let (hi, lo) = {
+            let (x, y) = (luminance(a), luminance(b));
+            if x > y { (x, y) } else { (y, x) }
+        };
+        (hi + 0.05) / (lo + 0.05)
+    }
+
+    #[test]
+    fn gromi_themes_keep_text_and_accent_fills_readable() {
+        for theme in ["burrow", "meadow"] {
+            for ground in ["bg", "bg2", "panel", "panel2"] {
+                for ink in [
+                    "text",
+                    "text-muted",
+                    "text-dim",
+                    "accent-strong",
+                    "success",
+                    "warn",
+                    "danger",
+                ] {
+                    let r = ratio(var(theme, ink), var(theme, ground));
+                    assert!(r >= 4.5, "{theme}: {ink} on {ground} is {r:.2}:1");
+                }
+            }
+            let r = ratio(var(theme, "on-accent"), var(theme, "accent"));
+            assert!(r >= 4.5, "{theme}: on-accent on accent is {r:.2}:1");
+        }
+    }
+
+    #[test]
+    fn a_picked_accent_gets_ink_it_can_carry() {
+        assert_eq!(super::ink_on("#ffd866"), Some("#1C1220"));
+        assert_eq!(super::ink_on("#2a2a7a"), Some("#FFFFFF"));
+        assert_eq!(super::ink_on("not a colour"), None);
+    }
 }

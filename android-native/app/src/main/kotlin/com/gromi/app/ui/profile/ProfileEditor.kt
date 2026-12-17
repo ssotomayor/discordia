@@ -188,7 +188,7 @@ private fun AvatarPreview(draft: ProfileDraft, onPick: () -> Unit) {
             if (avatar != null) {
                 Picture(avatar, t("avatar preview"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             } else {
-                Text(initialOf(draft.name), color = colors.accent, fontFamily = DisplayFamily, fontWeight = FontWeight.Bold, fontSize = 26.sp)
+                Text(initialOf(draft.name), color = colors.accentStrong, fontFamily = DisplayFamily, fontWeight = FontWeight.Bold, fontSize = 26.sp)
             }
         }
         Box(

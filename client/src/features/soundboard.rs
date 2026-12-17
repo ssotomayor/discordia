@@ -111,7 +111,7 @@ fn SoundboardPopover(guild_id: Id) -> Element {
                 }
                 if can_manage && !adjusting {
                     button {
-                        class: "[&>svg]:pointer-events-none [&>svg]:w-3.5 [&>svg]:h-3.5 w-6 h-6 flex items-center justify-center rounded text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors",
+                        class: "[&>svg]:pointer-events-none [&>svg]:w-3.5 [&>svg]:h-3.5 w-6 h-6 flex items-center justify-center rounded text-[var(--text-dim)] hover:text-[var(--accent-strong)] transition-colors",
                         title: crate::i18n::text("Add sounds", &[]),
                         aria_label: crate::i18n::text("Add sounds", &[]),
                         onclick: move |_| {
@@ -219,7 +219,7 @@ fn SoundboardPopover(guild_id: Id) -> Element {
                                                 button {
                                                     r#type: "button",
                                                     class: "dxf-sound-favorite",
-                                                    style: if favorite { "color:var(--accent)" } else { "color:var(--text-dim)" },
+                                                    style: if favorite { "color:var(--accent-strong)" } else { "color:var(--text-dim)" },
                                                     aria_pressed: "{favorite}",
                                                     title: crate::i18n::text(if favorite { "Remove sound from favorites" } else { "Add sound to favorites" }, &[]),
                                                     aria_label: favorite_label,
@@ -294,7 +294,7 @@ pub fn SoundChip(pubkey: String) -> Element {
     match recent().filter(|(_, at)| at.elapsed() < CHIP_SHOWN_FOR) {
         Some((name, _)) => rsx! {
             span {
-                class: "text-[9px] text-[var(--accent)] truncate min-w-0 max-w-[40%]",
+                class: "text-[9px] text-[var(--accent-strong)] truncate min-w-0 max-w-[40%]",
                 title: crate::i18n::text("played {0}", std::slice::from_ref(&(name))),
                 "♪ {name}"
             }
@@ -440,7 +440,7 @@ pub fn SoundSettings(guild_id: Id) -> Element {
             if !full {
                 div { class: "flex items-center gap-2 mb-2",
                     label {
-                        class: "shrink-0 h-8 px-3 rounded border border-dashed border-[var(--border)] flex items-center justify-center cursor-pointer text-[10px] text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors",
+                        class: "shrink-0 h-8 px-3 rounded border border-dashed border-[var(--border)] flex items-center justify-center cursor-pointer text-[10px] text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--accent-strong)] transition-colors",
                         title: crate::i18n::text("Choose one or more MP3, OGG or WAV files", &[]),
                         if checking() > 0 {
                             {crate::i18n::text("Checking {0}…", &[(checking ()).to_string()])}
@@ -522,7 +522,7 @@ pub fn SoundSettings(guild_id: Id) -> Element {
                             rsx! {
                                 div { key: "{key}", class: "flex items-center gap-2 py-1",
                                     button {
-                                        class: "w-6 h-6 shrink-0 flex items-center justify-center rounded text-[var(--accent)] hover:bg-white/[0.06] transition-colors [&>svg]:w-3.5 [&>svg]:h-3.5",
+                                        class: "w-6 h-6 shrink-0 flex items-center justify-center rounded text-[var(--accent-strong)] hover:bg-white/[0.06] transition-colors [&>svg]:w-3.5 [&>svg]:h-3.5",
                                         title: crate::i18n::text("Preview — only you hear it", &[]),
                                         onclick: move |_| preview(&state.peek(), pcm.clone()),
                                         dangerous_inner_html: crate::features::icons::PLAY,
@@ -612,7 +612,7 @@ pub fn SoundSettings(guild_id: Id) -> Element {
                     rsx! {
                         div { key: "{sound.id}", class: "flex items-center gap-2 py-1",
                             button {
-                                class: "w-6 h-6 shrink-0 flex items-center justify-center rounded text-[var(--accent)] hover:bg-white/[0.06] transition-colors disabled:opacity-40 [&>svg]:w-3.5 [&>svg]:h-3.5",
+                                class: "w-6 h-6 shrink-0 flex items-center justify-center rounded text-[var(--accent-strong)] hover:bg-white/[0.06] transition-colors disabled:opacity-40 [&>svg]:w-3.5 [&>svg]:h-3.5",
                                 title: if ready { crate::i18n::text("Preview — only you hear it", &[]) } else { crate::i18n::text("Loading…", &[]) },
                                 disabled: !ready,
                                 onclick: move |_| preview_sound(state, to_preview.clone()),

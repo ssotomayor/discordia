@@ -192,7 +192,7 @@ private fun AddTile(icon: ImageVector, title: String, subtitle: String, onClick:
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(24.dp))
+        Icon(icon, contentDescription = null, tint = colors.accentStrong, modifier = Modifier.size(24.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             Text(subtitle, color = colors.textDim, fontSize = 11.5.sp, lineHeight = 16.sp)
@@ -362,7 +362,7 @@ private fun StagedRow(vm: GuildSettingsViewModel, settings: GuildSettings, sound
     val edit = vm.stagedEditOf(sound)
     val valid = soundName(edit.name, settings.limits.soundNameChars) != null
     Row(Modifier.padding(horizontal = 2.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconAction(DxIcons.Play, t("Preview — only you hear it"), { vm.core.previewStagedSound(sound.key) }, tint = colors.accent, iconSize = 18.dp)
+        IconAction(DxIcons.Play, t("Preview — only you hear it"), { vm.core.previewStagedSound(sound.key) }, tint = colors.accentStrong, iconSize = 18.dp)
         EmojiButton(edit.emoji, settings.emojis, t("Choose an emoji for this sound")) { vm.openPicker(SheetPicker.StagedEmoji(sound.key)) }
         Box(Modifier.weight(1f).then(if (valid) Modifier else Modifier.border(1.5.dp, colors.danger, FieldShape).padding(1.5.dp))) {
             DxTextField(
@@ -396,10 +396,10 @@ private fun SoundItem(vm: GuildSettingsViewModel, settings: GuildSettings, sound
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (sound.ready) {
-            IconAction(DxIcons.Play, t("Preview — only you hear it"), { vm.core.previewSound(settings.guildId, sound.id) }, tint = colors.accent, iconSize = 18.dp)
+            IconAction(DxIcons.Play, t("Preview — only you hear it"), { vm.core.previewSound(settings.guildId, sound.id) }, tint = colors.accentStrong, iconSize = 18.dp)
         } else {
             Box(Modifier.size(TouchTarget), contentAlignment = Alignment.Center) {
-                Icon(DxIcons.Play, contentDescription = t("Loading…"), tint = colors.accent.copy(alpha = 0.4f), modifier = Modifier.size(18.dp))
+                Icon(DxIcons.Play, contentDescription = t("Loading…"), tint = colors.accentStrong.copy(alpha = 0.4f), modifier = Modifier.size(18.dp))
             }
         }
         EmojiButton(sound.emoji, settings.emojis, t("Choose an emoji for this sound")) { vm.openPicker(SheetPicker.SoundEmoji(sound.id)) }

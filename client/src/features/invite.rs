@@ -125,7 +125,7 @@ fn CopyRow(value: String, copied: bool, on_copy: EventHandler<()>) -> Element {
         div { class: "flex items-center gap-2 bg-[var(--panel2)] border border-[var(--border)] rounded-md pl-2.5 pr-1 py-1",
             code { class: "flex-1 min-w-0 truncate font-mono text-[12px] text-[var(--text)] select-all", title: "{value}", "{value}" }
             button {
-                class: "w-6 h-6 shrink-0 flex items-center justify-center rounded text-[var(--text-dim)] hover:text-[var(--accent)] transition-colors",
+                class: "w-6 h-6 shrink-0 flex items-center justify-center rounded text-[var(--text-dim)] hover:text-[var(--accent-strong)] transition-colors",
                 title: if copied { crate::i18n::text("Copied", &[]) } else { crate::i18n::text("Copy", &[]) },
                 onclick: move |_| on_copy.call(()),
                 span {

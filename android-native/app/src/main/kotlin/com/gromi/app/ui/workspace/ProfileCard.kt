@@ -324,8 +324,8 @@ private fun KeyBox(npub: String, signature: List<Color>, onCopy: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(DxIcons.Copy, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
-                Text(t("Copy"), color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Icon(DxIcons.Copy, contentDescription = null, tint = colors.accentStrong, modifier = Modifier.size(16.dp))
+                Text(t("Copy"), color = colors.accentStrong, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
             IconAction(
                 if (expanded) DxIcons.ChevronUp else DxIcons.ChevronDown,

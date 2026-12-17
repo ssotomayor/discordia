@@ -126,7 +126,7 @@ fun <T> CropEditorFor(
             is CropLoad.Failed -> Card {
                 Text(LocalI18n.current.message(state.message), color = colors.textDim, fontSize = 12.sp)
                 Box(Modifier.heightIn(min = TouchTarget).clickable(role = Role.Button, onClick = onCancel), contentAlignment = Alignment.CenterStart) {
-                    Text(t("Cancel"), color = colors.accent, fontSize = 12.sp)
+                    Text(t("Cancel"), color = colors.accentStrong, fontSize = 12.sp)
                 }
             }
             is CropLoad.Ready -> Card {

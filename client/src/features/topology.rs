@@ -159,7 +159,7 @@ pub fn TopologyDialog(on_close: EventHandler<()>) -> Element {
                 aria_modal: "true",
                 onclick: move |e: MouseEvent| e.stop_propagation(),
                 div { class: "dxf-sheet-heading px-4 py-3 border-b border-[var(--border)] flex items-center",
-                    h3 { class: "text-sm font-medium text-[var(--accent)] flex-1", {crate::i18n::text("Where your data goes", &[])} }
+                    h3 { class: "text-sm font-medium text-[var(--accent-strong)] flex-1", {crate::i18n::text("Where your data goes", &[])} }
                     button {
                         class: "text-[var(--text-dim)] hover:text-[var(--text)] text-lg leading-none",
                         onclick: move |_| on_close.call(()),

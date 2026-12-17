@@ -256,7 +256,7 @@ private fun Recording(elapsedMs: Long) {
     val progress = t("Microphone adjustment progress")
     LinearProgressIndicator(
         progress = { at.toFloat() / CALIBRATION_MS },
-        color = colors.accent,
+        color = colors.accentStrong,
         trackColor = colors.border,
         modifier = Modifier.padding(top = 8.dp).fillMaxWidth().semantics { contentDescription = progress },
     )

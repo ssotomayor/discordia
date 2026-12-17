@@ -271,7 +271,7 @@ private fun AccountHeader(identity: Identity, connected: Boolean, onRename: (Str
             }
             val shape = RoundedCornerShape(14.dp)
             when {
-                renaming -> IconAction(DxIcons.Check, t("Save"), save, modifier = Modifier.border(1.dp, colors.accent, shape), tint = colors.accent, iconSize = 21.dp)
+                renaming -> IconAction(DxIcons.Check, t("Save"), save, modifier = Modifier.border(1.dp, colors.accent, shape), tint = colors.accentStrong, iconSize = 21.dp)
                 connected -> IconAction(DxIcons.Edit, t("Edit profile"), onEditProfile, modifier = Modifier.border(1.dp, colors.border, shape), iconSize = 21.dp)
                 else -> IconAction(
                     DxIcons.Edit,

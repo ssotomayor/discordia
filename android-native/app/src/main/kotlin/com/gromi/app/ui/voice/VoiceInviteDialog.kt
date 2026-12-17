@@ -154,7 +154,7 @@ private fun ChannelChip(name: String) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(DxIcons.Speaker, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
+        Icon(DxIcons.Speaker, contentDescription = null, tint = colors.accentStrong, modifier = Modifier.size(18.dp))
         Column(Modifier.weight(1f)) {
             Text(name, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(t("Voice channel"), color = colors.textDim, fontSize = 11.sp)
@@ -214,8 +214,8 @@ private fun SendButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(14.dp))
-            Text(label, color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Icon(icon, contentDescription = null, tint = colors.accentStrong, modifier = Modifier.size(14.dp))
+            Text(label, color = colors.accentStrong, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

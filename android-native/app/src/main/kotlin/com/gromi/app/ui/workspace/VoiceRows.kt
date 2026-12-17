@@ -168,7 +168,7 @@ private fun VoiceOccupantRow(occupant: VoiceOccupant, inThisCall: Boolean, actio
         occupant.recentSound?.let { sound ->
             Text(
                 "♪ $sound",
-                color = colors.accent,
+                color = colors.accentStrong,
                 fontSize = 9.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

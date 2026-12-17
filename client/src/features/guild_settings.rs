@@ -202,7 +202,7 @@ pub fn GuildSettingsDialog(
                 aria_modal: "true",
                 onclick: move |e| e.stop_propagation(),
                 div { class: "dxf-sheet-heading px-4 py-3 border-b border-[var(--border)] flex items-center shrink-0",
-                    h3 { class: "text-sm font-medium text-[var(--accent)] flex-1 truncate", {crate::i18n::text("Guild settings — {0}", std::slice::from_ref(&(g . name)))} }
+                    h3 { class: "text-sm font-medium text-[var(--accent-strong)] flex-1 truncate", {crate::i18n::text("Guild settings — {0}", std::slice::from_ref(&(g . name)))} }
                     button {
                         class: "text-[var(--text-dim)] hover:text-[var(--text)] text-lg leading-none",
                         onclick: move |_| on_close.call(()),
@@ -630,7 +630,7 @@ fn AuditLog(guild_id: Id) -> Element {
                                     title: "{e.actor_pubkey}",
                                     "{actor}"
                                 }
-                                span { class: "text-[var(--accent)]", {crate::i18n::label(&e.action)} }
+                                span { class: "text-[var(--accent-strong)]", {crate::i18n::label(&e.action)} }
                                 span { class: "truncate", "{truncate_pubkey(&e.target)}" }
                                 if !e.detail.is_empty() {
                                     span { class: "truncate text-[var(--text-muted)]", "{e.detail}" }
@@ -745,7 +745,7 @@ fn EmojiSettings(guild_id: Id) -> Element {
             if !full {
                 div { class: "flex items-center gap-2 mb-2",
                     label {
-                        class: "shrink-0 w-8 h-8 rounded border border-dashed border-[var(--border)] flex items-center justify-center cursor-pointer text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors",
+                        class: "shrink-0 w-8 h-8 rounded border border-dashed border-[var(--border)] flex items-center justify-center cursor-pointer text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--accent-strong)] transition-colors",
                         title: crate::i18n::text("Choose an image", &[]),
                         if let Some(img) = pending() {
                             img { src: "{img}", style: "max-height:100%;max-width:100%;" }

@@ -104,8 +104,8 @@ internal fun RestoreStep(vm: IdentitySetupViewModel, error: String?) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Icon(DxIcons.Clipboard, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
-                    Text(t("Paste all"), color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(DxIcons.Clipboard, contentDescription = null, tint = colors.accentStrong, modifier = Modifier.size(18.dp))
+                    Text(t("Paste all"), color = colors.accentStrong, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             val fontScale = LocalDensity.current.fontScale

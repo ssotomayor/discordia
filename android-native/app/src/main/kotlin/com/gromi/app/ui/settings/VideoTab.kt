@@ -56,7 +56,7 @@ private fun CameraChoice(core: Core, cameras: List<CameraDevice>, selected: Stri
                 .clickable(role = Role.Button, onClick = core::refreshCameras),
             contentAlignment = Alignment.CenterStart,
         ) {
-            Text(t("Refresh cameras"), color = colors.accent, fontSize = 12.sp)
+            Text(t("Refresh cameras"), color = colors.accentStrong, fontSize = 12.sp)
         }
     }
 }

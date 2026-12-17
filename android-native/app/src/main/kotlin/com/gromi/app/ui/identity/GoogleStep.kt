@@ -90,7 +90,7 @@ private fun Waiting(text: String) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        CircularProgressIndicator(Modifier.size(18.dp), color = colors.accent, strokeWidth = 2.dp)
+        CircularProgressIndicator(Modifier.size(18.dp), color = colors.accentStrong, strokeWidth = 2.dp)
         Text(text, color = colors.textMuted, fontSize = 14.sp, lineHeight = 21.sp)
     }
 }

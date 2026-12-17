@@ -129,7 +129,7 @@ private fun EncryptedBox(row: MessageRow, image: DmImage, actions: RowActions) {
 @Composable
 private fun Spinner() {
     CircularProgressIndicator(
-        color = Gromi.colors.accent,
+        color = Gromi.colors.accentStrong,
         strokeWidth = 2.dp,
         modifier = Modifier.padding(end = 6.dp).size(12.dp),
     )

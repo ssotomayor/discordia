@@ -143,7 +143,7 @@ fun ChatImage(image: ImageRef, onOpen: (ImageRef) -> Unit) {
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(t("Retry"), color = colors.accent, fontSize = 11.sp)
+                    Text(t("Retry"), color = colors.accentStrong, fontSize = 11.sp)
                 }
             }
             state == PictureState.Loading && !image.sticker -> LateText(t("Loading image…"), colors.textDim, 10f)

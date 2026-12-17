@@ -428,7 +428,7 @@ pub fn RulesPromptDialog() -> Element {
                 "data-dxf-steady": "true",
                 onclick: move |e| e.stop_propagation(),
                 div { class: "px-4 py-3 border-b border-[var(--border)]",
-                    h3 { class: "text-sm font-medium text-[var(--accent)]", "{title}" }
+                    h3 { class: "text-sm font-medium text-[var(--accent-strong)]", "{title}" }
                 }
                 div { class: "flex-1 overflow-y-auto px-4 py-3",
                     if has_rules {

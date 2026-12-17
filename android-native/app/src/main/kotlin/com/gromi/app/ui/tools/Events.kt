@@ -127,9 +127,9 @@ fun EventNoticeCard(name: String, host: String?) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(DxIcons.Calendar, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+        Icon(DxIcons.Calendar, contentDescription = null, tint = colors.accentStrong, modifier = Modifier.size(20.dp))
         Column {
-            Text(t("Event starting now").uppercase(), color = colors.accent, fontSize = 11.sp, letterSpacing = 0.05.em)
+            Text(t("Event starting now").uppercase(), color = colors.accentStrong, fontSize = 11.sp, letterSpacing = 0.05.em)
             Text(name, color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             host?.let { Text(it, color = colors.textMuted, fontSize = 11.sp) }
         }

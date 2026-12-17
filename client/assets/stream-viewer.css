@@ -8,7 +8,7 @@
 .dxf-streams-expanded .dxf-stream-heading { display: none; }
 .dxf-stream-icon-button { width: 32px; height: 32px; flex: 0 0 32px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--border); border-radius: 6px; color: var(--text-dim); }
 .dxf-stream-icon-button:hover:not(:disabled) { color: var(--text); background-color: var(--panel2); }
-.dxf-stream-icon-button[aria-pressed="true"] { color: var(--accent); }
+.dxf-stream-icon-button[aria-pressed="true"] { color: var(--accent-strong); }
 .dxf-stream-icon-button[data-muted="true"] { color: var(--danger); }
 .dxf-stream-icon-button:disabled { opacity: .4; }
 .dxf-stream-tile[data-stream-controls] { position:relative; isolation:isolate; container-type:inline-size; }

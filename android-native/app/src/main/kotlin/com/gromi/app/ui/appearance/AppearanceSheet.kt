@@ -111,7 +111,7 @@ fun AppearanceSheet(vm: AppearanceViewModel, navReach: Dp) {
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
         ) {
-            Text(t("Appearance"), color = colors.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 12.dp))
+            Text(t("Appearance"), color = colors.accentStrong, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 12.dp))
             Sizes(appearance, core)
             Caption(t("Theme"))
             ThemeGrid(appearance.theme, core::setTheme)
@@ -182,7 +182,7 @@ private fun Sizes(appearance: Appearance, core: Core) {
             },
         contentAlignment = Alignment.CenterStart,
     ) {
-        Text(t("Reset sizes"), color = colors.accent, fontSize = 12.sp)
+        Text(t("Reset sizes"), color = colors.accentStrong, fontSize = 12.sp)
     }
 }
 

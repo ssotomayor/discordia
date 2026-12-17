@@ -66,7 +66,7 @@ pub fn GoogleBackup(identity: Identity) -> Element {
                 if matches!(phase(), Backup::Idle | Backup::Done) {
                     button {
                         r#type: "button",
-                        class: "text-[10px] text-[var(--accent)] hover:text-[var(--accent-strong)] uppercase tracking-wider",
+                        class: "text-[10px] text-[var(--accent-strong)] hover:text-[var(--accent-strong)] uppercase tracking-wider",
                         onclick: move |_| phase.set(Backup::Form),
                         {crate::i18n::text("Back up", &[])}
                     }

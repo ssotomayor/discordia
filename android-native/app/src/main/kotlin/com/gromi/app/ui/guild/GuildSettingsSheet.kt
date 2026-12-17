@@ -361,7 +361,7 @@ internal fun LabelAction(text: String, onClick: () -> Unit) {
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = Gromi.colors.accent, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = Gromi.colors.accentStrong, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

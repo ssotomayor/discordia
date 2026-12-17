@@ -303,7 +303,7 @@ pub fn Avatar(
 
     rsx! {
         div {
-            class: "dxf-avatar rounded-md border border-[var(--border)] overflow-hidden shrink-0 flex items-center justify-center text-[var(--accent)] font-medium {size} {text}",
+            class: "dxf-avatar rounded-md border border-[var(--border)] overflow-hidden shrink-0 flex items-center justify-center text-[var(--accent-strong)] font-medium {size} {text}",
             if let Some(url) = avatar {
                 img { class: "w-full h-full object-cover", src: "{url}", alt: "{name}", draggable: false }
             } else {
@@ -432,7 +432,7 @@ pub fn ProfileCard(
                         div { class: "flex items-center justify-between mb-1.5",
                             span { class: "text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]", {crate::i18n::text("Nostr public key", &[])} }
                             button {
-                                class: "text-[10px] uppercase tracking-wider text-[var(--accent)] border border-[var(--edge)] rounded-md px-2 py-0.5 hover:border-[var(--accent)] transition-colors",
+                                class: "text-[10px] uppercase tracking-wider text-[var(--accent-strong)] border border-[var(--edge)] rounded-md px-2 py-0.5 hover:border-[var(--accent)] transition-colors",
                                 onclick: move |_| {
                                     crate::clipboard::copy_text(&copy_npub);
                                 },
@@ -479,7 +479,7 @@ pub fn ProfileCard(
                             class: "dxf-display text-sm font-bold shrink-0",
                             style: match progress.color.clone() {
                                 Some(c) => format!("color: {c};"),
-                                None => "color: var(--accent);".to_string(),
+                                None => "color: var(--accent-strong);".to_string(),
                             },
                             "{progress.label}"
                         }
@@ -668,7 +668,7 @@ pub fn ProfileEditor(class: String, children: Element) -> Element {
                     "data-dxf-steady": "true",
                     onclick: move |e| e.stop_propagation(),
                     div { class: "flex-1 min-h-0 overflow-y-auto p-4",
-                        h3 { class: "text-sm font-medium text-[var(--accent)] mb-3", {crate::i18n::text("Edit profile", &[])} }
+                        h3 { class: "text-sm font-medium text-[var(--accent-strong)] mb-3", {crate::i18n::text("Edit profile", &[])} }
 
                         if rename.is_some() {
                             label { class: "block mb-3 text-xs text-[var(--text-muted)]",

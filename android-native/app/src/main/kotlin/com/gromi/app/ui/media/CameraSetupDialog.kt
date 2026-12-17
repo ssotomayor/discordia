@@ -116,7 +116,7 @@ fun CameraSetupDialog(vm: VoiceViewModel, openedFor: String, onClose: () -> Unit
                 Text(t("Preview capture: {0} × {1}", width.toString(), tall.toString()), color = colors.textMuted, fontSize = 12.sp)
             }
             preview?.error?.let {
-                Text(LocalI18n.current.message(it), color = colors.accent, fontSize = 12.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                Text(LocalI18n.current.message(it), color = colors.accentStrong, fontSize = 12.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
         }
         ModalFooter {

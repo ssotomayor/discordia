@@ -112,7 +112,7 @@ private fun InputDevice(core: Core, audio: AudioState, selected: String?, enable
         Text(note, color = colors.textDim, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
         val fallback = audio.activeInput?.takeIf { audio.inUse && selected != null && it != selected }
         if (fallback != null) {
-            Text(t("Selected microphone unavailable. Using {0}.", fallback), color = colors.accent, fontSize = 12.sp)
+            Text(t("Selected microphone unavailable. Using {0}.", fallback), color = colors.accentStrong, fontSize = 12.sp)
         }
     }
 }

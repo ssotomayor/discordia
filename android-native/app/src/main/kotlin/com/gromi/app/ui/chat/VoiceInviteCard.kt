@@ -60,7 +60,7 @@ fun VoiceInviteCardRow(invite: VoiceInviteCard, onJoin: () -> Unit) {
             Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).background(colors.accentSoft),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(DxIcons.Speaker, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+            Icon(DxIcons.Speaker, contentDescription = null, tint = colors.accentStrong, modifier = Modifier.size(20.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(

@@ -238,7 +238,7 @@ private fun Footer(tile: VideoTile, health: String, volume: Int, muted: Boolean,
 @Composable
 fun StreamQualityNotice(quality: String, health: String, broadcaster: BroadcasterRates?) {
     val colors = Gromi.colors
-    qualityMessage(quality)?.let { Text(t(it), color = colors.accent, fontSize = 10.sp) }
+    qualityMessage(quality)?.let { Text(t(it), color = colors.accentStrong, fontSize = 10.sp) }
     val message = healthMessage(health) ?: return
     val code = healthCode(health)
     Column(Modifier.semantics(mergeDescendants = true) {}) {

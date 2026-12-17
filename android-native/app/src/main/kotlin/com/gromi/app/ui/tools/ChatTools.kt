@@ -248,7 +248,7 @@ private fun ResultRow(row: MessageRow, customEmoji: Set<String>, labelPinned: Bo
                     .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(t("Jump"), color = colors.accent, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                Text(t("Jump"), color = colors.accentStrong, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         Column(Modifier.padding(end = 8.dp)) {

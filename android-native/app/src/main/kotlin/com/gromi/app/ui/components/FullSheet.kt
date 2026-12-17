@@ -53,7 +53,7 @@ fun FullSheet(title: String, onClose: () -> Unit, content: @Composable ColumnSco
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     title,
-                    color = colors.accent,
+                    color = colors.accentStrong,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,

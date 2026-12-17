@@ -192,10 +192,10 @@ private fun Progress(state: UpdateState) {
     val percent = downloadPercent(state)
     val bar = Modifier.padding(top = 4.dp).fillMaxWidth().height(12.dp).semantics { contentDescription = label }
     if (percent != null) {
-        LinearProgressIndicator(progress = { percent / 100f }, color = colors.accent, trackColor = colors.border, modifier = bar)
+        LinearProgressIndicator(progress = { percent / 100f }, color = colors.accentStrong, trackColor = colors.border, modifier = bar)
         Text("$percent% · ${mib(state.downloaded)} / ${mib(state.total ?: 0L)}", color = colors.textMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
     } else {
-        LinearProgressIndicator(color = colors.accent, trackColor = colors.border, modifier = bar)
+        LinearProgressIndicator(color = colors.accentStrong, trackColor = colors.border, modifier = bar)
         Text(t("{0} downloaded", mib(state.downloaded)), color = colors.textMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
     }
 }

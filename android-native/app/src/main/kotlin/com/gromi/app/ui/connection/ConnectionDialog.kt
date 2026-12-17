@@ -103,7 +103,7 @@ fun ConnectionDialog(core: Core, onClose: () -> Unit) {
             ) {
                 Text(
                     t("Where your data goes"),
-                    color = colors.accent,
+                    color = colors.accentStrong,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f).semantics { heading() },
@@ -214,7 +214,7 @@ private fun Diagram(legs: List<Leg>, you: String) {
             val vias = travelling.map { leg -> leg.via?.let { ellipsize(i18n.label(it), 18) } }
             Canvas(Modifier.matchParentSize()) { drawDiagram(travelling, vias, colors, mid, x0) }
             Label(8f, mid - BOX_H / 2, LEFT_W, BOX_H, unit) {
-                Text(i18n.label("You"), color = colors.accent, fontSize = units(12f), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text(i18n.label("You"), color = colors.accentStrong, fontSize = units(12f), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Text(you, color = colors.textMuted, fontSize = units(9f), textAlign = TextAlign.Center)
             }
             if (stays) {

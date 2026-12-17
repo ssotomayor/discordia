@@ -105,7 +105,7 @@ fn PollForm(channel_id: Id, on_close: EventHandler<()>) -> Element {
                         if count < crate::protocol::POLL_MAX_OPTIONS {
                             button {
                                 r#type: "button",
-                                class: "self-start flex items-center gap-1.5 px-2 h-7 rounded-md text-[11.5px] text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors",
+                                class: "self-start flex items-center gap-1.5 px-2 h-7 rounded-md text-[11.5px] text-[var(--text-muted)] hover:text-[var(--accent-strong)] transition-colors",
                                 onclick: move |_| answers.write().push(String::new()),
                                 span { class: "block w-3.5 h-3.5", dangerous_inner_html: super::icons::PLUS }
                                 {crate::i18n::text("Add answer", &[])}

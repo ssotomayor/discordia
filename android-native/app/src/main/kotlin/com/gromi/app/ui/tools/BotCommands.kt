@@ -133,7 +133,7 @@ fun CommandDialogView(
     ModalCard(onDismiss = actions.onClose, maxWidth = 560.dp) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(command.label, color = colors.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(command.label, color = colors.accentStrong, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(dialog.botName, color = colors.textDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             WhereItRuns(dialog.online, dialog.channelName)
@@ -222,7 +222,7 @@ private fun MemberPicker(field: CommandField, max: Int, chosen: List<String>, ac
                         Modifier.clip(shape).background(colors.accentSoft).border(1.dp, colors.accent, shape).padding(start = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(known[key] ?: truncatePubkey(key), color = colors.accent, fontSize = 12.sp)
+                        Text(known[key] ?: truncatePubkey(key), color = colors.accentStrong, fontSize = 12.sp)
                         val remove = t("Remove")
                         Box(
                             Modifier
@@ -231,7 +231,7 @@ private fun MemberPicker(field: CommandField, max: Int, chosen: List<String>, ac
                                 .padding(horizontal = 8.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("×", color = colors.accent, fontSize = 14.sp)
+                            Text("×", color = colors.accentStrong, fontSize = 14.sp)
                         }
                     }
                 }
@@ -305,7 +305,7 @@ fun CommandNoteCard(note: CommandNoteRow, onDismiss: () -> Unit) {
             .padding(start = 12.dp, top = 4.dp, bottom = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(note.botName, color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(note.botName, color = colors.accentStrong, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Text(t("only you can see this").uppercase(), color = colors.textDim, fontSize = 10.sp, letterSpacing = 0.05.em, modifier = Modifier.weight(1f))
             Box(
                 Modifier

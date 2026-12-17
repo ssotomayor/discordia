@@ -178,7 +178,7 @@ pub(super) fn EncryptedImage(channel_id: Id, message_id: Id) -> Element {
             if matches!(status, Status::Failed(_) | Status::UploadFailed(_) | Status::Evicted) {
                 button {
                     r#type: "button",
-                    class: "text-[var(--accent)] hover:underline whitespace-nowrap",
+                    class: "text-[var(--accent-strong)] hover:underline whitespace-nowrap",
                     onclick: move |_| {
                         crate::dm_image_view::retry(&mut state.write(), &retry_nostr, message_id);
                     },
@@ -312,7 +312,7 @@ pub(crate) fn FileServerField() -> Element {
             }
             div { class: "flex gap-1 mt-1",
                 input { class: "min-w-0 flex-1 rounded border border-[var(--border)] bg-transparent p-1", placeholder: "https://blossom.example", value: "{custom}", oninput: move |event| custom.set(event.value()) }
-                button { r#type: "button", class: "text-[var(--accent)]", onclick: move |_| {
+                button { r#type: "button", class: "text-[var(--accent-strong)]", onclick: move |_| {
                     let mut next = settings.peek().clone();
                     match crate::account_card::add_dm_file_server(&mut next, &custom()) {
                         Ok(()) => {

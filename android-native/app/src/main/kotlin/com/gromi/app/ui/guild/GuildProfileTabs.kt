@@ -137,7 +137,7 @@ internal fun AccessPage(vm: GuildSettingsViewModel, settings: GuildSettings, dra
                     if (copied) t("Copied!") else t("Copy"),
                     { settings.invite?.let { copied = vm.copy(it) } },
                     enabled = settings.invite != null,
-                    tint = colors.accent,
+                    tint = colors.accentStrong,
                 )
                 FieldAction(DxIcons.Rotate, t("Rotate"), {
                     copied = false

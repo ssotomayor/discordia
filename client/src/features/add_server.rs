@@ -876,7 +876,7 @@ fn RendezvousServers(
                 aria_expanded: open().to_string(),
                 aria_controls: "dxf-rdv-body",
                 onclick: move |_| open.toggle(),
-                span { class: "dxf-ico", style: "color: var(--accent);", dangerous_inner_html: icons::HUB }
+                span { class: "dxf-ico", style: "color: var(--accent-strong);", dangerous_inner_html: icons::HUB }
                 span { class: "dxf-grow",
                     span { class: "dxf-route-title", {crate::i18n::text("Signposts", &[])} }
                     span { class: "dxf-route-sub", {crate::i18n::text("{0} reachable", &[count])} }
@@ -1367,7 +1367,7 @@ fn HostHereFields(identity: Identity, form: HostForm) -> Element {
             }
             details { class: "dxf-disclose dxf-section",
                 summary {
-                    span { class: "dxf-ico", style: "color: var(--accent);", dangerous_inner_html: icons::TOWER }
+                    span { class: "dxf-ico", style: "color: var(--accent-strong);", dangerous_inner_html: icons::TOWER }
                     span { class: "dxf-grow", {crate::i18n::text("Publishing", &[])} }
                     span { class: "dxf-meta", "{route}" }
                     span { class: "dxf-ico dxf-disclose-chev", dangerous_inner_html: icons::CHEVRON_DOWN }

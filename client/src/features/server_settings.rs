@@ -29,7 +29,7 @@ pub fn ServerSettingsButton() -> Element {
     }
     rsx! {
         button {
-            class: "dxf-workspace-server-settings dxf-only w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors",
+            class: "dxf-workspace-server-settings dxf-only w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:border-[var(--accent)] transition-colors",
             title: crate::i18n::text("Server Settings", &[]),
             aria_label: crate::i18n::text("Server Settings", &[]),
             onclick: move |_| state.write().server_settings_open = true,
@@ -87,7 +87,7 @@ pub fn ServerSettingsDialog() -> Element {
                 aria_modal: "true",
                 onclick: move |e| e.stop_propagation(),
                 div { class: "dxf-sheet-heading px-4 py-3 border-b border-[var(--border)] flex items-center",
-                    h3 { class: "text-sm font-medium text-[var(--accent)] flex-1", {crate::i18n::text("Server Settings", &[])} }
+                    h3 { class: "text-sm font-medium text-[var(--accent-strong)] flex-1", {crate::i18n::text("Server Settings", &[])} }
                     button {
                         class: "text-[var(--text-dim)] hover:text-[var(--text)] text-lg leading-none",
                         aria_label: crate::i18n::text("Close", &[]),

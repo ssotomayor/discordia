@@ -815,7 +815,7 @@ pub fn ChatView() -> Element {
                 div {
                     class: "dxf-fade pointer-events-none absolute inset-0 z-30 flex items-center justify-center rounded-lg border-2 border-dashed border-[var(--accent)] bg-[var(--accent-soft)]",
                     style: "margin: 0.5rem;",
-                    span { class: "text-sm font-medium text-[var(--accent)]", {crate::i18n::text("Drop an image to attach it", &[])} }
+                    span { class: "text-sm font-medium text-[var(--accent-strong)]", {crate::i18n::text("Drop an image to attach it", &[])} }
                 }
             }
 
@@ -1211,7 +1211,7 @@ fn NoticeRow(message: Message) -> Element {
                         div { class: "fixed inset-0 z-20", onclick: move |_| show_react.set(false) }
                     }
                     button {
-                        class: "w-7 h-7 rounded-md border border-[var(--border)] bg-[var(--panel-solid)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] text-sm leading-none transition-colors",
+                        class: "w-7 h-7 rounded-md border border-[var(--border)] bg-[var(--panel-solid)] text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:border-[var(--accent)] text-sm leading-none transition-colors",
                         title: crate::i18n::text("Add reaction", &[]),
                         "data-context-action": "react",
                         onclick: move |_| show_react.set(!show_react()),
@@ -1602,7 +1602,7 @@ fn PersonRow(message: Message, grouped: bool, on_jump: Option<EventHandler<()>>)
                         }
                         if message.author_bot {
                             span {
-                                class: "self-center px-1 py-px rounded bg-[var(--accent-soft)] text-[var(--accent)] text-[8px] font-bold uppercase tracking-wider",
+                                class: "self-center px-1 py-px rounded bg-[var(--accent-soft)] text-[var(--accent-strong)] text-[8px] font-bold uppercase tracking-wider",
                                 title: crate::i18n::text("Installed bot", &[]),
                                 {crate::i18n::text("Bot", &[])}
                             }
@@ -1617,7 +1617,7 @@ fn PersonRow(message: Message, grouped: bool, on_jump: Option<EventHandler<()>>)
                         if let Some(on_jump) = on_jump {
                             button {
                                 r#type: "button",
-                                class: "text-[10px] text-[var(--text-dim)] underline-offset-2 hover:underline hover:text-[var(--accent)]",
+                                class: "text-[10px] text-[var(--text-dim)] underline-offset-2 hover:underline hover:text-[var(--accent-strong)]",
                                 title: crate::i18n::text("Jump to message", &[]),
                                 onclick: move |_| on_jump.call(()),
                                 "{timestamp}"
@@ -1755,7 +1755,7 @@ fn PersonRow(message: Message, grouped: bool, on_jump: Option<EventHandler<()>>)
                         }
                     }
                     button {
-                        class: "w-7 h-7 rounded-md border border-[var(--border)] bg-[var(--panel-solid)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] text-sm leading-none transition-colors",
+                        class: "w-7 h-7 rounded-md border border-[var(--border)] bg-[var(--panel-solid)] text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:border-[var(--accent)] text-sm leading-none transition-colors",
                         title: crate::i18n::text("Reply", &[]),
                         "data-context-action": "reply",
                         onclick: {
@@ -1778,7 +1778,7 @@ fn PersonRow(message: Message, grouped: bool, on_jump: Option<EventHandler<()>>)
                     }
                     if can_edit {
                         button {
-                            class: "w-7 h-7 rounded-md border border-[var(--border)] bg-[var(--panel-solid)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] text-sm leading-none transition-colors",
+                            class: "w-7 h-7 rounded-md border border-[var(--border)] bg-[var(--panel-solid)] text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:border-[var(--accent)] text-sm leading-none transition-colors",
                             title: crate::i18n::text("Edit message", &[]),
                             "data-context-action": "edit",
                             onclick: {
@@ -1814,7 +1814,7 @@ fn PersonRow(message: Message, grouped: bool, on_jump: Option<EventHandler<()>>)
                     }
                     div { class: "relative",
                         button {
-                            class: "w-7 h-7 rounded-md border border-[var(--border)] bg-[var(--panel-solid)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] text-sm leading-none transition-colors",
+                            class: "w-7 h-7 rounded-md border border-[var(--border)] bg-[var(--panel-solid)] text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:border-[var(--accent)] text-sm leading-none transition-colors",
                             title: crate::i18n::text("Add reaction", &[]),
                             "data-context-action": "react",
                             onclick: move |_| show_react.set(!show_react()),
@@ -1826,7 +1826,7 @@ fn PersonRow(message: Message, grouped: bool, on_jump: Option<EventHandler<()>>)
                     }
                     if can_pin {
                         button {
-                            class: "w-7 h-7 rounded-md border border-[var(--border)] bg-[var(--panel-solid)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] flex items-center justify-center transition-colors",
+                            class: "w-7 h-7 rounded-md border border-[var(--border)] bg-[var(--panel-solid)] text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:border-[var(--accent)] flex items-center justify-center transition-colors",
                             title: if pinned { crate::i18n::text("Unpin message", &[]) } else { crate::i18n::text("Pin message", &[]) },
                             aria_pressed: pinned.to_string(),
                             "data-context-action": "pin",
@@ -3785,7 +3785,7 @@ fn Composer(
                 div { class: "flex items-center gap-2 mb-1 px-2 py-1 rounded-t-md bg-[var(--panel-solid)] border border-b-0 border-[var(--border)] text-[11px]",
                     span { class: "shrink-0 text-[var(--text-dim)] opacity-60", "↩" }
                     span { class: "shrink-0 text-[var(--text-muted)]", {crate::i18n::text("Replying to", &[])} }
-                    span { class: "shrink-0 font-medium text-[var(--accent)]", {state.read().display_name_or(&r.author_pubkey, &r.author_username)} }
+                    span { class: "shrink-0 font-medium text-[var(--accent-strong)]", {state.read().display_name_or(&r.author_pubkey, &r.author_username)} }
                     span { class: "truncate text-[var(--text-dim)]", {super::markup::plain(&r.excerpt)} }
                     button {
                         class: "ml-auto shrink-0 w-5 h-5 rounded text-[var(--text-dim)] hover:text-[var(--danger)] leading-none transition-colors",
@@ -3971,9 +3971,9 @@ fn Composer(
                         button {
                             r#type: "button",
                             class: if show_attach() {
-                                "w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--accent)] bg-[var(--panel2)] text-[var(--accent)] transition-colors"
+                                "w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--accent)] bg-[var(--panel2)] text-[var(--accent-strong)] transition-colors"
                             } else {
-                                "w-8 h-8 shrink-0 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors"
+                                "w-8 h-8 shrink-0 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:border-[var(--accent)] transition-colors"
                             },
                             title: crate::i18n::text("Attach", &[]),
                             aria_expanded: show_attach(),
@@ -4044,9 +4044,9 @@ fn Composer(
                     button {
                         r#type: "button",
                         class: if show_format() {
-                            "w-8 h-8 shrink-0 flex items-center justify-center rounded-lg border border-[var(--accent)] bg-[var(--panel2)] text-[var(--accent)] transition-colors"
+                            "w-8 h-8 shrink-0 flex items-center justify-center rounded-lg border border-[var(--accent)] bg-[var(--panel2)] text-[var(--accent-strong)] transition-colors"
                         } else {
-                            "w-8 h-8 shrink-0 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors"
+                            "w-8 h-8 shrink-0 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:border-[var(--accent)] transition-colors"
                         },
                         title: crate::i18n::text("Text formatting", &[]),
                         aria_label: crate::i18n::text("Text formatting", &[]),
@@ -4059,9 +4059,9 @@ fn Composer(
                     button {
                         r#type: "button",
                         class: if show_emoji() {
-                            "w-8 h-8 shrink-0 flex items-center justify-center rounded-lg border border-[var(--accent)] bg-[var(--panel2)] text-[var(--accent)] transition-colors"
+                            "w-8 h-8 shrink-0 flex items-center justify-center rounded-lg border border-[var(--accent)] bg-[var(--panel2)] text-[var(--accent-strong)] transition-colors"
                         } else {
-                            "w-8 h-8 shrink-0 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors"
+                            "w-8 h-8 shrink-0 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:border-[var(--accent)] transition-colors"
                         },
                         title: crate::i18n::text("Emoji", &[]),
                         "data-dismiss": "{emoji_dismiss}",
@@ -4117,7 +4117,7 @@ fn Composer(
                     if markdown {
 
                         span {
-                            class: "text-[var(--accent)]",
+                            class: "text-[var(--accent-strong)]",
                             title: crate::i18n::text("Headings, lists, quotes, code and links render here", &[]),
                             {crate::i18n::text("Markdown on", &[])}
                         }

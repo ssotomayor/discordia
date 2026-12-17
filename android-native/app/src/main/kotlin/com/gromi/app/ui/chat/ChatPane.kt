@@ -221,7 +221,7 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, nav: ChatNav, mo
                     if (window.syncing && !window.loading) {
                         val label = t("Loading messages…")
                         LinearProgressIndicator(
-                            color = colors.accent,
+                            color = colors.accentStrong,
                             trackColor = Color.Transparent,
                             modifier = Modifier.fillMaxWidth().height(2.dp).align(Alignment.TopCenter)
                                 .semantics { contentDescription = label },

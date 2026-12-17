@@ -55,7 +55,7 @@ pub fn LiveEventBadge(guild_id: Id) -> Element {
     let short = shortened(&event.name, LIVE_NAME_CHARS);
     rsx! {
         span {
-            class: "dxf-live-event min-w-0 max-w-[11rem] shrink flex items-center gap-1 px-1.5 h-5 rounded-full bg-[var(--accent-soft)] text-[10.5px] font-medium text-[var(--accent)]",
+            class: "dxf-live-event min-w-0 max-w-[11rem] shrink flex items-center gap-1 px-1.5 h-5 rounded-full bg-[var(--accent-soft)] text-[10.5px] font-medium text-[var(--accent-strong)]",
             title: crate::i18n::text("Happening now: {0}", std::slice::from_ref(&event.name)),
             span { class: "w-1.5 h-1.5 shrink-0 rounded-full bg-[var(--accent)] animate-pulse" }
             span { class: "truncate", "{short}" }
@@ -85,7 +85,7 @@ pub fn EventsButton(guild_id: Id) -> Element {
     rsx! {
         button {
             r#type: "button",
-            class: "relative h-8 px-2.5 flex items-center gap-2 shrink-0 rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[11px] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors",
+            class: "relative h-8 px-2.5 flex items-center gap-2 shrink-0 rounded-lg border border-[var(--border)] bg-[var(--panel2)] text-[11px] text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:border-[var(--accent)] transition-colors",
             "data-tip": crate::i18n::text("This community's events", &[]),
             onclick: move |_| open.set(Some(guild_id)),
             if live {
@@ -94,7 +94,7 @@ pub fn EventsButton(guild_id: Id) -> Element {
             span { class: "block w-3.5 h-3.5", dangerous_inner_html: super::icons::CALENDAR }
             {crate::i18n::text("Events", &[])}
             if upcoming > 0 {
-                span { class: "min-w-5 h-5 px-1.5 flex items-center justify-center rounded-md bg-[var(--accent-soft)] text-[10px] text-[var(--accent)]",
+                span { class: "min-w-5 h-5 px-1.5 flex items-center justify-center rounded-md bg-[var(--accent-soft)] text-[10px] text-[var(--accent-strong)]",
                     "{upcoming}"
                 }
             }
@@ -195,7 +195,7 @@ fn EventsPanel(guild_id: Id, on_close: EventHandler<()>) -> Element {
                                             div { class: "px-3 py-2.5 flex flex-col gap-1",
                                                 div { class: "text-sm font-semibold text-[var(--text)] break-words", "{event.name}" }
                                                 div {
-                                                    class: if live { "text-[11px] font-medium text-[var(--accent)]" } else { "text-[11px] text-[var(--text-muted)]" },
+                                                    class: if live { "text-[11px] font-medium text-[var(--accent-strong)]" } else { "text-[11px] text-[var(--text-muted)]" },
                                                     "{when}"
                                                 }
                                                 div { class: "flex flex-wrap gap-x-2 text-[10.5px] text-[var(--text-dim)]",
@@ -458,9 +458,9 @@ pub fn EventNoticeCard(name: String, channel_id: Option<Id>) -> Element {
     let host = host_label(&state.read(), channel_id);
     rsx! {
         div { class: "dxf-event-notice mt-1 w-full max-w-[28rem] flex items-center gap-3 rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-2",
-            span { class: "block w-5 h-5 shrink-0 text-[var(--accent)]", dangerous_inner_html: super::icons::CALENDAR }
+            span { class: "block w-5 h-5 shrink-0 text-[var(--accent-strong)]", dangerous_inner_html: super::icons::CALENDAR }
             div { class: "min-w-0 flex flex-col",
-                span { class: "text-[11px] uppercase tracking-wider text-[var(--accent)]", {crate::i18n::text("Event starting now", &[])} }
+                span { class: "text-[11px] uppercase tracking-wider text-[var(--accent-strong)]", {crate::i18n::text("Event starting now", &[])} }
                 span { class: "text-sm font-semibold text-[var(--text)] break-words", "{name}" }
                 if let Some(host) = host {
                     span { class: "text-[11px] text-[var(--text-muted)]", "{host}" }

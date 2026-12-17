@@ -65,7 +65,7 @@
 
 .dxf-sound-emoji-pick:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-strong);
 }
 
 .dxf-sound-emoji-none svg {
