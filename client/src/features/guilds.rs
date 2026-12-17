@@ -114,6 +114,7 @@ pub fn GuildsSidebar() -> Element {
                 super::shell::MessagesTile {
                     pressed: dm_mode,
                     on_open: move |_| {
+                        state.write().browsing_server = None;
                         let tab = try_consume_context::<Signal<super::workspace::MobileTab>>();
                         crate::rail::open_dm_home(&mut state.write(), tab.is_some());
                         if let Some(mut tab) = tab {
@@ -168,6 +169,7 @@ pub fn GuildsSidebar() -> Element {
                                 on_select: {
                                     let gateway = gateway.clone();
                                     move |gid: Id| {
+                                        state.write().browsing_server = None;
                                         let before = state.peek().selected_channel;
                                         let target = crate::channel_selection::pick_guild(
                                             &mut state.write(),

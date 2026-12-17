@@ -6,12 +6,18 @@ import vm from 'node:vm';
 const source = readFileSync(new URL('../client/assets/gif-playback.js', import.meta.url), 'utf8');
 const gif = 'data:image/gif;base64,R0lGODlh';
 
-function fixture({ hover = false, loaded = true, remote = false, focused = true, idle = 'now' } = {}) {
+function fixture({ hover = false, loaded = true, remote = false, focused = true, idle = 'now', attachment } = {}) {
+  const timers = new Map();
+  let now = 0;
   const idleQueue = [];
   const canvases = [];
   const listeners = new Map(), pageListeners = new Map(), windowListeners = new Map(), observed = new Set();
   const remoteUrl = typeof remote === 'string' ? remote : 'https://example.com/avatar.gif';
   const attrs = new Map([['src', remote ? remoteUrl : gif]]);
+  if (attachment) {
+    attrs.delete('src');
+    attrs.set('data-chat-src', attachment);
+  }
   if (hover) attrs.set('data-gif-hover', 'true');
   let intersections, mutations, posters = 0;
   const img = {
@@ -42,6 +48,8 @@ function fixture({ hover = false, loaded = true, remote = false, focused = true,
     },
   };
   vm.runInNewContext(source, {
+    setTimeout(fn, delay) { timers.set(fn, now + delay); return fn; },
+    clearTimeout(fn) { timers.delete(fn); },
     window: {
       addEventListener: (name, listener) => windowListeners.set(name, listener),
       devicePixelRatio: 2,
@@ -59,6 +67,11 @@ function fixture({ hover = false, loaded = true, remote = false, focused = true,
     },
   });
   return {
+    scroll(id = 'dxf-chat-scroll') { pageListeners.get('scroll')({ target: { id } }); },
+    advance(ms) {
+      now += ms;
+      for (const [fn, at] of timers) if (at <= now) { timers.delete(fn); fn(); }
+    },
     img, attrs, document, listeners, observed, posters: () => posters, canvases,
     runIdle() { idleQueue.splice(0).forEach(callback => callback()); },
     visible(value) { intersections([{ target: img, isIntersecting: value, intersectionRatio: value ? 1 : 0 }]); },
@@ -67,6 +80,87 @@ function fixture({ hover = false, loaded = true, remote = false, focused = true,
     focus(value) { focused = value; windowListeners.get(value ? 'focus' : 'blur')(); },
   };
 }
+
+test('chat plays only after 300ms from the last scroll and drops offscreen sources', () => {
+  const attachment = '/image-data/a.gif';
+  const f = fixture({ attachment });
+  const empty = f.attrs.get('src');
+  assert.ok(empty && !empty.includes(attachment));
+  f.scroll();
+  f.visible(true);
+  f.mutate();
+  assert.equal(f.attrs.get('src'), attachment + '?still');
+  f.advance(299);
+  f.scroll();
+  f.advance(299);
+  assert.equal(f.attrs.get('src'), attachment + '?still');
+  f.advance(1);
+  assert.equal(f.attrs.get('src'), attachment);
+  f.scroll('other');
+  assert.equal(f.attrs.get('src'), attachment);
+  f.scroll();
+  assert.equal(f.attrs.get('src'), attachment + '?still');
+  f.visible(false);
+  f.advance(300);
+  assert.equal(f.attrs.get('src'), empty);
+  assert.equal(f.posters(), 0);
+});
+
+test('visible chat GIFs stay static without focus even when the scroll timer fires', () => {
+  for (const [attachment, still] of [
+    ['/image-data/a.gif', '/image-data/a.gif?still'],
+    ['https://media.giphy.com/media/abc/200.webp', 'https://media.giphy.com/media/abc/200_s.gif'],
+  ]) {
+    const f = fixture({ attachment });
+    f.visible(true);
+    assert.equal(f.attrs.get('src'), attachment);
+    f.focus(false);
+    assert.equal(f.attrs.get('src'), still);
+    f.scroll();
+    f.advance(300);
+    assert.equal(f.attrs.get('src'), still);
+    f.scroll();
+    f.focus(true);
+    f.advance(299);
+    assert.equal(f.attrs.get('src'), still);
+    f.advance(1);
+    assert.equal(f.attrs.get('src'), attachment);
+    f.hidden(true);
+    f.focus(false);
+    f.hidden(false);
+    assert.equal(f.attrs.get('src'), still);
+  }
+});
+
+test('still images release the displayed resource when hidden and restore the latest source', () => {
+  const f = fixture({ attachment: '/image-data/p.jpg' });
+  const empty = f.attrs.get('src');
+  f.visible(true);
+  f.scroll();
+  assert.equal(f.attrs.get('src'), '/image-data/p.jpg');
+  f.hidden(true);
+  assert.equal(f.attrs.get('src'), empty);
+  f.attrs.set('data-chat-src', '/image-data/q.png');
+  f.mutate();
+  f.visible(true);
+  assert.equal(f.attrs.get('src'), empty);
+  f.hidden(false);
+  assert.equal(f.attrs.get('src'), '/image-data/q.png');
+  f.visible(false);
+  assert.equal(f.attrs.get('src'), empty);
+});
+
+test('a pending resume does not restart a detached Giphy embed', () => {
+  const f = fixture({ attachment: 'https://media.giphy.com/media/abc/200.webp' });
+  f.visible(true);
+  f.scroll();
+  f.img.isConnected = false;
+  f.mutate();
+  f.advance(300);
+  assert.equal(f.observed.size, 0);
+  assert.equal(f.listeners.size, 0);
+  assert.match(f.attrs.get('src'), /200_s\.gif$/);
+});
 
 test('guild icons animate only while hovered and visible', () => {
   const f = fixture({ hover: true });

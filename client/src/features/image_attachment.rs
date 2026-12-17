@@ -42,7 +42,9 @@ pub(super) fn ImageAttachment(
     rsx! {img {
         class,
         style: format!("{}{width} object-fit: scale-down;{}", frame(size), if zoomable { " cursor: zoom-in;" } else { " cursor: default;" }),
-        src:"{source}",
+        "data-chat-src": "{source}",
+        loading: "lazy",
+        decoding: "async",
         alt:crate::i18n::text("attachment",&[]),
         title:"{title}",
         onclick:move |event| if zoomable { onclick.call(event) },

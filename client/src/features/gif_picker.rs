@@ -140,7 +140,7 @@ pub(super) fn GifEmbed(id: String, link: Element) -> Element {
     rsx! {
         img {
             class: "dxf-gif-embed rounded-md",
-            src: crate::giphy::embed_url(&id),
+            "data-chat-src": crate::giphy::embed_url(&id),
             alt: "GIF",
             title: "GIF via GIPHY",
             loading: "lazy",

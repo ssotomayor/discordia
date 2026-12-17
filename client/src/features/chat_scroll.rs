@@ -48,6 +48,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn long_image_histories_only_mount_nearby_rows() {
+        use crate::chat_view::{PAGE_SIZE, RENDER_PAGE_SIZE};
+        assert_eq!(PAGE_SIZE % RENDER_PAGE_SIZE, 0);
+        let height = RENDER_PAGE_SIZE as f64 * 240.0;
+        for offset in [0.0, 500.0, 1200.0, 2100.0] {
+            let pages = (0..100)
+                .map(|i| PageSample {
+                    id: Id::new_v4(),
+                    top: (i as f64 - 50.0) * height - offset,
+                    height,
+                })
+                .collect::<Vec<_>>();
+            let states = page_states(&pages, 900.0);
+            let rows = states.values().filter(|p| p.active).count() * RENDER_PAGE_SIZE;
+            assert!(rows <= 30, "{rows} mounted image rows");
+            assert!(states[&pages[50].id].active);
+        }
+    }
+
+    #[test]
     fn thousands_of_history_pages_only_mount_the_viewport_and_neighbors() {
         let pages: Vec<_> = (0..1000)
             .map(|i| PageSample {

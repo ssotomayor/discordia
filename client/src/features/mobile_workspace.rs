@@ -146,6 +146,12 @@ mod tests {
 pub(super) fn MobileWorkspace(mut activities_open: Signal<bool>) -> Element {
     let state = use_app_state();
     let mut tab = use_signal(|| MobileTab::Channels);
+    let browsing = use_memo(move || state.read().browsing_server.clone());
+    use_effect(move || {
+        if browsing().is_some() {
+            tab.set(MobileTab::Chat);
+        }
+    });
     use_context_provider(move || tab);
     let mut rail_pick = use_signal(|| None::<crate::protocol::Id>);
     use_context_provider(move || super::workspace::RailPick(rail_pick));
@@ -189,7 +195,7 @@ pub(super) fn MobileWorkspace(mut activities_open: Signal<bool>) -> Element {
                             super::screenshare::ScreenWatchWindow {}
                         }
                         div { class: "flex-1 min-h-0 h-full flex flex-col overflow-hidden",
-                            super::chat::ChatView {}
+                            super::connections::ChatPanel {}
                         }
                     }
                 }
