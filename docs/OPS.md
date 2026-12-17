@@ -5,7 +5,7 @@
 | Rung | For | How |
 |---|---|---|
 | One click | friend groups | "Host my own" in the client — runs the gateway in-process and launches a bundled SFU child; the rendezvous's SFU is used only when friends cannot reach this machine's media ports |
-| One box | communities | `curl -fsSL https://discordia.world/install.sh \| sh` on a Linux VPS — [Setting up a box](#setting-up-a-box); `cargo run -p gromi-server` to develop |
+| One box | communities | `curl -fsSL https://usegromi.xyz/install.sh \| sh` on a Linux VPS — [Setting up a box](#setting-up-a-box); `cargo run -p gromi-server` to develop |
 | Cluster | giants | not built (entry: demand-gated) |
 
 ## Environment
@@ -51,7 +51,7 @@ when it exists; a misspelt key or table is refused at start. `LIVEKIT_PORT` is a
 | `GROMI_PUBLISH_DESCRIPTION` | — | one line beside the name. ⚙ |
 | `GROMI_PUBLISH_PUBLIC` | `false` | also list it in each rendezvous's `/discover`; otherwise only the name or code finds it. ⚙ |
 | `GROMI_PUBLISH_LOCATION` | — | `lat,lon` for the globe; self-declared, rounded to a tenth of a degree. ⚙ |
-| `GROMI_PUSH_RELAY` | `https://push.discordia.world` | the relay that wakes a member's phone when a guild message mentions them and none of their clients is being looked at. Only NIP-44 ciphertext under that phone's own key leaves, to the handle it registered; the relay sees this server's address, the time and the size. `off` sends nothing and refuses registrations (an empty variable counts as unset; an empty flag or file key is off). `https://`, or `http://` on loopback only. Registrations (≤ 4 a key, gone 30 days after the last refresh) are never in a guild export |
+| `GROMI_PUSH_RELAY` | `https://push.usegromi.xyz` | the relay that wakes a member's phone when a guild message mentions them and none of their clients is being looked at. Only NIP-44 ciphertext under that phone's own key leaves, to the handle it registered; the relay sees this server's address, the time and the size. `off` sends nothing and refuses registrations (an empty variable counts as unset; an empty flag or file key is off). `https://`, or `http://` on loopback only. Registrations (≤ 4 a key, gone 30 days after the last refresh) are never in a guild export |
 
 ⚙ An operator can also set it in the app's **Server Settings** (the server icon beside Agents), which applies at once — a renamed server re-registers on its rendezvous. Set by a flag, variable or the config file, it wins: the dialog shows it read-only and keeps its own value for when the setting is removed. Server Settings also holds what has no variable: the ceilings on every guild's upload sizes, file expiry and message history, who may create guilds, how many each person may own and how many the server holds in all, the guild newcomers land in, and the apps policy.
 
@@ -105,7 +105,7 @@ peer's IP, and a proxy makes every host the same peer.
 | `GROMI_CONFIG_DIR` | OS config dir | identity, settings, release log; a pre-rename `dioxusfun` folder is moved here once |
 | `GROMI_WEBVIEW_DEBUG_PORT` | off | Windows Debug only: opt-in loopback WebView diagnostics on a nonzero TCP port; release builds ignore it |
 | `GROMI_VAULT` | chosen on first run | `keychain` or `file`: where the passphrase that locks key files lives; a value that disagrees with `vault.backend` is refused |
-| `GROMI_RENDEZVOUS_URL` | `ws://rendezvous.discordia.world:7700` | presets the rendezvous; plain `ws://` because the rendezvous is never behind TLS |
+| `GROMI_RENDEZVOUS_URL` | `ws://rendezvous.usegromi.xyz:7700` | presets the rendezvous; plain `ws://` because the rendezvous is never behind TLS |
 | `GROMI_DM_ICE_SERVERS` | `[{"urls":["stun:stun.cloudflare.com:3478"]}]` | JSON list of STUN/TURN servers for private DM calls; each entry accepts `urls`, `username`, `password`. Credentials stay local and are never sent through Nostr |
 | `GROMI_DM_RELAY_ONLY` | off | `1` requires a configured TURN server and excludes direct media connections |
 | `GIPHY_API_KEY` | the build's | GIF picker key. Read at compile time (CI secret `GIPHY_API_KEY`) and overridden at run time; unset in both hides the GIF button. A job reads secrets when it starts, so a run already going when the secret is set ships without it; CI has no manual trigger, the next push to master builds it in. Searches go from the client to GIPHY; readers fetch the GIF from GIPHY too |
@@ -310,8 +310,8 @@ Synced data (Nostr profile, read marks, XP, reactions, call history, backups, li
 On a Linux x86_64 VPS:
 
 ```bash
-curl -fsSL https://discordia.world/install.sh | sh              # systemd, the default
-curl -fsSL https://discordia.world/install.sh | sh -s -- --docker
+curl -fsSL https://usegromi.xyz/install.sh | sh              # systemd, the default
+curl -fsSL https://usegromi.xyz/install.sh | sh -s -- --docker
 sudo gromi-server setup --dry-run                             # every file and command, nothing done
 ```
 
@@ -380,16 +380,19 @@ file read out of a working tree is whatever revision that tree last held.
 
 ## The website
 
-`discordia.world` is a Next.js static export in `site/`, served by the VPS's
+`usegromi.xyz` is a Next.js static export in `site/`, served by the VPS's
 nginx from `/var/www/discordia.world`. The VPS never runs Node: it has no
 toolchain and cannot build, so `out/` is produced elsewhere and synced in.
 
 | Name | Serves | How |
 |---|---|---|
-| `discordia.world`, `www` | the site, HTTPS | nginx vhost `discordia.world`, root `/var/www/discordia.world`, certbot cert, `error_page 404 /404.html`, `/_next/static/` immutable for a year |
-| `app.discordia.world` | `wss://` gateway proxy to 127.0.0.1:9000 | nginx vhost `app.discordia.world`, WebSocket upgrade, 1 h timeouts, `X-Forwarded-For` set; the gateway runs with `GROMI_TRUSTED_PROXIES=127.0.0.1` |
-| `rendezvous.discordia.world` | plain `ws://…:7700`, no proxy, no TLS | bare A record; the rendezvous must see real peer addresses |
-| `push.discordia.world` | the push relay, HTTPS | nginx vhost to 127.0.0.1:7720, `X-Forwarded-For` set; the relay trusts the bridge gateway it arrives from |
+| `usegromi.xyz`, `www` | the site, HTTPS | nginx vhost `usegromi.xyz`, root `/var/www/discordia.world`, certbot cert `usegromi.xyz`, `error_page 404 /404.html`, `/_next/static/` immutable for a year |
+| `app.usegromi.xyz` | `wss://` gateway proxy to 127.0.0.1:9000 | nginx vhost `app.usegromi.xyz`, WebSocket upgrade, 1 h timeouts, `X-Forwarded-For` set; the gateway runs with `GROMI_TRUSTED_PROXIES=127.0.0.1` |
+| `rendezvous.usegromi.xyz` | plain `ws://…:7700`, no proxy, no TLS | bare A record; the rendezvous must see real peer addresses |
+| `push.usegromi.xyz` | the push relay, HTTPS | nginx vhost to 127.0.0.1:7720, `X-Forwarded-For` set; the relay trusts the bridge gateway it arrives from |
+| `*.discordia.world` | the same four, for Discordia clients and self-hosts | every name above under the old domain, in each `*_PUBLIC_HOSTS` beside the new one; `same_relay` counts both push names as one relay |
+
+DNS is Cloudflare, every record **DNS only**: a proxied record breaks the rendezvous, QUIC and the `wss://` login.
 
 | Path | What happens |
 |---|---|

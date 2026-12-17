@@ -45,7 +45,7 @@ lands in `<config dir>/gromi/host-data/`.
 A server or rendezvous on a Linux VPS:
 
 ```bash
-curl -fsSL https://discordia.world/install.sh | sh
+curl -fsSL https://usegromi.xyz/install.sh | sh
 ```
 
 Everything else about running one, and guild migration: `docs/OPS.md`.

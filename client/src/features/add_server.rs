@@ -1091,7 +1091,7 @@ fn AlwaysOnSteps() -> Element {
         div { class: "dxf-section",
             ol { class: "dxf-steps",
                 li { {crate::i18n::text("On a Linux x86_64 machine, run the installer. It checks the download's signature and sets the server up as a service.", &[])} }
-                li { pre { class: "dxf-pre", "curl -fsSL https://discordia.world/install.sh | sh" } }
+                li { pre { class: "dxf-pre", "curl -fsSL https://usegromi.xyz/install.sh | sh" } }
                 li { {crate::i18n::text("Setup asks for the public address, who owns it, and which Signpost to publish its name on.", &[])} }
                 li { {crate::i18n::text("At the end it prints the server's code and its quic:// address. Bring either one back here.", &[])} }
             }

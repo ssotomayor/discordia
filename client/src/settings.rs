@@ -321,7 +321,7 @@ fn default_pattern() -> String {
 
 pub fn default_rendezvous_url() -> String {
     crate::protocol::legacy::var("GROMI_RENDEZVOUS_URL")
-        .unwrap_or_else(|_| "ws://rendezvous.discordia.world:7700".into())
+        .unwrap_or_else(|_| "ws://rendezvous.usegromi.xyz:7700".into())
 }
 
 fn default_emoji_blob_server() -> Option<String> {
@@ -1224,8 +1224,8 @@ mod tests {
     #[test]
     fn a_rendezvous_reads_as_its_host_unless_its_port_is_unusual() {
         assert_eq!(
-            rendezvous_label("ws://rendezvous.discordia.world:7700"),
-            "rendezvous.discordia.world"
+            rendezvous_label("ws://rendezvous.usegromi.xyz:7700"),
+            "rendezvous.usegromi.xyz"
         );
         assert_eq!(rendezvous_label("wss://r.example"), "r.example");
         assert_eq!(rendezvous_label("wss://r.example:7700"), "r.example:7700");

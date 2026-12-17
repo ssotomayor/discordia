@@ -29,13 +29,13 @@ const description =
   "A Discord alternative you host yourself, where your keypair is your account. Text and voice, screen sharing, bots, roles, and DMs no server can read.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://discordia.world"),
+  metadataBase: new URL("https://usegromi.xyz"),
   title: "Gromi",
   description,
   openGraph: {
     title: "Gromi",
     description,
-    url: "https://discordia.world",
+    url: "https://usegromi.xyz",
     siteName: "Gromi",
     type: "website",
     images: [{ url: "/og.png", width: 1200, height: 630, alt: "Gromi" }],
