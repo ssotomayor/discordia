@@ -43,8 +43,8 @@ async function main(env, mode) {
   const { GITHUB_REPOSITORY: repo, GITHUB_SHA: sha, GITHUB_REF: ref, GITHUB_RUN_NUMBER: run, GH_TOKEN: token } = env;
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? '') || !/^[a-f0-9]{40}$/.test(sha ?? '')
       || !/^refs\/heads\/(main|master)$/.test(ref ?? '') || !/^\d+$/.test(run ?? '')
-      || env.GITHUB_EVENT_NAME !== 'push' || !token) {
-    throw new Error('Release tags require an authenticated main/master push context');
+      || !['push', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME) || !token) {
+    throw new Error('Release tags require an authenticated main/master push context or manual dispatch');
   }
   if (mode === 'prepare' && !env.GITHUB_OUTPUT) throw new Error('GITHUB_OUTPUT is required');
   const tag = `v0.1.0-pre.${run}`;

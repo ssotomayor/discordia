@@ -28,23 +28,30 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 command -v curl >/dev/null || die "curl is required"
-if ! command -v minisign >/dev/null; then
+tag=${DISCORDIA_VERSION:-}
+if ! command -v minisign >/dev/null || { [ -z "$tag" ] && ! command -v jq >/dev/null; }; then
   if command -v apt-get >/dev/null; then
-    say "installing minisign to check the download's signature"
-    $SUDO apt-get update -qq && $SUDO apt-get install -y -qq minisign >/dev/null
+    say "installing jq and minisign to find and verify the server"
+    $SUDO apt-get update -qq && $SUDO apt-get install -y -qq minisign jq >/dev/null
   elif command -v dnf >/dev/null; then
-    $SUDO dnf install -y -q minisign
+    $SUDO dnf install -y -q minisign jq
   else
-    die "minisign is required to check the download: https://jedisct1.github.io/minisign/"
+    die "install jq and minisign to find and verify the server"
   fi
 fi
 
-tag=${DISCORDIA_VERSION:-}
 if [ -z "$tag" ]; then
-  # Every release is a pre-release, so /releases/latest would find none.
-  tag=$(curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=1" |
-    sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1)
-  [ -n "$tag" ] || die "could not find the latest release of $REPO"
+  page=1
+  while [ -z "$tag" ]; do
+    releases=$(curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=100&page=$page")
+    tag=$(printf '%s' "$releases" | jq -r --arg asset "$ASSET" '
+      [.[] | select(.draft == false and (.tag_name | test("-pre[.][0-9]+$")))
+       | select(any(.assets[]; .name == $asset) and any(.assets[]; .name == ($asset + ".minisig")))]
+      | max_by(.tag_name | split(".")[-1] | tonumber) | .tag_name // empty')
+    [ -n "$tag" ] || [ "$(printf '%s' "$releases" | jq length)" -eq 100 ] ||
+      die "could not find a signed $ASSET release"
+    page=$((page + 1))
+  done
 fi
 
 tmp=$(mktemp -d)

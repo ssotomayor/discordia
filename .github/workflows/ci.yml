@@ -4,6 +4,8 @@ on:
   push:
     branches: [main, master]
   pull_request:
+  # Run workflow on master/main to rebuild all seven downloads and all images.
+  workflow_dispatch:
 
 # Cancelling an active publisher can strand its reserved tag before its
 # signed assets are uploaded.
@@ -29,6 +31,30 @@ env:
   # layers live in ghcr, outside the budget.
 
 jobs:
+  release-plan:
+    name: Select release targets
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      plan: ${{ steps.select.outputs.plan }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && '1' || '0' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --test scripts/test-release-plan.cjs
+      - run: node --experimental-strip-types --test scripts/test-release-catalog.mjs
+      - id: select
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-plan.cjs
+
   bridge-mutations:
     name: WebView regression mutations
     runs-on: ubuntu-latest
@@ -343,16 +369,18 @@ jobs:
           cargo test -p discordia --test live_sfu gateway_signaling_delivers_native_audio_without_rendezvous -- --ignored --test-threads=1
           cargo test -p discordia --test live_sfu bundled_sfu_preserves_screen_audio_source -- --ignored --test-threads=1
 
-  # The Android app (#566): the release asset, signed on a push.
+  # Always validate PRs. Sign only selected pushes and full manual builds.
   # This job is the only one that compiles the headless core's Android-gated Rust (`client/src/android.rs`).
   android-native:
+    needs: release-plan
+    if: github.event_name == 'pull_request' || fromJSON(needs.release-plan.outputs.plan).android
     name: Android APK (arm64)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
       CARGO_PROFILE_RELEASE_STRIP: debuginfo
       # The core's update check compares against this; unset, a build calls itself local and never updates.
-      DISCORDIA_VERSION: ${{ github.event_name == 'push' && format('v0.1.0-pre.{0}', github.run_number) || '' }}
+      DISCORDIA_VERSION: ${{ github.event_name != 'pull_request' && format('v0.1.0-pre.{0}', github.run_number) || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -460,7 +488,7 @@ jobs:
             --version-code '${{ github.run_number }}' --version-name 'v0.1.0-pre.${{ github.run_number }}'
           python3 android-native/tools/webrtc_jar.py --apk target/android-release/Discordia-android-arm64-unsigned.apk
       - name: Sign and verify APK
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -477,7 +505,7 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/discordia-release.jks"
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         with:
           name: prerelease-android
           path: target/android-release/Discordia-android-arm64.apk
@@ -506,7 +534,8 @@ jobs:
 
   prerelease-linux:
     name: pre-release · server (linux · x86_64)
-    if: github.event_name == 'push'
+    needs: release-plan
+    if: github.event_name != 'pull_request' && fromJSON(needs.release-plan.outputs.plan).server
     runs-on: ubuntu-latest
     env:
       # Per publishing job, never at workflow level: a check job that inherited
@@ -540,8 +569,9 @@ jobs:
           retention-days: 7
 
   prerelease-windows:
-    name: pre-release · server+client (windows)
-    if: github.event_name == 'push'
+    name: pre-release · windows
+    needs: release-plan
+    if: github.event_name != 'pull_request' && (fromJSON(needs.release-plan.outputs.plan).server || fromJSON(needs.release-plan.outputs.plan).windows)
     runs-on: windows-latest
     env:
       RUSTFLAGS: "-C target-feature=+crt-static"
@@ -549,12 +579,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-windows-nvenc
+        if: fromJSON(needs.release-plan.outputs.plan).windows
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: windows-release
           save-if: ${{ github.ref == 'refs/heads/master' }}
       - name: Cached Dioxus CLI
+        if: fromJSON(needs.release-plan.outputs.plan).windows
         uses: actions/cache@v4
         with:
           path: |
@@ -562,7 +594,9 @@ jobs:
             ~/.cargo/bin/dx.exe
           key: dx-${{ runner.os }}-${{ runner.arch }}-${{ env.DIOXUS_CLI_VERSION }}
       - uses: cargo-bins/cargo-binstall@main
+        if: fromJSON(needs.release-plan.outputs.plan).windows
       - name: Install Dioxus CLI
+        if: fromJSON(needs.release-plan.outputs.plan).windows
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -572,15 +606,19 @@ jobs:
           fi
           cargo binstall dioxus-cli@${{ env.DIOXUS_CLI_VERSION }} --no-confirm --force --locked
       - name: Verify dx
+        if: fromJSON(needs.release-plan.outputs.plan).windows
         run: dx --version
       - name: Build server (release)
+        if: fromJSON(needs.release-plan.outputs.plan).server
         run: cargo build --release -p discordia-server
       - name: Verify livekit-server is embedded
+        if: fromJSON(needs.release-plan.outputs.plan).server
         shell: pwsh
         run: |
           $srv = Get-Item target/release/discordia-server.exe
           if ($srv.Length -lt 40MB) { throw "discordia-server.exe is $($srv.Length) bytes - the ~51MB bundled livekit-server is missing; refusing to publish it" }
       - name: Fetch WebView2 Evergreen bootstrapper
+        if: fromJSON(needs.release-plan.outputs.plan).windows
         shell: pwsh
         run: |
           $dest = 'client/nsis/MicrosoftEdgeWebview2Setup.exe'
@@ -588,9 +626,11 @@ jobs:
           $size = (Get-Item $dest).Length
           if ($size -lt 500KB -or $size -gt 20MB) { throw "unexpected bootstrapper size ($size bytes) - refusing to ship it" }
       - name: Bundle client
+        if: fromJSON(needs.release-plan.outputs.plan).windows
         working-directory: client
         run: dx bundle --release
       - name: Package client artifacts
+        if: fromJSON(needs.release-plan.outputs.plan).windows
         shell: pwsh
         run: |
           $root = Get-ChildItem -Recurse -Directory target/dx |
@@ -636,8 +676,9 @@ jobs:
           retention-days: 7
 
   prerelease-macos:
-    name: pre-release · server+client (macos · arm64)
-    if: github.event_name == 'push'
+    name: pre-release · macos · arm64
+    needs: release-plan
+    if: github.event_name != 'pull_request' && (fromJSON(needs.release-plan.outputs.plan).server || fromJSON(needs.release-plan.outputs.plan).macos)
     runs-on: macos-latest
     env:
       DISCORDIA_VERSION: v0.1.0-pre.${{ github.run_number }}
@@ -649,11 +690,14 @@ jobs:
           shared-key: macos-release
           save-if: ${{ github.ref == 'refs/heads/master' }}
       - uses: actions/setup-go@v5
+        if: fromJSON(needs.release-plan.outputs.plan).macos
         with:
           go-version: '1.26.x'
       - name: Verify go
+        if: fromJSON(needs.release-plan.outputs.plan).macos
         run: go version
       - name: Cached Dioxus CLI
+        if: fromJSON(needs.release-plan.outputs.plan).macos
         uses: actions/cache@v4
         with:
           path: |
@@ -661,6 +705,7 @@ jobs:
             ~/.cargo/bin/dx.exe
           key: dx-${{ runner.os }}-${{ runner.arch }}-${{ env.DIOXUS_CLI_VERSION }}
       - name: Install Dioxus CLI
+        if: fromJSON(needs.release-plan.outputs.plan).macos
         # Binstall can fall back to Intel binaries linked against Intel Homebrew.
         # Built from source, which took ten minutes a run before the cache above.
         run: |
@@ -669,19 +714,24 @@ jobs:
           fi
           cargo install dioxus-cli --version "$DIOXUS_CLI_VERSION" --target aarch64-apple-darwin --locked --force
       - name: Verify dx
+        if: fromJSON(needs.release-plan.outputs.plan).macos
         run: |
           lipo "$(command -v dx)" -verify_arch arm64
           dx --version
       - name: Build server (release)
+        if: fromJSON(needs.release-plan.outputs.plan).server
         run: cargo build --release -p discordia-server
       - name: Verify livekit-server is embedded
+        if: fromJSON(needs.release-plan.outputs.plan).server
         shell: pwsh
         run: |
           $srv = Get-Item target/release/discordia-server
           if ($srv.Length -lt 40MB) { throw "discordia-server is $($srv.Length) bytes - the ~51MB bundled livekit-server is missing; refusing to publish it" }
       - name: Bundle client
+        if: fromJSON(needs.release-plan.outputs.plan).macos
         run: ./bundle-macos.sh
       - name: Collect client artifacts
+        if: fromJSON(needs.release-plan.outputs.plan).macos
         run: |
           cp client/build/macos/Discordia_0.1.0_aarch64.dmg Discordia-macos-arm64.dmg
           codesign --verify --deep --strict --verbose=2 client/build/macos/Discordia.app
@@ -695,7 +745,8 @@ jobs:
 
   prepare-prerelease:
     name: Reserve pre-release tag
-    if: github.event_name == 'push'
+    needs: release-plan
+    if: github.event_name != 'pull_request' && fromJSON(needs.release-plan.outputs.plan).files[0] != null
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -715,8 +766,16 @@ jobs:
 
   publish-prerelease:
     name: Publish pre-release
-    if: github.event_name == 'push' && needs.prepare-prerelease.outputs.ready == 'true'
-    needs: [prepare-prerelease, test, desktop-build, android-native, prerelease-linux, prerelease-windows, prerelease-macos]
+    needs: [release-plan, prepare-prerelease, test, desktop-build, android-native, prerelease-linux, prerelease-windows, prerelease-macos]
+    if: >-
+      !cancelled() && !failure() && needs.prepare-prerelease.outputs.ready == 'true' &&
+      needs.test.result == 'success' && needs.desktop-build.result == 'success' &&
+      (!fromJSON(needs.release-plan.outputs.plan).android || needs.android-native.result == 'success') &&
+      (!fromJSON(needs.release-plan.outputs.plan).server || needs.prerelease-linux.result == 'success') &&
+      (!(fromJSON(needs.release-plan.outputs.plan).server || fromJSON(needs.release-plan.outputs.plan).windows) || needs.prerelease-windows.result == 'success') &&
+      (!(fromJSON(needs.release-plan.outputs.plan).server || fromJSON(needs.release-plan.outputs.plan).macos) || needs.prerelease-macos.result == 'success')
+    env:
+      PLAN: ${{ needs.release-plan.outputs.plan }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -730,26 +789,11 @@ jobs:
           # fail a publish that has no use for them.
           pattern: prerelease-*
           path: artifacts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Stage release artifacts
-        run: |
-          mkdir -p release
-          find artifacts/prerelease-linux -type f -name discordia-server \
-            -exec cp {} release/discordia-server-linux \;
-          find artifacts/prerelease-windows -type f -name discordia-server.exe \
-            -exec cp {} release/ \;
-          find artifacts/prerelease-windows -type f -name 'Discordia-windows-portable.zip' \
-            -exec cp {} release/ \;
-          find artifacts/prerelease-windows -type f -name 'Discordia-windows-setup.exe' \
-            -exec cp {} release/ \;
-          find artifacts/prerelease-macos -type f -name discordia-server \
-            -exec cp {} release/discordia-server-macos \;
-          find artifacts/prerelease-macos -type f -name 'Discordia-macos-arm64.dmg' \
-            -exec cp {} release/ \;
-          find artifacts/prerelease-android -type f -name 'Discordia-android-arm64.apk' \
-            -exec cp {} release/ \;
-          test -s release/Discordia-android-arm64.apk
-          ls -l release/
-          test "$(find release -type f | wc -l)" -eq 7 || { echo "ERROR: expected 7 artifacts"; exit 1; }
+        run: node scripts/release-plan.cjs stage
 
       - name: Sign release artifacts
         env:
@@ -784,12 +828,9 @@ jobs:
             case "$f" in *.minisig) continue ;; esac
             minisign -V -p release-signing.pub -m "$f"
           done
-          test "$(find release -type f | wc -l)" -eq 14 || {
-            echo "ERROR: expected 7 artifacts and 7 signatures"; exit 1; }
+          expected=$(jq '.files | length' <<< "$PLAN")
+          test "$(find release -type f | wc -l)" -eq "$((2 * expected))"
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
       - name: Verify release tag matches the signed build
         env:
           GH_TOKEN: ${{ github.token }}
@@ -805,27 +846,22 @@ jobs:
           draft: false
           make_latest: "false"
           generate_release_notes: true
+          fail_on_unmatched_files: true
           files: release/*
   deploy-images:
-    name: deploy images · server+rendezvous+push-relay (ghcr)
+    name: deploy image · ${{ matrix.crate }} (ghcr)
     # Gated on `test` so a red master never becomes a pullable image. Not gated
     # on the prerelease jobs: those bundle a desktop client this deployment has
     # no part in, and waiting on macOS/Windows runners would delay a server fix.
-    if: github.event_name == 'push'
-    needs: [test]
+    if: github.event_name != 'pull_request' && fromJSON(needs.release-plan.outputs.plan).images[0] != null
+    needs: [release-plan, test]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     strategy:
       matrix:
-        include:
-          - crate: server
-            dockerfile: Dockerfile
-          - crate: rendezvous
-            dockerfile: Dockerfile.rendezvous
-          - crate: push-relay
-            dockerfile: Dockerfile.push-relay
+        include: ${{ fromJSON(needs.release-plan.outputs.plan).images }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
