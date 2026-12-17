@@ -20,22 +20,27 @@ function runs(frame: string[]): Run[] {
 
 const CACHE = new Map<SpriteName, Run[][]>();
 
+/** A sprite's frames as groups of art pixels, for drawing inside another SVG at its scale. */
+export function SpriteFrames({ name }: { name: SpriteName }) {
+  let drawn = CACHE.get(name);
+  if (!drawn) CACHE.set(name, (drawn = SPRITES[name].map(runs)));
+  return drawn.map((frame, i) => (
+    <g key={i} className={`f f${i + 1}`}>
+      {frame.map((r) => (
+        <rect key={`${r.x},${r.y}`} x={r.x} y={r.y} width={r.w} height={1} fill={r.fill} />
+      ))}
+    </g>
+  ));
+}
+
 export default function Sprite({ name, className }: { name: SpriteName; className?: string }) {
   const frames = SPRITES[name];
-  let drawn = CACHE.get(name);
-  if (!drawn) CACHE.set(name, (drawn = frames.map(runs)));
   const w = frames[0][0].length;
   const h = frames[0].length;
   return (
     <span className={`sprite sprite-${name}${className ? ` ${className}` : ""}`} aria-hidden="true">
       <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} shapeRendering="crispEdges">
-        {drawn.map((frame, i) => (
-          <g key={i} className={`f f${i + 1}`}>
-            {frame.map((r) => (
-              <rect key={`${r.x},${r.y}`} x={r.x} y={r.y} width={r.w} height={1} fill={r.fill} />
-            ))}
-          </g>
-        ))}
+        <SpriteFrames name={name} />
       </svg>
     </span>
   );

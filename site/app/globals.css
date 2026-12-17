@@ -498,7 +498,7 @@ pre,
     linear-gradient(180deg, var(--bg-deep), var(--bg) 85%);
 }
 
-/* A faint chart grid behind the globe, fading out from its centre. */
+/* A faint chart grid behind the glade, fading out from its centre. */
 .hero-bg::after {
   content: "";
   position: absolute;
@@ -642,6 +642,33 @@ pre,
   max-width: 600px;
 }
 
+/* Hosting: the steps' heading beside the globe of places hosts pin themselves to. */
+.host-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+  gap: var(--s-700);
+  align-items: center;
+  margin-bottom: var(--s-600);
+}
+
+.host-globe {
+  width: 100%;
+  max-width: 420px;
+  justify-self: end;
+}
+
+@media (max-width: 899px) {
+  .host-head {
+    grid-template-columns: 1fr;
+    gap: var(--s-300);
+  }
+
+  .host-globe {
+    max-width: 300px;
+    justify-self: center;
+  }
+}
+
 .globe {
   position: relative;
   width: 100%;
@@ -677,11 +704,11 @@ pre,
   cursor: default;
 }
 
-/* A glimpse of the app, layered over the globe's lower left. */
+/* A glimpse of the app, layered over the glade's empty sky. */
 .peek {
   position: absolute;
   left: calc(-1 * var(--s-600));
-  bottom: var(--s-400);
+  top: calc(-1 * var(--s-500));
   z-index: 2;
   width: 288px;
   display: grid;
@@ -803,10 +830,15 @@ pre,
     justify-self: center;
   }
 
+  .hero-visual {
+    margin-bottom: var(--s-600);
+  }
+
   .peek {
     left: auto;
+    top: auto;
     right: calc(-1 * var(--s-300));
-    bottom: 0;
+    bottom: calc(-1 * var(--s-600));
     width: 232px;
     gap: var(--s-75);
     padding: var(--s-100);
@@ -1669,18 +1701,21 @@ pre,
   filter: drop-shadow(0 calc(var(--px) * 2) 0 rgb(0 0 0 / 0.35));
 }
 
-.sprite-keykin { --w: 16; }
+.sprite-waver,
+.sprite-talker,
+.sprite-keeper,
+.sprite-courier,
+.sprite-smith,
+.sprite-lantern { --w: 20; }
 .sprite-botto { --w: 16; }
-.sprite-pip { --w: 22; }
-.sprite-squish { --w: 16; }
-.sprite-wisp { --w: 16; }
+.sprite-flame { --w: 9; }
 
-.sprite .f2 {
+:is(.sprite, .cast) .f2 {
   visibility: hidden;
 }
 
-.sprite .f1 { animation: frame-a var(--frames, 600ms) steps(1, end) infinite; }
-.sprite .f2 { animation: frame-b var(--frames, 600ms) steps(1, end) infinite; }
+:is(.sprite, .cast) .f1 { animation: frame-a var(--frames, 600ms) steps(1, end) infinite; }
+:is(.sprite, .cast) .f2 { animation: frame-b var(--frames, 600ms) steps(1, end) infinite; }
 
 @keyframes frame-a {
   0% { visibility: visible; }
@@ -1692,7 +1727,7 @@ pre,
   50% { visibility: visible; }
 }
 
-/* Blinkers hold their open eyes and close them for a moment. */
+/* Blinkers hold their first frame and show the second for a moment. */
 .blinks .f1 { animation-name: blink-open; }
 .blinks .f2 { animation-name: blink-shut; }
 
@@ -1706,22 +1741,14 @@ pre,
   92% { visibility: visible; }
 }
 
-.sprite-keykin,
-.sprite-botto {
-  --frames: 3400ms;
-}
-
-.sprite-squish {
-  --frames: 900ms;
-}
-
-.sprite-wisp {
-  --frames: 1000ms;
-}
-
-.sprite-pip {
-  --frames: 320ms;
-}
+.sprite-waver { --frames: 900ms; }
+.sprite-talker { --frames: 1200ms; }
+.sprite-keeper,
+.sprite-botto { --frames: 3400ms; }
+.sprite-courier { --frames: 520ms; }
+.sprite-smith { --frames: 760ms; }
+.sprite-lantern { --frames: 820ms; }
+.sprite-flame { --frames: 360ms; }
 
 .hop svg {
   transform-origin: 50% 100%;
@@ -1743,16 +1770,112 @@ pre,
   to { transform: translateY(calc(var(--px) * -2)); }
 }
 
-.drift svg {
-  animation: drift 3200ms cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+/* The hero's glade: a cached pixel backdrop, with what moves drawn over it on the same grid. */
+.glade {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 192 / 112;
+  overflow: hidden;
+  border-radius: var(--r-3xl);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-deep);
+  box-shadow: 0 48px 96px -32px rgb(0 0 0 / 0.8);
 }
 
-@keyframes drift {
-  to { transform: translateY(calc(var(--px) * -4)) rotate(-3deg); }
+.glade-bg,
+.glade-live {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
-/* Keykin hops along the top of the chat preview. */
-.peek .sprite-keykin {
+.glade-bg {
+  image-rendering: pixelated;
+}
+
+.glade-glow {
+  animation: glow 2400ms cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+
+@keyframes glow {
+  to { opacity: 0.6; }
+}
+
+.twinkle {
+  animation: twinkle 3200ms steps(1, end) infinite;
+  animation-delay: calc(var(--i) * -470ms);
+}
+
+@keyframes twinkle {
+  0%, 70% { opacity: 1; }
+  71%, 85% { opacity: 0.25; }
+}
+
+.firefly {
+  fill: var(--amber);
+  filter: drop-shadow(0 0 1.5px var(--amber));
+  animation:
+    firefly-drift calc(5200ms + var(--i) * 410ms) cubic-bezier(0.45, 0, 0.55, 1) infinite alternate,
+    firefly-glow calc(1700ms + var(--i) * 130ms) cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+  animation-delay: calc(var(--i) * -900ms);
+}
+
+.firefly:nth-of-type(3n) { animation-name: firefly-loop, firefly-glow; }
+.firefly:nth-of-type(3n + 1) { animation-name: firefly-rise, firefly-glow; }
+
+@keyframes firefly-drift {
+  50% { transform: translate(5px, -3px); }
+  to { transform: translate(-2px, -7px); }
+}
+
+@keyframes firefly-loop {
+  33% { transform: translate(-4px, -2px); }
+  66% { transform: translate(2px, -5px); }
+  to { transform: translate(6px, 1px); }
+}
+
+@keyframes firefly-rise {
+  to { transform: translate(3px, -11px); }
+}
+
+@keyframes firefly-glow {
+  from { opacity: 0.15; }
+  to { opacity: 1; }
+}
+
+/* The courier crosses the clearing with the parcel, turns, and walks back. */
+.walker {
+  animation: walk 26s linear infinite;
+}
+
+.walker .cast {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: face 26s linear infinite;
+}
+
+@keyframes walk {
+  0% { transform: none; }
+  46%, 50% { transform: translateX(132px); }
+  96%, 100% { transform: none; }
+}
+
+@keyframes face {
+  0%, 47.9% { transform: none; }
+  48%, 97.9% { transform: scaleX(-1); }
+  98% { transform: none; }
+}
+
+/* A glimpse of the app floats over the glade's sky; the talker stands on its top edge. */
+.peek .sprite-talker {
+  right: var(--s-300);
+  bottom: calc(100% - 1px);
+}
+
+/* The keeper holds the key over the account card it opens. */
+.idcard .sprite-keeper {
   right: var(--s-300);
   bottom: calc(100% - 1px);
 }
@@ -1768,54 +1891,46 @@ pre,
   bottom: calc(100% - var(--s-50));
 }
 
-/* Pip carries a letter across the tagline, the way relays carry a DM. */
-.tagline .sprite-pip {
-  top: var(--s-500);
+/* The courier carries a gift wrap under the tagline, the way relays carry a DM. */
+.tagline .sprite-courier {
+  bottom: var(--s-300);
   left: 0;
-  animation: fly 16s linear infinite;
+  animation: stroll 30s linear infinite;
 }
 
-.tagline .sprite-pip svg {
-  animation: glide 1600ms cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
-}
-
-@keyframes fly {
+@keyframes stroll {
   from { transform: translateX(-120px); }
   to { transform: translateX(calc(100vw + 40px)); }
 }
 
-@keyframes glide {
-  to { transform: translateY(var(--s-300)); }
-}
-
-/* Squish sits on the share string with its headset on. */
+/* The smith works on the share string. */
 .perch {
   position: relative;
   margin-top: var(--s-400);
 }
 
-.perch .sprite-squish {
+.perch .sprite-smith {
   right: var(--s-300);
   bottom: calc(100% - 1px);
 }
 
-/* Wisp keeps a lantern over the questions. */
+/* The lantern keeps watch over the questions. */
 .faq-wrap {
   position: relative;
 }
 
-.faq-wrap .sprite-wisp {
+.faq-wrap .sprite-lantern {
   --px: 4px;
   top: 0;
   right: var(--s-300);
 }
 
-/* The 404's resident. */
+/* The 404's resident, lantern up, looking for the page. */
 .lost {
   position: relative;
 }
 
-.lost .sprite-wisp {
+.lost .sprite-lantern {
   --px: 8px;
   position: relative;
   margin-bottom: var(--s-200);
@@ -1828,7 +1943,7 @@ pre,
   top: var(--s-800);
   display: flex;
   align-items: flex-end;
-  gap: var(--s-200);
+  gap: var(--s-100);
 }
 
 .party .sprite {
@@ -1844,25 +1959,30 @@ pre,
 }
 
 @media (max-width: 639px) {
-  .faq-wrap .sprite-wisp {
+  .faq-wrap .sprite-lantern {
     display: none;
   }
 
-  .tagline .sprite-pip {
-    top: var(--s-200);
+  .tagline .sprite-courier {
     --px: 2px;
+    bottom: var(--s-200);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sprite .f1,
-  .sprite .f2,
+  :is(.sprite, .cast) .f1,
+  :is(.sprite, .cast) .f2,
   .sprite svg,
-  .tagline .sprite-pip {
+  .tagline .sprite-courier,
+  .glade-glow,
+  .twinkle,
+  .firefly,
+  .walker,
+  .walker .cast {
     animation: none;
   }
 
-  .tagline .sprite-pip {
+  .tagline .sprite-courier {
     left: auto;
     right: var(--s-500);
   }

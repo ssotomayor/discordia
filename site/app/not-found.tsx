@@ -11,7 +11,7 @@ export default function NotFound() {
   return (
     <main id="main" className="page">
       <div className="wrap lost">
-        <Sprite name="wisp" className="drift" />
+        <Sprite name="lantern" className="bob" />
         <p className="lost-code accent-text" aria-hidden="true">404</p>
         <h1 className="heading-3 lg-heading-2">This page is not here.</h1>
         <p className="body-7 muted">The link may be old, or the address mistyped. Everything on the site starts from the home page.</p>

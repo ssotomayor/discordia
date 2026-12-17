@@ -222,7 +222,9 @@ The single source of truth for this skill. Edit this section to adapt it to your
 
 **Radius:** Tailwind values only: 8 buttons and inner shapes, 12 code blocks, cards inside panels and icon tiles, 16 tiles, cards and the nav, 24 the download panel, full for pills and dots. Nested shapes under a 32px gap use `inner = outer − gap`, applied only when the result exceeds 2.
 
-**Characters:** original pixel sprites in `site/lib/sprites.ts` (Keykin, Botto, Pip, Squish, Wisp), drawn by `components/Sprite.tsx` as crisp SVG with two frames. Decorative and `aria-hidden`; each one stands for a feature it sits beside. New ones are our own designs, never a copy of an existing game's characters.
+**Characters:** original pixel gnomes in `site/lib/sprites.ts` (waver, talker, keeper, courier, smith, lantern, plus Botto in a hat and the campfire flame), drawn by `components/Sprite.tsx` as crisp SVG with two frames, wine hats over the eyes like the mark. Decorative and `aria-hidden`; each one stands for a feature it sits beside. New ones are our own designs, never a copy of an existing game's characters.
+
+**The glade:** the hero's pixel scene. `scripts/glade.mjs` (seeded) writes the static backdrop to `public/glade.svg` and the moving parts' positions to `lib/glade.ts`; `components/Glade.tsx` draws the gnomes, fire, twinkling stars and fireflies over it on the same 192 × 112 grid. Edit the script and rerun it, never the generated files.
 
 **Icons:** Phosphor (`@phosphor-icons/react/ssr`), regular weight; bold inside buttons; fill for proof checks and the speaker.
 

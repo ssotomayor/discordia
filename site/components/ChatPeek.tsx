@@ -11,7 +11,7 @@ const MESSAGES = [
 export default function ChatPeek() {
   return (
     <div className="peek" aria-hidden="true">
-      <Sprite name="keykin" className="blinks hop" />
+      <Sprite name="talker" className="hop" />
       <div className="peek-head caption-2">
         <Hash size={16} weight="bold" />
         <b>general</b>
