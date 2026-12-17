@@ -3,9 +3,7 @@ use dioxus_grid_layout::{
     FloatRect, GridItem, GridLayout, GridPosition, LayoutMode, use_layout_store,
 };
 
-use crate::features::{
-    channels::ChannelsColumn, chat::ChatView, guilds::GuildsSidebar, members::MembersPanel,
-};
+use crate::features::{channels::ChannelsColumn, guilds::GuildsSidebar, members::MembersPanel};
 use crate::protocol::ClientMessage;
 use crate::state::{ConnectionStatus, SessionParams, use_app_state, use_gateway};
 
@@ -790,7 +788,7 @@ pub fn WorkspaceView(
                             GridItem { id: "chat", x: 3, y: 0, w: 7, h: GRID_ROWS, min_w: 3, min_h: 4,
                                 rect_override: chat_override,
                                 div { class: "panel-hover w-full h-full flex flex-col bg-[var(--bg)] border border-[var(--border)] rounded-xl overflow-hidden",
-                                    ChatView {}
+                                    super::connections::ChatPanel {}
                                 }
                             }
                             GridItem { id: "members", x: 10, y: 0, w: 2, h: GRID_ROWS, min_w: 2, min_h: 10,

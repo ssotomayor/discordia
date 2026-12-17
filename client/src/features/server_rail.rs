@@ -478,7 +478,9 @@ pub fn SwitchHost(on_go: EventHandler<Switch>, on_browse: EventHandler<Switch>) 
                     return;
                 }
                 let cost = crate::rail::cost_of(&state.peek());
-                if cost.call.is_some() || cost.hosting.is_some() {
+                if pool.browse_during_call(&asked) {
+                    switch.set(None);
+                } else if cost.call.is_some() || cost.hosting.is_some() {
                     switch.set(Some(Switch {
                         stage: Stage::Confirm,
                         ..asked
@@ -498,6 +500,9 @@ pub fn SwitchHost(on_go: EventHandler<Switch>, on_browse: EventHandler<Switch>) 
             reach.write().insert(key, Probe::Done(answer.clone()));
             match crate::rail::probed(state, &asked.server, &answer) {
                 crate::rail::Verdict::Down => switch.set(None),
+                crate::rail::Verdict::Confirm if pool.browse_during_call(&asked) => {
+                    switch.set(None)
+                }
                 crate::rail::Verdict::Confirm => switch.set(Some(Switch {
                     stage: Stage::Confirm,
                     ..asked

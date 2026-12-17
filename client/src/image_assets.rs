@@ -276,6 +276,26 @@ impl ImageSource {
     }
 }
 
+// A scroll preview must never hand an animated stream to the WebView.
+fn gif_still(bytes: &[u8]) -> Option<Vec<u8>> {
+    use image::ImageDecoder;
+    let mut decoder = image::codecs::gif::GifDecoder::new(std::io::Cursor::new(bytes)).ok()?;
+    let (w, h) = decoder.dimensions();
+    if w == 0 || h == 0 || u64::from(w) * u64::from(h) > 16_000_000 {
+        return None;
+    }
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(64 * 1024 * 1024);
+    decoder.set_limits(limits).ok()?;
+    let frame = image::DynamicImage::from_decoder(decoder).ok()?;
+    let mut output = std::io::Cursor::new(Vec::new());
+    frame
+        .thumbnail(240, 180)
+        .write_to(&mut output, image::ImageFormat::Png)
+        .ok()?;
+    Some(output.into_inner())
+}
+
 pub(crate) fn use_image_assets() {
     use_image_density();
     let assets = use_hook(|| dioxus::core::provide_root_context(Assets::default()));
@@ -287,6 +307,7 @@ pub(crate) fn use_image_assets() {
             .strip_prefix("/image-data/")
             .unwrap_or("")
             .to_string();
+        let still = request.uri().query() == Some("still");
         let resolved = assets_handler.resolve_entry(&path);
         let assets_task = assets_handler.clone();
         tokio::task::spawn_blocking(move || {
@@ -305,12 +326,20 @@ pub(crate) fn use_image_assets() {
                         (bytes.len() <= crate::chat_image::MAX_DM_BYTES)
                             .then_some(Arc::new((mime, bytes)))
                     })();
-                    if let Some(ref d) = decoded {
+                    if !still && let Some(ref d) = decoded {
                         assets_task.store_decoded(&path, Arc::clone(d));
                     }
                     decoded
                 }
                 None => None,
+            };
+            let decoded = if still {
+                decoded
+                    .filter(|d| d.0 == "image/gif")
+                    .and_then(|d| gif_still(&d.1))
+                    .map(|png| Arc::new(("image/png", png)))
+            } else {
+                decoded
             };
             let mut response = match decoded {
                 Some(payload) => {
@@ -384,6 +413,19 @@ fn use_image_density() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scroll_poster_is_a_bounded_static_image() {
+        let gif = include_bytes!("../tests/fixtures/optimized-profile.gif");
+        let png = gif_still(gif).unwrap();
+        assert_eq!(image::guess_format(&png).unwrap(), image::ImageFormat::Png);
+        let frame = image::load_from_memory(&png).unwrap();
+        assert_eq!((frame.width(), frame.height()), (180, 180));
+        assert!(gif_still(b"broken").is_none());
+        let mut huge = gif.to_vec();
+        huge[6..10].fill(255);
+        assert!(gif_still(&huge).is_none());
+    }
 
     #[test]
     fn equal_images_share_a_short_url_and_keep_their_original_bytes() {

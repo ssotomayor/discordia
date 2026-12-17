@@ -86,6 +86,22 @@ test('opening a conversation shows the latest messages before Rust answers', asy
   } finally { f.window.__dxfChatScrollOff(); await f.task; }
 });
 
+test('small scroll steps reuse the buffered rows while resizes report immediately', async () => {
+  const f = fixture();
+  try {
+    f.frame();
+    const initial = f.samples.length;
+    for (let i = 1; i <= 100; i++) {
+      f.scroll(f.bottom() - i * 10);
+      f.frame();
+    }
+    assert.equal(f.samples.length - initial, 5);
+    f.resize();
+    f.frame();
+    assert.equal(f.samples.length - initial, 6);
+  } finally { f.window.__dxfChatScrollOff(); await f.task; }
+});
+
 test('late images and new messages keep the bottom without a visible frame', async () => {
   const f = fixture();
   try {

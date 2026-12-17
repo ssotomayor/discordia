@@ -2134,6 +2134,7 @@ pub(crate) fn select_text_channel(
     gateway: &GatewayTx,
     channel_id: Id,
 ) {
+    state.write().browsing_server = None;
     if let Some(mut tab) = try_consume_context::<Signal<super::workspace::MobileTab>>() {
         tab.set(super::workspace::MobileTab::Chat);
     }

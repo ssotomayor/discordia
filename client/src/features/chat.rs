@@ -4,8 +4,8 @@ use dioxus_grid_layout::NoDrag;
 use serde_json::Value;
 
 use crate::chat_view::{
-    DeliveryMark, JumpStep, PAGE_SIZE, composer_locked, delivery_look, rank_of, shown_quote,
-    spaced_mentions,
+    DeliveryMark, JumpStep, PAGE_SIZE, RENDER_PAGE_SIZE, composer_locked, delivery_look, rank_of,
+    shown_quote, spaced_mentions,
 };
 pub(crate) use crate::compose::EMOJIS;
 use crate::compose::{EMOJI_TABLE, guild_emojis_of, note_emoji_used, quick_reactions, react_in_dm};
@@ -179,11 +179,13 @@ return (async function () {
     const by = drift();
     if (Math.abs(by) > 0.5) node.scrollTop += by;
   };
+  let reportedTop = null;
   const report = () => {
     if (frame !== null) return;
     frame = requestAnimationFrame(() => {
       frame = null;
       if (!alive || !node) return;
+      reportedTop = node.scrollTop;
       const top = edge();
       const pages = Array.from(node.querySelectorAll('[data-chat-page]'), page => {
         const bounds = page.getBoundingClientRect();
@@ -224,7 +226,8 @@ return (async function () {
     lastTop = node.scrollTop;
     lastHeight = node.scrollHeight;
     anchor = capture();
-    report();
+    // The renderer keeps 1200px on either side. Layout changes still report immediately.
+    if (reportedTop === null || Math.abs(lastTop - reportedTop) >= 200) report();
   };
   const reach = () => { intent = Date.now(); };
   const inputs = {
@@ -582,6 +585,7 @@ fn file_kb(data_url: &str) -> usize {
 
 #[component]
 pub fn ChatView() -> Element {
+    let browsing = try_consume_context::<super::connections::BrowsingChat>().is_some();
     let mut state = use_app_state();
     let gateway = use_gateway();
     let mut drag_over = use_signal(|| false);
@@ -837,7 +841,7 @@ pub fn ChatView() -> Element {
                     }
                 }
                 div { class: "flex-1" }
-                if !is_dm {
+                if !is_dm && !browsing {
                     crate::features::agents::AgentNotice {}
                     crate::features::activities::OpenActivities {}
                     if let Some(guild_id) = channel_guild {
@@ -849,8 +853,10 @@ pub fn ChatView() -> Element {
                         super::chat_tools::ChatTools { key: "{channel_id}", channel_id, pins_asked }
                     }
                 }
-                super::chat_tools::ChatMore { pins: chat_tools_on.then_some(pins_asked), is_dm }
-                if !is_mobile_shell {
+                if !browsing {
+                    super::chat_tools::ChatMore { pins: chat_tools_on.then_some(pins_asked), is_dm }
+                }
+                if !is_mobile_shell && !browsing {
                     super::chat_tools::MembersToggle {}
                 }
             }
@@ -923,13 +929,13 @@ pub fn ChatView() -> Element {
                                     }
                                 }
                             }
-                            for start in (drawn_from..messages.len()).step_by(PAGE_SIZE) {
+                            for start in (drawn_from..messages.len()).step_by(RENDER_PAGE_SIZE) {
                                 {
-                                    let end = (start + PAGE_SIZE).min(messages.len());
+                                    let end = (start + RENDER_PAGE_SIZE).min(messages.len());
                                     let id = messages[start].id;
                                     let page = pages.get(&id);
                                     let opens_here = first_unread.is_some_and(|id| messages[start..end].iter().any(|m| m.id == id));
-                                    let active = !virtual_enabled() || page.map(|p| p.active).unwrap_or(end + PAGE_SIZE >= messages.len() || opens_here);
+                                    let active = !virtual_enabled() || page.map(|p| p.active).unwrap_or(end + RENDER_PAGE_SIZE >= messages.len() || opens_here);
                                     let height = page.map(|p| p.height).unwrap_or((end - start) as f64 * 80.0);
                                     rsx! {
                                         MessagePage { key: "{id}", id, channel_id: messages[start].channel_id, start, end, active, height, is_dm, first_unread }
@@ -1282,6 +1288,8 @@ pub(super) fn MessageRow(
 #[component]
 fn PersonRow(message: Message, grouped: bool, on_jump: Option<EventHandler<()>>) -> Element {
     let mut state = use_app_state();
+    let browsing = try_consume_context::<super::connections::BrowsingChat>();
+    let mut account = browsing.map_or(state, |chat| chat.0);
     let gateway = use_gateway();
     let nostr = use_context::<crate::nostr::service::NostrTx>();
     let delivery = state.read().dm_delivery.get(&message.id).copied();
@@ -1571,7 +1579,7 @@ fn PersonRow(message: Message, grouped: bool, on_jump: Option<EventHandler<()>>)
             } else {
                 div {
                     class: "cursor-pointer mt-0.5",
-                    onclick: move |_| state.write().profile_card = Some(author_pubkey.clone()),
+                    onclick: move |_| account.write().profile_card = Some(author_pubkey.clone()),
                     crate::features::profiles::Avatar {
                         pubkey: message.author.pubkey.clone(),
                         name: author_name.clone(),
@@ -1726,7 +1734,11 @@ fn PersonRow(message: Message, grouped: bool, on_jump: Option<EventHandler<()>>)
                     }
                 }
                 if let Some(invite) = voice_invite.clone() {
-                    super::voice_invite::VoiceInviteCardRow { invite }
+                    if browsing.is_some() {
+                        span { class: "text-xs text-[var(--text-muted)]", "{invite.channel_name}" }
+                    } else {
+                        super::voice_invite::VoiceInviteCardRow { invite }
+                    }
                 }
                 ReactionChips { reactions: message.reactions.clone(), guild_id, pictures: reaction_pictures.clone(), on_react: react }
             }
@@ -2374,7 +2386,7 @@ mod image_tests {
                 dioxus::core::Mutation::CreateTextNode { value, .. } if *value == loading
             )));
             assert!(!edits.iter().any(|edit| matches!(edit,
-                dioxus::core::Mutation::SetAttribute { name: "src", value: dioxus::core::AttributeValue::Text(value), .. }
+                dioxus::core::Mutation::SetAttribute { name: "src" | "data-chat-src", value: dioxus::core::AttributeValue::Text(value), .. }
                     if value.is_empty()
             )));
         };
@@ -2386,7 +2398,7 @@ mod image_tests {
             .emoji_images
             .insert("missing.png".into(), image.into());
         assert!(dom.render_checked().edits.iter().any(|edit| matches!(edit,
-            dioxus::core::Mutation::SetAttribute { name: "src", value: dioxus::core::AttributeValue::Text(value), .. }
+            dioxus::core::Mutation::SetAttribute { name: "data-chat-src", value: dioxus::core::AttributeValue::Text(value), .. }
                 if value == image
         )));
         state

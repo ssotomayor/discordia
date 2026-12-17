@@ -4,6 +4,8 @@ use crate::protocol::{ClientMessage, Id, Message, Permission, ReplyRef};
 use crate::state::{AppState, ConnectionStatus};
 
 pub(crate) const PAGE_SIZE: usize = 50;
+// A WebView page keeps every image and message component alive while any row is near the viewport.
+pub(crate) const RENDER_PAGE_SIZE: usize = if cfg!(feature = "ui") { 10 } else { PAGE_SIZE };
 
 /// What a guild send is refused with while the gateway is away.
 pub(crate) const RECONNECTING: &str = "The server is reconnecting. Your draft has been kept.";
@@ -324,7 +326,7 @@ pub(crate) fn jump_step(s: &AppState, selected: Option<Id>, jump: (Id, Id, i64))
         .unwrap_or_default();
     let found = held.iter().position(|m| m.id == target);
     let oldest = held.first().map(|m| m.created_at.timestamp_millis());
-    let page = found.map(|i| held[i - i % PAGE_SIZE].id);
+    let page = found.map(|i| held[i - i % RENDER_PAGE_SIZE].id);
     let is_dm = s.dm_of(channel_id).is_some();
     // A DM's history is the relays', never the gateway's (trap 7).
     if selected != Some(channel_id) || (page.is_none() && (is_dm || oldest.is_some_and(|o| o < at)))

@@ -58,20 +58,22 @@ impl ConnectionsState {
         from.write().foreground_server(&mut to.write());
     }
 
-    fn open(mut self, target: Switch, replacing: bool) -> Option<SessionParams> {
+    fn destination(self, target: &Switch) -> Option<Connection> {
         if *self.closing.peek() {
             return None;
         }
         let key = target.server.key();
         let previous = self.servers.peek().last()?.clone();
-        let index = self.servers.peek().iter().position(|c| c.key == key);
-        let mut next = if let Some(index) = index {
-            self.servers.write().remove(index)
+        if key == previous.key {
+            return None;
+        }
+        let next = if let Some(entry) = self.servers.peek().iter().find(|c| c.key == key) {
+            entry.clone()
         } else {
             let scope = self.servers.origin_scope();
             Connection {
                 params: SessionParams {
-                    mode: target.server.mode,
+                    mode: target.server.mode.clone(),
                     identity: previous.params.identity.clone(),
                 },
                 key,
@@ -79,19 +81,69 @@ impl ConnectionsState {
                 gateway: Signal::new_in_scope(None, scope),
             }
         };
+        Some(next)
+    }
+
+    pub(super) fn browse_during_call(mut self, target: &Switch) -> bool {
+        if target.voice_invite.is_some()
+            || matches!(
+                target.server.mode,
+                crate::state::SessionMode::SelfHost { .. }
+            )
+            || self.account.peek().voice.channel_id().is_none()
+        {
+            return false;
+        }
+        let Some(mut next) = self.destination(target) else {
+            return false;
+        };
+        self.account
+            .peek()
+            .copy_server_settings(&mut next.state.write());
+        next.state.write().app_foreground = false;
+        Self::select(&mut next, target);
+        let key = next.key.clone();
+        if !self.servers.peek().iter().any(|c| c.key == key) {
+            // Keeping the call last keeps its workspace and all media bridges mounted.
+            let mut servers = self.servers.write();
+            let index = servers.len() - 1;
+            servers.insert(index, next);
+        }
+        self.account.write().browsing_server = Some(key);
+        true
+    }
+
+    fn open(mut self, target: Switch, replacing: bool) -> Option<SessionParams> {
+        let mut next = self.destination(&target)?;
+        let mut previous = self.servers.peek().last()?.clone();
+        previous.state.write().browsing_server = None;
         self.focus(previous.state, next.state);
+        self.servers.write().retain(|c| c.key != next.key);
         if replacing {
             self.servers.write().retain(|c| c.key != previous.key);
         }
-        if let Some(runtime) = next.gateway.peek().clone() {
+        Self::select(&mut next, &target);
+        let params = next.params.clone();
+        self.servers.write().push(next);
+        Some(params)
+    }
+
+    fn select(next: &mut Connection, target: &Switch) {
+        if let Some(runtime) = next.gateway.peek().clone()
+            && next.state.peek().status == crate::state::ConnectionStatus::Ready
+        {
             let gateway = runtime.gateway_tx;
-            if let Some(guild) = target.guild {
+            let guild = target.guild.or_else(|| {
+                let s = next.state.peek();
+                s.dm_mode.then_some(s.selected_guild).flatten()
+            });
+            if let Some(guild) = guild {
                 let channel = crate::channel_selection::pick_guild(&mut next.state.write(), guild);
                 if let Some(channel) = channel {
                     crate::channel_selection::open_text_channel(&mut next.state, &gateway, channel);
                 }
             }
-            if let Some(invite) = target.voice_invite
+            if let Some(invite) = target.voice_invite.clone()
                 && let Some(message) = next.state.write().follow_voice_invite(invite)
             {
                 gateway.send(message);
@@ -99,11 +151,8 @@ impl ConnectionsState {
         } else {
             let mut s = next.state.write();
             s.open_guild_on_ready = target.guild;
-            s.voice_invite_on_ready = target.voice_invite;
+            s.voice_invite_on_ready = target.voice_invite.clone();
         }
-        let params = next.params.clone();
-        self.servers.write().push(next);
-        Some(params)
     }
 
     fn ended(
@@ -120,6 +169,9 @@ impl ConnectionsState {
             return;
         };
         let was_active = index + 1 == self.servers.peek().len();
+        if was_active || self.account.peek().browsing_server.as_deref() == Some(key) {
+            self.account.write().browsing_server = None;
+        }
         let old = self.servers.write().remove(index);
         let next = self.servers.peek().last().cloned();
         let Some(next) = next else {
@@ -261,6 +313,125 @@ pub(super) fn Connections(
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct BrowsingChat(pub Signal<AppState>);
+
+#[component]
+pub(super) fn ChatPanel() -> Element {
+    let owner = crate::state::use_app_state();
+    let pool = try_use_context::<ConnectionsState>();
+    let key = use_memo(move || owner.read().browsing_server.clone());
+    if let (Some(pool), Some(key)) = (pool, key())
+        && let Some(entry) = pool.servers.read().iter().find(|e| e.key == key).cloned()
+    {
+        return rsx! {
+            ServerChat { key: "{key}", owner, state: entry.state, slot: entry.gateway, mode: entry.params.mode }
+        };
+    }
+    rsx! { super::chat::ChatView {} }
+}
+
+#[component]
+fn ServerChat(
+    mut owner: Signal<AppState>,
+    mut state: Signal<AppState>,
+    slot: Signal<Option<Runtime>>,
+    mode: crate::state::SessionMode,
+) -> Element {
+    use crate::protocol::{ChannelKind, Id};
+    provide_context(mode.clone());
+    let server = KnownServer::new(mode);
+    let label = state
+        .read()
+        .server_info
+        .name
+        .clone()
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| server.label());
+    provide_context(state);
+    provide_context(BrowsingChat(owner));
+    let polls = use_signal(|| None::<Id>);
+    provide_context(super::polls::PollTarget(polls));
+    let visible = use_memo(move || owner.read().app_foreground);
+    use_effect(move || {
+        if visible() {
+            let selected = {
+                let s = state.read();
+                s.selected_channel
+                    .filter(|id| s.channel_unread.contains(id))
+            };
+            if let Some(id) = selected {
+                state.write().mark_channel_read(id);
+            }
+        }
+    });
+    let revision = use_memo(move || state.read().read_marks_revision);
+    use_effect(move || {
+        let _ = revision();
+        owner.write().adopt_read_marks(&state.peek().read_marks());
+    });
+    let gateway = slot.read().as_ref().map(|r| r.gateway_tx.clone());
+    let s = state.read();
+    let guild = s.selected_guild;
+    let selected = s.selected_channel;
+    let mut channels = s
+        .channels
+        .iter()
+        .filter(|c| Some(c.guild_id) == guild && c.kind == ChannelKind::Text)
+        .collect::<Vec<_>>();
+    channels.sort_by_key(|c| c.position);
+    let ready = s.status == crate::state::ConnectionStatus::Ready;
+    if let Some(tx) = gateway.as_ref() {
+        provide_context(tx.clone());
+    }
+    let choose = gateway.clone();
+    let field = "min-w-0 flex-1 text-xs rounded-lg bg-[var(--panel2)] text-[var(--text)] px-2 py-1";
+    rsx! {
+        div { class: "flex items-center gap-2 shrink-0 px-3 py-2 border-b border-[var(--border)]",
+            button { class: "dxf-btn-quiet dxf-btn-sm", onclick: move |_| owner.write().browsing_server = None,
+                "← " {crate::i18n::text("Back", &[])}
+            }
+            span { class: "truncate text-xs font-semibold text-[var(--accent)]", style: "max-width:25%", title: "{label}", "{label}" }
+            if ready {
+                select { class: field, aria_label: crate::i18n::text("Community", &[]),
+                    onchange: move |event| {
+                        if let (Ok(id), Some(tx)) = (event.value().parse::<Id>(), choose.as_ref()) {
+                            let channel = crate::channel_selection::pick_guild(&mut state.write(), id);
+                            if let Some(channel) = channel {
+                                crate::channel_selection::open_text_channel(&mut state, tx, channel);
+                            }
+                        }
+                    },
+                    for g in &s.guilds {
+                        option { key: "{g.id}", value: "{g.id}", selected: Some(g.id) == guild, "{g.name}" }
+                    }
+                }
+                select { class: field, aria_label: crate::i18n::text("Channels", &[]),
+                    onchange: move |event| {
+                        if let (Ok(id), Some(tx)) = (event.value().parse::<Id>(), gateway.as_ref()) {
+                            crate::channel_selection::open_text_channel(&mut state, tx, id);
+                        }
+                    },
+                    for c in channels {
+                        option { key: "{c.id}", value: "{c.id}", selected: Some(c.id) == selected,
+                            disabled: s.entry_refusal(c).is_some(), "# {c.name}"
+                        }
+                    }
+                }
+            }
+        }
+        if ready && slot.read().is_some() {
+            super::workspace::ErrorToast {}
+            super::polls::PollDialog {}
+            super::chat::ImageViewer {}
+            super::guilds::RulesPromptDialog {}
+            super::chat::ChatView {}
+        } else {
+            div { class: "p-4 text-sm text-[var(--text-muted)]", {crate::i18n::text("Connecting…", &[])} }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -321,10 +492,21 @@ mod tests {
         crate::identity::test_config_dir();
         let (a, first) = server().await;
         let (b, second) = server().await;
-        let mut dom = VirtualDom::new(|| rsx! {});
+        let mut dom = VirtualDom::new(|| {
+            let mounted = use_context_provider(|| Signal::new(None::<ConnectionsState>));
+            use_context_provider(crate::nostr::service::NostrTx::test_channel);
+            use_context_provider(|| Signal::new(crate::settings::ClientSettings::default()));
+            let Some(pool) = *mounted.read() else {
+                return rsx! {};
+            };
+            provide_context(pool);
+            provide_context(pool.account);
+            provide_context(pool.servers.peek()[0].params.identity.clone());
+            rsx! { ChatPanel {} }
+        });
         dom.rebuild_checked();
         let dm = Id::new_v4();
-        let (pool, one, first_gateway) = dom.in_scope(ScopeId::ROOT, || {
+        let (pool, mut one, first_gateway) = dom.in_scope(ScopeId::ROOT, || {
             let mut account = Signal::new(AppState::empty());
             account.write().dms.push(DmInfo {
                 channel_id: dm,
@@ -343,15 +525,88 @@ mod tests {
             (pool, entry.state, start(entry))
         });
         until(&mut dom, || one.peek().status == ConnectionStatus::Ready).await;
+        let call = Id::new_v4();
         let (two, second_gateway) = dom.in_scope(ScopeId::ROOT, || {
-            pool.open(Switch::to(b.clone()), false).unwrap();
-            let entry = pool.servers.peek()[1].clone();
-            assert!(pool.account.peek().messages.contains_key(&dm));
-            assert!(!one.peek().app_foreground);
-            assert!(!one.peek().messages.contains_key(&dm));
+            one.write()
+                .voice
+                .force(crate::state::CallState::Connected(call));
+            assert!(pool.browse_during_call(&Switch::to(b.clone())));
+            assert_eq!(one.peek().browsing_server, Some(b.key()));
+            assert_eq!(pool.servers.peek().last().unwrap().key, a.key());
+            assert_eq!(one.peek().voice.channel_id(), Some(call));
+            assert!(one.peek().messages.contains_key(&dm));
+            let entry = pool.servers.peek()[0].clone();
             (entry.state, start(entry))
         });
         until(&mut dom, || two.peek().status == ConnectionStatus::Ready).await;
+        let mut mounted = dom.in_scope(
+            ScopeId::APP,
+            consume_context::<Signal<Option<ConnectionsState>>>,
+        );
+        mounted.set(Some(pool));
+        dom.render_checked();
+        second_gateway.gateway_tx.send(ClientMessage::CreateGuild {
+            name: "Chat during call".into(),
+            template: None,
+        });
+        until(&mut dom, || {
+            two.peek()
+                .guilds
+                .iter()
+                .any(|g| g.name == "Chat during call")
+        })
+        .await;
+        let (target, channel_id) = dom.in_scope(ScopeId::ROOT, || {
+            let mut target = Switch::to(b.clone());
+            target.guild = two
+                .peek()
+                .guilds
+                .iter()
+                .find(|g| g.name == "Chat during call")
+                .map(|g| g.id);
+            assert!(pool.browse_during_call(&target));
+            assert_eq!(pool.servers.peek().len(), 2);
+            assert_eq!(one.peek().voice.channel_id(), Some(call));
+            assert!(two.peek().voice.channel_id().is_none());
+            assert_eq!(two.peek().selected_guild, target.guild);
+            assert_eq!(two.peek().readies, 1);
+            (target, two.peek().selected_channel.unwrap())
+        });
+        second_gateway.gateway_tx.send(ClientMessage::SendMessage {
+            channel_id,
+            content: "Only on the second server".into(),
+            image: None,
+            image_name: None,
+            image_preview: None,
+            reply_to: None,
+        });
+        until(&mut dom, || {
+            two.peek().messages.get(&channel_id).is_some_and(|rows| {
+                rows.iter()
+                    .any(|m| m.content == "Only on the second server")
+            })
+        })
+        .await;
+        mounted.set(None);
+        dom.render_checked();
+        dom.in_scope(ScopeId::ROOT, || {
+            assert!(!one.peek().messages.contains_key(&channel_id));
+            assert_eq!(one.peek().voice.channel_id(), Some(call));
+            let mut invite = target.clone();
+            invite.voice_invite = Some(crate::state::PendingVoiceInvite {
+                guild_id: target.guild.unwrap(),
+                channel_id: Id::new_v4(),
+                code: None,
+                expires_at: None,
+            });
+            assert!(!pool.browse_during_call(&invite));
+            one.write().voice.force_channel(None);
+            assert!(!pool.browse_during_call(&target));
+            pool.open(target, false).unwrap();
+            assert!(pool.account.peek().messages.contains_key(&dm));
+            assert!(!one.peek().app_foreground);
+            assert!(!one.peek().messages.contains_key(&dm));
+        });
         first_gateway.gateway_tx.send(ClientMessage::CreateGuild {
             name: "First only".into(),
             template: None,

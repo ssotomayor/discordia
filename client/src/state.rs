@@ -427,6 +427,7 @@ pub struct AppState {
     /// home drawer closes over a DM that stays selected, and a message arriving
     /// behind it is unread however selected it is. Written only by `use_dm_pane`.
     pub dm_pane_open: bool,
+    pub browsing_server: Option<String>,
     /// Android's resume state; on desktop, whether any of our windows has focus.
     pub app_foreground: bool,
     /// Whether the person is using this computer (`push::desk`); `None` on a
@@ -696,6 +697,7 @@ impl AppState {
             nostr_names: HashMap::new(),
             dm_mode: false,
             dm_pane_open: false,
+            browsing_server: None,
             app_foreground: !cfg!(target_os = "android"),
             at_desk: None,
             dm_notification_open: None,
@@ -928,6 +930,20 @@ impl AppState {
             mention_tap,
             dm_notify_tick,
         );
+        self.copy_server_settings(next);
+        next.app_foreground = self.app_foreground;
+        self.app_foreground = false;
+        self.dm_pane_open = false;
+        if next.app_foreground
+            && !next.dm_mode
+            && let Some(channel) = next.selected_channel
+        {
+            next.mark_channel_read(channel);
+        }
+    }
+
+    #[cfg(feature = "ui")]
+    pub(crate) fn copy_server_settings(&self, next: &mut Self) {
         macro_rules! copy_settings {
             ($($field:ident),* $(,)?) => {
                 $(next.$field.clone_from(&self.$field);)*
@@ -968,15 +984,6 @@ impl AppState {
         );
         next.adopt_read_marks(&self.read_marks());
         next.read_marks_revision = self.read_marks_revision.wrapping_add(1);
-        next.app_foreground = self.app_foreground;
-        self.app_foreground = false;
-        self.dm_pane_open = false;
-        if next.app_foreground
-            && !next.dm_mode
-            && let Some(channel) = next.selected_channel
-        {
-            next.mark_channel_read(channel);
-        }
     }
 
     pub fn prepare_server_switch(&mut self, guild: Option<Id>, invite: Option<PendingVoiceInvite>) {
@@ -1232,6 +1239,7 @@ impl AppState {
             relay_blocklists: _,
             global_xp: _,
             dm_pane_open: _,
+            browsing_server,
             app_foreground: _,
             at_desk: _,
             dm_notification_open: _,
@@ -1368,6 +1376,7 @@ impl AppState {
         ban_next.clear();
         invites.clear();
         *open_guild_on_ready = None;
+        *browsing_server = None;
         *voice_invite_on_ready = None;
         *rejoin_voice_on_ready = None;
         *gateway_failure = None;
@@ -2037,7 +2046,7 @@ impl AppState {
     /// needs it apart from focus: it learns of a resume before we do.
     pub fn dm_in_view(&self) -> Option<Id> {
         self.selected_channel
-            .filter(|_| self.dm_mode && self.dm_pane_open)
+            .filter(|_| self.dm_mode && self.dm_pane_open && self.browsing_server.is_none())
     }
 
     /// The one answer to "is this conversation being read right now": what
@@ -2247,8 +2256,10 @@ impl AppState {
             .self_user
             .as_ref()
             .is_some_and(|u| u.pubkey == message.author.pubkey);
-        let viewing =
-            self.app_foreground && !self.dm_mode && self.selected_channel == Some(channel_id);
+        let viewing = self.app_foreground
+            && self.browsing_server.is_none()
+            && !self.dm_mode
+            && self.selected_channel == Some(channel_id);
         if self.channels.iter().any(|channel| channel.id == channel_id) {
             let at = message.created_at.timestamp_millis();
             let latest = self.channel_latest.entry(channel_id).or_insert(at);
@@ -2406,8 +2417,10 @@ impl AppState {
         let marks = self.channel_read_at.entry(server).or_default();
         let mut changed = false;
         for (channel_id, at) in latest {
-            let viewing =
-                self.app_foreground && !self.dm_mode && self.selected_channel == Some(channel_id);
+            let viewing = self.app_foreground
+                && self.browsing_server.is_none()
+                && !self.dm_mode
+                && self.selected_channel == Some(channel_id);
             if !viewing && marks.get(&channel_id).is_some_and(|mark| at > *mark) {
                 self.channel_unread.insert(channel_id);
             } else {
@@ -3151,6 +3164,7 @@ mod tests {
                 bans = HashMap::from([(guild, Vec::new())]) => |v| v.is_empty();
                 invites = HashMap::from([(guild, "code".to_string())]) => |v| v.is_empty();
                 open_guild_on_ready = Some(guild) => |v| v.is_none();
+                browsing_server = Some("other".into()) => |v| v.is_none();
                 voice_invite_on_ready = Some(PendingVoiceInvite {
                     guild_id: guild,
                     channel_id: channel,
