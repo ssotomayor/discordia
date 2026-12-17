@@ -17,6 +17,7 @@ pub fn GridLayout(
     #[props(default = false)] editable: bool,
     #[props(default = LayoutMode::Snap)] mode: LayoutMode,
     store: Option<LayoutStore>,
+    on_size: Option<EventHandler<(f64, f64)>>,
     on_change: Option<EventHandler<Vec<(String, GridPosition)>>>,
     children: Element,
 ) -> Element {
@@ -59,7 +60,7 @@ pub fn GridLayout(
                 None => String::new(),
             };
             format!(
-                "display: grid; \
+                "position: relative; display: grid; \
                  grid-template-columns: repeat({cols}, 1fr); \
                  {rows_rule}\
                  grid-auto-rows: {row_height}px; \
@@ -78,21 +79,25 @@ pub fn GridLayout(
         div {
             class: "dioxus-grid-layout{editable_class} {class}",
             style,
-            onmounted: move |evt| {
-                let data = evt.data();
-                let mut cs = container_size;
-                spawn(async move {
-                    if let Ok(rect) = data.get_client_rect().await {
-                        cs.set(Some((rect.size.width, rect.size.height)));
+            // Desktop forwards resize through the virtual tree, including resizes of nested widgets.
+            div {
+                aria_hidden: "true",
+                style: "position:absolute;inset:0;visibility:hidden;pointer-events:none",
+                onresize: move |evt| {
+                    let mut cs = container_size;
+                    if let Ok(size) = evt.get_content_box_size()
+                        && size.width > 0.0 && size.height > 0.0
+                    {
+                        let next = (size.width, size.height);
+                        if *cs.peek() != Some(next) {
+                            cs.set(Some(next));
+                            if let Some(report) = on_size {
+                                report.call(next);
+                            }
+                        }
                     }
-                });
-            },
-            onresize: move |evt| {
-                let mut cs = container_size;
-                if let Ok(size) = evt.get_content_box_size() {
-                    cs.set(Some((size.width, size.height)));
-                }
-            },
+                },
+            }
             {children}
             DragPlaceholder {}
         }

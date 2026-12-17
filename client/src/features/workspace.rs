@@ -291,8 +291,24 @@ fn ConnectingOverlay(target: String) -> Element {
 }
 
 fn mobile_layout(width: f64, height: f64, minimized: bool) -> Option<bool> {
-    // WebView2 can report a tiny viewport during minimize. Switching trees remounts the chat.
+    // Minimizing can report a tiny viewport. Switching trees remounts the chat.
     (!minimized && width > 32.0 && height > 32.0).then_some(width <= 768.0)
+}
+
+#[component]
+fn ViewportSize(on_size: EventHandler<(f64, f64)>) -> Element {
+    // A leaf cannot receive a nested panel's resize through the desktop event bridge.
+    rsx! {
+        div {
+            aria_hidden: "true",
+            style: "position:fixed;inset:0;visibility:hidden;pointer-events:none",
+            onresize: move |event| {
+                if let Ok(size) = event.get_border_box_size() {
+                    on_size.call((size.width, size.height));
+                }
+            },
+        }
+    }
 }
 
 #[component]
@@ -557,14 +573,6 @@ pub fn WorkspaceView(
 
     rsx! {
         div { class: "h-full w-full min-w-0 flex flex-col dxf-window p-2 gap-2 {mac_top_pad} {mobile_class}",
-            onresize: move |event| {
-                if let Ok(size) = event.get_border_box_size()
-                    && let Some(mobile) = mobile_layout(size.width, size.height, window.window.is_minimized())
-                    && *is_mobile.peek() != mobile
-                {
-                    is_mobile.set(mobile);
-                }
-            },
             style: "{guild_accent_style}; padding-top: max(var(--safe-top), 0.5rem); padding-left: max(var(--safe-left), 0.5rem); padding-right: max(var(--safe-right), 0.5rem);",
             onpointerdown: move |_| {
                 if state.peek().soundboard_open { state.write().soundboard_open = false; }
@@ -579,6 +587,15 @@ pub fn WorkspaceView(
                     }
                 }
             },
+            ViewportSize {
+                on_size: move |(width, height)| {
+                    if let Some(mobile) = mobile_layout(width, height, window.window.is_minimized())
+                        && *is_mobile.peek() != mobile
+                    {
+                        is_mobile.set(mobile);
+                    }
+                },
+            }
             VoiceSounds {}
             VoiceSpeakingBridge {}
             ErrorToast {}
@@ -682,7 +699,7 @@ pub fn WorkspaceView(
             if cfg!(target_os = "windows") { super::shell::TitleBar {} }
             div { class: "dxf-workspace-header dxf-drag-region flex items-center gap-2 {mac_titlebar_clear}",
                 onmousedown: move |_| crate::app::start_window_drag(),
-                if !cfg!(target_os = "windows") {
+                if !cfg!(any(target_os = "windows", target_os = "macos")) {
                     div { class: "dxf-workspace-brand shrink-0 flex items-center px-1",
                         crate::app::DiscordiaLogo { class: "dxf-workspace-logo w-6 h-6" }
                     }
@@ -739,30 +756,15 @@ pub fn WorkspaceView(
                 super::mobile_workspace::MobileWorkspace { activities_open }
             } else {
                 div { class: "flex-1 overflow-auto min-h-0",
-                    onmounted: move |event| {
-                        let data = event.data();
-                        spawn(async move {
-                            if let Ok(rect) = data.get_client_rect().await
-                                && rect.size.width > 0.0 && rect.size.height > 0.0
-                                && workspace_size.peek().is_none()
-                            {
-                                workspace_size.set(Some((rect.size.width, rect.size.height)));
-                            }
-                        });
-                    },
-                    onresize: move |event| {
-                        if let Ok(size) = event.get_content_box_size()
-                            && size.width > 0.0 && size.height > 0.0 {
-                            let next = (size.width, size.height);
-                            if workspace_size
-                                .peek()
-                                .is_none_or(|(w, h)| (w - next.0).abs() > 0.5 || (h - next.1).abs() > 0.5)
-                            {
-                                workspace_size.set(Some(next));
-                            }
-                        }
-                    },
                         GridLayout {
+                            on_size: move |next: (f64, f64)| {
+                                if workspace_size
+                                    .peek()
+                                    .is_none_or(|(w, h)| (w - next.0).abs() > 0.5 || (h - next.1).abs() > 0.5)
+                                {
+                                    workspace_size.set(Some(next));
+                                }
+                            },
                             cols: 12, rows: GRID_ROWS, gap: GRID_GAP,
                             store: layout, editable: edit_mode(),
                             mode: LayoutMode::Free,
@@ -1521,6 +1523,73 @@ mod rail_layout_tests {
     use crate::features::{stream_layout, workspace_layout};
 
     const RAIL: f64 = workspace_layout::RAIL_DEFAULT as f64;
+
+    #[test]
+    fn nested_resizes_do_not_change_the_viewport_or_grid() {
+        use dioxus::core::Mutation;
+        use dioxus::html::{PlatformEventData, SerializedResizeData, geometry::PixelsSize};
+        use std::{any::Any, cell::Cell, rc::Rc};
+        type Sizes = Rc<Cell<[f64; 3]>>;
+        let sizes = Sizes::default();
+        dioxus::html::set_event_converter(Box::new(dioxus::html::SerializedHtmlEventConverter));
+        let mut dom = VirtualDom::new_with_props(
+            |sizes: Sizes| {
+                let record = move |index: usize, width: f64| {
+                    let mut values = sizes.get();
+                    values[index] = width;
+                    sizes.set(values);
+                };
+                let viewport = record.clone();
+                let grid = record.clone();
+                rsx! {
+                    div {
+                        ViewportSize { on_size: move |(width, _)| viewport(0, width) }
+                        GridLayout { mode: LayoutMode::Free,
+                            on_size: move |(width, _)| grid(1, width),
+                            div { onresize: move |e| record(2, e.get_border_box_size().unwrap().width) }
+                        }
+                    }
+                }
+            },
+            sizes.clone(),
+        );
+        let ids = dom
+            .rebuild_to_vec()
+            .edits
+            .into_iter()
+            .filter_map(|edit| match edit {
+                Mutation::NewEventListener { name, id } if name == "resize" => Some(id),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(ids.len(), 3);
+        let resize = |index: usize, width| {
+            let size = PixelsSize::new(width, 300.0);
+            let data = SerializedResizeData::new(size, size);
+            let event: Rc<dyn Any> = Rc::new(PlatformEventData::new(Box::new(data)));
+            dom.runtime()
+                .handle_event("resize", Event::new(event, true), ids[index]);
+        };
+        // Listener registration order depends on how Dioxus builds the component templates.
+        let mut targets = [None; 3];
+        for index in 0..ids.len() {
+            sizes.set([0.0; 3]);
+            resize(index, 100.0);
+            let values = sizes.get();
+            assert_eq!(values.iter().filter(|&&w| w == 100.0).count(), 1);
+            let target = values.iter().position(|&w| w == 100.0).unwrap();
+            assert!(targets[target].replace(index).is_none());
+        }
+        let [viewport, grid, panel] = targets.map(Option::unwrap);
+        resize(viewport, 1440.0);
+        resize(grid, 1424.0);
+        for width in [440.0, 160.0, 0.0, 640.0, 1024.0] {
+            resize(panel, width);
+            assert_eq!(sizes.get(), [1440.0, 1424.0, width]);
+        }
+        resize(viewport, 600.0);
+        assert_eq!(sizes.get()[0], 600.0);
+    }
 
     #[test]
     fn minimizing_and_restoring_keeps_the_same_chat_tree() {

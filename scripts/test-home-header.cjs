@@ -18,7 +18,7 @@ const longName = 'Nombre de usuario muy largo que no cabe';
 const html = mac => `<style>${css}
 #logo svg{width:100%;height:100%}</style><body style="margin:0"><div class="dxf-window" style="height:100vh;padding:8px">
 <div id="bar" class="${cls('dxf-titlebar')}" style="${mac ? macClear : ''}">
-<div id="logo" class="w-5 h-5 shrink-0">${logo}</div>
+${mac ? "" : `<div id="logo" class="w-5 h-5 shrink-0">${logo}</div>`}
 ${mac ? "" : `<span class="dxf-brand-name">Discordia</span>`}
 <div class="${cls("dxf-title-context")}">${longName}</div>
 <div class="dxf-grow"></div>
@@ -37,6 +37,7 @@ ${mac ? "" : `<div class="${cls("dxf-caption")}"><button></button><button></butt
     const page = await browser.newPage();
     await page.setViewportSize({ width: 1024, height: 600 });
     await page.setContent(html(false));
+    assert.equal(await page.locator('#logo').count(), 1);
 
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'appearance');
@@ -70,7 +71,10 @@ ${mac ? "" : `<div class="${cls("dxf-caption")}"><button></button><button></butt
     }
     await page.setViewportSize({ width: 1024, height: 600 });
     await page.setContent(html(true));
-    const logoBox = await page.locator('#logo').boundingBox();
-    assert.ok(logoBox.x >= 76, 'the logo clears the macOS window controls');
+    assert.equal(await page.locator('#logo, .dxf-brand-name, .dxf-caption').count(), 0);
+    for (const selector of ['.dxf-title-context', '#appearance', '#account']) {
+      const box = await page.locator(selector).boundingBox();
+      assert.ok(box.x >= 76, `${selector} clears the macOS window controls`);
+    }
   } finally { await browser.close(); console.log('Temporary browser closed:', !browser.isConnected()); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

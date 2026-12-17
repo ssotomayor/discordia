@@ -18,11 +18,16 @@ fn opens_chat(
 #[component]
 fn MobilePanel(active: bool, name: &'static str, children: Element) -> Element {
     // Retaining layout keeps the chat virtualizer's viewport and scroll anchor valid.
-    let visibility = if active { "visible" } else { "hidden" };
+    // The chat scroller sets visibility:visible itself, overriding inherited visibility.
+    let style = if active {
+        ""
+    } else {
+        "visibility:hidden;opacity:0;pointer-events:none"
+    };
     rsx! {
         div {
             class: "absolute inset-0 min-w-0 min-h-0 overflow-hidden",
-            style: "visibility: {visibility};",
+            style,
             "data-mobile-panel": name,
             "inert": (!active).then_some(""),
             aria_hidden: "{!active}",
@@ -120,6 +125,9 @@ mod tests {
         for _ in 0..10 {
             active.set(false);
             let hidden = dom.render_checked();
+            assert!(hidden.edits.iter().any(|edit| matches!(edit,
+                Mutation::SetAttribute { name: "style", value: AttributeValue::Text(value), .. } if value.contains("opacity:0")
+            )));
             assert!(hidden.edits.iter().any(|edit| matches!(edit,
                 Mutation::SetAttribute { name: "inert", value: AttributeValue::Text(value), .. } if value.is_empty()
             )));
