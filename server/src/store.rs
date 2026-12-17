@@ -7,6 +7,8 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use sqlx::{Row, SqlitePool};
 use uuid::Uuid;
 
+pub mod legacy;
+
 use crate::protocol::{
     BotInstall, Channel, ChannelKind, Guild, GuildEmoji, GuildSound, GuildVisibility, Id, Member,
     Message, Profile, Reaction, ReplyRef, Role, User,
@@ -89,6 +91,10 @@ impl Store {
     /// The only way to reach a data directory's database. `export`/`import`
     /// spent a release opening `db.sqlite` beside the server's `gromi.db`.
     pub async fn open_in(data_dir: &Path) -> Result<Store> {
+        // A failed copy leaves `discordia.db` untouched; starting empty would hide the guilds.
+        legacy::adopt(data_dir)
+            .await
+            .map_err(|e| sqlx::Error::Configuration(e.into()))?;
         Store::open(&data_dir.join(DB_FILE)).await
     }
 
