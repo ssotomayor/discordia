@@ -59,6 +59,7 @@ import com.gromi.app.ui.components.Avatar
 import com.gromi.app.ui.components.BottomSheet
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.IconAction
+import com.gromi.app.ui.components.PeekingGnome
 import com.gromi.app.ui.components.SectionLabel
 import com.gromi.app.ui.components.ToneButton
 import com.gromi.app.ui.components.TouchTarget
@@ -177,7 +178,14 @@ private fun Results(tools: ToolsViewModel, channelId: String, pins: Boolean, cus
         if (tools.searching) Centered(t("Searching…"))
         return
     }
-    if (found.rows.isEmpty()) Centered(if (pins) t("Nothing is pinned here.") else t("No matching messages."))
+    if (found.rows.isEmpty() && pins) {
+        Column(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            PeekingGnome()
+            Centered(t("Nothing is pinned here."))
+        }
+    } else if (found.rows.isEmpty()) {
+        Centered(t("No matching messages."))
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (row in found.rows) key(row.id) { ResultRow(row, customEmoji, labelPinned = !pins, actions) }
     }

@@ -623,11 +623,7 @@ pub(super) fn TalkPane() -> Element {
                 crate::features::chat::ChatView {}
             } else {
                 div { class: "flex-1 flex flex-col items-center justify-center p-10",
-                    div {
-                        class: "w-14 h-14 rounded-2xl border border-[var(--edge-strong)] flex items-center justify-center",
-                        style: "background: linear-gradient(150deg, color-mix(in srgb, var(--accent) 12%, var(--panel2)), var(--panel2));",
-                        crate::app::GromiMark { kind: crate::app::Mark::Small, class: "w-[22px] h-[22px]" }
-                    }
+                    crate::app::PeekingGnome {}
                     if any_dms {
                         div { class: "mt-5 dxf-display text-xl font-semibold tracking-tight text-[var(--text)]",
                             {crate::i18n::text("Pick a conversation", &[])}

@@ -165,6 +165,7 @@ pub(super) fn ChatTools(channel_id: Id, pins_asked: ReadSignal<u32>) -> Element 
                         if let Some(results) = results {
                             if results.is_empty() {
                                 p { class: "py-4 text-center text-[var(--text-dim)]",
+                                    if panel() == "pins" { crate::app::PeekingGnome {} }
                                     if panel() == "pins" { {crate::i18n::text("Nothing is pinned here.", &[])} } else { {crate::i18n::text("No matching messages.", &[])} }
                                 }
                             }

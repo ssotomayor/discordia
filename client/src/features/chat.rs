@@ -874,7 +874,8 @@ pub fn ChatView() -> Element {
                     if loading {
                         HistorySkeleton {}
                     } else if messages.is_empty() && selected_channel.is_some() {
-                        div { class: "h-full flex items-center justify-center text-[var(--text-dim)] text-xs",
+                        div { class: "h-full flex flex-col items-center justify-center text-[var(--text-dim)] text-xs",
+                            crate::app::PeekingGnome {}
                             if is_dm { {crate::i18n::text("No messages yet. Say hi 👋", &[])} } else { {crate::i18n::text("No messages yet.", &[])} }
                         }
                     }
@@ -951,6 +952,7 @@ pub fn ChatView() -> Element {
 
                 if let Some(label) = typing_label {
                     div { class: "px-4 pb-1 h-4 text-[11px] text-[var(--text-dim)] italic dxf-fade",
+                        crate::app::HopHats {}
                         "{label}"
                     }
                 }

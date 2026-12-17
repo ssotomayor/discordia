@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -46,6 +47,7 @@ import com.gromi.app.theme.colorMix
 import com.gromi.app.ui.components.Avatar
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.PressPoint
+import com.gromi.app.ui.components.SpeakingHat
 import com.gromi.app.ui.components.TouchTarget
 import com.gromi.app.ui.components.trackPress
 import com.gromi.app.ui.voice.opensVoiceMenu
@@ -210,17 +212,20 @@ private fun occupantState(occupant: VoiceOccupant, i18n: I18n): String = when {
     else -> ""
 }
 
-/** `talk_ring`: a 2 dp success ring while they speak in my call. */
+/** `talk_ring`: a 2 dp success ring while they speak in my call, and the hat over it. */
 @Composable
 private fun TalkingAvatar(picture: String?, name: String, speaking: Boolean) {
     val shape = RoundedCornerShape(7.dp)
-    Box(
-        Modifier
-            .size(24.dp)
-            .border(2.dp, if (speaking) Gromi.colors.success else Color.Transparent, shape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Avatar(picture, name, size = 20.dp, fontSize = 9f)
+    Box {
+        Box(
+            Modifier
+                .size(24.dp)
+                .border(2.dp, if (speaking) Gromi.colors.success else Color.Transparent, shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Avatar(picture, name, size = 20.dp, fontSize = 9f)
+        }
+        if (speaking) SpeakingHat(Modifier.offset(x = 6.dp, y = (-9).dp))
     }
 }
 

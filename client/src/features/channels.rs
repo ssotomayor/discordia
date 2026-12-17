@@ -1705,7 +1705,8 @@ fn VoiceOccupant(
         .get(&pubkey)
         .copied()
         .filter(|_| same_channel);
-    let ring = crate::state::talk_ring(crate::state::rings(same_channel, speaking, locally_muted));
+    let talking = crate::state::rings(same_channel, speaking, locally_muted);
+    let ring = crate::state::talk_ring(talking);
     // Volume, local mute and disconnect live in the right-click menu, mounted
     // at the workspace root (trap 22); the row only shows what is set.
     let open_menu = {
@@ -1743,11 +1744,14 @@ fn VoiceOccupant(
             onclick: move |_| state.write().profile_card = Some(pk_card.clone()),
             oncontextmenu: open_menu,
             div { class: "flex min-w-0 items-center gap-1.5 text-xs text-[var(--text-muted)]",
-                span { class: "shrink-0 flex",
+                span { class: "shrink-0 flex relative",
                     crate::features::profiles::Avatar {
                         pubkey: pubkey.clone(),
                         name: name.clone(),
                         size: "w-5 h-5 text-[9px] {ring}",
+                    }
+                    if talking {
+                        span { class: "dxf-speaking-hat", dangerous_inner_html: crate::app::HAT_SVG }
                     }
                 }
                 span { class: "truncate min-w-0 flex-1",

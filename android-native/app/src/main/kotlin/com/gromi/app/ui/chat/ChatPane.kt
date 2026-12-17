@@ -7,6 +7,8 @@ import com.gromi.app.ui.components.IconAction
 import com.gromi.app.ui.components.GroupedRow
 import com.gromi.app.ui.components.BottomSheet
 import com.gromi.app.ui.components.Avatar
+import com.gromi.app.ui.components.HopHats
+import com.gromi.app.ui.components.PeekingGnome
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
@@ -213,7 +215,12 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, nav: ChatNav, mo
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when {
                         window.loading -> HistorySkeleton()
-                        window.rows.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        window.rows.isEmpty() -> Column(
+                            Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            PeekingGnome()
                             Text(if (window.isDm) t("No messages yet. Say hi 👋") else t("No messages yet."), color = colors.textDim, fontSize = 12.sp)
                         }
                         else -> MessageList(window, vm, overlay?.row?.id ?: reactingRow?.id, actions)
@@ -243,15 +250,21 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, nav: ChatNav, mo
                     }
                 }
                 typingLabel(window.typing, i18n)?.let {
-                    Text(
-                        it,
-                        color = colors.textDim,
-                        fontSize = 11.sp,
-                        fontStyle = FontStyle.Italic,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp).heightIn(min = 16.dp),
-                    )
+                    Row(
+                        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp).heightIn(min = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        HopHats()
+                        Text(
+                            it,
+                            color = colors.textDim,
+                            fontSize = 11.sp,
+                            fontStyle = FontStyle.Italic,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 if (window.isDm && vm.liveTransfer) {
                     androidx.compose.material3.TextButton(onClick = vm::cancelDirectFile) {
