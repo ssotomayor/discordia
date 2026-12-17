@@ -141,7 +141,9 @@ pub fn TitleBar(#[props(default)] workspace: bool, children: Element) -> Element
             class: "dxf-titlebar dxf-drag-region shrink-0",
             style: "{clear}",
             onmousedown: move |_| crate::app::start_window_drag(),
-            crate::app::DiscordiaLogo { class: "w-5 h-5 shrink-0", compact: false }
+            if !cfg!(target_os = "macos") {
+                crate::app::DiscordiaLogo { class: "w-5 h-5 shrink-0", compact: false }
+            }
             if cfg!(target_os = "windows") {
                 span { class: "dxf-brand-name", {crate::MAIN_WINDOW_TITLE} }
             }

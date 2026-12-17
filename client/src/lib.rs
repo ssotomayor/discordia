@@ -567,6 +567,7 @@ fn load_window_icon() -> Option<crate::platform::tao::window::Icon> {
 fn mac_window(w: WindowBuilder) -> WindowBuilder {
     use crate::platform::tao::platform::macos::WindowBuilderExtMacOS;
     w.with_titlebar_transparent(true)
+        .with_title_hidden(true)
         .with_fullsize_content_view(true)
 }
 
