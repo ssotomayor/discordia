@@ -6,7 +6,7 @@ use axum::extract::ConnectInfo;
 use iroh::endpoint::{BindOpts, IncomingAddr, presets};
 use iroh::{Endpoint, EndpointId, SecretKey};
 
-pub use discordia_protocol::GATEWAY_ALPN;
+pub use discordia_protocol::{GATEWAY_ALPN, LEGACY_GATEWAY_ALPN};
 
 /// UDP port the standalone server binds unless `GROMI_QUIC_PORT` says otherwise;
 /// `RANDOM_PORT` is what a self-host uses, since a port mapping takes whatever it got.
@@ -44,7 +44,7 @@ pub async fn bind_quic(
     // Same shape as iroh's own default pair, only with the port chosen: IPv4 must
     // bind, IPv6 may not exist on the box. The v6 socket is v6-only, so both fit one port.
     let mut builder = Endpoint::builder(presets::Minimal)
-        .alpns(vec![GATEWAY_ALPN.to_vec()])
+        .alpns(vec![GATEWAY_ALPN.to_vec(), LEGACY_GATEWAY_ALPN.to_vec()])
         .relay_mode(coordination.relay_mode()?)
         .clear_ip_transports()
         .bind_addr(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), port))

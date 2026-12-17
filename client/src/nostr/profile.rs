@@ -1,4 +1,4 @@
-//! Kind 30078 `discordia:profile`: the profile follows the key, not the machine,
+//! Kind 30078 `gromi:profile`: the profile follows the key, not the machine,
 //! encrypted to ourselves so a bio shown to one server is not a public note.
 
 use secp256k1::SecretKey;
@@ -11,7 +11,10 @@ use crate::profile::LocalProfile;
 
 pub use super::xp::KIND_APP_DATA;
 
-pub const D_TAG: &str = "discordia:profile";
+pub const D_TAG: &str = "gromi:profile";
+pub const LEGACY_D_TAG: &str = "discordia:profile";
+/// Written under `D_TAG` only; a copy saved before the rename still reads.
+pub const D_TAGS: [&str; 2] = [D_TAG, LEGACY_D_TAG];
 
 const FETCH_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -73,7 +76,10 @@ pub fn profile_event(
 
 /// `None` for anything that is not our own profile event.
 pub fn parse_profile(secret: &SecretKey, our_pubkey: &str, event: &Event) -> Option<SyncedProfile> {
-    if event.kind != KIND_APP_DATA || event.pubkey != our_pubkey || event.tag("d") != Some(D_TAG) {
+    if event.kind != KIND_APP_DATA
+        || event.pubkey != our_pubkey
+        || !event.tag("d").is_some_and(|d| D_TAGS.contains(&d))
+    {
         return None;
     }
     let key = nip44::conversation_key(secret, our_pubkey).ok()?;
@@ -280,6 +286,22 @@ mod tests {
         let unrelated_key = nip44::conversation_key(&key(4), &me).unwrap();
         assert!(nip44::decrypt(&unrelated_key, &event.content).is_err());
         assert_eq!(parse_profile(&secret, &me, &event), Some(sample()));
+    }
+
+    #[test]
+    fn a_profile_discordia_saved_still_loads() {
+        let secret = key(3);
+        let me = pubkey(&secret);
+        let event = profile_event(&secret, &me, &sample()).unwrap();
+        assert_eq!(event.tag("d"), Some(D_TAG));
+        let old = event::sign_with(
+            &secret,
+            event.created_at,
+            KIND_APP_DATA,
+            vec![vec!["d".into(), LEGACY_D_TAG.into()]],
+            event.content.clone(),
+        );
+        assert_eq!(parse_profile(&secret, &me, &old), Some(sample()));
     }
 
     #[test]

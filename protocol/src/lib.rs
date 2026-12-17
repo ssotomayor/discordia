@@ -80,10 +80,28 @@ pub fn unsafe_to_display(c: char) -> bool {
 
 /// The address the client dialed is inside the login signature, so a nonce one
 /// server hands out cannot be signed for it by a client that dialed another.
-pub const IDENTIFY_DOMAIN: &str = "discordia-identify-v2";
+pub const IDENTIFY_DOMAIN: &str = "gromi-identify-v2";
+/// What a Discordia client signs; a server accepts either.
+pub const LEGACY_IDENTIFY_DOMAIN: &str = "discordia-identify-v2";
 
 pub fn identify_payload(nonce: &str, origin: &str, pubkey: &str, username: &str) -> Vec<u8> {
-    format!("{IDENTIFY_DOMAIN}\n{nonce}\n{origin}\n{pubkey}\n{username}").into_bytes()
+    identify_payload_in(IDENTIFY_DOMAIN, nonce, origin, pubkey, username)
+}
+
+/// Every payload a login signature may cover, the current one first.
+pub fn identify_payloads(nonce: &str, origin: &str, pubkey: &str, username: &str) -> [Vec<u8>; 2] {
+    [IDENTIFY_DOMAIN, LEGACY_IDENTIFY_DOMAIN]
+        .map(|domain| identify_payload_in(domain, nonce, origin, pubkey, username))
+}
+
+fn identify_payload_in(
+    domain: &str,
+    nonce: &str,
+    origin: &str,
+    pubkey: &str,
+    username: &str,
+) -> Vec<u8> {
+    format!("{domain}\n{nonce}\n{origin}\n{pubkey}\n{username}").into_bytes()
 }
 
 /// `host:port` with the host lowercased and the port made explicit, so every
@@ -112,7 +130,9 @@ pub fn quic_origin(endpoint_id: &str) -> String {
 
 pub const QUIC_SCHEME: &str = "quic://";
 
-pub const GATEWAY_ALPN: &[u8] = b"discordia/gateway/1";
+pub const GATEWAY_ALPN: &[u8] = b"gromi/gateway/1";
+/// Still accepted by a gateway, so a Discordia client can reach a Gromi host.
+pub const LEGACY_GATEWAY_ALPN: &[u8] = b"discordia/gateway/1";
 
 /// What a host hands a friend: the key the connection is authenticated by, and
 /// where to try it. An address may also be a relay URL for hole punching.
@@ -1859,7 +1879,10 @@ impl AppAccess {
 
 /// NIP-89's handler kind, so a relay already knows to keep only the latest.
 pub const APP_MANIFEST_KIND: u32 = 31990;
-pub const APP_MANIFEST_D: &str = "discordia-app";
+pub const APP_MANIFEST_D: &str = "gromi-app";
+pub const LEGACY_APP_MANIFEST_D: &str = "discordia-app";
+/// Published under `APP_MANIFEST_D` only; a manifest signed before the rename still reads.
+pub const APP_MANIFEST_DS: [&str; 2] = [APP_MANIFEST_D, LEGACY_APP_MANIFEST_D];
 pub const MAX_APP_NAME: usize = 32;
 pub const MAX_APP_DESCRIPTION: usize = 300;
 pub const MAX_APP_ICON: usize = 16;
@@ -1869,7 +1892,9 @@ pub const MAX_ACTIVITY_PLAYERS: u8 = 16;
 pub const MAX_MANIFEST_EVENT_BYTES: usize = 64 * 1024;
 /// Fits one gateway frame as base64, beside the rest of the message.
 pub const MAX_BUNDLE_BYTES: usize = 2 * 1024 * 1024;
-pub const BUNDLE_MIME: &str = "application/x-discordia-activity";
+pub const BUNDLE_MIME: &str = "application/x-gromi-activity";
+/// What an SDK built before the rename uploads a bundle as.
+pub const LEGACY_BUNDLE_MIME: &str = "application/x-discordia-activity";
 
 /// The blob name a host keeps an activity bundle under: its hash is the name,
 /// so an install needs nothing stored to find it.
@@ -1909,7 +1934,9 @@ pub struct AppInstallNotice {
 
 /// NIP-51's set kind: a curator's named list of app keys a guild may follow.
 pub const APP_BLOCKLIST_KIND: u32 = 30000;
-pub const APP_BLOCKLIST_D: &str = "discordia-app-blocklist";
+pub const APP_BLOCKLIST_D: &str = "gromi-app-blocklist";
+pub const LEGACY_APP_BLOCKLIST_D: &str = "discordia-app-blocklist";
+pub const APP_BLOCKLIST_DS: [&str; 2] = [APP_BLOCKLIST_D, LEGACY_APP_BLOCKLIST_D];
 pub const MAX_GUILD_BLOCKLISTS: usize = 8;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

@@ -648,7 +648,7 @@ window.dxScreen = window.dxScreen || (function () {
       if (room === thisRoom) qualityReports.delete(pub.trackSid);
     });
     thisRoom.on(lk.RoomEvent.DataReceived, function (bytes, participant, kind, topic) {
-      if (room !== thisRoom || !participant || topic !== 'discordia.screen-quality.v1' || bytes.length > 2048) return;
+      if (room !== thisRoom || !participant || (topic !== 'gromi.screen-quality.v1' && topic !== 'discordia.screen-quality.v1' /* LEGACY */) || bytes.length > 2048) return;
       try {
         const status = JSON.parse(new TextDecoder().decode(bytes));
         if (!participant.trackPublications.has(status.sid)) return;
@@ -1187,7 +1187,7 @@ window.dxScreen = window.dxScreen || (function () {
           primaryFps: outbound.framesPerSecond || 0, captureFps: captureFps == null ? 0 : captureFps,
           adaptive: false });
         try {
-          await currentRoom.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(payload)), { topic: 'discordia.screen-quality.v1' });
+          await currentRoom.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(payload)), { topic: 'gromi.screen-quality.v1' });
         } catch (e) { console.warn('[dxScreen] screen health status unavailable', e); }
         if (track !== localShareVideoTrack || currentRoom !== room) return '';
         healthState(key, status, Date.now()).sent = Date.now();

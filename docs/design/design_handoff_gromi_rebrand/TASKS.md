@@ -27,7 +27,7 @@ Work top to bottom. Paths are from the repo root, using today's names. Many of t
   - Leave the legacy entry in place.
   - Test it with a fake keychain backend.
 - [x] **1.3 Env vars.** Add one helper that reads `GROMI_X`, then `DISCORDIA_X`. Use it for `CONFIG_DIR`, `VAULT`, `SIGNING_IDENTITY` and every other var found in 0.
-- [ ] **1.4 Synced data.**
+- [x] **1.4 Synced data.**
   - Every nostr tag, protocol name and format string gets a `gromi…` constant. The old one moves to a `LEGACY_…` constant.
   - **Writers** use only the new constant.
   - **Readers and filters** match both: a relay query asks for both tag values, and parsing accepts either.
@@ -126,3 +126,13 @@ Work top to bottom. Paths are from the repo root, using today's names. Many of t
 | Design handoffs and history (`docs/design/`, CHANGELOG-like notes) | brief text | Kept as written | |
 
 Grouped by pattern, not one row per hit: at 5,733 hits, a per-line table would be unreadable.
+
+## Notes (decisions taken while working)
+| Task | Decision |
+|---|---|
+| 1.4 | Links: before the rename no platform registered `discordia://` with the OS (no `CFBundleURLTypes`, registry key, `.desktop` handler or intent filter for it). Links were only read inside the app, from chat. Gromi writes `gromi://` and reads both schemes in chat. Registering a scheme with the OS would need an open-URL handler on every platform, which is a new feature, so it was left for a follow-up issue. |
+| 1.4 | Login (`gromi-identify-v2`), push requests (`gromi-push-v1`, `X-Gromi-*`), Signpost ownership proofs and the gateway ALPN (`gromi/gateway/1`): Gromi signs and offers only the new names, and Gromi servers, relays and Signposts accept both. A Gromi client can't log in to a Discordia server (Open question 4). |
+| 1.4 | DM file transfer: Gromi invitations use `gromi-file-transfer/v2:` over `gromi/dm-file/2`. A Discordia invitation still opens, over `discordia/dm-file/2`, and a Gromi sender accepts either ALPN. |
+| 1.4 | Activities: the bridge is `window.gromi`, and `window.discordia` is kept as an alias, so published activity bundles keep working. |
+| 1.4 | Crypto derivation labels (`discordia/media-key/v1`, `discordia/bookmarks/v1`, `discordia/dm-call-history/1`, `discordia:rendezvous-name-key`) are frozen as `LEGACY_*` constants, because renaming them would orphan data instead of moving it. |
+| 2.2 | The Android release keystore's key alias is still `discordia`, because it lives in the GitHub secret, and `sign_release.py --alias` keeps that as its default. |

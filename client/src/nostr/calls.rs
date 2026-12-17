@@ -77,6 +77,9 @@ impl Signal {
     }
 }
 
+const D_TAG: &str = "gromi/voice-call/1";
+const LEGACY_D_TAG: &str = "discordia/voice-call/1";
+
 pub fn rumor(author: &str, recipient: &str, signal: &Signal) -> Result<Rumor, String> {
     signal.validate(signal.sent_at)?;
     Ok(event::rumor(
@@ -85,7 +88,7 @@ pub fn rumor(author: &str, recipient: &str, signal: &Signal) -> Result<Rumor, St
         KIND_CALL,
         vec![
             vec!["p".into(), recipient.into()],
-            vec!["d".into(), "discordia/voice-call/1".into()],
+            vec!["d".into(), D_TAG.into()],
         ],
         serde_json::to_string(signal).map_err(|e| e.to_string())?,
     ))
@@ -94,7 +97,9 @@ pub fn rumor(author: &str, recipient: &str, signal: &Signal) -> Result<Rumor, St
 pub fn open(rumor: &Rumor, recipient: &str, now: i64) -> Result<Signal, String> {
     if rumor.kind != KIND_CALL
         || rumor.tag("p") != Some(recipient)
-        || rumor.tag("d") != Some("discordia/voice-call/1")
+        || !rumor
+            .tag("d")
+            .is_some_and(|d| d == D_TAG || d == LEGACY_D_TAG)
         || rumor.content.len() > MAX_SDP * 2 + 1024
     {
         return Err("Not a voice call addressed to us".into());

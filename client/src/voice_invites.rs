@@ -116,8 +116,10 @@ pub(crate) fn invitation(
     }
     let guild = state.guilds.iter().find(|g| g.id == channel.guild_id)?;
     let mut url = url::Url::parse(&format!(
-        "discordia://voice/{}/{}",
-        channel.guild_id, channel.id
+        "{}://voice/{}/{}",
+        crate::features::voice_invite_link::SCHEME,
+        channel.guild_id,
+        channel.id
     ))
     .ok()?;
     {

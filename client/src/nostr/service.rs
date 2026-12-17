@@ -215,12 +215,14 @@ pub fn spawn_nostr(
                 Filter {
                     kinds: Some(vec![xp::KIND_APP_DATA]),
                     authors: Some(vec![our_pubkey.clone()]),
-                    d: Some(vec![
-                        xp::D_TAG.to_string(),
-                        profile::D_TAG.to_string(),
-                        read_marks::D_TAG.to_string(),
-                    ]),
-                    limit: Some(3),
+                    d: Some(
+                        [xp::D_TAGS, profile::D_TAGS, read_marks::D_TAGS]
+                            .concat()
+                            .into_iter()
+                            .map(str::to_string)
+                            .collect(),
+                    ),
+                    limit: Some(6),
                     ..Default::default()
                 },
             ],
@@ -272,6 +274,7 @@ pub fn spawn_nostr(
         // The newest profile the relays hold or we sent them: what a relay's
         // copy must beat to be adopted, and whose pictures need no re-upload.
         let mut synced: Option<profile::SyncedProfile> = None;
+        let mut xp_at: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
         let mut profile_checked = false;
         let (profile_tx, mut profile_rx) = unbounded_channel::<profile::SyncedProfile>();
         let mut routes = super::delivery::Routes::default();
@@ -679,8 +682,8 @@ pub fn spawn_nostr(
                             vec![Filter {
                                 kinds: Some(vec![crate::protocol::APP_MANIFEST_KIND as u16]),
                                 authors: Some(vec![author]),
-                                d: Some(vec![crate::protocol::APP_MANIFEST_D.to_string()]),
-                                limit: Some(1),
+                                d: Some(crate::protocol::APP_MANIFEST_DS.map(str::to_string).to_vec()),
+                                limit: Some(2),
                                 ..Default::default()
                             }],
                         );
@@ -692,7 +695,7 @@ pub fn spawn_nostr(
                                 vec![Filter {
                                     kinds: Some(vec![crate::protocol::APP_BLOCKLIST_KIND as u16]),
                                     authors: Some(authors),
-                                    d: Some(vec![crate::protocol::APP_BLOCKLIST_D.to_string()]),
+                                    d: Some(crate::protocol::APP_BLOCKLIST_DS.map(str::to_string).to_vec()),
                                     ..Default::default()
                                 }],
                             );
@@ -903,7 +906,7 @@ pub fn spawn_nostr(
                             }
                         }
                         k if u32::from(k) == crate::protocol::APP_MANIFEST_KIND
-                            && event.tag("d") == Some(crate::protocol::APP_MANIFEST_D) =>
+                            && event.tag("d").is_some_and(|d| crate::protocol::APP_MANIFEST_DS.contains(&d)) =>
                         {
                             let newer = state
                                 .peek()
@@ -918,7 +921,7 @@ pub fn spawn_nostr(
                             }
                         }
                         k if u32::from(k) == crate::protocol::APP_BLOCKLIST_KIND
-                            && event.tag("d") == Some(crate::protocol::APP_BLOCKLIST_D) =>
+                            && event.tag("d").is_some_and(|d| crate::protocol::APP_BLOCKLIST_DS.contains(&d)) =>
                         {
                             let newer = state
                                 .peek()
@@ -932,7 +935,8 @@ pub fn spawn_nostr(
                                     .insert(event.pubkey.clone(), (event.created_at, json));
                             }
                         }
-                        profile::KIND_APP_DATA if event.tag("d") == Some(profile::D_TAG) => {
+                        profile::KIND_APP_DATA
+                            if event.tag("d").is_some_and(|d| profile::D_TAGS.contains(&d)) => {
                             // A far-future copy would beat every later edit for good.
                             if event.created_at > now() + 600 {
                                 continue;
@@ -946,7 +950,8 @@ pub fn spawn_nostr(
                             synced = Some(theirs.clone());
                             adopt_profile(theirs, our_pubkey.clone(), state);
                         }
-                        read_marks::KIND_APP_DATA if event.tag("d") == Some(read_marks::D_TAG) => {
+                        read_marks::KIND_APP_DATA
+                            if event.tag("d").is_some_and(|d| read_marks::D_TAGS.contains(&d)) => {
                             if event.created_at > now() + 600 {
                                 continue;
                             }
@@ -965,7 +970,10 @@ pub fn spawn_nostr(
                         xp::KIND_APP_DATA => {
                             // Self-asserted: stored beside the key that signed
                             // it and drawn as a claim, never used to gate.
-                            if let Some(total) = xp::parse_xp(&event) {
+                            // Two names, so two copies per key: the older must not win.
+                            let newer = xp_at.get(&event.pubkey).is_none_or(|at| *at <= event.created_at);
+                            if newer && let Some(total) = xp::parse_xp(&event) {
+                                xp_at.insert(event.pubkey.clone(), event.created_at);
                                 state.write().global_xp.insert(event.pubkey.clone(), total);
                             }
                         }
@@ -1352,7 +1360,7 @@ fn request_names(
             Filter {
                 kinds: Some(vec![xp::KIND_APP_DATA]),
                 authors: Some(want),
-                d: Some(vec![xp::D_TAG.to_string()]),
+                d: Some(xp::D_TAGS.iter().map(|d| d.to_string()).collect()),
                 ..Default::default()
             },
         ],

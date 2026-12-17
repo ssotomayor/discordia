@@ -2582,7 +2582,7 @@ impl ScreenVideoRoom {
                             .local_participant()
                             .publish_data(livekit::DataPacket {
                                 payload,
-                                topic: Some("discordia.screen-quality.v1".into()),
+                                topic: Some("gromi.screen-quality.v1".into()),
                                 ..Default::default()
                             }),
                     )
@@ -5245,11 +5245,14 @@ mod tests {
         eprintln!("Available video encoders: {available_backends:?}");
         let verify_simulcast = crate::protocol::legacy::var_os("GROMI_TEST_SIMULCAST").is_some();
         let require_nvenc = crate::protocol::legacy::var_os("GROMI_TEST_REQUIRE_NVENC").is_some();
-        let verify_nvenc_rates = crate::protocol::legacy::var_os("GROMI_TEST_NVENC_RATES").is_some();
-        let verify_congestion = crate::protocol::legacy::var_os("GROMI_TEST_NVENC_CONGESTION").is_some();
-        let verify_low_motion = crate::protocol::legacy::var_os("GROMI_TEST_NVENC_LOW_MOTION").is_some();
-        let verify_idle_recovery =
-            verify_low_motion || crate::protocol::legacy::var_os("GROMI_TEST_NVENC_IDLE_RECOVERY").is_some();
+        let verify_nvenc_rates =
+            crate::protocol::legacy::var_os("GROMI_TEST_NVENC_RATES").is_some();
+        let verify_congestion =
+            crate::protocol::legacy::var_os("GROMI_TEST_NVENC_CONGESTION").is_some();
+        let verify_low_motion =
+            crate::protocol::legacy::var_os("GROMI_TEST_NVENC_LOW_MOTION").is_some();
+        let verify_idle_recovery = verify_low_motion
+            || crate::protocol::legacy::var_os("GROMI_TEST_NVENC_IDLE_RECOVERY").is_some();
         assert!(!verify_idle_recovery || (verify_nvenc_rates && !verify_congestion));
         let recovery_seconds = crate::protocol::legacy::var("GROMI_TEST_NVENC_RECOVERY_SECONDS")
             .ok()
@@ -5257,8 +5260,10 @@ mod tests {
         if let Some(seconds) = recovery_seconds {
             assert!((verify_congestion || verify_idle_recovery) && (30..=120).contains(&seconds));
         }
-        let verify_contention = crate::protocol::legacy::var_os("GROMI_TEST_GPU_CONTENTION").is_some();
-        let monotonic_capture = crate::protocol::legacy::var_os("GROMI_TEST_MONOTONIC_CAPTURE").is_some();
+        let verify_contention =
+            crate::protocol::legacy::var_os("GROMI_TEST_GPU_CONTENTION").is_some();
+        let monotonic_capture =
+            crate::protocol::legacy::var_os("GROMI_TEST_MONOTONIC_CAPTURE").is_some();
         let capture_delay = crate::protocol::legacy::var("GROMI_TEST_CAPTURE_DELAY_MS")
             .ok()
             .map(|value| value.parse::<u64>().expect("capture delay"));
@@ -5267,7 +5272,8 @@ mod tests {
         let verify_1440p =
             verify_1440p60 || crate::protocol::legacy::var_os("GROMI_TEST_NVENC_1440P").is_some();
         let primary_height = if verify_1440p { 1440 } else { 1080 };
-        let verify_late_viewer = crate::protocol::legacy::var_os("GROMI_TEST_LATE_VIEWER").is_some();
+        let verify_late_viewer =
+            crate::protocol::legacy::var_os("GROMI_TEST_LATE_VIEWER").is_some();
         assert!(
             !verify_late_viewer
                 || (verify_nvenc_rates
@@ -5278,18 +5284,21 @@ mod tests {
         let legacy_start = crate::protocol::legacy::var_os("GROMI_TEST_LEGACY_START").is_some();
         assert!(!verify_1440p || verify_nvenc_rates);
         let require_mf = crate::protocol::legacy::var_os("GROMI_TEST_REQUIRE_MF").is_some();
-        let mf_load = crate::protocol::legacy::var("GROMI_TEST_MF_LOAD").ok().map(|value| {
-            assert!(require_mf);
-            match value.as_str() {
-                "720p30" => (1280, 720, 30),
-                "1080p30" => (1920, 1080, 30),
-                "1080p60" => (1920, 1080, 60),
-                "1440p30" => (2560, 1440, 30),
-                "1440p60" => (2560, 1440, 60),
-                _ => panic!("unsupported Media Foundation test load"),
-            }
-        });
-        let verify_mf_fallback = crate::protocol::legacy::var_os("GROMI_TEST_MF_FALLBACK").is_some();
+        let mf_load = crate::protocol::legacy::var("GROMI_TEST_MF_LOAD")
+            .ok()
+            .map(|value| {
+                assert!(require_mf);
+                match value.as_str() {
+                    "720p30" => (1280, 720, 30),
+                    "1080p30" => (1920, 1080, 30),
+                    "1080p60" => (1920, 1080, 60),
+                    "1440p30" => (2560, 1440, 30),
+                    "1440p60" => (2560, 1440, 60),
+                    _ => panic!("unsupported Media Foundation test load"),
+                }
+            });
+        let verify_mf_fallback =
+            crate::protocol::legacy::var_os("GROMI_TEST_MF_FALLBACK").is_some();
         assert!(!require_mf || !verify_mf_fallback);
         let modern_codec = crate::protocol::legacy::var("GROMI_TEST_MODERN_CODEC").ok();
         assert!(
@@ -5938,7 +5947,9 @@ mod tests {
                     let endpoint: std::net::SocketAddr =
                         route.endpoint.parse().expect("IP media endpoint");
                     assert_eq!(endpoint.is_ipv6(), family == "ipv6", "{name}: {route:?}");
-                    if let Ok(protocol) = crate::protocol::legacy::var("GROMI_TEST_EXPECT_MEDIA_PROTOCOL") {
+                    if let Ok(protocol) =
+                        crate::protocol::legacy::var("GROMI_TEST_EXPECT_MEDIA_PROTOCOL")
+                    {
                         assert!(
                             route.protocol.eq_ignore_ascii_case(&protocol),
                             "{name}: {route:?}"

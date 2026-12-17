@@ -19,7 +19,8 @@ pub enum IdentitySource {
     Nsec(String),
 }
 
-const MEDIA_KEY_DOMAIN: &[u8] = b"discordia/media-key/v1";
+// The old name, frozen: every client in a call must derive the same secret.
+const LEGACY_MEDIA_KEY_DOMAIN: &[u8] = b"discordia/media-key/v1";
 
 #[derive(Clone)]
 pub struct Identity {
@@ -133,7 +134,7 @@ impl Identity {
     }
 
     pub fn shared_secret_with(&self, their_pubkey_hex: &str) -> Result<[u8; 32], String> {
-        self.secret_with_domain(their_pubkey_hex, MEDIA_KEY_DOMAIN)
+        self.secret_with_domain(their_pubkey_hex, LEGACY_MEDIA_KEY_DOMAIN)
     }
 
     fn secret_with_domain(

@@ -22,13 +22,16 @@ pub struct HostKey {
     keypair: secp256k1::Keypair,
 }
 
+// The old name, frozen: a new one would cost a host its Signpost name.
+const LEGACY_NAME_KEY_DOMAIN: &[u8] = b"discordia:rendezvous-name-key";
+
 impl HostKey {
     /// Derived rather than stored, so `quic-secret` stays the one file to back
     /// up: losing the name key would strand the name until its reservation expires.
     pub fn derived_from(quic_secret: &iroh::SecretKey) -> Self {
         use sha2::Digest as _;
         let mut seed = sha2::Sha256::new();
-        seed.update(b"discordia:rendezvous-name-key");
+        seed.update(LEGACY_NAME_KEY_DOMAIN);
         seed.update(quic_secret.to_bytes());
         let mut digest: [u8; 32] = seed.finalize().into();
         let secp = secp256k1::Secp256k1::new();
@@ -810,11 +813,9 @@ mod name_tests {
         assert!(sign(&crafted, "x").is_err());
         assert!(sign(&honest, "\nalice").is_err());
         let payload = ownership_payload(Proof::Release, "r.example", &honest, &me.pubkey(), "acme");
-        assert!(
-            payload
-                .unwrap()
-                .starts_with(b"discordia-rendezvous-ownership-v1\n")
-        );
+        assert!(payload.unwrap().starts_with(
+            format!("{}\n", crate::protocol::rendezvous::OWNERSHIP_DOMAIN).as_bytes()
+        ));
         assert!(sign(&honest, "acme").is_ok());
     }
 

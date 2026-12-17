@@ -6,7 +6,10 @@ use super::{
     nip17,
 };
 
-const TAG: &str = "discordia-call";
+const TAG: &str = "gromi-call";
+const LEGACY_TAG: &str = "discordia-call";
+// The old name, frozen: a new one would list every earlier call twice.
+const LEGACY_ID_DOMAIN: &[u8] = b"discordia/dm-call-history/1";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -44,7 +47,7 @@ impl Record {
     pub fn id(&self) -> crate::protocol::Id {
         use sha2::{Digest, Sha256};
         let mut hash = Sha256::new();
-        hash.update(b"discordia/dm-call-history/1");
+        hash.update(LEGACY_ID_DOMAIN);
         hash.update(self.caller.as_bytes());
         hash.update(self.call_id.as_bytes());
         let digest = hash.finalize();
@@ -113,10 +116,10 @@ pub fn rumor(account: &str, record: &Record, at: i64) -> Result<Rumor, String> {
 }
 
 pub fn open(account: &str, rumor: &Rumor) -> Result<Option<Record>, String> {
-    let mut tags = rumor
-        .tags
-        .iter()
-        .filter(|tag| tag.first().is_some_and(|name| name == TAG));
+    let mut tags = rumor.tags.iter().filter(|tag| {
+        tag.first()
+            .is_some_and(|name| name == TAG || name == LEGACY_TAG)
+    });
     let Some(tag) = tags.next() else {
         return Ok(None);
     };

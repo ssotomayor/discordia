@@ -7,7 +7,9 @@ use zeroize::Zeroizing;
 
 use crate::identity::{Identity, IdentitySource};
 
-const FORMAT: &str = "discordia-identity-backup";
+const FORMAT: &str = "gromi-identity-backup";
+/// What Discordia wrote to Drive; those backups still open.
+const LEGACY_FORMAT: &str = "discordia-identity-backup";
 const VERSION: u32 = 1;
 const NAME_PREFIX: &str = "identity-";
 const NAME_SUFFIX: &str = ".json";
@@ -125,7 +127,7 @@ fn parse(content: &str) -> Result<File, String> {
     }
     let file: File = serde_json::from_str(content)
         .map_err(|_| "that file is not a Discordia identity backup".to_string())?;
-    if file.format != FORMAT {
+    if file.format != FORMAT && file.format != LEGACY_FORMAT {
         return Err("that file is not a Discordia identity backup".into());
     }
     if file.version != VERSION {
@@ -209,6 +211,24 @@ mod tests {
         assert_eq!(back.display_name, "ana");
         assert_eq!(back.source, id.source);
         assert!(!summary(&content).unwrap().protected);
+    }
+
+    #[test]
+    fn a_backup_discordia_wrote_still_opens_with_and_without_a_password() {
+        let id = from_phrase();
+        for password in [None, Some("correct horse")] {
+            let content = seal(&id, password).unwrap();
+            assert!(content.contains(&format!("\"{FORMAT}\"")));
+            let discordia = content.replacen(FORMAT, LEGACY_FORMAT, 1);
+            let back = open(&discordia, password).unwrap();
+            assert_eq!(back.pubkey, id.pubkey);
+            assert_eq!(back.source, id.source);
+            assert_eq!(summary(&discordia).unwrap().protected, password.is_some());
+        }
+        let other = seal(&id, None)
+            .unwrap()
+            .replacen(FORMAT, "other-identity-backup", 1);
+        assert!(open(&other, None).is_err());
     }
 
     #[test]

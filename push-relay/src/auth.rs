@@ -5,7 +5,9 @@ use std::collections::HashSet;
 
 use axum::http::HeaderMap;
 use discordia_protocol::push::{
-    PUBKEY_HEADER, SIGNATURE_HEADER, SIGNED_REQUEST_WINDOW_SECS, TIME_HEADER, request_payload,
+    LEGACY_PUBKEY_HEADER, LEGACY_SIGNATURE_HEADER, LEGACY_TIME_HEADER, PUBKEY_HEADER,
+    SIGNATURE_HEADER, SIGNED_REQUEST_WINDOW_SECS, TIME_HEADER, legacy_request_payload,
+    request_payload,
 };
 use secp256k1::schnorr::Signature;
 use secp256k1::{Message, Secp256k1, XOnlyPublicKey};
@@ -34,9 +36,15 @@ impl std::fmt::Display for AuthError {
     }
 }
 
-fn header<'a>(headers: &'a HeaderMap, name: &'static str) -> Result<&'a str, AuthError> {
+/// `legacy` is the header a Discordia client sends instead.
+fn header<'a>(
+    headers: &'a HeaderMap,
+    name: &'static str,
+    legacy: &'static str,
+) -> Result<&'a str, AuthError> {
     headers
         .get(name)
+        .or_else(|| headers.get(legacy))
         .and_then(|v| v.to_str().ok())
         .map(str::trim)
         .ok_or(AuthError::MissingHeader(name))
@@ -52,9 +60,9 @@ pub fn verify(
     body: &[u8],
     now: u64,
 ) -> Result<String, AuthError> {
-    let pubkey = header(headers, PUBKEY_HEADER)?;
-    let time = header(headers, TIME_HEADER)?;
-    let signature = header(headers, SIGNATURE_HEADER)?;
+    let pubkey = header(headers, PUBKEY_HEADER, LEGACY_PUBKEY_HEADER)?;
+    let time = header(headers, TIME_HEADER, LEGACY_TIME_HEADER)?;
+    let signature = header(headers, SIGNATURE_HEADER, LEGACY_SIGNATURE_HEADER)?;
     if !discordia_protocol::is_canonical_pubkey(pubkey) {
         return Err(AuthError::BadPubkey);
     }
@@ -74,11 +82,15 @@ pub fn verify(
     let secp = Secp256k1::verification_only();
     // The audience is not sent: it is whichever of our own names the signer used.
     let verified = audiences.iter().any(|audience| {
-        request_payload(method, path, audience, time, pubkey, &body_hash).is_some_and(|payload| {
-            let digest: [u8; 32] = Sha256::digest(&payload).into();
-            secp.verify_schnorr(&sig, &Message::from_digest(digest), &xonly)
-                .is_ok()
-        })
+        [request_payload, legacy_request_payload]
+            .iter()
+            .any(|payload| {
+                payload(method, path, audience, time, pubkey, &body_hash).is_some_and(|payload| {
+                    let digest: [u8; 32] = Sha256::digest(&payload).into();
+                    secp.verify_schnorr(&sig, &Message::from_digest(digest), &xonly)
+                        .is_ok()
+                })
+            })
     });
     if verified {
         Ok(pubkey.to_string())
@@ -141,6 +153,37 @@ mod tests {
     #[test]
     fn a_good_signature_names_its_key() {
         let (h, pubkey) = signed(&key(1), "push.example", NOW, b"{}");
+        assert_eq!(
+            verify(&audiences(), "PUT", "/v1/devices", &h, b"{}", NOW),
+            Ok(pubkey)
+        );
+    }
+
+    #[test]
+    fn a_discordia_client_signature_and_headers_still_verify() {
+        let secp = Secp256k1::new();
+        let keypair = secp256k1::Keypair::from_secret_key(&secp, &key(2));
+        let pubkey = hex::encode(keypair.x_only_public_key().0.serialize());
+        let body_hash = hex::encode(Sha256::digest(b"{}"));
+        let payload = legacy_request_payload(
+            "PUT",
+            "/v1/devices",
+            "push.example",
+            NOW,
+            &pubkey,
+            &body_hash,
+        )
+        .unwrap();
+        assert!(payload.starts_with(b"discordia-push-v1\n"));
+        let digest: [u8; 32] = Sha256::digest(&payload).into();
+        let sig = secp.sign_schnorr_no_aux_rand(&Message::from_digest(digest), &keypair);
+        let mut h = HeaderMap::new();
+        h.insert(LEGACY_PUBKEY_HEADER, pubkey.parse().unwrap());
+        h.insert(LEGACY_TIME_HEADER, NOW.to_string().parse().unwrap());
+        h.insert(
+            LEGACY_SIGNATURE_HEADER,
+            hex::encode(sig.serialize()).parse().unwrap(),
+        );
         assert_eq!(
             verify(&audiences(), "PUT", "/v1/devices", &h, b"{}", NOW),
             Ok(pubkey)

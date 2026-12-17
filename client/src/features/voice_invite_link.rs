@@ -30,11 +30,22 @@ pub struct VoiceInviteInfo {
     pub expires_at: Option<i64>,
 }
 
+pub const SCHEME: &str = "gromi";
+/// Invites sent before the rename sit in chat history and still open.
+pub const LEGACY_SCHEME: &str = "discordia";
+
+fn invite_start(content: &str) -> Option<usize> {
+    [SCHEME, LEGACY_SCHEME]
+        .iter()
+        .filter_map(|scheme| content.find(&format!("{scheme}://voice/")))
+        .min()
+}
+
 pub fn parse_voice_invite(content: &str) -> Option<VoiceInviteInfo> {
-    let pos = content.find("discordia://voice/")?;
+    let pos = invite_start(content)?;
     let raw = content[pos..].split_whitespace().next()?;
     let url = url::Url::parse(raw).ok()?;
-    if url.scheme() != "discordia" || url.host_str() != Some("voice") {
+    if ![SCHEME, LEGACY_SCHEME].contains(&url.scheme()) || url.host_str() != Some("voice") {
         return None;
     }
     let mut segs = url.path_segments()?;
@@ -67,9 +78,28 @@ pub fn parse_voice_invite(content: &str) -> Option<VoiceInviteInfo> {
 }
 
 pub fn strip_voice_invite(content: &str) -> String {
-    if let Some(pos) = content.find("discordia://voice/") {
+    if let Some(pos) = invite_start(content) {
         content[..pos].trim_end().to_string()
     } else {
         content.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const IDS: &str = "00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002";
+
+    #[test]
+    fn an_invite_sent_before_the_rename_still_opens_and_strips() {
+        for scheme in [SCHEME, LEGACY_SCHEME] {
+            let content = format!("Join us {scheme}://voice/{IDS}?g=Guild&c=Lounge");
+            let info = parse_voice_invite(&content).expect("parses");
+            assert_eq!(info.guild_name, "Guild");
+            assert_eq!(info.channel_name, "Lounge");
+            assert_eq!(strip_voice_invite(&content), "Join us");
+        }
+        assert!(parse_voice_invite(&format!("other://voice/{IDS}")).is_none());
     }
 }

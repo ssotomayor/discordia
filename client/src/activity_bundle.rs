@@ -158,7 +158,8 @@ mod tests {
         let bytes = b"<p>hi</p>".to_vec();
         let sha = hex::encode(Sha256::digest(&bytes));
         let url = format!(
-            "data:application/x-discordia-activity;base64,{}",
+            "data:{};base64,{}",
+            crate::protocol::BUNDLE_MIME,
             base64::engine::general_purpose::STANDARD.encode(&bytes)
         );
         assert_eq!(verified_bytes(&url, &sha).unwrap(), bytes);

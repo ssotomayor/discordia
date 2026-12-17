@@ -121,7 +121,10 @@ mod tests {
 
     fn manifest_event(relays: &[&str]) -> String {
         let secret = secp256k1::SecretKey::from_slice(&[7; 32]).unwrap();
-        let mut tags = vec![vec!["d".to_string(), "discordia-app".to_string()]];
+        let mut tags = vec![vec![
+            "d".to_string(),
+            crate::protocol::APP_MANIFEST_D.to_string(),
+        ]];
         tags.extend(
             relays
                 .iter()

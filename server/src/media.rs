@@ -652,7 +652,9 @@ enum Kind {
 fn ext_for_mime(mime: &str, kind: Kind) -> Option<&'static str> {
     match (kind, mime) {
         (Kind::File, "application/octet-stream") => Some("bin"),
-        (Kind::Bundle, crate::protocol::BUNDLE_MIME) => Some("dxa"),
+        (Kind::Bundle, crate::protocol::BUNDLE_MIME | crate::protocol::LEGACY_BUNDLE_MIME) => {
+            Some("dxa")
+        }
         (Kind::Image, "image/png") => Some("png"),
         (Kind::Image, "image/jpeg" | "image/jpg") => Some("jpg"),
         (Kind::Image, "image/gif") => Some("gif"),

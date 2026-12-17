@@ -68,9 +68,12 @@ pub fn open(
         .map_err(|_| "sealed key had the wrong length".to_string())
 }
 
+// The old name, frozen: a key wrapped by one client is opened by another.
+const LEGACY_AAD_DOMAIN: &[u8] = b"discordia/media-key/v1";
+
 fn aad(epoch: u32, recipient: &str) -> Vec<u8> {
     let mut aad = Vec::with_capacity(8 + recipient.len());
-    aad.extend_from_slice(b"discordia/media-key/v1");
+    aad.extend_from_slice(LEGACY_AAD_DOMAIN);
     aad.extend_from_slice(&epoch.to_be_bytes());
     aad.extend_from_slice(recipient.as_bytes());
     aad

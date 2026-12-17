@@ -355,7 +355,7 @@ const HARDEN_JS: &str = r#"(function () {
 })();"#;
 
 const SDK_JS: &str = r#"(function () {
-  if (window.discordia) return;
+  if (window.gromi) return;
   var pending = {}, next = 0, listeners = {};
   function call(method, params) {
     return new Promise(function (resolve, reject) {
@@ -374,7 +374,10 @@ const SDK_JS: &str = r#"(function () {
   Object.defineProperty(window, '__dxfEvent', { value: function (name, data) {
     (listeners[name] || []).slice().forEach(function (f) { try { f(data); } catch (e) {} });
   } });
-  Object.defineProperty(window, 'discordia', { value: Object.freeze({ call: call, on: on }) });
+  const bridge = Object.freeze({ call: call, on: on });
+  Object.defineProperty(window, 'gromi', { value: bridge });
+  // LEGACY: activities published before the rename call `window.discordia`.
+  Object.defineProperty(window, 'discordia', { value: bridge });
 })();"#;
 
 #[cfg(target_os = "macos")]
