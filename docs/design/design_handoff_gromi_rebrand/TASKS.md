@@ -14,19 +14,19 @@ Work top to bottom. Paths are from the repo root, using today's names. Many of t
   - **Server:** `discordia.toml`, the data paths.
 
 ## 1. Migration (land these before the big rename)
-- [ ] **1.1 Desktop data folder.** In `client/src/identity.rs`:
+- [x] **1.1 Desktop data folder.** In `client/src/identity.rs`:
   - `config_dir()` becomes `<config>/gromi`.
   - Turn `migrate_legacy_config_dir()` into a chain, `dioxusfun` → `discordia` → `gromi`, run from `lib.rs` before anything opens the folder.
   - **Only an old folder exists:** rename it to `gromi`. If the rename fails (another drive, or files locked by a running Discordia on Windows), copy it recursively, check that every file is there with the same size, then leave `MOVED-TO-GROMI.txt` in the old folder.
   - **`gromi` already exists:** use it, and leave the old folder alone.
   - **Neither exists:** do nothing.
   - Tests cover all four cases, plus a second run.
-- [ ] **1.2 Keychain** (`client/src/keyvault.rs`). This holds the key to the identity vault, so losing it means losing the account.
+- [x] **1.2 Keychain** (`client/src/keyvault.rs`). This holds the key to the identity vault, so losing it means losing the account.
   - `SERVICE` becomes `com.gromi.app`, and `com.discordia.app` becomes `LEGACY_SERVICE`.
   - When reading: try the new service first. If it's empty, read the legacy one, write it to the new service, read it back, and use it only if the bytes match.
   - Leave the legacy entry in place.
   - Test it with a fake keychain backend.
-- [ ] **1.3 Env vars.** Add one helper that reads `GROMI_X`, then `DISCORDIA_X`. Use it for `CONFIG_DIR`, `VAULT`, `SIGNING_IDENTITY` and every other var found in 0.
+- [x] **1.3 Env vars.** Add one helper that reads `GROMI_X`, then `DISCORDIA_X`. Use it for `CONFIG_DIR`, `VAULT`, `SIGNING_IDENTITY` and every other var found in 0.
 - [ ] **1.4 Synced data.**
   - Every nostr tag, protocol name and format string gets a `gromi…` constant. The old one moves to a `LEGACY_…` constant.
   - **Writers** use only the new constant.
