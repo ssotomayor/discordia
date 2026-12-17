@@ -1,0 +1,130 @@
+# Tasks: Discordia → Gromi
+
+Work top to bottom. Paths are from the repo root, using today's names. Many of them change in section 2.
+
+## 0. Inventory
+- [x] Run `git grep -n -i discordia` (excluding `target/` and generated files). For every hit, write in the table at the bottom whether it's simply renamed, or also needs an old-name fallback (README rule 2). Old-name fallbacks are needed for:
+  - **Local data:** the data folder, env vars, keychain service, saved settings.
+  - **Synced data, read both and write new:**
+    - nostr tags `discordia:profile`, `discordia:read`, `discordia:xp`, `discordia-reaction`, `discordia-call`
+    - `protocol/` `discordia-app` and `discordia-app-blocklist`
+    - the `discordia-file-transfer/` prefix
+    - the `discordia-identity-backup` format
+    - `discordia://` links
+  - **Server:** `discordia.toml`, the data paths.
+
+## 1. Migration (land these before the big rename)
+- [ ] **1.1 Desktop data folder.** In `client/src/identity.rs`:
+  - `config_dir()` becomes `<config>/gromi`.
+  - Turn `migrate_legacy_config_dir()` into a chain, `dioxusfun` → `discordia` → `gromi`, run from `lib.rs` before anything opens the folder.
+  - **Only an old folder exists:** rename it to `gromi`. If the rename fails (another drive, or files locked by a running Discordia on Windows), copy it recursively, check that every file is there with the same size, then leave `MOVED-TO-GROMI.txt` in the old folder.
+  - **`gromi` already exists:** use it, and leave the old folder alone.
+  - **Neither exists:** do nothing.
+  - Tests cover all four cases, plus a second run.
+- [ ] **1.2 Keychain** (`client/src/keyvault.rs`). This holds the key to the identity vault, so losing it means losing the account.
+  - `SERVICE` becomes `com.gromi.app`, and `com.discordia.app` becomes `LEGACY_SERVICE`.
+  - When reading: try the new service first. If it's empty, read the legacy one, write it to the new service, read it back, and use it only if the bytes match.
+  - Leave the legacy entry in place.
+  - Test it with a fake keychain backend.
+- [ ] **1.3 Env vars.** Add one helper that reads `GROMI_X`, then `DISCORDIA_X`. Use it for `CONFIG_DIR`, `VAULT`, `SIGNING_IDENTITY` and every other var found in 0.
+- [ ] **1.4 Synced data.**
+  - Every nostr tag, protocol name and format string gets a `gromi…` constant. The old one moves to a `LEGACY_…` constant.
+  - **Writers** use only the new constant.
+  - **Readers and filters** match both: a relay query asks for both tag values, and parsing accepts either.
+  - `identity_backup.rs` writes `gromi-identity-backup` and reads both, so Discordia's Drive backups still restore.
+  - Links: register `gromi://` (macOS `Info.plist`, Windows registry, Linux `.desktop`, Android intent filter), and keep handling `discordia://` the same way.
+  - Add tests that old-format events, backups and links still parse.
+- [ ] **1.5 Saved settings.** In `client/src/settings.rs` and Android `SettingsLogic.kt`, map the saved theme `ember` to `burrow` and `daylight` to `meadow` when settings load, then save. Do the same for anything else that names a removed theme or font.
+- [ ] **1.6 Android first run.** `com.gromi.app` can't read Discordia's files. If no identity exists, the identity screen (`ui/identity/ChooseStep.kt`) starts with a short "Coming from Discordia?" card that leads to Restore from recovery phrase and Restore from Drive, with Create new below it. Check that a Drive backup made by Discordia restores.
+- [ ] **1.7 Server.** The server reads `gromi.toml`; if that's missing and `discordia.toml` exists, it copies it to `gromi.toml` and logs this. Data paths move the same way as 1.1. `gromi-server setup` detects old `discordia-*` systemd units and Docker containers or volumes, and offers to move them while keeping the data. It never does this silently.
+
+## 2. Rename everything
+- [ ] **2.1 Desktop.**
+  - `client/Dioxus.toml`: `name`, `display_name`, `internal_name` and `original_file_name` become Gromi (`Gromi.exe`), and `identifier` becomes `com.gromi.app`.
+  - `single_instance.rs` (mutex `Local\com.gromi.app`) and `windows_notifications.rs` (`APP_ID`).
+  - Window titles, log prefix and log file (`gromi.log`), internal event names (`gromi-quit`), IPC names.
+- [ ] **2.2 Android.**
+  - `applicationId` and `namespace` become `com.gromi.app`.
+  - Move the Kotlin packages from `com.discordia.app` to `com.gromi.app`, rename `DiscordiaApp` to `GromiApp`, and update the manifest, `strings.xml` and the styles.
+  - Check `google-services.json` and any OAuth client or Drive settings registered to the old package name and signing key. Note in `TASKS.md` anything that needs changing in a Google console, since you can't change it from here.
+- [ ] **2.3 Crates and binaries.** Rename `discordia-server` to `gromi-server` and `discordia-core` to `gromi-core`. Rename the Docker images and the compose services. Update `bundle-macos.sh` (`Gromi.app`, TCC hints using `com.gromi.app`), `launch_user.sh`, `dev*.sh`, `dev*.ps1` and the Dockerfiles.
+- [ ] **2.4 Updater.** `client/src/update.rs` and Android `Updater.kt` / `UpdateLogic.kt`: the assets are `Gromi-windows-setup.exe`, `Gromi-macos-arm64.dmg` and `Gromi-android-arm64.apk`, and the trusted comment is `gromi {tag} {asset}`. Update the release pipeline to match.
+- [ ] **2.5 Visible text.**
+  - Every "Discordia" becomes "Gromi" in `client/locales/messages.json` (rename the keys and fix every call site) and in Android `i18n/Strings.kt`, in all five languages.
+  - "Rendezvous server" becomes "Signpost" in visible text only.
+- [ ] **2.6 Docs and website.** `README.md`, `docs/` and `site/` (name, title, meta tags, Open Graph image, download links). Add "Moving from Discordia" to `docs/OPS.md`: install Gromi by hand once; on desktop, your data moves by itself; on Android, restore with your recovery phrase or Drive backup; on macOS, allow the permission prompts again.
+
+## 3. Logo
+- [ ] **3.1** Generate from `gromi-logo/gromi-app-icon.svg`:
+  - `client/assets/icon-1024.png`, `icon.icns`, `icon.ico` (16–256) and `icon.svg`
+  - the Android adaptive icon: foreground is `gromi-mark-small.svg` in the safe zone, background is `#fff2dd`, plus a monochrome layer and the legacy mipmaps
+  - the site favicon and the Apple touch icon
+
+  Check 16px and 32px by eye.
+- [ ] **3.2** In the app:
+  - title bar: the small mark at 18px beside the guild name
+  - first run, Find a server and the splash: the full mark at 64–96px
+  - About: the lockup
+
+  Use the `-on-dark` files when the current theme is dark.
+
+## 4. Themes and fonts
+- [ ] **4.1** In `client/src/themes.rs`, add `burrow` (the default) and `meadow` with the README tokens, and remove `ember` and `daylight`. The Appearance panel groups them under "Gromi", with the editor themes in their own group. Do the same in Android `theme/Themes.kt`, renaming `Ember.kt` to `Gromi.kt` and keeping the role names.
+- [ ] **4.2** Fonts:
+  - Desktop: add `fredoka.woff2` and `figtree.woff2`, switch the display and body families, keep JetBrains Mono, and remove Bricolage and Space Grotesk.
+  - Android: the same, in `res/font` and `theme/Type.kt`.
+  - Check that accents and the Chinese and Japanese fallbacks still render.
+- [ ] **4.3** Check contrast, in Burrow and Meadow, including text on accent fills: 4.5:1 for text, 3:1 for large text and icons.
+
+## 5. Gnome moments (brand page, section 5)
+- [ ] **5.1 Speaking:** a small wine hat bobs on the avatar of whoever is talking, in voice channels and the voice bar. Off when reduce motion is on.
+- [ ] **5.2 Loading and typing:** three small hats hop in turn, in place of the dots.
+- [ ] **5.3 Empty states:** the small mark peeks from behind a toadstool (no servers, no messages, nothing pinned).
+- [ ] **5.4 Splash and website hero:** the full mark.
+
+## 6. Finish
+- [ ] `git grep -n -i discordia`: only `LEGACY_…` constants, the migration code and its tests, and the OPS note are left.
+- [ ] All tests pass on desktop and Android.
+- [ ] **Real-data check:**
+  - Copy a tester's `discordia` folder into place and launch Gromi.
+  - Confirm: same npub, DMs, guilds, settings, XP and saved emoji, and a profile and XP saved by Discordia still load.
+  - Launch it again and confirm nothing changes.
+  - On Android, restore from a Discordia Drive backup.
+
+## Inventory table (fill in)
+| File:line | Text | Rename only / needs fallback | Done |
+|---|---|---|---|
+| Pattern (5,733 hits in ~700 files, at `origin/master` b68b6e72) | Text | Rename only / needs fallback | Done |
+|---|---|---|---|
+| Rust crates, packages, `use` paths (`Cargo.toml`, `*.rs`) | `discordia-*` packages, `discordia_*::`, client package `discordia` (lib `libdiscordia.so`) | Rename only (`gromi-*`, client package `gromi`) | |
+| Kotlin packages, classes, JNI symbols (`android-native/`) | `com.discordia.app.*`, `DiscordiaApp`, `DiscordiaTheme`, `Java_com_discordia_app_*` | Rename only: `com.gromi.app` is a new app with its own storage (Open question 1) | |
+| Android local names | notification channels/tags (`discordia-dm-v2`…), `noBackupFilesDir/discordia`, `discordia://` notification URIs, keystore `Vault.ALIAS`/`LABEL`, wake lock and thread names | Rename only, because a fresh install has none of the old ones | |
+| Binaries, Docker, compose, systemd, scripts | `discordia-server`, `discordia-rendezvous`, `discordia-push-relay`, `Discordia.exe`, `Discordia.app`, `ghcr.io/ssotomayor/discordia*`, `discordia-*.service`, `dev*.sh/ps1`, `bundle-macos.sh` | Rename. `setup` detects old units/containers/volumes (1.7) | |
+| Release assets, updater | `Discordia-windows-setup.exe`, `-portable.zip`, `-macos-arm64.dmg`, `-android-arm64.apk`, `-linux-x86_64.AppImage`, trusted comment `discordia {tag} {asset}` | Rename only, no bridge (Open question 2) | |
+| Visible text (`client/locales/messages.json`, `i18n/Strings.kt`, `strings.xml`, RSX, Kotlin) | "Discordia" (366 bare + compounds) | Rename, all five languages. "Rendezvous server" → "Signpost" (Open question 6) | |
+| Test temp-dir prefixes, log targets, JS one-shot guards | `discordia-test-*`, `discordia=info`, `window.__discordia*` | Rename only | |
+| Desktop config folder (`client/src/identity.rs`) | `<config>/discordia` (and older `dioxusfun`) | **Fallback**: move to `<config>/gromi` (1.1) | |
+| Identities-folder pointer | absolute path inside the old folder | **Fallback**: repoint when it named a path inside the moved folder (1.1) | |
+| Keychain (`client/src/keyvault.rs`) | service `com.discordia.app` | **Fallback**: `LEGACY_SERVICE`, copy, verify (1.2) | |
+| Env vars, runtime and clap `env =` (client, server, rendezvous, push-relay, scripts) | `DISCORDIA_*` (~110 names) | **Fallback**: `GROMI_*` first, then `DISCORDIA_*` (1.3) | |
+| Build-time env (`build.rs`, `option_env!`, CI) | `DISCORDIA_VERSION`, `DISCORDIA_PUSH_RELAY_URL`, `DISCORDIA_GATEWAY_DIAGNOSTICS` | **Fallback** at build time (1.3) | |
+| Saved settings (`settings.rs`, `SettingsLogic.kt`) | theme `ember`, `daylight`, removed fonts | **Fallback**: map on load (1.5) | |
+| Nostr d-tags (`client/src/nostr/{profile,read_marks,xp}.rs`) | `discordia:profile`, `discordia:read`, `discordia:xp` | **Read both, write new** (1.4) | |
+| Nostr tags (`nostr/reactions.rs`, `nostr/call_history.rs`, `nostr/calls.rs`) | `discordia-reaction`, `discordia-call`, `discordia/voice-call/1` | **Read both, write new** (1.4) | |
+| Protocol (`protocol/src/lib.rs`) | `discordia-app`, `discordia-app-blocklist`, `application/x-discordia-activity` | **Read both, write new** (1.4) | |
+| Wire signatures and ALPN (`protocol/src/{lib,push,rendezvous}.rs`) | `discordia-identify-v2`, `discordia/gateway/1`, `discordia-push-v1`, `X-Discordia-*`, `discordia-rendezvous-ownership-v1` | **Read both, write new**: verifiers and servers accept both, clients offer the new one first (1.4) | |
+| DM file transfer (`client/src/dm_transfer.rs`) | `discordia-file-transfer/v{1,2}:`, ALPN `discordia/dm-file/2` | **Read both, write new** (1.4) | |
+| Identity backup (`client/src/identity_backup.rs`) | `discordia-identity-backup` | **Read both, write new** (1.4) | |
+| Links (`voice_invites.rs`, `voice_invite_link.rs`, `Info.plist`, NSIS, `.desktop`, Android manifest) | `discordia://voice/…`, `discordia://mention/…` | **Read both, write new**, register both schemes (1.4) | |
+| Screen-quality data topic (`video_viewer/policy.rs`, `screenshare.rs`) | `discordia.screen-quality.v1` | **Read both, write new** (1.4) | |
+| Activity bridge global (`features/activities.rs`, `bot-sdk/examples`) | `window.discordia.call/on` | **Read both, write new**: `window.gromi`, with `window.discordia` kept as an alias for published activities (1.4) | |
+| Windows RPC pipe (`presence/ipc.rs`) | `discordia-ipc-*` | Rename only, because nothing outside our own code dials it | |
+| Crypto derivation labels | `discordia/media-key/v1` (key wrap + ECDH), `discordia/bookmarks/v1`, `discordia/dm-call-history/1`, `discordia:rendezvous-name-key` | **Frozen** as `LEGACY_*`: these are derivation inputs, not names. A new label would orphan saved bookmarks, duplicate call records, move a host's Signpost name and silence mixed calls (same precedent as `dioxusfun/sealed/v1`) | |
+| Server config and data (`server/src/bin/discordia-server/`, rendezvous, push-relay) | `/etc/discordia/discordia.toml`, `./discordia-data`, `/var/lib/discordia`, `/opt/discordia`, `discordia.toml` in data dirs, `discordia.db` | **Fallback**: copy to `gromi.toml`, move data paths (1.7) | |
+| Push relay FCM package (`push-relay/src/{lib,store}.rs`) | `com.discordia.app` | Rename (FCM targets the new app) | |
+| Out of scope: DNS and hosting | `discordia.world`, `app.`, `push.`, `rendezvous.discordia.world`, `/var/www/discordia.world` | **Kept**: hostnames are an ops decision (Open question 5) | |
+| Out of scope: GitHub repo, Firebase project | `github.com/ssotomayor/discordia`, `api.github.com/repos/…/discordia`, `discordia-513801` | **Kept**: renaming the repo or the Firebase project can't be done from here | |
+| Devcontainer mounts | `/Users/tehsoto/Projects/discordia`, `.claude/projects/-Users-tehsoto-Projects-discordia` | **Kept**: that's the checkout's folder on the Mac | |
+| Design handoffs and history (`docs/design/`, CHANGELOG-like notes) | brief text | Kept as written | |
+
+Grouped by pattern, not one row per hit: at 5,733 hits, a per-line table would be unreadable.
