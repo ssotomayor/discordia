@@ -114,22 +114,6 @@ kotlin {
     }
 }
 
-abstract class BrandingLogo : DefaultTask() {
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val logo: RegularFileProperty
-
-    @get:OutputDirectory
-    abstract val outputDir: DirectoryProperty
-
-    @TaskAction
-    fun copy() {
-        val target = outputDir.get().dir("drawable-nodpi").file("gromi_logo.png").asFile
-        target.parentFile.mkdirs()
-        logo.get().asFile.copyTo(target, overwrite = true)
-    }
-}
-
 abstract class GlobeLand : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
@@ -144,13 +128,8 @@ abstract class GlobeLand : DefaultTask() {
     }
 }
 
-// The splash and launcher name `gromi_logo`, made here from this icon.
 androidComponents {
     onVariants { variant ->
-        val task = tasks.register<BrandingLogo>("${variant.name}BrandingLogo") {
-            logo.set(client.resolve("assets/icon-1024.png"))
-        }
-        variant.sources.res?.addGeneratedSourceDirectory(task, BrandingLogo::outputDir)
         // Only the globe's mask: the rest of client/assets is the WebView's.
         val globe = tasks.register<GlobeLand>("${variant.name}GlobeLand") {
             land.set(client.resolve("assets/globe-land.bin"))
