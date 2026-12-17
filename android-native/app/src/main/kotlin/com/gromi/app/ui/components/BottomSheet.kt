@@ -49,7 +49,7 @@ import com.gromi.app.nav.BackEntry
 import com.gromi.app.nav.BackPriority
 import com.gromi.app.theme.DisplayFamily
 import com.gromi.app.theme.DisplayTracking
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import kotlinx.coroutines.launch
 
 /**
@@ -65,7 +65,7 @@ fun BottomSheet(
     scroll: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
     val scope = rememberCoroutineScope()
     val drop = remember { Animatable(1f) }

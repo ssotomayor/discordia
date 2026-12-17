@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.sp
 import com.gromi.app.i18n.t
 import com.gromi.app.theme.DisplayFamily
 import com.gromi.app.theme.DisplayTracking
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 
 /** A tab's own title: the largest text on its screen. */
 @Composable
@@ -46,7 +46,7 @@ fun ScreenTitle(text: String, modifier: Modifier = Modifier, trailing: @Composab
     ) {
         Text(
             text,
-            color = Ember.colors.text,
+            color = Gromi.colors.text,
             fontFamily = DisplayFamily,
             letterSpacing = DisplayTracking,
             fontWeight = FontWeight.Bold,
@@ -70,7 +70,7 @@ fun PageHeader(
     backLabel: String = t("Back"),
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(
         modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -102,7 +102,7 @@ fun PageHeader(
  */
 @Composable
 fun FullPage(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     CoversChrome()
     Column(
         modifier

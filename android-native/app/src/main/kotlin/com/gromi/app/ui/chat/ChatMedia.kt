@@ -52,7 +52,7 @@ import com.gromi.app.i18n.t
 import com.gromi.app.media.PictureSource
 import com.gromi.app.model.FileRef
 import com.gromi.app.model.ImageRef
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.Picture
 import com.gromi.app.ui.components.PictureState
@@ -72,7 +72,7 @@ fun CustomEmojiImage(code: String, modifier: Modifier = Modifier) {
         modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(3.dp))
-            .background(if (shown) Color.Transparent else Ember.colors.panel2),
+            .background(if (shown) Color.Transparent else Gromi.colors.panel2),
     ) {
         Picture(source, ":$code:", Modifier.fillMaxSize(), contentScale = ContentScale.Fit) { shown = it is PictureState.Ready }
     }
@@ -97,7 +97,7 @@ private const val LATE_MILLIS = 2_000L
  */
 @Composable
 fun ChatImage(image: ImageRef, onOpen: (ImageRef) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val source = remember(image.media) { PictureSource.of(image.media) }
     var state by remember(image.media) { mutableStateOf(if (source == null) PictureState.Failed else PictureState.Loading) }
     var attempt by remember(image.media) { mutableIntStateOf(0) }
@@ -187,7 +187,7 @@ data class Download(val busy: Boolean, val error: String?)
 /** `FileAttachment`: name, size, expiry, and Download, which saves through Android's document picker. */
 @Composable
 fun FileCard(file: FileRef, zone: ZoneId, download: Download?, onDownload: (FileRef) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val shape = RoundedCornerShape(12.dp)
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -251,7 +251,7 @@ fun FileCard(file: FileRef, zone: ZoneId, download: Download?, onDownload: (File
 
 @Composable
 private fun DownloadButton(file: FileRef, expired: Boolean, busy: Boolean, onDownload: (FileRef) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(8.dp)
     val enabled = !busy && !expired
     val label = t("Download {0}", file.name)

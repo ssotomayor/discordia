@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gromi.app.i18n.t
 import com.gromi.app.model.Fingerprint
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.colorMix
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.DxTextField
@@ -66,7 +66,7 @@ internal fun StepPage(
     bottom: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // With little height (landscape, the keyboard up) a pinned bar would leave the fields no room.
         val pinned = bottom != null && maxHeight >= 420.dp
@@ -96,7 +96,7 @@ internal fun StepPage(
 
 @Composable
 internal fun ErrorBox(message: String) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(12.dp)
     Text(
         message,
@@ -116,7 +116,7 @@ internal fun ErrorBox(message: String) {
 /** A group's label between two rules. */
 @Composable
 internal fun LabelledRule(text: String, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.weight(1f).height(1.dp).background(colors.edge))
         SectionLabel(text)
@@ -145,7 +145,7 @@ internal fun NameField(vm: IdentitySetupViewModel, placeholder: String?) {
 /** What cannot be undone or recovered, said once in the warning colour. */
 @Composable
 internal fun WarningBox(text: String) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(12.dp)
     Row(
         Modifier
@@ -164,7 +164,7 @@ internal fun WarningBox(text: String) {
 /** A password box: never saved, so a recreation empties it. */
 @Composable
 internal fun SecretField(value: String, placeholder: String, onDone: () -> Unit, onChange: (String) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val style = TextStyle(color = colors.text, fontFamily = BodyFamily, fontSize = 15.sp)

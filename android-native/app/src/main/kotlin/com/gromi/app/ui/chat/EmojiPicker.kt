@@ -68,7 +68,7 @@ import com.gromi.app.i18n.t
 import com.gromi.app.media.PictureSource
 import com.gromi.app.model.CustomEmoji
 import com.gromi.app.model.UnicodeEmoji
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.DxTextField
@@ -112,7 +112,7 @@ fun EmojiPicker(
     onEscape: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val target = editing?.let { code -> custom.firstOrNull { it.shortcode == code } }
     Column(
@@ -140,7 +140,7 @@ private fun PickerBody(
     onEscape: () -> Unit,
     onEdit: (CustomEmoji) -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     var query by rememberSaveable { mutableStateOf("") }
     val groups = remember(unicode) { emojiGroups(unicode) }
     val content = remember(query, recent, custom, groups) { pickerContent(query, recent, custom, groups) }
@@ -226,7 +226,7 @@ private fun PickerBody(
 
 @Composable
 private fun SectionHeading(text: String) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Text(
         text.uppercase(),
         color = colors.textDim,
@@ -243,7 +243,7 @@ private fun SectionHeading(text: String) {
 /** `.dxf-emoji-rail-btn`: a group's glyph, faded until its section is at the top. */
 @Composable
 private fun RailButton(entry: RailEntry, active: Boolean, customLabel: String, firstCustom: CustomEmoji?, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val label = when (entry.kind) {
         SectionKind.Recent -> t("Recently used")
         SectionKind.Custom -> customLabel
@@ -287,7 +287,7 @@ private fun CellRow(
     onPick: (Suggestion) -> Unit,
     onEdit: (CustomEmoji) -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (cell in cells) {
@@ -331,7 +331,7 @@ private fun CellFace(cell: Suggestion) {
         is Suggestion.Custom -> {
             val source = remember(cell.media) { PictureSource.of(cell.media) }
             if (source == null) {
-                Text("…", color = Ember.colors.textDim, fontSize = 8.sp)
+                Text("…", color = Gromi.colors.textDim, fontSize = 8.sp)
             } else {
                 Picture(source, null, Modifier.size(32.dp), contentScale = ContentScale.Fit)
             }
@@ -344,7 +344,7 @@ private fun CellFace(cell: Suggestion) {
 /** `EmojiSaveForm`: what a long press on a custom emoji opens in place of the grid. */
 @Composable
 private fun EmojiSaveForm(target: CustomEmoji, saving: EmojiSaving, onDone: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     var name by rememberSaveable(target.media) { mutableStateOf(target.shortcode) }
     var error by remember(target.media) { mutableStateOf<String?>(null) }
@@ -401,7 +401,7 @@ private fun EmojiSaveForm(target: CustomEmoji, saving: EmojiSaving, onDone: () -
 /** The form's small uppercase buttons, 48 dp tall to touch. */
 @Composable
 private fun FormAction(label: String, color: Color, bordered: Boolean, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(4.dp)
     Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
         Box(

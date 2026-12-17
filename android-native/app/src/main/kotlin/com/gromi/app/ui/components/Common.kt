@@ -35,14 +35,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.gromi.app.theme.BodyFamily
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 
 /** The 48 dp floor Android asks of anything tappable. */
 val TouchTarget = 48.dp
 
 /** A quiet full-width text action, like `BackButton` in `identity_setup.rs`. */
 @Composable
-fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Ember.colors.textMuted) {
+fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Gromi.colors.textMuted) {
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -60,7 +60,7 @@ fun FieldLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text.uppercase(),
         modifier = modifier,
-        color = Ember.colors.textMuted,
+        color = Gromi.colors.textMuted,
         fontSize = 10.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.05.em,
@@ -81,7 +81,7 @@ fun DxTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     BasicTextField(
@@ -119,7 +119,7 @@ fun IconAction(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    tint: Color = Ember.colors.textMuted,
+    tint: Color = Gromi.colors.textMuted,
     iconSize: Dp = 20.dp,
 ) {
     Box(

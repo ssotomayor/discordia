@@ -63,7 +63,7 @@ import com.gromi.app.model.CropSource
 import com.gromi.app.model.CroppedImage
 import com.gromi.app.nav.BackEntry
 import com.gromi.app.nav.BackPriority
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.Picture
 import com.gromi.app.ui.components.TouchTarget
 import kotlinx.coroutines.launch
@@ -106,7 +106,7 @@ fun <T> CropEditorFor(
     originalLimit: Long = 0,
 ) {
     CoversChrome()
-    val colors = Ember.colors
+    val colors = Gromi.colors
     var load by remember(path, shape) { mutableStateOf<CropLoad>(CropLoad.Loading) }
     LaunchedEffect(path, shape) {
         load = core.cropSource(path, shape).fold({ CropLoad.Ready(it) }, { CropLoad.Failed(it.message.orEmpty()) })
@@ -138,7 +138,7 @@ fun <T> CropEditorFor(
 
 @Composable
 private fun Card(content: @Composable () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(8.dp)
     Column(
         Modifier
@@ -161,7 +161,7 @@ private fun <T> Positioner(
     onApply: (T) -> Unit,
     onOriginal: (() -> Unit)?,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val scope = rememberCoroutineScope()
     var working by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -250,7 +250,7 @@ private fun <T> Positioner(
 
 @Composable
 private fun EditorButton(text: String, color: Color, enabled: Boolean, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(4.dp)
     Box(
         Modifier

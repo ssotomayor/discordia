@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.gromi.app.i18n.t
 import com.gromi.app.model.MessageRow
 import com.gromi.app.theme.BodyFamily
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.theme.LocalUiSizes
@@ -58,7 +58,7 @@ fun MessageContent(
     onLink: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val style = remember(colors) {
         MarkupStyle(colors.text, colors.textMuted, colors.textDim, colors.accent, colors.accentSoft, colors.panel2, MonoFamily)
     }
@@ -89,7 +89,7 @@ fun MessageContent(
 
 @Composable
 private fun Blocks(blocks: List<Rendered>, base: TextStyle, emojiEm: Float, suffix: AnnotatedString?, markdown: Boolean) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     blocks.forEachIndexed { index, block ->
         val last = index == blocks.lastIndex
         val first = index == 0
@@ -144,7 +144,7 @@ private fun blockGap(heading: Int) = when (heading) {
 
 @Composable
 private fun MarkupText(block: Rendered.Text, base: TextStyle, emojiEm: Float, suffix: AnnotatedString?, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val style = when (block.heading) {
         1 -> base.copy(fontSize = 19.6.sp, fontWeight = FontWeight.Bold, lineHeight = 1.25.em)
         2 -> base.copy(fontSize = 16.8.sp, fontWeight = FontWeight.Bold, lineHeight = 1.3.em)
@@ -180,7 +180,7 @@ private fun MarkupText(block: Rendered.Text, base: TextStyle, emojiEm: Float, su
 
 @Composable
 private fun CodeBlock(text: String, base: TextStyle) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(6.dp)
     Box(
         Modifier

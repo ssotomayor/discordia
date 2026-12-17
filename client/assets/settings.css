@@ -67,6 +67,6 @@
 .dxf-audio-sound-row input { width: 100%; }
 .dxf-audio-sound-row output { min-width: 36px; text-align: right; font-size: 12px; }
 .dxf-audio-preview-sound { color: var(--text-muted); font-size: 12px; text-decoration: underline; margin-top: 4px; }
-.dxf-settings-nav button[aria-current="page"] { background-color: var(--accent); color: #17130c; }
+.dxf-settings-nav button[aria-current="page"] { background-color: var(--accent); color: var(--on-accent); }
 .dxf-settings-nav button[aria-current="page"] > span:first-child { display: none; }
 @media (max-width: 720px) { .dxf-mic-volume-row { grid-template-columns: minmax(0, 1fr) 48px; } .dxf-mic-volume-row > div { grid-column: 1 / -1; } .dxf-mic-volume-row input { grid-row: 2; grid-column: 1; } .dxf-mic-volume-row output { grid-row: 2; grid-column: 2; } .dxf-audio-sound-row { grid-template-columns: minmax(0, 1fr); gap: 3px; } .dxf-voice-quality-row { grid-template-columns: minmax(0, 1fr); gap: 6px; } }

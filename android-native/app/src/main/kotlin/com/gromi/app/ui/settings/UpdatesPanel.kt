@@ -48,7 +48,7 @@ import com.gromi.app.model.UpdatePhase
 import com.gromi.app.model.UpdateState
 import com.gromi.app.nav.BackEntry
 import com.gromi.app.nav.BackPriority
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.colorMix
 import com.gromi.app.ui.components.Disclosure
 import com.gromi.app.ui.components.DxIcons
@@ -72,7 +72,7 @@ class UpdateCommands(
 /** `UpdateStatusIcon`: a filled circle, red for an error, turning while busy. */
 @Composable
 private fun StatusIcon(icon: UpdateIcon, size: Dp) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val vector = when (icon) {
         UpdateIcon.Available -> DxIcons.UpdateAvailable
         UpdateIcon.Busy -> DxIcons.UpdateBusy
@@ -97,7 +97,7 @@ private fun StatusIcon(icon: UpdateIcon, size: Dp) {
 /** `UpdatePanel`: the App tab's Updates, and the pre-sign-in dialog's body. */
 @Composable
 fun UpdatesPanel(state: UpdateState, commands: UpdateCommands) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val actions = updateActions(state)
     GromiMark(MarkKind.Lockup, Modifier.padding(bottom = 18.dp).height(96.dp))
@@ -165,7 +165,7 @@ fun UpdatesPanel(state: UpdateState, commands: UpdateCommands) {
 
 @Composable
 private fun VersionChip(text: String) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(6.dp)
     Text(
         text,
@@ -179,7 +179,7 @@ private fun VersionChip(text: String) {
 private fun ErrorLine(text: String) {
     Text(
         text,
-        color = Ember.colors.danger,
+        color = Gromi.colors.danger,
         fontSize = 13.sp,
         modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Assertive },
     )
@@ -187,7 +187,7 @@ private fun ErrorLine(text: String) {
 
 @Composable
 private fun Progress(state: UpdateState) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val label = t("Update download progress")
     val percent = downloadPercent(state)
     val bar = Modifier.padding(top = 4.dp).fillMaxWidth().height(12.dp).semantics { contentDescription = label }
@@ -207,7 +207,7 @@ private fun Progress(state: UpdateState) {
 @Composable
 fun UpdateBanner(state: UpdateState, onView: () -> Unit, onDismiss: () -> Unit) {
     val title = bannerTitle(state) ?: return
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(12.dp)
     Row(
         Modifier
@@ -235,7 +235,7 @@ fun UpdateDialog(state: UpdateState, commands: UpdateCommands, onClose: () -> Un
     BackEntry(BackPriority.SETTINGS, onBack = onClose)
     ModalCard(onDismiss = onClose, maxWidth = 840.dp) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), horizontalArrangement = Arrangement.End) {
-            IconAction(DxIcons.Close, t("Close"), onClose, tint = Ember.colors.textMuted)
+            IconAction(DxIcons.Close, t("Close"), onClose, tint = Gromi.colors.textMuted)
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
             UpdatesPanel(state, commands)

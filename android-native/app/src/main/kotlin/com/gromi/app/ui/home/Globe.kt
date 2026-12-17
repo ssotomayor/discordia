@@ -39,7 +39,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -63,7 +63,7 @@ private object GlobeLand {
  */
 @Composable
 fun Globe(pins: List<GlobePin>, selected: String?, height: Dp, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val screen = LocalDensity.current
     val assets = LocalContext.current.assets
     val measurer = rememberTextMeasurer()
@@ -154,7 +154,7 @@ private fun pinAt(pins: List<GlobePin>, motion: GlobeMotion, cx: Double, cy: Dou
     return best
 }
 
-/** `colors(g)`: the theme's tokens, read from Ember rather than computed style. */
+/** `colors(g)`: the theme's tokens, read from Gromi rather than computed style. */
 private class GlobePalette(val text: Color, val dot: Color, val muted: Color, val accent: Color, val panel: Color, val edge: Color)
 
 private fun DrawScope.drawGlobe(

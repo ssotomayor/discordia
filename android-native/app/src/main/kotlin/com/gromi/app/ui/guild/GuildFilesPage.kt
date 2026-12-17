@@ -35,7 +35,7 @@ import com.gromi.app.i18n.t
 import com.gromi.app.model.GuildSettings
 import com.gromi.app.model.GuildSettingsDraft
 import com.gromi.app.model.TabInfo
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.GroupedList
@@ -95,7 +95,7 @@ private fun ValueRow(
     editable: Boolean = true,
     onChange: (String) -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(10.dp)
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()

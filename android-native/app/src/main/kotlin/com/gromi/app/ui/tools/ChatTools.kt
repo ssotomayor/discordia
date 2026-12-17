@@ -51,7 +51,7 @@ import com.gromi.app.model.Member
 import com.gromi.app.model.MessageRow
 import com.gromi.app.theme.DisplayFamily
 import com.gromi.app.theme.DisplayTracking
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.chat.MessageContent
 import com.gromi.app.ui.chat.clockTime
@@ -87,7 +87,7 @@ fun ChatToolsPanel(
     results: ResultActions,
 ) {
     val panel = tools.panel ?: return
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val pins = panel == ToolPanel.Pins
     BottomSheet(onDismiss = tools::closePanel) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -121,7 +121,7 @@ fun ChatToolsPanel(
 private fun ErrorLine(message: String) {
     Text(
         LocalI18n.current.message(message),
-        color = Ember.colors.danger,
+        color = Gromi.colors.danger,
         fontSize = 12.sp,
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
     )
@@ -129,7 +129,7 @@ private fun ErrorLine(message: String) {
 
 @Composable
 private fun SearchFormView(tools: ToolsViewModel, channelId: String, members: List<Member>) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val form = tools.search
     val run = { tools.runSearch(channelId, 0, onlyPins = false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -194,7 +194,7 @@ private fun Results(tools: ToolsViewModel, channelId: String, pins: Boolean, cus
 private fun Centered(text: String) {
     Text(
         text,
-        color = Ember.colors.textDim,
+        color = Gromi.colors.textDim,
         fontSize = 13.sp,
         textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
@@ -204,7 +204,7 @@ private fun Centered(text: String) {
 /** One found message as a card; Jump goes to it, and a long press opens the message menu. [labelPinned] is for search, where not every row is a pin. */
 @Composable
 private fun ResultRow(row: MessageRow, customEmoji: Set<String>, labelPinned: Boolean, actions: ResultActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val haptics = LocalHapticFeedback.current
     val zone = remember { ZoneId.systemDefault() }
     val latest by rememberUpdatedState(row)

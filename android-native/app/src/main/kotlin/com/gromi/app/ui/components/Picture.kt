@@ -34,7 +34,7 @@ import com.gromi.app.media.LocalPictures
 import com.gromi.app.media.MediaRequest
 import com.gromi.app.media.MediaVariant
 import com.gromi.app.media.PictureSource
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import java.io.File
 
 /** Where a picture's load stands; [Ready] carries its own size, which is unknown for some painters. */
@@ -108,7 +108,7 @@ fun Avatar(
     description: String? = null,
     corner: Dp = 6.dp,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(corner)
     val source = remember(picture) { PictureSource.of(picture) }
     var shown by remember(source) { mutableStateOf(false) }

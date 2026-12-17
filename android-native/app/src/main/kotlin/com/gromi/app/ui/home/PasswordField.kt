@@ -25,13 +25,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.FieldShape
 
 /** A password box: never saved, so a recreation empties it. */
 @Composable
 fun PasswordField(value: String, placeholder: String, onDone: (() -> Unit)? = null, onChange: (String) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     BasicTextField(

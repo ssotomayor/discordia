@@ -18,7 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gromi.app.core.Core
 import com.gromi.app.i18n.t
 import com.gromi.app.model.CameraDevice
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.TouchTarget
 
 /** The Video tab: the camera, the screen share preset Android offers, and adaptive quality. Cameras refresh on entry. */
@@ -37,7 +37,7 @@ fun VideoTab(core: Core) {
 
 @Composable
 private fun CameraChoice(core: Core, cameras: List<CameraDevice>, selected: String?) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val options = mutableListOf<Pair<String?, String>>(null to t("System default"))
     if (selected != null && cameras.none { it.id == selected }) options += selected to t("{0} (unavailable)", selected)
     cameras.forEachIndexed { index, camera ->

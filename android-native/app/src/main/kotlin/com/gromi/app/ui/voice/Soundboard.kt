@@ -52,7 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gromi.app.i18n.t
 import com.gromi.app.model.MyVoice
 import com.gromi.app.model.SoundboardSound
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.Backdrop
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.DxTextField
@@ -67,7 +67,7 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun SoundboardPopover(vm: VoiceViewModel, voice: MyVoice, anchor: Offset?, canManage: Boolean, onAddSounds: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val core = vm.core
     val sounds by core.soundboard.collectAsStateWithLifecycle()
     val settings by core.settings.collectAsStateWithLifecycle()
@@ -136,13 +136,13 @@ fun SoundboardPopover(vm: VoiceViewModel, voice: MyVoice, anchor: Offset?, canMa
 private fun SoundboardVolume(percent: Int, onChange: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingsSlider(t("Soundboard playback volume"), percent, 0..100, "$percent%", onChange, Modifier.weight(1f))
-        Text("$percent%", color = Ember.colors.textDim, fontSize = 10.sp)
+        Text("$percent%", color = Gromi.colors.textDim, fontSize = 10.sp)
     }
 }
 
 @Composable
 private fun SoundGrid(vm: VoiceViewModel, sounds: List<SoundboardSound>, query: String, voice: MyVoice, canManage: Boolean) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val (favorites, others) = remember(sounds, query) { soundGroups(sounds, query) }
     val blocked = soundsBlocked(voice.phase, voice.deafened)
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -179,7 +179,7 @@ private fun SoundGrid(vm: VoiceViewModel, sounds: List<SoundboardSound>, query: 
 
 @Composable
 private fun RowScope.SoundTile(sound: SoundboardSound, enabled: Boolean, onPlay: () -> Unit, onFavorite: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(8.dp)
     val favoriteLabel = if (sound.favorite) t("Remove sound from favorites") else t("Add sound to favorites")
     val loading = t("Loading…")

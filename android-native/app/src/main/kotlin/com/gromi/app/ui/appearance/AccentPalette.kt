@@ -59,7 +59,7 @@ import androidx.compose.ui.unit.sp
 import com.gromi.app.i18n.t
 import com.gromi.app.nav.BackEntry
 import com.gromi.app.nav.BackPriority
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.parseHexColor
 import com.gromi.app.ui.components.DxTextField
 import com.gromi.app.ui.components.TouchTarget
@@ -71,7 +71,7 @@ import com.gromi.app.ui.components.TouchTarget
 @Composable
 fun AccentPalette(initial: String?, onCancel: () -> Unit, onApply: (String?) -> Unit, title: String? = null) {
     CoversChrome()
-    val colors = Ember.colors
+    val colors = Gromi.colors
     var hue by rememberSaveable { mutableStateOf(AccentDraft.start(initial).color.hue) }
     var saturation by rememberSaveable { mutableStateOf(AccentDraft.start(initial).color.saturation) }
     var value by rememberSaveable { mutableStateOf(AccentDraft.start(initial).color.value) }
@@ -220,7 +220,7 @@ private fun RgbFields(draft: AccentDraft, onChange: (AccentDraft) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((index, name) in listOf("R", "G", "B").withIndex()) {
             Column(Modifier.weight(1f)) {
-                Text(name, color = Ember.colors.textMuted, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp))
+                Text(name, color = Gromi.colors.textMuted, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp))
                 DxTextField(
                     channels[index].toString(),
                     { typed ->

@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.gromi.app.i18n.t
 import com.gromi.app.model.Channel
 import com.gromi.app.model.DividerStyle
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.DxTextField
 import com.gromi.app.ui.components.PopupButton
 import com.gromi.app.ui.components.PopupButtons
@@ -54,7 +54,7 @@ fun ChannelMenu(
     canInvite: Boolean,
     actions: ChannelMenuActions,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     PopupMenu(at, onDismiss = actions.onClose) {
         when (mode) {
             Overlay.ChannelMenu.Mode.Menu -> MenuItems(channel, order, canManage, canInvite, actions)
@@ -78,7 +78,7 @@ fun ChannelMenu(
 
 @Composable
 private fun MenuItems(channel: Channel, order: List<Channel>, canManage: Boolean, canInvite: Boolean, actions: ChannelMenuActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val (above, below) = neighbours(order, channel.id)
     val items = channelMenuItems(channel.kind, canManage, canInvite, hasAbove = above != null, hasBelow = below != null)
     for (item in items) {
@@ -154,7 +154,7 @@ private fun EditForm(channel: Channel, actions: ChannelMenuActions) {
             )
         }
         PopupButtons {
-            PopupButton(t("Save"), Ember.colors.accent, bordered = true, onClick = save)
+            PopupButton(t("Save"), Gromi.colors.accent, bordered = true, onClick = save)
         }
     }
 }

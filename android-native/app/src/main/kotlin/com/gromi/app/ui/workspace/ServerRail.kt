@@ -67,7 +67,7 @@ import com.gromi.app.model.Guild
 import com.gromi.app.model.KnownServer
 import com.gromi.app.model.RailState
 import com.gromi.app.model.ServerReach
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.theme.colorMix
 import com.gromi.app.ui.components.DxIcons
@@ -134,7 +134,7 @@ private class Dot(val color: Color, val hollow: Boolean, val pulse: Boolean, val
 
 @Composable
 private fun liveStatus(status: ConnectionStatus): Dot {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     return when (status) {
         ConnectionStatus.Ready -> Dot(colors.up, false, false, t("Connected"))
         ConnectionStatus.Reconnecting -> Dot(colors.warn, false, true, t("Reconnecting"))
@@ -144,7 +144,7 @@ private fun liveStatus(status: ConnectionStatus): Dot {
 
 @Composable
 private fun reachStatus(server: KnownServer, rail: RailState): Dot {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     return when (rail.reach[server.key]) {
         ServerReach.Checking -> Dot(colors.textDim, false, true, t("Checking…"))
@@ -157,13 +157,13 @@ private fun reachStatus(server: KnownServer, rail: RailState): Dot {
 
 @Composable
 private fun Indicator(modifier: Modifier) {
-    Box(modifier.clip(RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)).background(Ember.colors.text))
+    Box(modifier.clip(RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)).background(Gromi.colors.text))
 }
 
 /** `MentionBadge`: red, not the accent, so it reads as "someone wants you" on every theme. */
 @Composable
 fun MentionBadge(text: String, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Box(
         modifier
             .heightIn(min = 16.dp)
@@ -183,7 +183,7 @@ fun MentionBadge(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun UnreadDot(size: Int, ringed: Boolean, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val label = t("Unread messages")
     Box(
         modifier
@@ -205,13 +205,13 @@ private fun Modifier.pressScale(pressed: Boolean): Modifier = graphicsLayer {
 
 @Composable
 private fun Separator() {
-    Box(Modifier.width(24.dp).height(1.dp).background(Ember.colors.border))
+    Box(Modifier.width(24.dp).height(1.dp).background(Gromi.colors.border))
 }
 
 /** The server this session is on: its state, a short name, and the menu that leaves or inspects it. */
 @Composable
 private fun ServerChip(label: String, dot: Dot, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(14.dp)
     val description = "$label · ${dot.text}"
     Column(
@@ -242,7 +242,7 @@ private fun ServerChip(label: String, dot: Dot, onClick: () -> Unit) {
 
 @Composable
 private fun ServerHeader(label: String, dot: Dot) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val description = "$label · ${dot.text}"
     Row(
         Modifier
@@ -295,7 +295,7 @@ private fun pending(on: Boolean): Float {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GuildIcon(guild: Guild, selected: Boolean, hasMenu: Boolean, onClick: () -> Unit, onMenu: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(16.dp)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -368,7 +368,7 @@ private fun OtherGuildTile(mark: String, image: String?, name: String, tint: Col
             .alpha(0.6f * pulse)
             .clip(shape)
             .background(colorMix(tint, 0.10f, Color.Transparent, 0f))
-            .dashedBorder(Ember.colors.border, 16.dp)
+            .dashedBorder(Gromi.colors.border, 16.dp)
             .clickable(role = Role.Button, onClickLabel = name, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -394,7 +394,7 @@ private fun TileMark(mark: String, image: String?, variant: MediaVariant, text: 
 /** A tile that says what it is for under it; [label] may wrap, [description] is what TalkBack reads. */
 @Composable
 private fun LabelledTile(label: String, description: String, icon: ImageVector, dashed: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(16.dp)
     Column(
         modifier

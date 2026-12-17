@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.gromi.app.i18n.Language
 import com.gromi.app.i18n.StringKey
 import com.gromi.app.i18n.t
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 
 private val OPTIONS = listOf(
     Language.System to StringKey("Use system language"),
@@ -40,7 +40,7 @@ private val OPTIONS = listOf(
 /** `i18n::LanguageSelector`, stacked: label above the full-width list. */
 @Composable
 fun LanguageSelector(current: Language, onSelect: (Language) -> Unit, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     var open by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
     val selected = OPTIONS.firstOrNull { it.first == current } ?: OPTIONS.first()

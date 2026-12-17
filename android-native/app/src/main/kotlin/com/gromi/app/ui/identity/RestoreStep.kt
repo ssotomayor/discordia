@@ -50,7 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gromi.app.i18n.LocalI18n
 import com.gromi.app.i18n.t
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.PrimaryButton
@@ -60,7 +60,7 @@ import com.gromi.app.ui.components.TouchTarget
 /** A phrase typed a word per slot or pasted whole; the core receives the slots joined. */
 @Composable
 internal fun RestoreStep(vm: IdentitySetupViewModel, error: String?) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val busy by vm.busy.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     val slots = vm.slots
@@ -152,7 +152,7 @@ private fun SlotField(
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     // The selection before an edit is what tells a paste over the word from one after it.
     var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
     if (field.text != value) field = TextFieldValue(value, TextRange(value.length))

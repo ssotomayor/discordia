@@ -32,7 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.TouchTarget
 
 /** `FIELD`: the dialogs' input, its edge turning accent on focus; [maxChars] is `maxlength`, in characters. */
@@ -52,7 +52,7 @@ fun ToolField(
     /** A tap on the field, focused or not: what brings back a list it already had focus for. */
     onPressed: () -> Unit = {},
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val focus by rememberUpdatedState(onFocused)
@@ -91,7 +91,7 @@ fun ToolField(
 
 /** `SECONDARY`: a small bordered action. */
 @Composable
-fun SecondaryAction(label: String, onClick: () -> Unit, color: Color = Ember.colors.textMuted, border: Color = Ember.colors.border, enabled: Boolean = true) {
+fun SecondaryAction(label: String, onClick: () -> Unit, color: Color = Gromi.colors.textMuted, border: Color = Gromi.colors.border, enabled: Boolean = true) {
     val shape = RoundedCornerShape(8.dp)
     Box(
         Modifier

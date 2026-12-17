@@ -56,7 +56,7 @@ import com.gromi.app.i18n.t
 import com.gromi.app.model.Poll
 import com.gromi.app.model.PollAnswer
 import com.gromi.app.model.PollRules
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.ModalButton
 import com.gromi.app.ui.components.ModalCard
@@ -70,7 +70,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PollCard(question: String, poll: Poll, onVote: (Int) -> Unit, onEnd: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val shape = RoundedCornerShape(8.dp)
     Column(
@@ -130,7 +130,7 @@ fun PollCard(question: String, poll: Poll, onVote: (Int) -> Unit, onEnd: () -> U
 
 @Composable
 private fun PollOption(answer: PollAnswer, multiple: Boolean, locked: Boolean, onPress: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(6.dp)
     val chosen = answer.chosen
     Box(
@@ -179,7 +179,7 @@ fun PollDialog(
     onPosted: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val scope = rememberCoroutineScope()
     var question by rememberSaveable { mutableStateOf("") }

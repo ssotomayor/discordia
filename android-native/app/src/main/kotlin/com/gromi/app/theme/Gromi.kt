@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.luminance
 
 /** The CSS custom properties of `BASE_CSS` in `client/src/app.rs`, one property per variable. */
 @Immutable
-data class EmberColors(
+data class GromiColors(
     val bg: Color,
     /** [bg] before a pattern or picture took the ground: what covers a screen must stay opaque. */
     val bgSolid: Color,
@@ -41,43 +41,71 @@ data class EmberColors(
     val onDanger: Color get() = if (danger.luminance() > 0.2f) Color(0xFF121110) else Color.White
 
     /** `accent_vars` in `app.rs`: a chosen accent replaces all three accent variables. */
-    fun withAccent(accent: Color): EmberColors = copy(
+    fun withAccent(accent: Color): GromiColors = copy(
         accent = accent,
         accentStrong = accent,
         accentSoft = colorMix(accent, 0.14f, Color.Transparent, 0f),
         // A picked accent may be dark, where the theme's ink would vanish.
         onAccent = when {
             accent.luminance() <= 0.2f -> Color.White
-            onAccent.luminance() > 0.5f -> Default.onAccent
+            onAccent.luminance() > 0.5f -> Default.bg
             else -> onAccent
         },
     )
 
     companion object {
-        val Default = EmberColors(
-            bg = Color(0xFF121110),
-            bgSolid = Color(0xFF121110),
-            bg2 = Color(0xFF1E1B17),
-            panelSolid = Color(0xFF17150F),
-            panel = Color(0xFF17150F),
-            panel2 = Color(0xFF1B1813),
-            edge = Color(0xFF262219),
-            edgeStrong = Color(0xFF322C24),
-            border = Color(0xFF2A2621),
-            borderStrong = Color(0xFF3A342B),
-            text = Color(0xFFF2ECE3),
-            textMuted = Color(0xFF9A9287),
-            textDim = Color(0xFF857D72),
-            accent = Color(0xFFE8933A),
-            accentSoft = Color(0xFFE8933A).copy(alpha = 0.16f),
-            accentStrong = Color(0xFFF5AB5C),
-            onAccent = Color(0xFF121110),
-            up = Color(0xFF6DBF6A),
-            success = Color(0xFF6DBF6A),
-            violet = Color(0xFFB98CFF),
-            amber = Color(0xFFFFC46B),
-            warn = Color(0xFFFFC46B),
-            danger = Color(0xFFE8776A),
+        /** Burrow: plum-black panels, cream text, bright wine accent. */
+        val Default = GromiColors(
+            bg = Color(0xFF1C1220),
+            bgSolid = Color(0xFF1C1220),
+            bg2 = Color(0xFF2A1D2F),
+            panelSolid = Color(0xFF241828),
+            panel = Color(0xFF241828),
+            panel2 = Color(0xFF2C1E31),
+            edge = Color(0xFF33243A),
+            edgeStrong = Color(0xFF46334D),
+            border = Color(0xFF3A2A40),
+            borderStrong = Color(0xFF55405C),
+            text = Color(0xFFFFF2DD),
+            textMuted = Color(0xFFBBA8B8),
+            textDim = Color(0xFFA48FA2),
+            accent = Color(0xFFC4174E),
+            accentSoft = Color(0xFFC4174E).copy(alpha = 0.16f),
+            accentStrong = Color(0xFFF2809A),
+            onAccent = Color(0xFFFFF2DD),
+            up = Color(0xFF6FAE5E),
+            success = Color(0xFF6FAE5E),
+            violet = Color(0xFFC79BE8),
+            amber = Color(0xFFF2C14E),
+            warn = Color(0xFFF2C14E),
+            danger = Color(0xFFFF8A7D),
+        )
+
+        /** Meadow: the logo's cream paper, plum text, the original wine as the accent. */
+        val Meadow = GromiColors(
+            bg = Color(0xFFFFF2DD),
+            bgSolid = Color(0xFFFFF2DD),
+            bg2 = Color(0xFFFFFFFF),
+            panelSolid = Color(0xFFFFFFFF),
+            panel = Color(0xFFFFFFFF),
+            panel2 = Color(0xFFFFF8EC),
+            edge = Color(0xFFF0DFC6),
+            edgeStrong = Color(0xFFDDC9AE),
+            border = Color(0xFFEAD9C0),
+            borderStrong = Color(0xFFCBB497),
+            text = Color(0xFF370D37),
+            textMuted = Color(0xFF734F70),
+            textDim = Color(0xFF7E5F7A),
+            accent = Color(0xFFA70638),
+            accentSoft = Color(0xFFA70638).copy(alpha = 0.12f),
+            accentStrong = Color(0xFF8A042E),
+            onAccent = Color(0xFFFFF2DD),
+            up = Color(0xFF3F8A3A),
+            success = Color(0xFF3F8A3A),
+            violet = Color(0xFF7B3FB8),
+            amber = Color(0xFF8F5B00),
+            warn = Color(0xFF8F5B00),
+            danger = Color(0xFFB3261E),
         )
     }
 }

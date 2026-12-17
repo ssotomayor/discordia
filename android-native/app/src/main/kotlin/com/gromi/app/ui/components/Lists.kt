@@ -38,13 +38,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.gromi.app.i18n.t
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.theme.colorMix
 
 /** The label over a group: mono, uppercase, wide tracking. */
 @Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier, color: Color = Ember.colors.textDim) {
+fun SectionLabel(text: String, modifier: Modifier = Modifier, color: Color = Gromi.colors.textDim) {
     Text(
         text.uppercase(),
         modifier = modifier.semantics { heading() },
@@ -60,7 +60,7 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier, color: Color = Emb
 /** Marks a control whose change does not wait for Save. */
 @Composable
 fun AppliesAtOnceTag(modifier: Modifier = Modifier, text: String = t("Applies at once")) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Text(
         text.uppercase(),
         modifier = modifier
@@ -86,11 +86,11 @@ val GroupShape = RoundedCornerShape(16.dp)
 fun GroupedList(
     modifier: Modifier = Modifier,
     dividerInset: Dp = 14.dp,
-    border: Color = Ember.colors.border,
-    fill: Color = Ember.colors.panel,
+    border: Color = Gromi.colors.border,
+    fill: Color = Gromi.colors.panel,
     content: @Composable () -> Unit,
 ) {
-    val line = Ember.colors.edge
+    val line = Gromi.colors.edge
     val breaks = remember { mutableListOf<Int>() }
     Layout(
         content = content,
@@ -130,15 +130,15 @@ fun GroupedRow(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     subtitle: String? = null,
-    color: Color = Ember.colors.text,
-    iconTint: Color = Ember.colors.textMuted,
+    color: Color = Gromi.colors.text,
+    iconTint: Color = Gromi.colors.textMuted,
     minHeight: Dp = 56.dp,
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(
         modifier
             .fillMaxWidth()
@@ -164,7 +164,7 @@ fun GroupedRow(
 /** The "opens another page" mark at the end of a [GroupedRow]. */
 @Composable
 fun RowChevron() {
-    Icon(DxIcons.ChevronRight, contentDescription = null, tint = Ember.colors.textDim, modifier = Modifier.size(20.dp))
+    Icon(DxIcons.ChevronRight, contentDescription = null, tint = Gromi.colors.textDim, modifier = Modifier.size(20.dp))
 }
 
 /** A [GroupedRow] that is one switch: the whole row toggles, and TalkBack reads it as a switch. */
@@ -180,7 +180,7 @@ fun SwitchRow(
     danger: Boolean = false,
     minHeight: Dp = 56.dp,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     GroupedRow(
         title = title,
         modifier = modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),
@@ -210,7 +210,7 @@ fun <T> RadioList(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     GroupedList(modifier.selectableGroup()) {
         for (option in options) {
             val on = option.value == selected

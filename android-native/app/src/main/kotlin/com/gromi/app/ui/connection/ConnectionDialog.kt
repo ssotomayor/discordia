@@ -56,8 +56,8 @@ import com.gromi.app.model.Seal
 import com.gromi.app.model.Topology
 import com.gromi.app.nav.BackEntry
 import com.gromi.app.nav.BackPriority
-import com.gromi.app.theme.Ember
-import com.gromi.app.theme.EmberColors
+import com.gromi.app.theme.Gromi
+import com.gromi.app.theme.GromiColors
 import com.gromi.app.theme.colorMix
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.IconAction
@@ -70,7 +70,7 @@ private const val RIGHT_X = 214f
 private const val RIGHT_W = 238f
 private const val PAD = 12f
 
-private fun Seal.color(colors: EmberColors): Color = when (this) {
+private fun Seal.color(colors: GromiColors): Color = when (this) {
     Seal.EndToEnd -> colors.success
     Seal.InTransit -> colors.warn
     Seal.Local -> colors.textMuted
@@ -88,7 +88,7 @@ private fun Seal.dash(): FloatArray? = when (this) {
 fun ConnectionDialog(core: Core, onClose: () -> Unit) {
     CoversChrome()
     val topology by core.topology.collectAsStateWithLifecycle()
-    val colors = Ember.colors
+    val colors = Gromi.colors
     BackEntry(BackPriority.SETTINGS, onBack = onClose)
     Box(
         Modifier
@@ -118,7 +118,7 @@ fun ConnectionDialog(core: Core, onClose: () -> Unit) {
 
 @Composable
 private fun Body(topology: Topology) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val legs = topology.legs
     Column(
@@ -163,7 +163,7 @@ private fun Body(topology: Topology) {
 
 @Composable
 private fun Panel(content: @Composable () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(8.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(colors.bg2).border(1.dp, colors.edge, shape).padding(10.dp)) { content() }
 }
@@ -171,7 +171,7 @@ private fun Panel(content: @Composable () -> Unit) {
 /** The three seals, each with the line it is drawn with. */
 @Composable
 private fun Legend() {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
         for (seal in Seal.entries) {
             val tint = seal.color(colors)
@@ -198,7 +198,7 @@ private fun Legend() {
  */
 @Composable
 private fun Diagram(legs: List<Leg>, you: String) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val travelling = legs.filter { it.travels }
     val stays = legs.any { !it.travels }
@@ -260,7 +260,7 @@ private fun Label(x: Float, y: Float, width: Float, height: Float, unit: Float, 
     ) { content() }
 }
 
-private fun DrawScope.drawDiagram(travelling: List<Leg>, vias: List<String?>, colors: EmberColors, mid: Float, x0: Float) {
+private fun DrawScope.drawDiagram(travelling: List<Leg>, vias: List<String?>, colors: GromiColors, mid: Float, x0: Float) {
     val u = size.width / VIEW_W
     fun at(x: Float, y: Float) = Offset(x * u, y * u)
     fun box(x: Float, y: Float, w: Float, h: Float, radius: Float, fill: Color, stroke: Color) {

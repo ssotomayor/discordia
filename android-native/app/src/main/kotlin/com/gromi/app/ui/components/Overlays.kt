@@ -47,7 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.gromi.app.i18n.t
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.chat.Anchored
 
 /** Where a press landed, in root coordinates, so a long-press menu opens at the finger as `contextmenu` did. */
@@ -88,7 +88,7 @@ fun Backdrop(dim: Boolean, onDismiss: () -> Unit) {
 /** `dxf-ctx-menu` at [at] (in the overlay's coordinates), over a clear backdrop. */
 @Composable
 fun PopupMenu(at: Offset, onDismiss: () -> Unit, minWidth: Dp = 192.dp, content: @Composable ColumnScope.() -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(6.dp)
     Backdrop(dim = false, onDismiss = onDismiss)
     Anchored(at) {
@@ -108,7 +108,7 @@ fun PopupMenu(at: Offset, onDismiss: () -> Unit, minWidth: Dp = 192.dp, content:
 }
 
 @Composable
-fun PopupItem(label: String, color: Color = Ember.colors.text, onClick: () -> Unit) {
+fun PopupItem(label: String, color: Color = Gromi.colors.text, onClick: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
@@ -123,7 +123,7 @@ fun PopupItem(label: String, color: Color = Ember.colors.text, onClick: () -> Un
 }
 
 @Composable
-fun PopupNote(text: String, modifier: Modifier = Modifier, color: Color = Ember.colors.textMuted) {
+fun PopupNote(text: String, modifier: Modifier = Modifier, color: Color = Gromi.colors.textMuted) {
     Text(text, color = color, fontSize = 12.sp, lineHeight = 17.sp, modifier = modifier.padding(horizontal = 12.dp, vertical = 6.dp))
 }
 
@@ -162,7 +162,7 @@ fun PopupButtons(content: @Composable RowScope.() -> Unit) {
 
 @Composable
 fun PopupSeparator() {
-    Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(Ember.colors.border))
+    Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(Gromi.colors.border))
 }
 
 /**
@@ -171,7 +171,7 @@ fun PopupSeparator() {
  */
 @Composable
 fun ModalCard(onDismiss: () -> Unit, maxWidth: Dp, content: @Composable ColumnScope.() -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     CoversChrome()
     val shape = RoundedCornerShape(8.dp)
     Box(Modifier.fillMaxSize()) {
@@ -204,8 +204,8 @@ fun ModalCard(onDismiss: () -> Unit, maxWidth: Dp, content: @Composable ColumnSc
 }
 
 @Composable
-fun ModalHeading(title: String, color: Color = Ember.colors.accent, trailing: @Composable RowScope.() -> Unit = {}) {
-    val colors = Ember.colors
+fun ModalHeading(title: String, color: Color = Gromi.colors.accent, trailing: @Composable RowScope.() -> Unit = {}) {
+    val colors = Gromi.colors
     Column {
         Row(
             Modifier.fillMaxWidth().heightIn(min = TouchTarget).padding(start = 16.dp, end = 4.dp),
@@ -228,7 +228,7 @@ fun ModalHeading(title: String, color: Color = Ember.colors.accent, trailing: @C
 
 @Composable
 fun ModalFooter(content: @Composable RowScope.() -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column {
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
         Row(
@@ -242,7 +242,7 @@ fun ModalFooter(content: @Composable RowScope.() -> Unit) {
 
 @Composable
 fun ModalButton(label: String, color: Color, outlined: Boolean, uppercase: Boolean = outlined, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(4.dp)
     Box(
         Modifier

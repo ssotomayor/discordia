@@ -3,7 +3,7 @@ package com.gromi.app.theme
 import androidx.compose.ui.graphics.Color
 
 /** `app::ThemeDef`; [label] is the catalog key. */
-class ThemeDef(val id: String, val label: String, val swatch: Color, val colors: EmberColors, val light: Boolean = false)
+class ThemeDef(val id: String, val label: String, val swatch: Color, val colors: GromiColors, val light: Boolean = false)
 
 private fun rgba(red: Int, green: Int, blue: Int, alpha: Float) = Color(red / 255f, green / 255f, blue / 255f, alpha)
 
@@ -15,7 +15,7 @@ private fun palette(
     up: Long, violet: Long, amber: Long, danger: Long,
     panelSolid: Long = panel,
     onAccent: Long = 0xFF121110,
-) = EmberColors(
+) = GromiColors(
     bg = Color(bg), bgSolid = Color(bg), bg2 = Color(bg2), panelSolid = Color(panelSolid), panel = Color(panel), panel2 = Color(panel2),
     edge = edge, edgeStrong = edgeStrong, border = edge, borderStrong = edgeStrong,
     text = Color(text), textMuted = Color(textMuted), textDim = Color(textDim),
@@ -25,7 +25,7 @@ private fun palette(
 
 /** `app::THEMES`, in their order; the first is the fallback for an id this build does not know. */
 val THEMES: List<ThemeDef> = listOf(
-    ThemeDef("ember", "Ember", Color(0xFFE8933A), EmberColors.Default),
+    ThemeDef("burrow", "Burrow", Color(0xFFC4174E), GromiColors.Default),
     ThemeDef(
         "midnight", "Midnight", Color(0xFF6EA8FF),
         palette(
@@ -56,18 +56,7 @@ val THEMES: List<ThemeDef> = listOf(
             0xFF7BD88F, 0xFFB98CFF, 0xFFFFC46B, 0xFFF2777A,
         ),
     ),
-    ThemeDef(
-        "daylight", "Day", Color(0xFFE8730A),
-        palette(
-            0xFFF3EDE2, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFF7F1E8,
-            rgba(180, 120, 60, .22f), rgba(120, 80, 40, .42f),
-            0xFF2A2320, 0xFF6B615A, 0xFFA99E92,
-            0xFFE8730A, rgba(232, 115, 10, .12f), 0xFFC65F00,
-            0xFF2F9E6A, 0xFF8B5CF6, 0xFFC77D1A, 0xFFC0392B,
-            onAccent = 0xFF2A2320,
-        ),
-        light = true,
-    ),
+    ThemeDef("meadow", "Meadow", Color(0xFFA70638), GromiColors.Meadow, light = true),
     ThemeDef(
         "github", "GitHub Dark", Color(0xFF58A6FF),
         palette(
@@ -120,7 +109,7 @@ val THEMES: List<ThemeDef> = listOf(
     ),
 )
 
-/** `theme_vars`: an unknown id falls back to Ember. */
+/** `theme_vars`: an unknown id falls back to Burrow. */
 fun themeOf(id: String): ThemeDef = THEMES.firstOrNull { it.id == id } ?: THEMES[0]
 
 /** `#rrggbb` as `accent_palette::Color::parse` reads it; anything else is null. */

@@ -42,7 +42,7 @@ import com.gromi.app.model.AppConsent
 import com.gromi.app.model.AppInstall
 import com.gromi.app.nav.BackEntry
 import com.gromi.app.nav.BackPriority
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.DxTextField
 import com.gromi.app.ui.components.FullSheet
@@ -94,7 +94,7 @@ fun IntegrationsSheet(vm: IntegrationsViewModel, guildId: String, onManageAgents
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InstalledRow(install: AppInstall, onRemove: () -> Unit, onApprove: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     Card {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -130,7 +130,7 @@ private fun InstalledRow(install: AppInstall, onRemove: () -> Unit, onApprove: (
 /** `MyAgentsSection`: my agents, each added through the same consent as any app. */
 @Composable
 private fun MyAgents(vm: IntegrationsViewModel, onManage: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val agents = vm.agents
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -160,7 +160,7 @@ private fun MyAgents(vm: IntegrationsViewModel, onManage: () -> Unit) {
 /** `InstallForm`: look up a key on the host and the relays, then its consent; or the manual install. */
 @Composable
 private fun InstallForm(vm: IntegrationsViewModel) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     Section {
         SectionLabel(t("Install an app"))
@@ -197,7 +197,7 @@ private fun InstallForm(vm: IntegrationsViewModel) {
 /** `ManualInstall`: a key, a name, the boxes; a privileged event says what it reads before it is granted. */
 @Composable
 private fun ManualInstall(vm: IntegrationsViewModel) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val integrations = vm.integrations ?: return
     Section {
@@ -250,7 +250,7 @@ private fun ManualInstall(vm: IntegrationsViewModel) {
 /** `AppConsent`: exactly what Approve and install grants, and what to know first. */
 @Composable
 internal fun ConsentCard(consent: AppConsent, onApprove: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     Card {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -305,7 +305,7 @@ internal fun ConsentCard(consent: AppConsent, onApprove: () -> Unit) {
 private fun Card(content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(6.dp)
     Column(
-        Modifier.fillMaxWidth().clip(shape).border(1.dp, Ember.colors.border, shape).padding(10.dp),
+        Modifier.fillMaxWidth().clip(shape).border(1.dp, Gromi.colors.border, shape).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
         content = content,
     )

@@ -43,7 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gromi.app.i18n.LocalI18n
 import com.gromi.app.i18n.t
 import com.gromi.app.model.Fingerprint
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.PrimaryButton
@@ -53,7 +53,7 @@ import com.gromi.app.ui.components.TouchTarget
 /** A key made and not yet kept: name it, write its words down, then confirm. */
 @Composable
 internal fun CreateStep(vm: IdentitySetupViewModel, error: String?) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val draft by vm.draft.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val identity = draft ?: return
@@ -117,7 +117,7 @@ private const val HIDDEN_WORD = "••••••"
 
 @Composable
 private fun WordCell(number: Int, word: String, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(10.dp)
     Row(
         modifier
@@ -138,7 +138,7 @@ private fun WordCell(number: Int, word: String, modifier: Modifier = Modifier) {
 /** The new key as its colours and its first and last characters; a tap copies all of it. */
 @Composable
 private fun KeySignature(pubkey: String) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val clipboard = LocalClipboardManager.current
     var copied by remember(pubkey) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

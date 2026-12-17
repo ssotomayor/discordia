@@ -49,7 +49,7 @@ import com.gromi.app.model.CommandFieldKind
 import com.gromi.app.model.CommandInput
 import com.gromi.app.model.CommandNoteRow
 import com.gromi.app.model.CommandPerson
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.IconAction
@@ -62,13 +62,13 @@ import com.gromi.app.ui.workspace.truncatePubkey
 
 @Composable
 private fun Heading(text: String, modifier: Modifier = Modifier) {
-    Text(text.uppercase(), color = Ember.colors.textMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.05.em, modifier = modifier)
+    Text(text.uppercase(), color = Gromi.colors.textMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.05.em, modifier = modifier)
 }
 
 @Composable
 private fun WhereItRuns(online: Boolean, channelName: String?) {
     val (key, name) = whereItRuns(online, channelName)
-    Text(if (name != null) t(key, name) else t(key), color = Ember.colors.textDim, fontSize = 10.sp)
+    Text(if (name != null) t(key, name) else t(key), color = Gromi.colors.textDim, fontSize = 10.sp)
 }
 
 /**
@@ -79,7 +79,7 @@ private fun WhereItRuns(online: Boolean, channelName: String?) {
 @Composable
 fun BotCommandsSection(set: BotCommands, onPress: (BotCommandRow) -> Unit) {
     if (set.commands.isEmpty()) return
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val usable = set.usable
     Column(Modifier.padding(top = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -126,7 +126,7 @@ fun CommandDialogView(
     running: Boolean,
     actions: CommandActions,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val command = dialog.command
     val runnable = dialog.runnable && !running
@@ -200,7 +200,7 @@ private fun Field(field: CommandField, input: CommandInput, actions: CommandActi
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MemberPicker(field: CommandField, max: Int, chosen: List<String>, actions: CommandActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     var needle by rememberSaveable(field.id) { mutableStateOf("") }
     var open by rememberSaveable(field.id) { mutableStateOf(false) }
     var matches by remember(field.id) { mutableStateOf<List<CommandPerson>>(emptyList()) }
@@ -294,7 +294,7 @@ private fun MemberPicker(field: CommandField, max: Int, chosen: List<String>, ac
 /** `CommandNotes`: a bot's private answers in this channel, under the messages; only this session has them. */
 @Composable
 fun CommandNoteCard(note: CommandNoteRow, onDismiss: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(8.dp)
     Column(
         Modifier

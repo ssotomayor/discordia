@@ -56,7 +56,7 @@ import com.gromi.app.media.PictureSource
 import com.gromi.app.model.EventForm
 import com.gromi.app.model.EventFormChoices
 import com.gromi.app.model.EventList
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.IconAction
 import com.gromi.app.ui.components.ModalButton
@@ -81,7 +81,7 @@ fun GuildEventsButton(core: Core, guildId: String, onOpen: () -> Unit) {
 @Composable
 fun EventsButton(events: EventList, onOpen: () -> Unit) {
     if (!events.enabled) return
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val upcoming = events.upcoming
     val live = events.live
     val label = t("This community's events")
@@ -113,7 +113,7 @@ fun EventsButton(events: EventList, onOpen: () -> Unit) {
 /** A start notice: the server posts it, each client says it in its own language. */
 @Composable
 fun EventNoticeCard(name: String, host: String?) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(8.dp)
     Row(
         Modifier
@@ -150,7 +150,7 @@ class EventActions(
 /** `EventsPanel`: the list, or the form for a new or an existing event. */
 @Composable
 fun EventsDialog(events: EventList, pane: EventPane, actions: EventActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val missing = pane is EventPane.Edit && events.events.none { it.id == pane.eventId }
     val shown = if (missing) EventPane.Listing else pane
     ModalCard(onDismiss = actions.onClose, maxWidth = 480.dp) {
@@ -173,7 +173,7 @@ fun EventsDialog(events: EventList, pane: EventPane, actions: EventActions) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColumnScope.EventListing(events: EventList, actions: EventActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     var confirmDelete by rememberSaveable { mutableStateOf<String?>(null) }
     Column(
         Modifier
@@ -251,7 +251,7 @@ private val EventFormSaver = Saver<EventForm?, ArrayList<String>>(
 /** `EventForm`: the core's form in local time; Save is its check, and its refusal is shown here. */
 @Composable
 private fun ColumnScope.EventFormPane(eventId: String?, actions: EventActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val scope = rememberCoroutineScope()
     val target = eventId.orEmpty()
@@ -375,7 +375,7 @@ private fun When(
     onTime: (TimeOfDay) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, color = Ember.colors.textMuted, fontSize = 11.sp)
+        Text(label, color = Gromi.colors.textMuted, fontSize = 11.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f)) { DateField(date, label, onDate, min) }
             if (!allDay) Box(Modifier.width(112.dp)) { TimeField(time, label, onTime) }
@@ -386,7 +386,7 @@ private fun When(
 @Composable
 private fun <T> LabelledSelect(label: String, current: String, options: List<Pair<T, String>>, onPick: (T) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, color = Ember.colors.text, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text(label, color = Gromi.colors.text, fontSize = 12.sp, modifier = Modifier.weight(1f))
         SelectField(label, current, options, onPick, Modifier.weight(1.5f))
     }
 }

@@ -9,15 +9,15 @@ pub struct ThemeDef {
 
 pub const THEMES: &[ThemeDef] = &[
     ThemeDef {
-        id: "ember",
-        label: "Ember",
-        swatch: "#e8933a",
-        vars: "--bg:#121110; --bg2:#1e1b17; --panel-solid:#17150f; --panel:#17150f; --panel2:#1b1813; \
-               --edge:#262219; --edge-strong:#322c24; \
-               --border:#2a2621; --border-strong:#3a342b; \
-               --text:#f2ece3; --text-muted:#9a9287; --text-dim:#857d72; \
-               --accent:#e8933a; --accent-soft:rgba(232,147,58,.16); --accent-strong:#f5ab5c; \
-               --up:#6dbf6a; --success:#6dbf6a; --violet:#b98cff; --amber:#ffc46b; --warn:#ffc46b; --danger:#e8776a; --on-accent:#121110; --window:#0a0908;",
+        id: "burrow",
+        label: "Burrow",
+        swatch: "#C4174E",
+        vars: "--bg:#1C1220; --bg2:#2A1D2F; --panel-solid:#241828; --panel:#241828; --panel2:#2C1E31; \
+               --edge:#33243A; --edge-strong:#46334D; \
+               --border:#3A2A40; --border-strong:#55405C; \
+               --text:#FFF2DD; --text-muted:#BBA8B8; --text-dim:#A48FA2; \
+               --accent:#C4174E; --accent-soft:rgba(196,23,78,.16); --accent-strong:#F2809A; \
+               --up:#6FAE5E; --success:#6FAE5E; --violet:#C79BE8; --amber:#F2C14E; --warn:#F2C14E; --danger:#FF8A7D; --on-accent:#FFF2DD; --window:#120A14;",
     },
     ThemeDef {
         id: "midnight",
@@ -53,15 +53,15 @@ pub const THEMES: &[ThemeDef] = &[
                --up:#7bd88f; --success:#7bd88f; --violet:#b98cff; --amber:#ffc46b; --warn:#ffc46b; --danger:#f2777a; --on-accent:#121110; --window:#060907;",
     },
     ThemeDef {
-        id: "daylight",
-        label: "Day",
-        swatch: "#e8730a",
-        vars: "--bg:#f3ede2; --bg2:#ffffff; --panel-solid:#ffffff; --panel:#ffffff; --panel2:#f7f1e8; \
-               --edge:rgba(180,120,60,.22); --edge-strong:rgba(120,80,40,.42); \
-               --border:rgba(180,120,60,.22); --border-strong:rgba(120,80,40,.42); \
-               --text:#2a2320; --text-muted:#6b615a; --text-dim:#a99e92; \
-               --accent:#e8730a; --accent-soft:rgba(232,115,10,.12); --accent-strong:#c65f00; \
-               --up:#2f9e6a; --success:#2f9e6a; --violet:#8b5cf6; --amber:#c77d1a; --warn:#c77d1a; --danger:#c0392b; --on-accent:#2a2320; --window:#e6ddcd; \
+        id: "meadow",
+        label: "Meadow",
+        swatch: "#A70638",
+        vars: "--bg:#FFF2DD; --bg2:#FFFFFF; --panel-solid:#FFFFFF; --panel:#FFFFFF; --panel2:#FFF8EC; \
+               --edge:#F0DFC6; --edge-strong:#DDC9AE; \
+               --border:#EAD9C0; --border-strong:#CBB497; \
+               --text:#370D37; --text-muted:#734F70; --text-dim:#7E5F7A; \
+               --accent:#A70638; --accent-soft:rgba(167,6,56,.12); --accent-strong:#8A042E; \
+               --up:#3F8A3A; --success:#3F8A3A; --violet:#7B3FB8; --amber:#8F5B00; --warn:#8F5B00; --danger:#B3261E; --on-accent:#FFF2DD; --window:#EDDCC2; \
                color-scheme:light;",
     },
     ThemeDef {

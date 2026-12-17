@@ -79,7 +79,7 @@ import com.gromi.app.i18n.t
 import com.gromi.app.model.AttachmentDraft
 import com.gromi.app.model.ChatWindow
 import com.gromi.app.theme.BodyFamily
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.Avatar
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.TouchTarget
@@ -121,7 +121,7 @@ fun Composer(
         ReadOnly()
         return
     }
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val handled = rememberSaveable { mutableIntStateOf(focusRequests) }
@@ -249,7 +249,7 @@ private class ImagePasteToolbar(
 
 @Composable
 private fun ReadOnly() {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(8.dp)
     Row(
         Modifier
@@ -268,7 +268,7 @@ private fun ReadOnly() {
 
 @Composable
 private fun ReplyBar(reply: ReplyDraft, window: ChatWindow, onCancel: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)
     // The name is read again from the row while it is held (trap 8).
     val name = window.rows.firstOrNull { it.id == reply.messageId }?.authorName ?: reply.authorName
@@ -325,7 +325,7 @@ private fun FormatBar(onFormat: (Format) -> Unit) {
 
 @Composable
 private fun FormatButton(text: AnnotatedString, label: String, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(6.dp)
     Box(
         Modifier
@@ -363,7 +363,7 @@ private fun GifButton(active: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun ToolFrame(label: String, active: Boolean, onClick: () -> Unit, content: @Composable (Color) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(8.dp)
     Box(
         Modifier
@@ -384,7 +384,7 @@ private fun ToolFrame(label: String, active: Boolean, onClick: () -> Unit, conte
 
 @Composable
 private fun SendButton(onSend: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(8.dp)
     val label = t("Send")
     Box(
@@ -430,7 +430,7 @@ fun SuggestionList(
     onPick: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(6.dp)
     Column(
         modifier

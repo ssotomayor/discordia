@@ -45,7 +45,7 @@ import com.gromi.app.model.AgentForm
 import com.gromi.app.model.AgentLight
 import com.gromi.app.model.CropShape
 import com.gromi.app.model.PresetChoice
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.DxTextField
 import com.gromi.app.ui.components.Picture
@@ -59,7 +59,7 @@ import com.gromi.app.ui.settings.SelectField
 /** `dot`: a status light in the theme's colour for it. */
 @Composable
 internal fun Light(light: AgentLight) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val color = when (lightTone(light)) {
         LightTone.Dim -> colors.textDim
         LightTone.Warn -> colors.warn
@@ -72,7 +72,7 @@ internal fun Light(light: AgentLight) {
 /** `AgentFields`: what both editors share. */
 @Composable
 internal fun AgentFields(vm: AgentsViewModel, form: AgentForm, presets: List<PresetChoice>, keyPlaceholder: String) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val preset = presets.firstOrNull { it.preset == form.preset }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -135,7 +135,7 @@ internal fun AgentFields(vm: AgentsViewModel, form: AgentForm, presets: List<Pre
 /** The model `datalist`: what List found, one tap to take it. */
 @Composable
 private fun ModelChoices(models: List<String>, onPick: (String) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(4.dp)
     Column(Modifier.fillMaxWidth().clip(shape).border(1.dp, colors.border, shape).padding(vertical = 4.dp)) {
         for (model in models) {
@@ -153,7 +153,7 @@ private fun ModelChoices(models: List<String>, onPick: (String) -> Unit) {
 /** `LookFields`: the picture, banner and bio every guild shows. */
 @Composable
 internal fun LookFields(vm: AgentsViewModel, form: AgentForm) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionLabel(t("Picture, banner and bio"))
@@ -184,7 +184,7 @@ internal fun LookFields(vm: AgentsViewModel, form: AgentForm) {
 
 @Composable
 private fun Preview(value: String?, description: String, modifier: Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(6.dp)
     val source = remember(value) { PictureSource.of(value) }
     if (source == null) {
@@ -197,7 +197,7 @@ private fun Preview(value: String?, description: String, modifier: Modifier) {
 /** `try_it`: one awaited reply, as if someone mentioned it. */
 @Composable
 internal fun TryIt(vm: AgentsViewModel) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
         SectionLabel(t("Try it"))
@@ -244,7 +244,7 @@ internal fun CountField(value: Long, min: Long, onValue: (Long) -> Unit) {
 /** `type=password`: what is typed is never shown, and never leaves the view model's memory. */
 @Composable
 private fun SecretField(value: String, onValueChange: (String) -> Unit, placeholder: String, label: String) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(8.dp)

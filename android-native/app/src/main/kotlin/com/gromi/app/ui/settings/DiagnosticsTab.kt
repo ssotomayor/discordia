@@ -24,7 +24,7 @@ import com.gromi.app.i18n.LocalI18n
 import com.gromi.app.i18n.t
 import com.gromi.app.model.MediaStats
 import com.gromi.app.model.ScreenStats
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 
 /** The Diagnostics tab: connection stats while shown, and the call recorder. */
@@ -48,7 +48,7 @@ fun DiagnosticsTab(vm: SettingsViewModel) {
 /** `channels::ConnectionStats`. */
 @Composable
 private fun ConnectionStats(stats: MediaStats) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     Column(Modifier.padding(top = 4.dp)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
@@ -66,7 +66,7 @@ private fun ConnectionStats(stats: MediaStats) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChipLine(name: String, chips: List<StatChip>) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     FlowRow(
         Modifier.fillMaxWidth().padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -81,7 +81,7 @@ private fun ChipLine(name: String, chips: List<StatChip>) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ScreenRow(stats: ScreenStats?, outbound: Boolean, nativeShare: Boolean) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val direction = i18n.label(if (outbound) "outbound" else "inbound")
     Column(Modifier.padding(top = 4.dp)) {
@@ -115,7 +115,7 @@ private fun ScreenRow(stats: ScreenStats?, outbound: Boolean, nativeShare: Boole
 /** `settings_dialog::CallRecording`: what it saves is said before it is turned on. */
 @Composable
 private fun CallRecording(vm: SettingsViewModel) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column(Modifier.padding(top = 16.dp)) {
         CheckRow(t("Record calls"), vm.recordingFolder != null, vm::setRecording, size = 11f)
         SettingsNote(

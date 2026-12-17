@@ -57,7 +57,7 @@ import com.gromi.app.model.TabInfo
 import com.gromi.app.model.TierDraft
 import com.gromi.app.nav.BackEntry
 import com.gromi.app.nav.BackPriority
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.appearance.AccentPalette
 import com.gromi.app.ui.components.DxIcons
@@ -136,7 +136,7 @@ internal fun iconOf(tab: GuildTab): ImageVector = when (tab) {
 /** The way in: the guild as it will look, then a row per section saying where it stands. */
 @Composable
 private fun IndexPage(vm: GuildSettingsViewModel, settings: GuildSettings, draft: GuildSettingsDraft, pages: List<TabInfo>, onClose: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val unsaved = vm.unsaved
     val dotLabel = t("Unsaved changes here")
     FullPage {
@@ -210,7 +210,7 @@ internal fun sortName(sort: MemberSort): String = when (sort) {
 /** The banner with the icon over its lower edge, as the channel list will show them. */
 @Composable
 internal fun GuildPreview(draft: GuildSettingsDraft, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val iconShape = RoundedCornerShape(14.dp)
     val banner = remember(draft.banner) { PictureSource.of(draft.banner) }
     val icon = remember(draft.icon) { PictureSource.of(draft.icon) }
@@ -273,7 +273,7 @@ internal fun SectionPage(
 /** Discard and Save for every drafted page at once, with what the last Save answered over it. */
 @Composable
 internal fun DraftSaveBar(vm: GuildSettingsViewModel) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val failure = vm.failure
     val note = when {
         failure != null -> LocalI18n.current.message(failure)
@@ -346,7 +346,7 @@ private fun GuildSettingsDraft.withTier(index: Int, change: (TierDraft) -> TierD
 
 /** A line of help under a group, at the size the pages use. */
 @Composable
-internal fun PageNote(text: String, modifier: Modifier = Modifier, color: Color = Ember.colors.textDim) {
+internal fun PageNote(text: String, modifier: Modifier = Modifier, color: Color = Gromi.colors.textDim) {
     Text(text, color = color, fontSize = 12.sp, lineHeight = 17.sp, modifier = modifier)
 }
 
@@ -361,7 +361,7 @@ internal fun LabelAction(text: String, onClick: () -> Unit) {
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = Ember.colors.accent, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = Gromi.colors.accent, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -370,13 +370,13 @@ internal fun LabelAction(text: String, onClick: () -> Unit) {
 /** The 10 px uppercase heading over each block. */
 @Composable
 internal fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text.uppercase(), color = Ember.colors.textMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.08.em, modifier = modifier)
+    Text(text.uppercase(), color = Gromi.colors.textMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.08.em, modifier = modifier)
 }
 
 /** A block under a top border, as `border-t pt-3` separates them. */
 @Composable
 internal fun Section(content: @Composable ColumnScope.() -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
         Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
@@ -384,14 +384,14 @@ internal fun Section(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-internal fun Hint(text: String, color: Color = Ember.colors.textDim) {
+internal fun Hint(text: String, color: Color = Gromi.colors.textDim) {
     Text(text, color = color, fontSize = 11.sp, lineHeight = 16.sp)
 }
 
 /** The small uppercase buttons: bordered for an action, plain for a quiet one. */
 @Composable
 internal fun SmallAction(text: String, color: Color, bordered: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(4.dp)
     Box(
         Modifier

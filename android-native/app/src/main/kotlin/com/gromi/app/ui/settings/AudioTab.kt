@@ -36,7 +36,7 @@ import com.gromi.app.i18n.t
 import com.gromi.app.model.AudioState
 import com.gromi.app.model.MicConfig
 import com.gromi.app.model.MicProfile
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.colorMix
 import com.gromi.app.ui.components.Disclosure
 import com.gromi.app.ui.components.TouchTarget
@@ -92,7 +92,7 @@ private fun deviceOptions(devices: List<String>, selected: String?): List<Pair<S
 
 @Composable
 private fun InputDevice(core: Core, audio: AudioState, selected: String?, enabled: Boolean, anchor: Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val options = deviceOptions(audio.inputs, selected)
     Column(Modifier.padding(bottom = 8.dp)) {
         FieldCaption(t("Microphone"))
@@ -120,7 +120,7 @@ private fun InputDevice(core: Core, audio: AudioState, selected: String?, enable
 /** `.dxf-mic-profiles`: two columns of presets on a phone. */
 @Composable
 private fun VoiceProfiles(core: Core, config: MicConfig, enabled: Boolean) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Text(
         t("Voice profile"),
         color = colors.text,
@@ -147,7 +147,7 @@ private fun VoiceProfiles(core: Core, config: MicConfig, enabled: Boolean) {
 
 @Composable
 private fun ProfileButton(label: String, pressed: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(8.dp)
     Box(
         modifier
@@ -167,7 +167,7 @@ private fun ProfileButton(label: String, pressed: Boolean, enabled: Boolean, mod
 /** `.dxf-mic-volume-row`: the label and its line, then the slider and its value. */
 @Composable
 private fun MicVolume(core: Core, config: MicConfig, enabled: Boolean, anchor: Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val label = t("Microphone Volume")
     Column(anchor.padding(top = 8.dp)) {
         Text(label, color = colors.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
@@ -208,7 +208,7 @@ private fun VoiceQuality(core: Core, kbps: Int, enabled: Boolean) {
 /** `.dxf-mic-advanced`: everything a preset sets, by hand; each change makes the profile Custom. */
 @Composable
 private fun AdvancedVoice(core: Core, config: MicConfig, audio: AudioState, enabled: Boolean) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val commit = { next: MicConfig -> core.applyMicrophone(next, persist = true) }
     FoldCard(t("Advanced voice settings")) {
         Column(Modifier.padding(vertical = 12.dp)) {
@@ -296,7 +296,7 @@ private fun OutputDevice(core: Core, audio: AudioState, selected: String?, enabl
 /** `settings_audio::AppSounds` on Android: borderless, open, without the soundboard in its title. */
 @Composable
 private fun AppSounds(core: Core, sfx: Int, soundboard: Int, enabled: Boolean) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Disclosure(
         initiallyOpen = true,
         summary = { Text(t("App sounds"), color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.Medium) },
@@ -326,7 +326,7 @@ private fun AppSounds(core: Core, sfx: Int, soundboard: Int, enabled: Boolean) {
 /** `.dxf-audio-sound-row` at phone width: the label above its slider and value. */
 @Composable
 private fun SoundRow(label: String, description: String, value: Int, enabled: Boolean, onChange: (Int) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column(Modifier.padding(vertical = 4.dp)) {
         Text(label, color = colors.text, fontSize = 14.sp)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

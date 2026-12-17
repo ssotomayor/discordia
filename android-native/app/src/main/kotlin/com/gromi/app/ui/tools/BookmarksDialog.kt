@@ -51,7 +51,7 @@ import com.gromi.app.media.PictureSource
 import com.gromi.app.model.SavedGroup
 import com.gromi.app.model.SavedMessage
 import com.gromi.app.model.SavedMessages
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.Backdrop
 import com.gromi.app.ui.components.Picture
 import com.gromi.app.ui.components.TouchTarget
@@ -75,7 +75,7 @@ class BookmarkActions(
 /** `BookmarksDialog` as a phone draws it (`max-width: 640px`): conversations above, their messages below. */
 @Composable
 fun BookmarksDialog(state: SavedMessages, actions: BookmarkActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val title = t("Saved messages")
     val shape = RoundedCornerShape(14.dp)
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
@@ -142,14 +142,14 @@ fun BookmarksDialog(state: SavedMessages, actions: BookmarkActions) {
 @Composable
 private fun Empty(text: String) {
     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = Ember.colors.textMuted, fontSize = 13.sp)
+        Text(text, color = Gromi.colors.textMuted, fontSize = 13.sp)
     }
 }
 
 /** The `nav`: at most 150 dp tall on a phone, scrolling past it. */
 @Composable
 private fun Conversations(groups: List<SavedGroup>, active: String?, onPick: (String) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val label = t("Conversations")
     Column(
         Modifier
@@ -183,7 +183,7 @@ private fun Conversations(groups: List<SavedGroup>, active: String?, onPick: (St
 
 @Composable
 private fun SavedCard(group: SavedGroup, message: SavedMessage, removable: Boolean, actions: BookmarkActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val zone = remember { ZoneId.systemDefault() }
     val shape = RoundedCornerShape(9.dp)
     Column(
@@ -248,6 +248,6 @@ private fun CloseGlyph(label: String, enabled: Boolean, onClick: () -> Unit) {
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text("✕", color = Ember.colors.textMuted, fontSize = 14.sp)
+        Text("✕", color = Gromi.colors.textMuted, fontSize = 14.sp)
     }
 }

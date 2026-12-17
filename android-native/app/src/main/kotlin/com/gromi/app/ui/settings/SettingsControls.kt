@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gromi.app.theme.DisplayFamily
 import com.gromi.app.theme.DisplayTracking
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.Disclosure
 import com.gromi.app.ui.components.TouchTarget
 
@@ -52,7 +52,7 @@ import com.gromi.app.ui.components.TouchTarget
 fun SettingsHeading(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        color = Ember.colors.text,
+        color = Gromi.colors.text,
         fontFamily = DisplayFamily,
         letterSpacing = DisplayTracking,
         fontWeight = FontWeight.Bold,
@@ -63,12 +63,12 @@ fun SettingsHeading(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun SettingsBlurb(text: String) {
-    Text(text, color = Ember.colors.textDim, fontSize = 12.5.sp, modifier = Modifier.padding(top = 2.dp, bottom = 16.dp))
+    Text(text, color = Gromi.colors.textDim, fontSize = 12.5.sp, modifier = Modifier.padding(top = 2.dp, bottom = 16.dp))
 }
 
 /** A small explanatory line; [indent] lines it up under a checkbox's label (`ml-5`). */
 @Composable
-fun SettingsNote(text: String, modifier: Modifier = Modifier, indent: Boolean = false, color: Color = Ember.colors.textDim, size: Float = 11f) {
+fun SettingsNote(text: String, modifier: Modifier = Modifier, indent: Boolean = false, color: Color = Gromi.colors.textDim, size: Float = 11f) {
     Text(
         text,
         color = color,
@@ -81,7 +81,7 @@ fun SettingsNote(text: String, modifier: Modifier = Modifier, indent: Boolean = 
 /** An on/off setting: the label, then its switch; the whole row toggles. */
 @Composable
 fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, size: Float = 13f) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(
         modifier
             .fillMaxWidth()
@@ -112,7 +112,7 @@ fun SettingsSlider(
     enabled: Boolean = true,
     onFinished: () -> Unit = {},
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val steps = ((range.last - range.first) / step - 1).coerceAtLeast(0)
     Slider(
         value = value.coerceIn(range).toFloat(),
@@ -146,7 +146,7 @@ fun SliderControl(
     step: Int = 1,
     onFinished: () -> Unit = {},
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, color = colors.textMuted, fontSize = 14.sp, modifier = Modifier.weight(1f))
@@ -166,7 +166,7 @@ fun <T> SelectField(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     var open by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(4.dp)
     Box(modifier.fillMaxWidth()) {
@@ -203,13 +203,13 @@ fun <T> SelectField(
 /** A field's caption above it (`dxf-device-label`). */
 @Composable
 fun FieldCaption(text: String, modifier: Modifier = Modifier) {
-    Text(text, color = Ember.colors.textMuted, fontSize = 13.sp, modifier = modifier.padding(bottom = 4.dp))
+    Text(text, color = Gromi.colors.textMuted, fontSize = 13.sp, modifier = modifier.padding(bottom = 4.dp))
 }
 
 /** A bordered secondary button, 44 dp tall. */
 @Composable
-fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = Ember.colors.text, pressed: Boolean? = null) {
-    val colors = Ember.colors
+fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = Gromi.colors.text, pressed: Boolean? = null) {
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(6.dp)
     Box(
         modifier
@@ -230,7 +230,7 @@ fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 /** A filled accent button (`dxf-mic-adjust-button`, `dxf-update-primary`). */
 @Composable
 fun FilledButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(8.dp)
     Box(
         modifier
@@ -249,7 +249,7 @@ fun FilledButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
 /** `.dxf-mic-advanced`, `.dxf-audio-sounds`: a bordered `<details>`. */
 @Composable
 fun FoldCard(summary: String, initiallyOpen: Boolean = false, content: @Composable () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(9.dp)
     Box(
         Modifier
@@ -270,7 +270,7 @@ fun FoldCard(summary: String, initiallyOpen: Boolean = false, content: @Composab
 /** `.dxf-settings-audio-tabs`: a segmented row, used for Audio's and App's sections. */
 @Composable
 fun <T> SubTabs(options: List<Pair<T, String>>, selected: T, label: String, onSelect: (T) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(12.dp)
     Row(
         Modifier

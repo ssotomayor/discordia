@@ -63,7 +63,7 @@ import com.gromi.app.nav.BackEntry
 import com.gromi.app.nav.BackPriority
 import com.gromi.app.theme.DisplayFamily
 import com.gromi.app.theme.DisplayTracking
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.theme.themeOf
 import com.gromi.app.ui.AppViewModel
@@ -90,7 +90,7 @@ import com.gromi.app.ui.social.relaySummary
  */
 @Composable
 fun YouScreen(vm: AppViewModel, identity: Identity, connected: Boolean, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val core = vm.core
     val account: AccountViewModel = viewModel(factory = AppViewModel.Factory)
     val appearanceVm: AppearanceViewModel = viewModel(factory = AppViewModel.Factory)
@@ -230,7 +230,7 @@ fun YouScreen(vm: AppViewModel, identity: Identity, connected: Boolean, onOpenSe
 /** Who this is; the edit button opens the profile editor inside a session, and renames in place without one. */
 @Composable
 private fun AccountHeader(identity: Identity, connected: Boolean, onRename: (String) -> Unit, onEditProfile: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     var renaming by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf(identity.displayName) }
     val save = {

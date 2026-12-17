@@ -55,7 +55,7 @@ import com.gromi.app.i18n.t
 import com.gromi.app.model.Fingerprint
 import com.gromi.app.model.FoundIdentity
 import com.gromi.app.theme.DisplayFamily
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.Avatar
 import com.gromi.app.ui.components.DxIcons
@@ -89,7 +89,7 @@ private fun NoKeyYet(vm: IdentitySetupViewModel, error: String?) {
         PrimaryButton(t("Create a new key"), onClick = vm::create, icon = DxIcons.Key)
         Text(
             t("You'll get 12 words to write down. They are the only way back in."),
-            color = Ember.colors.textDim,
+            color = Gromi.colors.textDim,
             fontSize = 12.sp,
             lineHeight = 17.sp,
             textAlign = TextAlign.Center,
@@ -113,7 +113,7 @@ private fun NoKeyYet(vm: IdentitySetupViewModel, error: String?) {
 /** A new package cannot read the old one's files, so a tester's key comes back by phrase or Drive. */
 @Composable
 private fun ComingFromDiscordia(vm: IdentitySetupViewModel) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(20.dp)
     Column(
         Modifier
@@ -195,7 +195,7 @@ private class Way(val icon: ImageVector, val label: String, val lead: Boolean, v
 
 @Composable
 private fun WayTile(way: Way, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(14.dp)
     Row(
         modifier
@@ -214,7 +214,7 @@ private fun WayTile(way: Way, modifier: Modifier = Modifier) {
 
 @Composable
 private fun FoundKeyCard(identity: FoundIdentity, vm: IdentitySetupViewModel) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(20.dp)
     Column(
         Modifier
@@ -259,7 +259,7 @@ private fun FoundKeyCard(identity: FoundIdentity, vm: IdentitySetupViewModel) {
 /** Forgetting cannot be undone, so it is off the card and still asks twice. */
 @Composable
 private fun KeyMenu(identity: FoundIdentity, vm: IdentitySetupViewModel, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     var open by remember { mutableStateOf(false) }
     val asking = vm.confirmingForget == identity.pubkey
     fun close() {
@@ -300,7 +300,7 @@ private fun KeyMenu(identity: FoundIdentity, vm: IdentitySetupViewModel, modifie
 /** The mark and the language chip, over a column that sits at the bottom of the screen and scrolls when it must. */
 @Composable
 private fun ChooseFrame(language: Language, onLanguage: (Language) -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 22.dp, top = 10.dp, end = 16.dp),
@@ -333,7 +333,7 @@ private fun ChooseFrame(language: Language, onLanguage: (Language) -> Unit, cont
 
 @Composable
 private fun Headline(title: String, blurb: String, brand: Boolean = false) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column(Modifier.padding(horizontal = 2.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (brand) {
             Text(

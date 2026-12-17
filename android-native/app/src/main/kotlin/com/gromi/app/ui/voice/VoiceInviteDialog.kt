@@ -46,7 +46,7 @@ import com.gromi.app.model.InviteCandidate
 import com.gromi.app.model.VoiceInviteDialog as InviteDialogState
 import com.gromi.app.theme.DisplayFamily
 import com.gromi.app.theme.DisplayTracking
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.Avatar
 import com.gromi.app.ui.components.DxIcons
@@ -79,8 +79,8 @@ fun VoiceInviteDialog(core: Core, channelId: String, onClose: () -> Unit) {
 @Composable
 private fun Unavailable(onClose: () -> Unit) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(t("This voice channel is no longer available."), color = Ember.colors.text, fontSize = 13.sp)
-        ModalButton(t("Close"), Ember.colors.textMuted, outlined = true, onClick = onClose)
+        Text(t("This voice channel is no longer available."), color = Gromi.colors.text, fontSize = 13.sp)
+        ModalButton(t("Close"), Gromi.colors.textMuted, outlined = true, onClick = onClose)
     }
 }
 
@@ -93,7 +93,7 @@ private fun ColumnScope.InviteBody(
     onQuery: (String) -> Unit,
     onClose: () -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val scope = rememberCoroutineScope()
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp), verticalAlignment = Alignment.Top) {
@@ -147,7 +147,7 @@ private fun ColumnScope.InviteBody(
 
 @Composable
 private fun ChannelChip(name: String) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(10.dp)
     Row(
         Modifier.fillMaxWidth().clip(shape).background(colors.panel2).padding(10.dp),
@@ -163,13 +163,13 @@ private fun ChannelChip(name: String) {
 }
 
 @Composable
-private fun Note(text: String, color: Color = Ember.colors.textDim) {
+private fun Note(text: String, color: Color = Gromi.colors.textDim) {
     Text(text, color = color, fontSize = 12.sp, lineHeight = 17.sp)
 }
 
 @Composable
 private fun PersonRow(peer: InviteCandidate, onInvite: () -> Unit, onOpenDm: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -196,7 +196,7 @@ private fun SendButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(8.dp)
     Box(
         Modifier

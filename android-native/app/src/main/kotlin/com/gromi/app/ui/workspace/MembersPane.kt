@@ -55,7 +55,7 @@ import com.gromi.app.model.Member
 import com.gromi.app.model.Presence
 import com.gromi.app.model.memberLevelBadge
 import com.gromi.app.model.rankColor
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.Avatar
 import com.gromi.app.ui.components.DxIcons
@@ -68,7 +68,7 @@ import com.gromi.app.ui.components.trackPress
 /** The Members page: who is here, by role or rank, with the offline folded under them. */
 @Composable
 fun MembersPane(vm: WorkspaceViewModel, guild: Guild?, onBackToChat: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val members by vm.core.members.collectAsStateWithLifecycle()
     val roles by vm.core.roles.collectAsStateWithLifecycle()
@@ -133,14 +133,14 @@ private fun SectionHeading(label: String, tier: LevelTier?) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         tier?.let { EmojiMark(it.emoji, it.emojiMedia, 16.dp) }
-        SectionLabel(label, color = Ember.colors.textMuted)
+        SectionLabel(label, color = Gromi.colors.textMuted)
     }
 }
 
 /** The offline section starts folded, as `Section { collapsible }` does. */
 @Composable
 private fun OfflineToggle(label: String, open: Boolean, onToggle: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column {
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.edge))
         Row(
@@ -175,7 +175,7 @@ private fun OfflineToggle(label: String, open: Boolean, onToggle: () -> Unit) {
 /** `profiles::status_color`. */
 @Composable
 fun presenceColor(presence: Presence): Color {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     return when (presence) {
         Presence.Away -> colors.warn
         Presence.Dnd -> colors.danger
@@ -193,7 +193,7 @@ private fun MemberRow(
     onProfile: (String) -> Unit,
     onMenu: (Member, Offset) -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val press = remember { PressPoint() }
     val holdable = opensMemberMenu(member)
@@ -257,7 +257,7 @@ private fun MemberRow(
 
 @Composable
 private fun PresenceAvatar(member: Member) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val tint = presenceColor(member.presence)
     val onMobile = member.online && member.mobile && member.presence == Presence.Online
     Box {
@@ -291,7 +291,7 @@ private fun PresenceAvatar(member: Member) {
 }
 
 @Composable
-private fun NameIcon(icon: ImageVector, description: String, tint: Color = Ember.colors.textMuted) {
+private fun NameIcon(icon: ImageVector, description: String, tint: Color = Gromi.colors.textMuted) {
     Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(17.dp))
 }
 

@@ -57,7 +57,7 @@ import androidx.compose.ui.unit.sp
 import com.gromi.app.i18n.LocalI18n
 import com.gromi.app.i18n.t
 import com.gromi.app.theme.BodyFamily
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.theme.colorMix
 
@@ -76,7 +76,7 @@ fun DxSwitch(
     danger: Boolean = false,
     label: String? = null,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val on = if (danger) colors.danger else colors.accent
     val track = RoundedCornerShape(13.dp)
     val knob by animateDpAsState(if (checked) 21.dp else 3.dp, label = "switch")
@@ -117,7 +117,7 @@ fun PrimaryButton(
     busy: Boolean = false,
     icon: ImageVector? = null,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val live = enabled && !busy
     val surface = if (enabled) {
         Modifier.background(colors.accent, FieldShape)
@@ -159,7 +159,7 @@ fun ToneButton(
     icon: ImageVector? = null,
     minHeight: androidx.compose.ui.unit.Dp = TouchTarget,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val content = when {
         !enabled -> colors.textDim
         tone == ButtonTone.Soft -> colors.accentStrong
@@ -213,7 +213,7 @@ fun CodeField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val style = TextStyle(
@@ -272,9 +272,9 @@ fun FieldAction(
     enabled: Boolean = true,
     filled: Boolean = false,
     busy: Boolean = false,
-    tint: Color = Ember.colors.textMuted,
+    tint: Color = Gromi.colors.textMuted,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(11.dp)
     val content = when {
         filled && enabled -> colors.onAccent
@@ -313,7 +313,7 @@ fun <T> SegmentedControl(
     modifier: Modifier = Modifier,
     fill: Boolean = false,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(12.dp)
     Row(
         modifier
@@ -363,7 +363,7 @@ fun SaveBar(
     saving: Boolean = false,
     saveLabel: String = t("Save"),
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val shape = RoundedCornerShape(18.dp)
     AnimatedVisibility(

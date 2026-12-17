@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.gromi.app.i18n.LocalI18n
 import com.gromi.app.i18n.t
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.ButtonTone
 import com.gromi.app.ui.components.DxIcons
@@ -64,7 +64,7 @@ private const val HOSTS_SHOWN = 6
 /** `BrowseTab`: every rendezvous's hosts as a list or on the globe, and the directories that did not answer. */
 @Composable
 fun BrowseServers(vm: HomeViewModel, rendezvous: List<String>) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val answers = vm.directory
     val (list, failed) = remember(answers) { merge(answers.orEmpty()) }
@@ -194,7 +194,7 @@ fun BrowseServers(vm: HomeViewModel, rendezvous: List<String>) {
 
 @Composable
 private fun StatusBox(dashed: Boolean = false, content: @Composable () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(18.dp)
     Column(
         Modifier
@@ -210,7 +210,7 @@ private fun StatusBox(dashed: Boolean = false, content: @Composable () -> Unit) 
 /** `HostRow`: two letters, the name, how fresh, how it is reached and where, and Enter. */
 @Composable
 private fun HostRow(host: Listed, selected: Boolean, onPick: () -> Unit, onEnter: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val entry = host.host
     val fresh = freshness(entry.idleSecs)
     val freshText = t(fresh.label, fresh.argument.orEmpty())

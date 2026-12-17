@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gromi.app.i18n.LocalI18n
 import com.gromi.app.i18n.t
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.ButtonTone
 import com.gromi.app.ui.components.DxIcons
@@ -39,7 +39,7 @@ private val Inset = Modifier.padding(start = 46.dp, end = 14.dp, bottom = 12.dp)
 /** `RecoveryPhrase`: two presses to show, and it hides by itself after a minute (trap 23). */
 @Composable
 internal fun RecoveryPhrase(vm: AccountViewModel, hasPhrase: Boolean, connected: Boolean) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     if (!hasPhrase || vm.phraseMissing) {
         GroupedRow(
             t("Recovery phrase"),
@@ -106,7 +106,7 @@ internal fun RecoveryPhrase(vm: AccountViewModel, hasPhrase: Boolean, connected:
 /** `GoogleBackup`: the plain backup is one press; the switch is for whoever wants a password too. */
 @Composable
 internal fun GoogleBackup(vm: AccountViewModel, hasPhrase: Boolean) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val phase = vm.backup
     Column {
         GroupedRow(
@@ -153,7 +153,7 @@ internal fun GoogleBackup(vm: AccountViewModel, hasPhrase: Boolean) {
 
 @Composable
 private fun BackupForm(vm: AccountViewModel, hasPhrase: Boolean) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val form = vm.backupForm
     Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SwitchRow(

@@ -60,7 +60,7 @@ import com.gromi.app.model.Guild
 import com.gromi.app.model.Selection
 import com.gromi.app.theme.DisplayFamily
 import com.gromi.app.theme.DisplayTracking
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.AppViewModel
 import com.gromi.app.ui.call.CallPanel
 import com.gromi.app.ui.call.CallViewModel
@@ -83,7 +83,7 @@ fun ChannelsColumn(
     onOpenChat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val core = vm.core
     val channels by core.channels.collectAsStateWithLifecycle()
     val members by core.members.collectAsStateWithLifecycle()
@@ -128,7 +128,7 @@ fun ChannelsColumn(
 /** `channels.rs`' banner: 112 dp, cropped to fill, fading into the panel below. */
 @Composable
 private fun GuildBanner(banner: String) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val source = remember(banner) { PictureSource.of(banner) }
     Box(Modifier.fillMaxWidth().height(112.dp).background(colors.bg2)) {
         Picture(source, t("guild banner"), Modifier.matchParentSize(), contentScale = ContentScale.Crop)
@@ -139,7 +139,7 @@ private fun GuildBanner(banner: String) {
 /** The guild's name opens its sheet; the live event sits beside it, and Invite keeps a button of its own. */
 @Composable
 private fun Heading(guild: Guild?, hasMenu: Boolean, onMenu: () -> Unit, onInvite: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(
         Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 6.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -177,7 +177,7 @@ private fun Heading(guild: Guild?, hasMenu: Boolean, onMenu: () -> Unit, onInvit
 /** `events::LiveEventBadge`; its dot does not pulse yet. */
 @Composable
 private fun LiveEventBadge(name: String) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val description = t("Happening now: {0}", name)
     Row(
         Modifier
@@ -206,7 +206,7 @@ fun DividerStylePicker(style: DividerStyle, onPick: (DividerStyle) -> Unit) {
 /** `ToggleChip`: uppercase, wide, accent outline when on. */
 @Composable
 private fun RowScope.ToggleChip(label: String, on: Boolean, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Box(Modifier.weight(1f).semantics { selected = on }) {
         ChipButton(label, if (on) colors.accent else colors.textDim, if (on) colors.accent else colors.border, Modifier.fillMaxWidth(), onClick)
     }
@@ -297,13 +297,13 @@ private fun GuildChannels(
 
 @Composable
 private fun Hint(text: String) {
-    Text(text, color = Ember.colors.textDim, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
+    Text(text, color = Gromi.colors.textDim, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DividerRow(channel: Channel, onMenu: ((Channel, Offset) -> Unit)?) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val press = remember { PressPoint() }
     val hold: () -> Unit = { press.inRoot()?.let { onMenu?.invoke(channel, it) } }
     val label = t("Edit divider")
@@ -334,7 +334,7 @@ fun Lock(hidden: Boolean = true) {
         } else {
             t("Everyone sees who is inside; only the roles, people or rank it names can join")
         },
-        tint = Ember.colors.textDim,
+        tint = Gromi.colors.textDim,
         modifier = Modifier.size(14.dp),
     )
 }
@@ -343,7 +343,7 @@ fun Lock(hidden: Boolean = true) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TextChannelRow(channel: Channel, active: Boolean, onMenu: (Channel, Offset) -> Unit, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val press = remember { PressPoint() }
     val hold: () -> Unit = { press.inRoot()?.let { onMenu(channel, it) } }
     val shape = RoundedCornerShape(12.dp)
@@ -404,5 +404,5 @@ fun CountPill(text: String, background: Color, color: Color) {
 
 @Composable
 private fun Marker(icon: ImageVector, description: String) {
-    Icon(icon, contentDescription = description, tint = Ember.colors.textDim, modifier = Modifier.size(15.dp))
+    Icon(icon, contentDescription = description, tint = Gromi.colors.textDim, modifier = Modifier.size(15.dp))
 }

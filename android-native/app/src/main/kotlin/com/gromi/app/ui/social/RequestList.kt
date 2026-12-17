@@ -30,7 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gromi.app.core.Core
 import com.gromi.app.i18n.t
 import com.gromi.app.model.DmRow
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.Avatar
 import com.gromi.app.ui.components.ButtonTone
 import com.gromi.app.ui.components.ToneButton
@@ -42,7 +42,7 @@ import com.gromi.app.ui.components.TouchTarget
  */
 @Composable
 fun RequestList(core: Core, onOpen: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val requests by core.dmRequestList.collectAsStateWithLifecycle()
     val selection by core.selection.collectAsStateWithLifecycle()
     if (requests.isEmpty()) {
@@ -73,7 +73,7 @@ fun RequestList(core: Core, onOpen: () -> Unit) {
 
 @Composable
 private fun RequestRow(row: DmRow, active: Boolean, onOpen: () -> Unit, onAccept: () -> Unit, onIgnore: () -> Unit, onBlock: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column(
         Modifier
             .fillMaxWidth()

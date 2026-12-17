@@ -198,16 +198,16 @@ const BASE_CSS: &str = "
 /* Variable *names* are the styling interface, so new palette entries are added
    rather than renamed; `theme_vars()` overrides these inline on the app root. */
 :root {
-  --bg: #121110; --bg2: #1e1b17;
-  --panel-solid: #17150f; --panel: #17150f; --panel2: #1b1813;
-  --edge: #262219; --edge-strong: #322c24;
-  --border: #2a2621; --border-strong: #3a342b;
-  --text: #f2ece3; --text-muted: #9a9287; --text-dim: #857d72;
-  --accent: #e8933a; --accent-soft: rgba(232,147,58,.16); --accent-strong: #f5ab5c;
-  --up: #6dbf6a; --success: #6dbf6a;
-  --violet: #b98cff; --amber: #ffc46b; --warn: #ffc46b;
-  --danger: #e8776a;
-  --on-accent: #121110; --window: #0a0908;
+  --bg: #1C1220; --bg2: #2A1D2F;
+  --panel-solid: #241828; --panel: #241828; --panel2: #2C1E31;
+  --edge: #33243A; --edge-strong: #46334D;
+  --border: #3A2A40; --border-strong: #55405C;
+  --text: #FFF2DD; --text-muted: #BBA8B8; --text-dim: #A48FA2;
+  --accent: #C4174E; --accent-soft: rgba(196,23,78,.16); --accent-strong: #F2809A;
+  --up: #6FAE5E; --success: #6FAE5E;
+  --violet: #C79BE8; --amber: #F2C14E; --warn: #F2C14E;
+  --danger: #FF8A7D;
+  --on-accent: #FFF2DD; --window: #120A14;
   --ease: cubic-bezier(0.4, 0.0, 0.2, 1);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);

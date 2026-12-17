@@ -71,7 +71,7 @@ import com.gromi.app.model.Identity
 import com.gromi.app.model.Session
 import com.gromi.app.nav.BackEntry
 import com.gromi.app.nav.BackPriority
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.AppViewModel
 import com.gromi.app.ui.appearance.AppearanceSheet
@@ -101,7 +101,7 @@ import com.gromi.app.ui.you.YouScreen
  */
 @Composable
 fun AppShell(vm: AppViewModel, identity: Identity, session: Session?, onOpenSettings: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shell: ShellViewModel = viewModel(factory = AppViewModel.Factory)
     val home: HomeViewModel = viewModel(factory = AppViewModel.Factory)
     val calls: CallViewModel = viewModel(factory = AppViewModel.Factory)
@@ -285,7 +285,7 @@ private fun ShellTabs(
     onSelect: (ShellTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     Column(modifier.fillMaxWidth().background(colors.panelSolid)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
@@ -321,7 +321,7 @@ private fun RowScope.TabItem(
     onClick: () -> Unit,
     icon: @Composable androidx.compose.foundation.layout.BoxScope.(Boolean) -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column(
         Modifier
             .weight(1f)
@@ -357,18 +357,18 @@ private fun RowScope.TabItem(
 
 @Composable
 private fun TabIcon(icon: ImageVector, active: Boolean) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Icon(icon, contentDescription = null, tint = if (active) colors.accentStrong else colors.textMuted, modifier = Modifier.size(22.dp))
 }
 
 @Composable
 private fun Dot(modifier: Modifier) {
-    Box(modifier.size(8.dp).clip(CircleShape).background(Ember.colors.warn))
+    Box(modifier.size(8.dp).clip(CircleShape).background(Gromi.colors.warn))
 }
 
 @Composable
 private fun CountBadge(count: Int, modifier: Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Box(
         modifier
             .sizeIn(minWidth = 18.dp, minHeight = 18.dp)

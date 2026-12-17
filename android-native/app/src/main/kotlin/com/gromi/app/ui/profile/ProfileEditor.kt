@@ -43,7 +43,7 @@ import com.gromi.app.model.truncateUsername
 import com.gromi.app.nav.BackEntry
 import com.gromi.app.nav.BackPriority
 import com.gromi.app.theme.DisplayFamily
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.DxTextField
 import com.gromi.app.ui.components.FullPage
@@ -73,7 +73,7 @@ fun profilePicture(raw: String?): PictureSource? = when {
 @Composable
 fun ProfileEditor(vm: ProfileViewModel) {
     val draft = vm.draft ?: return
-    val colors = Ember.colors
+    val colors = Gromi.colors
     BackEntry(BackPriority.OVERLAY, onBack = vm::close)
     FullPage {
         PageHeader(t("Edit profile"), onBack = vm::close, backIcon = DxIcons.Close, backLabel = t("Close")) {
@@ -108,7 +108,7 @@ fun ProfileEditor(vm: ProfileViewModel) {
 
 @Composable
 private fun SaveButton(enabled: Boolean, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(12.dp)
     Box(
         Modifier.heightIn(min = TouchTarget).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
@@ -130,7 +130,7 @@ private fun SaveButton(enabled: Boolean, onClick: () -> Unit) {
 /** The banner with the avatar over its lower edge, each carrying its own change and remove buttons. */
 @Composable
 private fun Pictures(vm: ProfileViewModel, draft: ProfileDraft) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val bannerShape = RoundedCornerShape(16.dp)
     Box(Modifier.fillMaxWidth().height(BANNER_HEIGHT + TouchTarget)) {
         Box(
@@ -169,7 +169,7 @@ private val BANNER_HEIGHT = 88.dp
 
 @Composable
 private fun AvatarPreview(draft: ProfileDraft, onPick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val change = t("Change avatar")
     Box(
         Modifier
@@ -203,7 +203,7 @@ private fun AvatarPreview(draft: ProfileDraft, onPick: () -> Unit) {
 /** A button over a picture: 48 dp to touch, drawn as a smaller dark chip so the picture stays readable. */
 @Composable
 private fun OnPictureButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Box(
         modifier.size(TouchTarget).clickable(role = Role.Button, onClickLabel = label, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -219,7 +219,7 @@ private fun OnPictureButton(icon: ImageVector, label: String, modifier: Modifier
 
 @Composable
 private fun Fields(vm: ProfileViewModel, draft: ProfileDraft) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     if (vm.canRename) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionLabel(t("Display name"))

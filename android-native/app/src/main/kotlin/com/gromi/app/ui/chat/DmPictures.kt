@@ -38,7 +38,7 @@ import com.gromi.app.model.CallOutcome
 import com.gromi.app.model.DmImage
 import com.gromi.app.model.DmImageStatus
 import com.gromi.app.model.MessageRow
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.Picture
 import com.gromi.app.ui.components.TouchTarget
@@ -72,15 +72,15 @@ fun DmPicture(row: MessageRow, image: DmImage, actions: RowActions) {
                 .heightIn(max = 300.dp)
                 .then(if (ratio != null) Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = ratio < 1f) else Modifier.size(200.dp))
                 .clip(shape)
-                .border(1.dp, Ember.colors.border, shape)
+                .border(1.dp, Gromi.colors.border, shape)
                 .clickable(role = Role.Image) { actions.onDmImage(row) },
             contentScale = ContentScale.Fit,
         )
     } else {
         EncryptedBox(row, image, actions)
     }
-    image.pendingCaption?.let { Text(it, color = Ember.colors.text.copy(alpha = 0.6f), fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp)) }
-    image.name?.let { Text(it, color = Ember.colors.textDim, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp).widthIn(max = 320.dp)) }
+    image.pendingCaption?.let { Text(it, color = Gromi.colors.text.copy(alpha = 0.6f), fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp)) }
+    image.name?.let { Text(it, color = Gromi.colors.textDim, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp).widthIn(max = 320.dp)) }
 }
 
 private fun ratioOf(image: DmImage): Float? {
@@ -98,7 +98,7 @@ private fun DmImageText.render(): String = when (this) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EncryptedBox(row: MessageRow, image: DmImage, actions: RowActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val look = encryptedLook(image)
     val shape = RoundedCornerShape(8.dp)
     val ratio = ratioOf(image)
@@ -129,7 +129,7 @@ private fun EncryptedBox(row: MessageRow, image: DmImage, actions: RowActions) {
 @Composable
 private fun Spinner() {
     CircularProgressIndicator(
-        color = Ember.colors.accent,
+        color = Gromi.colors.accent,
         strokeWidth = 2.dp,
         modifier = Modifier.padding(end = 6.dp).size(12.dp),
     )
@@ -137,7 +137,7 @@ private fun Spinner() {
 
 @Composable
 private fun TextButton(label: String, muted: Boolean = false, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Box(
         Modifier
             .sizeIn(minHeight = TouchTarget)
@@ -151,7 +151,7 @@ private fun TextButton(label: String, muted: Boolean = false, onClick: () -> Uni
 /** `ViewOnce`: never loads into the cache; opening it shows it once and deletes the message. */
 @Composable
 private fun ViewOnce(row: MessageRow, image: DmImage, actions: RowActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(8.dp)
     when (val look = viewOnceLook(image, actions.viewOnceOpening(row.id))) {
         is ViewOnceLook.Mine -> Row(
@@ -193,7 +193,7 @@ private fun ViewOnce(row: MessageRow, image: DmImage, actions: RowActions) {
 @Composable
 fun CallHistoryRow(row: MessageRow, zone: ZoneId, actions: RowActions) {
     val record = row.call ?: return
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val tint = if (record.outcome == CallOutcome.Missed) colors.danger else colors.textMuted
     val shape = RoundedCornerShape(10.dp)
     FlowRow(

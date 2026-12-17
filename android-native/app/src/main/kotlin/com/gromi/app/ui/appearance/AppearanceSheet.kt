@@ -52,8 +52,8 @@ import com.gromi.app.media.PictureSource
 import com.gromi.app.model.Appearance
 import com.gromi.app.nav.BackEntry
 import com.gromi.app.nav.BackPriority
-import com.gromi.app.theme.Ember
-import com.gromi.app.theme.EmberColors
+import com.gromi.app.theme.Gromi
+import com.gromi.app.theme.GromiColors
 import com.gromi.app.theme.THEMES
 import com.gromi.app.theme.ThemeDef
 import com.gromi.app.theme.colorMix
@@ -84,7 +84,7 @@ private class SizeRow(val label: StringKey, val range: IntRange, val value: Int,
 fun AppearanceSheet(vm: AppearanceViewModel, navReach: Dp) {
     val core = vm.core
     val appearance by core.appearance.collectAsStateWithLifecycle()
-    val colors = Ember.colors
+    val colors = Gromi.colors
     BackEntry(BackPriority.OVERLAY) { vm.show(false) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         Box(
@@ -152,12 +152,12 @@ fun AppearanceSheet(vm: AppearanceViewModel, navReach: Dp) {
 
 @Composable
 private fun Caption(text: String) {
-    Text(text.uppercase(), color = Ember.colors.textMuted, fontSize = 10.sp, letterSpacing = 0.05.em, modifier = Modifier.padding(bottom = 6.dp))
+    Text(text.uppercase(), color = Gromi.colors.textMuted, fontSize = 10.sp, letterSpacing = 0.05.em, modifier = Modifier.padding(bottom = 6.dp))
 }
 
 @Composable
 private fun Sizes(appearance: Appearance, core: Core) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val rows = listOf(
         SizeRow(StringKey("Text size"), 80..140, appearance.textSizePercent.coerceIn(80, 140), core::setTextSize),
         SizeRow(StringKey("Chat emoji size"), 50..250, appearance.emojiSizePercent.coerceIn(50, 250), core::setEmojiSize),
@@ -201,7 +201,7 @@ private fun ThemeGrid(current: String, onPick: (String) -> Unit) {
 
 @Composable
 private fun ThemeTile(theme: ThemeDef, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val name = t(theme.label)
     Column(
         modifier
@@ -225,7 +225,7 @@ private fun ThemeTile(theme: ThemeDef, selected: Boolean, modifier: Modifier, on
 /** A ring two points out for the chosen one (`ring-2 ring-offset-2`), else the edge. */
 @Composable
 private fun Selectable(selected: Boolean, shape: RoundedCornerShape, content: @Composable () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val ring = if (selected) {
         Modifier.border(2.dp, colors.accent, shape).padding(4.dp)
     } else {
@@ -236,10 +236,10 @@ private fun Selectable(selected: Boolean, shape: RoundedCornerShape, content: @C
     }
 }
 
-/** `BACKGROUND_TILES`: three across, each a small copy of its pattern on Ember's ground. */
+/** `BACKGROUND_TILES`: three across, each a small copy of its pattern on Burrow's ground. */
 @Composable
 private fun TileGrid(appearance: Appearance, onPick: (String) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (row in TILES.chunked(3)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -266,7 +266,7 @@ private fun TileGrid(appearance: Appearance, onPick: (String) -> Unit) {
 }
 
 /** A tile's own CSS from `BACKGROUND_TILES`: smaller steps and stronger glows than the full layer. */
-private fun DrawScope.drawTile(id: String, colors: EmberColors) {
+private fun DrawScope.drawTile(id: String, colors: GromiColors) {
     drawRect(colors.panelSolid)
     when (id) {
         "grid" -> {
@@ -326,8 +326,8 @@ private fun DrawScope.gradient(degrees: Double, stops: List<Pair<Float, Color>>)
 
 @Composable
 private fun AccentRow(accent: String?, onPick: () -> Unit, onReset: () -> Unit) {
-    val colors = Ember.colors
-    val swatch = accent?.let(::parseHexColor) ?: parseHexColor("#e0a06a") ?: colors.accent
+    val colors = Gromi.colors
+    val swatch = accent?.let(::parseHexColor) ?: parseHexColor("#c4174e") ?: colors.accent
     val label = t("Accent")
     Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(
@@ -351,7 +351,7 @@ private fun AccentRow(accent: String?, onPick: () -> Unit, onReset: () -> Unit) 
 
 @Composable
 private fun CustomImage(vm: AppearanceViewModel, appearance: Appearance) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(6.dp)
     val picture = appearance.background
     Box(
@@ -387,7 +387,7 @@ private fun CustomImage(vm: AppearanceViewModel, appearance: Appearance) {
 /** The panel's uppercase text buttons. */
 @Composable
 private fun SmallButton(text: String, color: Color, bordered: Boolean, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(6.dp)
     Box(
         Modifier

@@ -56,7 +56,7 @@ import com.gromi.app.i18n.Language
 import com.gromi.app.i18n.LocalI18n
 import com.gromi.app.i18n.t
 import com.gromi.app.model.ChatWindow
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.tools.CommandNoteCard
 import java.time.LocalDate
 import java.time.ZoneId
@@ -209,7 +209,7 @@ private suspend fun centre(list: LazyListState, index: Int) {
 
 @Composable
 private fun LoadEarlier(loading: Boolean, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(4.dp)
     Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
         Box(
@@ -238,7 +238,7 @@ private val SKELETON_ROWS = listOf(0.22f to 0.64f, 0.16f to 0.82f, 0.28f to 0.46
 /** `HistorySkeleton`: rows settled at the bottom, pulsing, fading in after a beat. */
 @Composable
 fun HistorySkeleton(modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val label = t("Loading messages…")
     val pulse = rememberInfiniteTransition(label = "skeleton")
     val alpha by pulse.animateFloat(
@@ -277,6 +277,6 @@ private fun Bar(fraction: Float, alpha: Float) {
             .height(10.dp)
             .graphicsLayer { this.alpha = alpha }
             .clip(RoundedCornerShape(6.dp))
-            .background(Ember.colors.borderStrong),
+            .background(Gromi.colors.borderStrong),
     )
 }

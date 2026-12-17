@@ -42,7 +42,7 @@ import com.gromi.app.model.ChannelKind
 import com.gromi.app.model.Leveling
 import com.gromi.app.model.Member
 import com.gromi.app.model.Role as GuildRole
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.PrimaryButton
 import com.gromi.app.ui.components.DxTextField
@@ -79,7 +79,7 @@ fun ChannelAccessDialog(
     onSave: (ChannelAccess?) -> Unit,
     onClose: () -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     var mode by rememberSaveable(channel.id) {
         mutableStateOf(
             when {
@@ -169,7 +169,7 @@ private fun People(
     onFilter: (String) -> Unit,
     onToggle: (String) -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val people = remember(members, chosen, filter) { accessCandidates(members, chosen, filter) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Section(t("People"), Modifier.weight(1f))
@@ -197,7 +197,7 @@ fun accessCandidates(members: List<Member>, chosen: List<String>, filter: String
 /** `RankPicker`: a guild with ranks picks one by name; one without asks for a level. */
 @Composable
 private fun RankPicker(leveling: Leveling, minLevel: Int?, onPick: (Int?) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val ranked = leveling.tiers.isNotEmpty()
     Section(if (ranked) t("Rank") else t("Level"))
     if (!leveling.enabled) {
@@ -224,7 +224,7 @@ private fun toggled(list: List<String>, item: String): List<String> = if (item i
 private fun Section(text: String, modifier: Modifier = Modifier) {
     Text(
         text.uppercase(),
-        color = Ember.colors.textMuted,
+        color = Gromi.colors.textMuted,
         fontSize = 10.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.08.em,
@@ -234,7 +234,7 @@ private fun Section(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun Choice(label: String, selected: Boolean, onSelect: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(
         Modifier
             .fillMaxWidth()
@@ -254,7 +254,7 @@ private fun Choice(label: String, selected: Boolean, onSelect: () -> Unit) {
 
 @Composable
 private fun Tick(checked: Boolean, enabled: Boolean, onToggle: () -> Unit, content: @Composable RowScope.() -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(
         Modifier
             .fillMaxWidth()

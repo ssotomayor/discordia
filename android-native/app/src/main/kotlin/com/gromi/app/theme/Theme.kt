@@ -13,12 +13,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 
-val LocalEmber = staticCompositionLocalOf { EmberColors.Default }
+val LocalGromi = staticCompositionLocalOf { GromiColors.Default }
 
-/** The palette in effect: `Ember.colors.accent` reads like `var(--accent)`. */
-object Ember {
-    val colors: EmberColors
-        @Composable get() = LocalEmber.current
+/** The palette in effect: `Gromi.colors.accent` reads like `var(--accent)`. */
+object Gromi {
+    val colors: GromiColors
+        @Composable get() = LocalGromi.current
 
     /** Whether the theme's ground is light, so a logo takes its plum colouring. */
     val light: Boolean
@@ -54,7 +54,7 @@ fun GromiTheme(
     val scale = textPercent.coerceIn(80, 140) / 100f
     val scaled = remember(density, scale) { Density(density.density, density.fontScale * scale) }
     CompositionLocalProvider(LocalDensity provides scaled, LocalUiSizes provides sizes) {
-        EmberTheme(colors, theme.light, content)
+        PaletteTheme(colors, theme.light, content)
     }
 }
 
@@ -64,9 +64,9 @@ fun GromiTheme(
  */
 @Composable
 fun GuildAccent(accent: Color?, content: @Composable () -> Unit) {
-    val above = LocalEmber.current
+    val above = LocalGromi.current
     val colors = remember(above, accent) { accent?.let(above::withAccent) ?: above }
-    EmberTheme(colors, LocalLight.current, content)
+    PaletteTheme(colors, LocalLight.current, content)
 }
 
 private val LocalLight = staticCompositionLocalOf { false }
@@ -77,7 +77,7 @@ private val LocalLight = staticCompositionLocalOf { false }
  */
 @Composable
 fun ShellColors(pattern: Boolean, picture: Boolean, content: @Composable () -> Unit) {
-    val above = LocalEmber.current
+    val above = LocalGromi.current
     val colors = remember(above, pattern, picture) {
         when {
             picture -> above.copy(bg = Color.Transparent, panel = colorMix(above.panelSolid, 0.66f, Color.Transparent, 0f))
@@ -85,11 +85,11 @@ fun ShellColors(pattern: Boolean, picture: Boolean, content: @Composable () -> U
             else -> above
         }
     }
-    EmberTheme(colors, LocalLight.current, content)
+    PaletteTheme(colors, LocalLight.current, content)
 }
 
 @Composable
-private fun EmberTheme(colors: EmberColors, light: Boolean, content: @Composable () -> Unit) {
+private fun PaletteTheme(colors: GromiColors, light: Boolean, content: @Composable () -> Unit) {
     val scheme = remember(colors, light) {
         (if (light) lightColorScheme() else darkColorScheme()).copy(
             primary = colors.accent,
@@ -112,8 +112,8 @@ private fun EmberTheme(colors: EmberColors, light: Boolean, content: @Composable
             scrim = Color.Black,
         )
     }
-    CompositionLocalProvider(LocalEmber provides colors, LocalLight provides light) {
-        MaterialTheme(colorScheme = scheme, typography = EmberTypography) {
+    CompositionLocalProvider(LocalGromi provides colors, LocalLight provides light) {
+        MaterialTheme(colorScheme = scheme, typography = GromiTypography) {
             CompositionLocalProvider(LocalContentColor provides colors.text, content = content)
         }
     }

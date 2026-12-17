@@ -48,7 +48,7 @@ import com.gromi.app.i18n.LocalI18n
 import com.gromi.app.i18n.t
 import com.gromi.app.model.MyAccount
 import com.gromi.app.model.MyVoice
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.theme.colorMix
 import com.gromi.app.ui.AppViewModel
@@ -67,7 +67,7 @@ import com.gromi.app.ui.voice.voiceToneColor
  */
 @Composable
 fun UserPanel(vm: WorkspaceViewModel, voice: MyVoice) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val core = vm.core
     val profile: ProfileViewModel = viewModel(factory = AppViewModel.Factory)
     val calls: VoiceViewModel = viewModel(factory = AppViewModel.Factory)
@@ -156,7 +156,7 @@ fun UserPanel(vm: WorkspaceViewModel, voice: MyVoice) {
 /** Mute and deafen: plain while on, the danger tint once off. */
 @Composable
 private fun ToggleIcon(icon: ImageVector, label: String, off: Boolean, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(12.dp)
     Box(
         Modifier
@@ -172,7 +172,7 @@ private fun ToggleIcon(icon: ImageVector, label: String, off: Boolean, onClick: 
 
 @Composable
 private fun CallStrip(voice: MyVoice, onLeave: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val (phaseKey, tone) = bannerPhase(voice.phase)
     val dot = voiceToneColor(tone)
     val phase = t(phaseKey)
@@ -245,7 +245,7 @@ private fun RowScope.AudioButton(
     onPlaced: ((Rect) -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(12.dp)
     val (border, tint, fill) = when (tone) {
         Tone.Plain -> Triple(colors.border, colors.textMuted, colors.bg)
@@ -278,7 +278,7 @@ private fun RowScope.AudioButton(
 /** My face, server name and rank over the guild's XP bar; it opens the profile editor. */
 @Composable
 private fun AccountRow(account: MyAccount, onEdit: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     Row(
         Modifier
@@ -319,7 +319,7 @@ private fun AccountRow(account: MyAccount, onEdit: () -> Unit) {
 /** Progress toward the next rank. */
 @Composable
 fun XpBar(percent: Int, modifier: Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Box(modifier.fillMaxWidth().clip(CircleShape).background(colors.edge)) {
         Box(
             Modifier

@@ -14,7 +14,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.gromi.app.media.PictureSource
 import com.gromi.app.model.Appearance
-import com.gromi.app.theme.EmberColors
+import com.gromi.app.theme.GromiColors
 import com.gromi.app.theme.colorMix
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -26,7 +26,7 @@ val PATTERNS = setOf("grid", "dots", "aurora", "mesh", "sunset")
 
 /** `.app-bg-pattern` or `.app-bg-layer` under everything, in the root palette ([colors]). */
 @Composable
-fun AppBackground(appearance: Appearance, colors: EmberColors) {
+fun AppBackground(appearance: Appearance, colors: GromiColors) {
     val picture = appearance.background
     if (picture != null) {
         Box(Modifier.fillMaxSize()) {
@@ -40,7 +40,7 @@ fun AppBackground(appearance: Appearance, colors: EmberColors) {
     Canvas(Modifier.fillMaxSize()) { drawPattern(appearance.pattern, colors) }
 }
 
-private fun DrawScope.drawPattern(pattern: String, colors: EmberColors) {
+private fun DrawScope.drawPattern(pattern: String, colors: GromiColors) {
     drawRect(colors.bg)
     when (pattern) {
         "grid" -> {

@@ -30,7 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gromi.app.core.Core
 import com.gromi.app.i18n.t
 import com.gromi.app.model.GuildInvite
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.IconAction
@@ -51,7 +51,7 @@ fun GuildInviteDialog(core: Core, guildId: String, onCopy: (String) -> Boolean, 
         LaunchedEffect(Unit) { onClose() }
         return
     }
-    val colors = Ember.colors
+    val colors = Gromi.colors
     ModalCard(onDismiss = onClose, maxWidth = 352.dp) {
         ModalHeading(t("Invite people to {0}", current.guildName), color = colors.text) {
             IconAction(DxIcons.Close, t("Close"), onClose, tint = colors.textDim, iconSize = 16.dp)
@@ -81,7 +81,7 @@ private const val COPIED_CODE = "code"
 
 @Composable
 private fun AddressStep(invite: GuildInvite, copied: String?, copy: (String, String) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         StepLabel(t("1. Server address"))
         if (invite.addresses.isEmpty()) {
@@ -102,7 +102,7 @@ private fun AddressStep(invite: GuildInvite, copied: String?, copy: (String, Str
 
 @Composable
 private fun CodeStep(invite: GuildInvite, copied: String?, copy: (String, String) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         StepLabel(t("2. Invite code"))
         val code = invite.code
@@ -118,18 +118,18 @@ private fun CodeStep(invite: GuildInvite, copied: String?, copy: (String, String
 
 @Composable
 private fun StepLabel(text: String) {
-    Text(text.uppercase(), color = Ember.colors.textMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.08.em)
+    Text(text.uppercase(), color = Gromi.colors.textMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.08.em)
 }
 
 @Composable
 private fun StepHint(text: String) {
-    Text(text, color = Ember.colors.textDim, fontSize = 10.5.sp, lineHeight = 16.sp)
+    Text(text, color = Gromi.colors.textDim, fontSize = 10.5.sp, lineHeight = 16.sp)
 }
 
 /** `CopyRow`: the value in mono, cut to one line, and its copy button turning to a check. */
 @Composable
 fun CopyRow(value: String, copied: Boolean, onCopy: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(6.dp)
     Row(
         Modifier.fillMaxWidth().clip(shape).background(colors.panel2).border(1.dp, colors.border, shape).padding(start = 10.dp),

@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.sp
 import com.gromi.app.core.Core
 import com.gromi.app.i18n.LocalI18n
 import com.gromi.app.i18n.t
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.BottomSheet
 import com.gromi.app.ui.components.CodeField
 import com.gromi.app.ui.components.DxIcons
@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 /** `AddServerDialog`: an address or a code joins the rail beside the guilds; the core looks a code up. */
 @Composable
 fun AddServerDialog(core: Core, onClose: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val scope = rememberCoroutineScope()
     var draft by rememberSaveable { mutableStateOf("") }

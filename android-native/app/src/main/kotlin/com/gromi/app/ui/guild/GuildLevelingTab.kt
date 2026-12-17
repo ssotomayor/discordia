@@ -55,7 +55,7 @@ import com.gromi.app.model.LevelingDraft
 import com.gromi.app.model.TabInfo
 import com.gromi.app.model.TierDraft
 import com.gromi.app.nav.BackPriority
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.LocalUiSizes
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.theme.colorMix
@@ -79,7 +79,7 @@ import com.gromi.app.ui.components.TouchTarget
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LevelingPage(vm: GuildSettingsViewModel, settings: GuildSettings, draft: GuildSettingsDraft, info: TabInfo, onBack: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val leveling = draft.leveling
     val limits = settings.limits
     val update: ((LevelingDraft) -> LevelingDraft) -> Unit = { change -> vm.edit { it.copy(leveling = change(it.leveling)) } }
@@ -234,7 +234,7 @@ private fun LevelUpSection(
 /** One of the four amounts: its name over the number. The whole cell is the field, so a tap anywhere in it types. */
 @Composable
 private fun AmountCell(label: String, value: Int, unit: String, modifier: Modifier, onType: (String) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     BasicTextField(
@@ -267,7 +267,7 @@ private fun AmountCell(label: String, value: Int, unit: String, modifier: Modifi
 /** Rows stay in the order they were added; the server sorts them, so typing never moves a row. */
 @Composable
 private fun RankList(settings: GuildSettings, leveling: LevelingDraft, onAdd: () -> Unit, onEdit: (Int) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val tiers = leveling.tiers
     val edit = t("Edit rank")
     val glyph = 20.dp * LocalUiSizes.current.emojiScale
@@ -359,7 +359,7 @@ private fun RankSheet(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f).semantics { contentDescription = threshold },
                     )
-                    Text(t("xp"), color = Ember.colors.textDim, fontFamily = MonoFamily, fontSize = 12.sp)
+                    Text(t("xp"), color = Gromi.colors.textDim, fontFamily = MonoFamily, fontSize = 12.sp)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -376,7 +376,7 @@ private fun LevelingDraft.withTier(index: Int, change: (TierDraft) -> TierDraft)
 /** `input type=color`: the chosen colour, or the theme's when there is none; it opens the palette. */
 @Composable
 internal fun ColorSwatch(hex: String?, label: String, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(8.dp)
     Box(Modifier.size(TouchTarget).clickable(role = Role.Button, onClickLabel = label, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         Box(Modifier.size(28.dp).clip(shape).background(hex?.let(::parseHexColor) ?: colors.accent).border(1.dp, colors.borderStrong, shape))

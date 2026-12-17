@@ -21,7 +21,7 @@ import com.gromi.app.i18n.LocalI18n
 import com.gromi.app.i18n.t
 import com.gromi.app.model.BackupSummary
 import com.gromi.app.model.Fingerprint
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.Avatar
 import com.gromi.app.ui.components.DxIcons
@@ -33,7 +33,7 @@ import com.gromi.app.ui.components.RowChevron
 /** `GoogleSignIn`: the setup screen's way back in from a Drive backup. */
 @Composable
 internal fun GoogleStep(vm: IdentitySetupViewModel, error: String?) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val phase = vm.google
     val bottom: (@Composable () -> Unit)? = when (phase) {
@@ -79,12 +79,12 @@ internal fun GoogleStep(vm: IdentitySetupViewModel, error: String?) {
 
 @Composable
 private fun Note(text: String) {
-    Text(text, color = Ember.colors.textMuted, fontSize = 14.sp, lineHeight = 21.sp)
+    Text(text, color = Gromi.colors.textMuted, fontSize = 14.sp, lineHeight = 21.sp)
 }
 
 @Composable
 private fun Waiting(text: String) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(
         Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,
@@ -97,7 +97,7 @@ private fun Waiting(text: String) {
 
 @Composable
 private fun BackupRow(backup: BackupSummary, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     GroupedRow(
         backup.displayName,
         subtitle = "#" + Fingerprint.discriminator(backup.pubkey),

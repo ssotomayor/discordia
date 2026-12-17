@@ -53,7 +53,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.gromi.app.i18n.LocalI18n
 import com.gromi.app.i18n.t
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.TouchTarget
 import java.time.LocalDate
@@ -69,7 +69,7 @@ fun anchoredOrigin(anchor: IntRect, size: IntSize, window: IntSize, margin: Int,
 /** The trigger both pickers share: an icon and the value, in a field's frame. */
 @Composable
 private fun Trigger(icon: ImageVector, text: String, label: String, open: Boolean, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(10.dp)
     Row(
         Modifier
@@ -92,7 +92,7 @@ private fun Trigger(icon: ImageVector, text: String, label: String, open: Boolea
 /** `Floating`: the popup over everything; a tap outside or Back closes it. */
 @Composable
 private fun Floating(label: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val density = LocalDensity.current
     val margin = with(density) { 8.dp.roundToPx() }
     val gap = with(density) { 6.dp.roundToPx() }
@@ -168,7 +168,7 @@ fun OptionalDateField(value: LocalDate?, label: String, onChange: (LocalDate?) -
                     .semantics { contentDescription = clear },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(DxIcons.Close, contentDescription = null, tint = Ember.colors.textDim, modifier = Modifier.size(14.dp))
+                Icon(DxIcons.Close, contentDescription = null, tint = Gromi.colors.textDim, modifier = Modifier.size(14.dp))
             }
         }
     }
@@ -176,7 +176,7 @@ fun OptionalDateField(value: LocalDate?, label: String, onChange: (LocalDate?) -
 
 @Composable
 private fun Calendar(shown: LocalDate, value: LocalDate?, min: LocalDate?, onMonth: (LocalDate) -> Unit, onPick: (LocalDate) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val today = LocalDate.now()
     Column(Modifier.width(280.dp)) {
@@ -219,13 +219,13 @@ private fun NavButton(glyph: String, label: String, onClick: () -> Unit) {
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Text(glyph, color = Ember.colors.textMuted, fontSize = 18.sp)
+        Text(glyph, color = Gromi.colors.textMuted, fontSize = 18.sp)
     }
 }
 
 @Composable
 private fun DayCell(date: LocalDate, modifier: Modifier, selected: Boolean, today: Boolean, outside: Boolean, disabled: Boolean, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(6.dp)
     val fade = when {
         selected -> 1f
@@ -268,7 +268,7 @@ fun TimeField(value: TimeOfDay, label: String, onChange: (TimeOfDay) -> Unit) {
             Floating(label, onDismiss = { open = false }) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TimeColumn(t("Hour"), (0 until 24).toList(), value.hour) { onChange(value.copy(hour = it)) }
-                    Box(Modifier.width(1.dp).height(232.dp).padding(vertical = 4.dp).background(Ember.colors.border))
+                    Box(Modifier.width(1.dp).height(232.dp).padding(vertical = 4.dp).background(Gromi.colors.border))
                     TimeColumn(t("Minute"), MINUTES, value.minute) {
                         onChange(value.copy(minute = it))
                         open = false
@@ -281,7 +281,7 @@ fun TimeField(value: TimeOfDay, label: String, onChange: (TimeOfDay) -> Unit) {
 
 @Composable
 private fun TimeColumn(title: String, values: List<Int>, chosen: Int, onPick: (Int) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val start = values.indexOf(chosen).coerceAtLeast(0)
     // The chosen value starts in view, near the middle of the column.
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (start - 2).coerceAtLeast(0))

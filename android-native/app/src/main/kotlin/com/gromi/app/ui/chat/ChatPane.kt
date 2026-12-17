@@ -71,7 +71,7 @@ import com.gromi.app.nav.BackEntry
 import com.gromi.app.nav.BackPriority
 import com.gromi.app.theme.DisplayFamily
 import com.gromi.app.theme.DisplayTracking
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.AppViewModel
 import com.gromi.app.ui.call.CallButton
@@ -98,7 +98,7 @@ class ChatNav(
 /** `ChatView` on a phone: header, history, who is typing, composer; the long-press menu over all of it. */
 @Composable
 fun ChatPane(vm: ChatViewModel, nav: ChatNav, modifier: Modifier = Modifier, media: @Composable () -> Unit = {}) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val window by vm.window.collectAsStateWithLifecycle()
     Box(modifier.fillMaxSize().background(colors.bg)) {
         Column(Modifier.fillMaxSize()) {
@@ -117,7 +117,7 @@ fun ChatPane(vm: ChatViewModel, nav: ChatNav, modifier: Modifier = Modifier, med
 
 @Composable
 private fun Conversation(window: ChatWindow, vm: ChatViewModel, nav: ChatNav, modifier: Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val viewer: ImageViewerModel = viewModel(factory = AppViewModel.Factory)
     LaunchedEffect(window.channelId) { vm.open(window.channelId) }
@@ -493,7 +493,7 @@ private fun MarkReadWhileShown(window: ChatWindow, vm: ChatViewModel) {
 /** A channel: back, its name over the guild's, then its tools. A DM: back, the person, then Call and Saved. */
 @Composable
 private fun Header(window: ChatWindow, nav: ChatNav, tools: @Composable RowScope.() -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(
         Modifier
             .fillMaxWidth()
@@ -510,7 +510,7 @@ private fun Header(window: ChatWindow, nav: ChatNav, tools: @Composable RowScope
 
 @Composable
 private fun RowScope.ChannelTitle(window: ChatWindow, place: String?) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             Text("#", color = colors.textDim, fontSize = 17.sp, fontWeight = FontWeight.Medium)
@@ -545,7 +545,7 @@ private fun RowScope.ChannelTitle(window: ChatWindow, place: String?) {
 /** The person, whose name opens their profile, over what carries the conversation. */
 @Composable
 private fun RowScope.DmTitle(window: ChatWindow, nav: ChatNav) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val tip = t("End-to-end encrypted and sent over Nostr relays, not through this server. The relays cannot read it and cannot see who sent it. Your conversation follows your key to any server.")
     val open = nav.onPeer
     Row(
@@ -593,7 +593,7 @@ private fun RowScope.DmTitle(window: ChatWindow, nav: ChatNav) {
 /** The channel's ⋮: what the header no longer has room for. */
 @Composable
 private fun ChatSheet(window: ChatWindow, onPins: (() -> Unit)?, onSaved: () -> Unit, onClose: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     BottomSheet(onDismiss = onClose) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

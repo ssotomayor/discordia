@@ -6,7 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.gromi.app.i18n.t
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.BottomSheet
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.GroupedRow
@@ -22,7 +22,7 @@ fun ServerMenuSheet(
     onDisconnect: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     BottomSheet(onDismiss = onClose, title = label) {
         Column(Modifier.padding(start = 6.dp, end = 6.dp, bottom = 6.dp)) {
             GroupedRow(t("Your connection"), icon = DxIcons.SignalGood, minHeight = 52.dp, onClick = onConnection) { RowChevron() }

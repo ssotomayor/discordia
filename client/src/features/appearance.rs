@@ -152,7 +152,7 @@ pub fn AppearancePanel(mut open: Signal<bool>, at: Option<(f64, f64)>) -> Elemen
                 input {
                     r#type: "color",
                     class: "w-8 h-8 rounded border border-[var(--border)] bg-transparent cursor-pointer",
-                    value: "{current.accent.clone().unwrap_or_else(|| \"#e0a06a\".into())}",
+                    value: "{current.accent.clone().unwrap_or_else(|| \"#c4174e\".into())}",
                     oninput: move |e| {
                         let v = e.value();
                         update(&move |s| s.accent = Some(v.clone()));
@@ -285,7 +285,7 @@ pub fn AppearancePanel(mut open: Signal<bool>, at: Option<(f64, f64)>) -> Elemen
 }
 
 /// The themes drawn under "Gromi"; every other one is an editor classic.
-const GROMI_THEMES: [&str; 5] = ["ember", "midnight", "violet", "forest", "daylight"];
+const GROMI_THEMES: [&str; 5] = ["burrow", "midnight", "violet", "forest", "meadow"];
 
 fn theme_groups() -> [(&'static str, Vec<&'static crate::themes::ThemeDef>); 2] {
     let (ours, classics) = THEMES.iter().partition(|t| GROMI_THEMES.contains(&t.id));
@@ -411,7 +411,7 @@ pub fn AppearanceDialog(
                                     r#type: "color",
                                     class: "sr-only",
                                     aria_label: crate::i18n::text("Custom colour…", &[]),
-                                    value: "{current.accent.clone().unwrap_or_else(|| \"#e0a06a\".into())}",
+                                    value: "{current.accent.clone().unwrap_or_else(|| \"#c4174e\".into())}",
                                     oninput: move |e| {
                                         let v = e.value();
                                         update(&move |s| s.accent = Some(v.clone()));

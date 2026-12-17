@@ -48,7 +48,7 @@ import com.gromi.app.model.MicRecommendation
 import com.gromi.app.model.MicStatus
 import com.gromi.app.model.MicTest
 import com.gromi.app.model.MicTestMode
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.colorMix
 import com.gromi.app.ui.components.DxIcons
 
@@ -59,7 +59,7 @@ import com.gromi.app.ui.components.DxIcons
  */
 @Composable
 fun MicTestPanel(core: Core, test: MicTest, onRemedy: (MicRemedy) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val mode = test.mode
     val adjusting = mode.adjusting()
     val tone = test.status.tone()
@@ -178,9 +178,9 @@ private fun remedyPressed(core: Core, status: MicStatus, onRemedy: (MicRemedy) -
 private fun StatusDot(status: MicStatus, color: Color) {
     Box(Modifier.size(20.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
         when {
-            status.tone() == MicTone.Warning -> Text("!", color = Ember.colors.panelSolid, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            status.tone() == MicTone.Warning -> Text("!", color = Gromi.colors.panelSolid, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             status == MicStatus.Muted || status == MicStatus.Deafened ->
-                Icon(DxIcons.MicOff, contentDescription = null, tint = Ember.colors.panelSolid, modifier = Modifier.size(14.dp))
+                Icon(DxIcons.MicOff, contentDescription = null, tint = Gromi.colors.panelSolid, modifier = Modifier.size(14.dp))
         }
     }
 }
@@ -191,7 +191,7 @@ private fun StatusDot(status: MicStatus, color: Color) {
  */
 @Composable
 private fun Meter(level: Int, active: Boolean) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val label = t("Microphone level")
     val shown by animateFloatAsState(level / 100f, tween(100), label = "meter")
     val cover = colorMix(colors.text, 0.13f, colors.panel2, 0.87f)
@@ -232,7 +232,7 @@ private fun Meter(level: Int, active: Boolean) {
 /** What to read, the sentence while it is still read aloud, and the time. */
 @Composable
 private fun Recording(elapsedMs: Long) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val at = calibrationElapsed(elapsedMs)
     Text(
         t(calibrationInstruction(at)),
@@ -270,7 +270,7 @@ private fun Recommendation(
     step: (MicTestStep) -> Unit,
     onApply: () -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     if (found.keepCurrent) {
         Text(
             t("No automatic adjustment reduced background noise while preserving speech. Your settings have not changed."),

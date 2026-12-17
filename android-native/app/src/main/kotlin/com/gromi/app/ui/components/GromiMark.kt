@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import com.gromi.app.R
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 
 enum class MarkKind(val light: Int, val dark: Int) {
     /** The head alone, for 16–32dp. */
@@ -19,5 +19,5 @@ enum class MarkKind(val light: Int, val dark: Int) {
 /** `GromiMark` in `app.rs`: the logo in the colouring the theme's ground calls for. */
 @Composable
 fun GromiMark(kind: MarkKind, modifier: Modifier = Modifier) {
-    Image(painterResource(if (Ember.light) kind.light else kind.dark), contentDescription = null, modifier = modifier)
+    Image(painterResource(if (Gromi.light) kind.light else kind.dark), contentDescription = null, modifier = modifier)
 }

@@ -64,7 +64,7 @@ import com.gromi.app.model.ProfileCard
 import com.gromi.app.model.Role as GuildRole
 import com.gromi.app.theme.DisplayFamily
 import com.gromi.app.theme.DisplayTracking
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.theme.colorMix
 import com.gromi.app.media.PictureSource
@@ -90,7 +90,7 @@ fun ProfileCardDialog(
 ) {
     // The card scrolls itself, so the sheet must not: a scroll inside a scroll has no height to fill.
     BottomSheet(onDismiss = onClose, scroll = false) {
-        CardColumn(card, embedded, Ember.colors.panelSolid, onCopy, onContact, onMessage, Modifier, commands)
+        CardColumn(card, embedded, Gromi.colors.panelSolid, onCopy, onContact, onMessage, Modifier, commands)
     }
 }
 
@@ -108,7 +108,7 @@ fun ProfileCardBody(
     modifier: Modifier = Modifier,
     commands: @Composable () -> Unit = {},
 ) {
-    val surface = Ember.colors.panel2
+    val surface = Gromi.colors.panel2
     CardColumn(card, embedded, surface, onCopy, onContact, onMessage, modifier.background(surface), commands)
 }
 
@@ -125,7 +125,7 @@ private fun CardColumn(
     modifier: Modifier,
     commands: @Composable () -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val accent = remember(card.pubkey) { Fingerprint.signatureAccent(card.pubkey) }
     val signature = remember(card.pubkey) { Fingerprint.colorSignature(card.pubkey, 15).map { it.toColor() } }
@@ -224,7 +224,7 @@ private fun CardColumn(
 /** `✓ Key verified` of `profiles.rs`: on every card there, so on every card here. */
 @Composable
 private fun VerifiedChip(modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(
         modifier
             .clip(RoundedCornerShape(8.dp))
@@ -240,7 +240,7 @@ private fun VerifiedChip(modifier: Modifier = Modifier) {
 
 @Composable
 private fun LevelBar(percent: Int, fill: Color) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(colors.bgSolid).border(1.dp, colors.edge, CircleShape)) {
         Box(Modifier.fillMaxWidth(percent.coerceIn(0, 100) / 100f).fillMaxHeight().clip(CircleShape).background(fill))
     }
@@ -249,7 +249,7 @@ private fun LevelBar(percent: Int, fill: Color) {
 // Deliberately quiet, and labelled: signed by the person it flatters and nobody else.
 @Composable
 private fun AcrossServers(global: GlobalXp) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(t("Across servers: {0}", globalLabel(global, i18n)), color = colors.textDim, fontSize = 11.5.sp)
@@ -273,7 +273,7 @@ private fun AcrossServers(global: GlobalXp) {
 /** `ProfileBanner`: the picture, else (and until it draws) the key's accent fading into `--bg2`. */
 @Composable
 private fun Banner(picture: String?, accent: Color) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val source = remember(picture) { PictureSource.of(picture) }
     var shown by remember(source) { mutableStateOf(false) }
     Box(
@@ -301,7 +301,7 @@ private fun Banner(picture: String?, accent: Color) {
 /** The key as what a person recognises, its colours and its ends; the whole of it is a tap away. */
 @Composable
 private fun KeyBox(npub: String, signature: List<Color>, onCopy: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(14.dp)
     var expanded by rememberSaveable(npub) { mutableStateOf(false) }
     Column(
@@ -352,7 +352,7 @@ private fun KeyBox(npub: String, signature: List<Color>, onCopy: () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RoleChips(roles: List<GuildRole>) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionLabel(t("Roles"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -380,7 +380,7 @@ private fun RoleChips(roles: List<GuildRole>) {
 /** `ActivityCard`: what they are doing, with a clock that runs while it is shown. */
 @Composable
 private fun ActivityCard(activity: ActivityInfo) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(14.dp)
     Column(
         Modifier
@@ -415,7 +415,7 @@ private fun Elapsed(startedMillis: Long) {
         }
     }
     elapsedSince(startedMillis, now)?.let {
-        Text(t("{0} elapsed", it), color = Ember.colors.textDim, fontFamily = MonoFamily, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        Text(t("{0} elapsed", it), color = Gromi.colors.textDim, fontFamily = MonoFamily, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
 

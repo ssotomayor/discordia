@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.gromi.app.i18n.LocalI18n
 import com.gromi.app.i18n.t
 import com.gromi.app.model.VoiceOccupant
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.chat.Anchored
 import com.gromi.app.ui.components.Backdrop
@@ -51,7 +51,7 @@ class VoiceMenuActions(
 
 @Composable
 fun voiceToneColor(tone: VoiceTone): Color {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     return when (tone) {
         VoiceTone.Dim -> colors.textDim
         VoiceTone.Warn -> colors.warn
@@ -63,7 +63,7 @@ fun voiceToneColor(tone: VoiceTone): Color {
 /** `VoiceMenuPopover` at the long press on someone in a call: their volume for me, a local mute, the moderator's disconnect. */
 @Composable
 fun VoiceMenu(occupant: VoiceOccupant, pingMs: Int?, at: Offset, actions: VoiceMenuActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     MenuCard(at, onDismiss = actions.onClose) {
         Row(
@@ -119,7 +119,7 @@ fun VoiceMenu(occupant: VoiceOccupant, pingMs: Int?, at: Offset, actions: VoiceM
 
 @Composable
 private fun VolumeRow(occupant: VoiceOccupant, onVolume: (Int) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column(Modifier.fillMaxWidth()) {
         Text(
             t("Volume for you").uppercase(),
@@ -146,7 +146,7 @@ private fun VolumeRow(occupant: VoiceOccupant, onVolume: (Int) -> Unit) {
 /** `PopupMenu` at a fixed width: a slider cannot be measured for its intrinsic size. */
 @Composable
 private fun MenuCard(at: Offset, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(6.dp)
     Backdrop(dim = false, onDismiss = onDismiss)
     Anchored(at) {
@@ -169,7 +169,7 @@ private val MENU_WIDTH = 232.dp
 /** `VoiceSignal`'s tooltip, which a tap on the bars opens on a phone. */
 @Composable
 fun SignalInfo(occupant: VoiceOccupant, pingMs: Int?, at: Offset, onClose: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     PopupMenu(at, onDismiss = onClose, minWidth = 160.dp) {
         Column(Modifier.widthIn(max = 320.dp).padding(horizontal = 10.dp, vertical = 6.dp)) {

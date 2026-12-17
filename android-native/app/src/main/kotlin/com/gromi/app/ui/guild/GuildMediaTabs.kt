@@ -53,7 +53,7 @@ import com.gromi.app.model.SoundRow
 import com.gromi.app.model.StagedSound
 import com.gromi.app.model.TabInfo
 import com.gromi.app.theme.BodyFamily
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.ButtonTone
 import com.gromi.app.ui.components.DxIcons
@@ -74,7 +74,7 @@ private const val EMOJI_COLUMNS = 4
 /** `EmojiSettings`: a picture sent as picked and named, then a grid; a tile picked shows its actions. */
 @Composable
 internal fun EmojiPage(vm: GuildSettingsViewModel, settings: GuildSettings, info: TabInfo, onBack: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val limits = settings.limits
     var shortcode by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
@@ -145,7 +145,7 @@ internal fun EmojiPage(vm: GuildSettingsViewModel, settings: GuildSettings, info
 
 @Composable
 private fun EmojiTile(emoji: GuildEmojiRow, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val source = remember(emoji.media) { PictureSource.of(emoji.media) }
     Column(
         modifier
@@ -165,7 +165,7 @@ private fun EmojiTile(emoji: GuildEmojiRow, selected: Boolean, modifier: Modifie
 /** The picked picture waiting for its name; tapping it picks another. */
 @Composable
 private fun PickTile(path: String?, label: String, onPick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Box(
         Modifier
             .size(52.dp)
@@ -180,7 +180,7 @@ private fun PickTile(path: String?, label: String, onPick: () -> Unit) {
 /** The dashed way in to adding something: what it adds, and what it takes. */
 @Composable
 private fun AddTile(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(
         Modifier
             .fillMaxWidth()
@@ -206,7 +206,7 @@ private fun CountText(count: Int, max: Int) {
     val spoken = t("{0} of {1}", count.toString(), max.toString())
     Text(
         "$count / $max",
-        color = Ember.colors.textMuted,
+        color = Gromi.colors.textMuted,
         fontFamily = MonoFamily,
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
@@ -216,7 +216,7 @@ private fun CountText(count: Int, max: Int) {
 
 @Composable
 private fun Meter(count: Int, max: Int) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(2.dp)
     val used = if (max > 0) (count.toFloat() / max).coerceIn(0f, 1f) else 0f
     Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).fillMaxWidth().height(4.dp).clip(shape).background(colors.edge)) {
@@ -237,7 +237,7 @@ private fun ItemActions(
     onClose: () -> Unit,
     leading: @Composable () -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val scope = rememberCoroutineScope()
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     // A sheet, not a pinned bar: with the keyboard up in landscape a bar left the field no room.
@@ -275,7 +275,7 @@ private fun ItemActions(
  */
 @Composable
 internal fun SoundsPage(vm: GuildSettingsViewModel, settings: GuildSettings, info: TabInfo, onBack: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val limits = settings.limits
     val room = (limits.maxSounds - settings.sounds.size).coerceAtLeast(0)
@@ -358,7 +358,7 @@ internal fun SoundsPage(vm: GuildSettingsViewModel, settings: GuildSettings, inf
 
 @Composable
 private fun StagedRow(vm: GuildSettingsViewModel, settings: GuildSettings, sound: StagedSound) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val edit = vm.stagedEditOf(sound)
     val valid = soundName(edit.name, settings.limits.soundNameChars) != null
     Row(Modifier.padding(horizontal = 2.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -385,7 +385,7 @@ private fun StagedRow(vm: GuildSettingsViewModel, settings: GuildSettings, sound
 /** A stored sound: previewed only once its audio is here; tapping its name picks it for the action bar. */
 @Composable
 private fun SoundItem(vm: GuildSettingsViewModel, settings: GuildSettings, sound: SoundRow, selected: Boolean, onSelect: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(
         Modifier
             .fillMaxWidth()

@@ -28,7 +28,7 @@ if (!window.dxGlobe) {
         dot: get('--text-dim', '#8a8478'),
         muted: get('--text-muted', '#b0a898'),
         text: get('--text', '#f0ebe2'),
-        panel: get('--panel-solid', '#17150f'),
+        panel: get('--panel-solid', '#241828'),
         edge: get('--edge-strong', '#322c24')
       };
     }

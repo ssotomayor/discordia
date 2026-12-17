@@ -45,7 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gromi.app.i18n.LocalI18n
 import com.gromi.app.i18n.t
 import com.gromi.app.model.CameraPreview
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.IconAction
 import com.gromi.app.ui.components.ModalButton
@@ -64,7 +64,7 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 fun CameraSetupDialog(vm: VoiceViewModel, openedFor: String, onClose: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val core = vm.core
     val settings by core.settings.collectAsStateWithLifecycle()
     val cameras by core.cameras.collectAsStateWithLifecycle()
@@ -135,7 +135,7 @@ fun CameraSetupDialog(vm: VoiceViewModel, openedFor: String, onClose: () -> Unit
 
 @Composable
 private fun PreviewFrame(preview: CameraPreview?, ready: Boolean, mirror: Boolean) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val bytes = preview?.image
     var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(bytes) {
@@ -169,7 +169,7 @@ private fun PreviewFrame(preview: CameraPreview?, ready: Boolean, mirror: Boolea
 
 @Composable
 private fun StartButton(label: String, enabled: Boolean, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(4.dp)
     Box(
         Modifier.heightIn(min = 48.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick),

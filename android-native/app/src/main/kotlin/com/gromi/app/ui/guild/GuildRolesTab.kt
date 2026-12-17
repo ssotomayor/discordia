@@ -56,7 +56,7 @@ import com.gromi.app.model.RoleRow
 import com.gromi.app.model.TabInfo
 import com.gromi.app.nav.BackEntry
 import com.gromi.app.nav.BackPriority
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.parseHexColor
 import com.gromi.app.ui.components.AppliesAtOnceTag
 import com.gromi.app.ui.components.ButtonTone
@@ -108,7 +108,7 @@ private fun MemberOrder(vm: GuildSettingsViewModel, settings: GuildSettings) {
                 vm::setMemberSort,
             )
         } else {
-            Text(sortName(settings.memberSort), color = Ember.colors.text, fontSize = 14.5.sp)
+            Text(sortName(settings.memberSort), color = Gromi.colors.text, fontSize = 14.5.sp)
         }
         PageNote(t("Applies at once. Whoever is online or in voice still comes first; by role or by rank, each online member is listed under their highest role or their rank."))
     }
@@ -120,7 +120,7 @@ private fun MemberOrder(vm: GuildSettingsViewModel, settings: GuildSettings) {
  */
 @Composable
 private fun RoleList(vm: GuildSettingsViewModel, settings: GuildSettings) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val ids = settings.roles.map { it.id }
     val heights = remember { mutableStateMapOf<String, Int>() }
     var dragging by remember { mutableStateOf<String?>(null) }
@@ -209,7 +209,7 @@ private fun RoleList(vm: GuildSettingsViewModel, settings: GuildSettings) {
 
 @Composable
 private fun RoleDot(color: String?) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Box(
         Modifier
             .size(10.dp)
@@ -221,7 +221,7 @@ private fun RoleDot(color: String?) {
 
 @Composable
 private fun BoxScope.NewRoleButton(onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(18.dp)
     Row(
         Modifier
@@ -314,7 +314,7 @@ private fun RolePlace(role: RoleRow, ids: List<String>, onMove: (String) -> Unit
 /** A grant's switch, its label, the owner-only mark, and what it allows; a locked one is off. */
 @Composable
 private fun PermissionSwitch(choice: PermissionChoice, checked: Boolean, onToggle: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(
         Modifier
             .fillMaxWidth()

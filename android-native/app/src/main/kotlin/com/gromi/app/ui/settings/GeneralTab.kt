@@ -25,13 +25,13 @@ import com.gromi.app.core.NotificationState
 import com.gromi.app.i18n.Language
 import com.gromi.app.i18n.t
 import com.gromi.app.model.AppSettings
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.LanguageSelector
 
 /** `.dxf-general-*`: a bordered card per block on a phone. */
 @Composable
 fun SettingsCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(14.dp)
     Box(
         modifier
@@ -68,7 +68,7 @@ fun GeneralTab(vm: SettingsViewModel, language: Language, onLanguage: (Language)
 /** `dm_notifications::NotificationSettings`. */
 @Composable
 private fun Notifications(vm: SettingsViewModel, settings: AppSettings) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val status = vm.notifications
     Text(t("Notifications"), color = colors.text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.semantics { heading() })
     Text(t(notificationDescription(vm.pushAvailable)), color = colors.textMuted, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))

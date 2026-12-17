@@ -41,7 +41,7 @@ import com.gromi.app.i18n.t
 import com.gromi.app.model.Channel
 import com.gromi.app.model.VoiceOccupant
 import com.gromi.app.model.VoiceSignal
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.colorMix
 import com.gromi.app.ui.components.Avatar
 import com.gromi.app.ui.components.DxIcons
@@ -67,7 +67,7 @@ fun VoiceChannelRow(
     onInvite: (String) -> Unit,
     occupantActions: OccupantActions,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val press = remember { PressPoint() }
     val hold: () -> Unit = { press.inRoot()?.let { onMenu?.invoke(channel, it) } }
     val shape = RoundedCornerShape(8.dp)
@@ -133,7 +133,7 @@ class OccupantActions(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun VoiceOccupantRow(occupant: VoiceOccupant, inThisCall: Boolean, actions: OccupantActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val press = remember { PressPoint() }
     val menu = opensVoiceMenu(occupant.isSelf)
@@ -217,7 +217,7 @@ private fun TalkingAvatar(picture: String?, name: String, speaking: Boolean) {
     Box(
         Modifier
             .size(24.dp)
-            .border(2.dp, if (speaking) Ember.colors.success else Color.Transparent, shape),
+            .border(2.dp, if (speaking) Gromi.colors.success else Color.Transparent, shape),
         contentAlignment = Alignment.Center,
     ) {
         Avatar(picture, name, size = 20.dp, fontSize = 9f)
@@ -244,7 +244,7 @@ fun SmallIconButton(icon: ImageVector, label: String, tint: Color, onClick: () -
 
 @Composable
 private fun WatchButton(icon: ImageVector, label: String, watching: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Box(
         Modifier
             .sizeIn(minWidth = TouchTarget, minHeight = TouchTarget)
@@ -284,7 +284,7 @@ private fun AnchoredIconButton(icon: ImageVector, label: String, tint: Color, on
 /** `VoiceQualitySignal`: bars by health; a tap shows the diagnostics its tooltip held. */
 @Composable
 private fun SignalButton(signal: VoiceSignal, isSelf: Boolean, onClick: (Offset) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val (icon, tint) = when (signal) {
         VoiceSignal.Excellent, VoiceSignal.Good -> DxIcons.SignalGood to colors.success
         VoiceSignal.Poor -> DxIcons.SignalPoor to colors.warn

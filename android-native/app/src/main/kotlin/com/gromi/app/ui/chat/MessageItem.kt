@@ -85,7 +85,7 @@ import com.gromi.app.model.MessageCard
 import com.gromi.app.model.MessageRow
 import com.gromi.app.model.ReactionChip
 import com.gromi.app.model.ReplyPreview
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.Avatar
 import com.gromi.app.ui.components.EmojiMark
@@ -174,7 +174,7 @@ fun MessageItem(
 
 @Composable
 private fun UnreadDivider() {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -187,7 +187,7 @@ private fun UnreadDivider() {
 
 @Composable
 private fun DayDivider(label: String) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -202,7 +202,7 @@ private fun DayDivider(label: String) {
 /** `.dxf-reply-quote` over its spine, which runs from the quote down to the reply's avatar. */
 @Composable
 private fun ReplyQuote(quote: ReplyPreview, onJump: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp)) {
         Box(
             Modifier
@@ -261,7 +261,7 @@ private fun MessageBody(
     zone: ZoneId,
     actions: RowActions,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val haptics = LocalHapticFeedback.current
     val swipe = remember { SwipeState() }
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -348,7 +348,7 @@ private fun MessageBody(
 /** The reply glyph uncovered as the row moves left. */
 @Composable
 private fun ReplyGlyph(swipe: SwipeState, modifier: Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Box(
         modifier
             .graphicsLayer {
@@ -372,7 +372,7 @@ private fun ReplyGlyph(swipe: SwipeState, modifier: Modifier) {
 /** `LevelUpRow`: the server's, so no author to draw; the mention inside is what rang. */
 @Composable
 private fun LevelUpRow(row: MessageRow, customEmoji: Set<String>, zone: ZoneId, actions: RowActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val haptics = LocalHapticFeedback.current
     val shape = RoundedCornerShape(10.dp)
     val latest by rememberUpdatedState(row)
@@ -409,7 +409,7 @@ private fun LevelUpRow(row: MessageRow, customEmoji: Set<String>, zone: ZoneId, 
 /** Who and when, once per run of a sender's messages; the key's discriminator is on their profile. */
 @Composable
 private fun Header(row: MessageRow, zone: ZoneId) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             row.authorName,
@@ -446,7 +446,7 @@ fun discriminator(pubkey: String): String = if (pubkey.length <= 4) pubkey else 
 
 @Composable
 private fun Body(row: MessageRow, customEmoji: Set<String>, zone: ZoneId, actions: RowActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     // A phone dims a DM still on its way instead of drawing the clock, and draws nothing once accepted.
     val dim = row.delivery == Delivery.Pending
     val failed = row.delivery == Delivery.Failed
@@ -521,7 +521,7 @@ private fun editedSuffix(row: MessageRow, edited: String, dim: Color): Annotated
 
 @Composable
 private fun FailedMark(onRetry: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(t("Not accepted · "), color = colors.danger, fontSize = 10.sp)
         Text(
@@ -550,7 +550,7 @@ private fun Reactions(row: MessageRow, customEmoji: Set<String>, actions: RowAct
 
 @Composable
 private fun ReactionPill(reaction: ReactionChip, customEmoji: Set<String>, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val shape = RoundedCornerShape(8.dp)
     val who = reactorsLabel(reaction.mine, reaction.others, reaction.count, i18n)
@@ -593,7 +593,7 @@ fun EmojiGlyph(emoji: String, customEmoji: Set<String>, size: Float) {
 /** The inline editor `editing` opens in place of the text. */
 @Composable
 private fun EditBox(row: MessageRow, text: String, actions: RowActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val focus = remember { FocusRequester() }
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -638,7 +638,7 @@ private const val MAX_EDIT_CHARS = 2000
 
 @Composable
 fun SmallAction(label: String, color: Color, bordered: Boolean, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(4.dp)
     Box(
         Modifier

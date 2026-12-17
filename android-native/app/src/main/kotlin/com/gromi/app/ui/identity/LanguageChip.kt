@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.gromi.app.i18n.Language
 import com.gromi.app.i18n.StringKey
 import com.gromi.app.i18n.t
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.TouchTarget
 
@@ -47,7 +47,7 @@ private val LANGUAGES = listOf(
 /** The language picker as a corner chip: most people never change it, so it stays out of the way. */
 @Composable
 internal fun LanguageChip(current: Language, onSelect: (Language) -> Unit, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     var open by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(20.dp)
     val shown = if (current == Language.System) t("System") else t(LANGUAGES.first { it.first == current }.second)

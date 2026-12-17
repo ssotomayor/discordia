@@ -49,7 +49,7 @@ import com.gromi.app.i18n.t
 import com.gromi.app.model.CallPhase
 import com.gromi.app.model.DmCall
 import com.gromi.app.model.MyVoice
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.colorMix
 import com.gromi.app.ui.components.Avatar
 import com.gromi.app.ui.components.DxIcons
@@ -66,7 +66,7 @@ fun CallPanel(vm: CallViewModel, modifier: Modifier = Modifier, embedded: Boolea
     val voice by vm.voice.collectAsStateWithLifecycle()
     val mic by vm.micVolume.collectAsStateWithLifecycle()
     val current = call ?: return
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = if (embedded) RoundedCornerShape(0.dp) else RoundedCornerShape(14.dp)
     val title = t("Private voice call")
     Column(
@@ -96,14 +96,14 @@ fun CallPanel(vm: CallViewModel, modifier: Modifier = Modifier, embedded: Boolea
 
 @Composable
 private fun toneColor(tone: CallTone): Color = when (tone) {
-    CallTone.Success -> Ember.colors.success
-    CallTone.Warn -> Ember.colors.warn
-    CallTone.Accent -> Ember.colors.accent
+    CallTone.Success -> Gromi.colors.success
+    CallTone.Warn -> Gromi.colors.warn
+    CallTone.Accent -> Gromi.colors.accent
 }
 
 @Composable
 private fun CallSummary(call: DmCall, voice: MyVoice) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val tone = toneColor(statusTone(call.phase))
     Column(Modifier.padding(16.dp)) {
@@ -217,7 +217,7 @@ private fun RowScope.CallControl(
     disabledNote: String? = null,
     onPress: () -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val (fg, bg, edge) = when {
         tone == Tone.Danger || active -> Triple(
             colors.danger,
@@ -264,7 +264,7 @@ private fun VolumeRow(
     leading: (@Composable () -> Unit)? = null,
     onChange: (Int) -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column(
         Modifier
             .fillMaxWidth()
@@ -296,7 +296,7 @@ private fun VolumeRow(
 
 @Composable
 private fun PeerVolumeRow(vm: CallViewModel, call: DmCall, deafened: Boolean) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val silent = call.peerMuted || deafened
     val volume = call.peerVolume.coerceAtMost(MAX_CALL_VOLUME)
     val toggleLabel = if (call.peerMuted) t("Unmute contact") else t("Mute contact")
@@ -324,7 +324,7 @@ private fun PeerVolumeRow(vm: CallViewModel, call: DmCall, deafened: Boolean) {
 /** `CallButton`: rings [peer], or says why it cannot while another call is on. */
 @Composable
 fun CallButton(vm: CallViewModel, peer: String, redial: Boolean = false) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val call by vm.call.collectAsStateWithLifecycle()
     val voice by vm.voice.collectAsStateWithLifecycle()
     val blocked = callBlocked(call != null, voice)

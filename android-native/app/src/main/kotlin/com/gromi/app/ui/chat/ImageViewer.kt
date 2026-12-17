@@ -59,7 +59,7 @@ import com.gromi.app.media.MediaVariant
 import com.gromi.app.media.PictureSource
 import com.gromi.app.nav.BackEntry
 import com.gromi.app.nav.BackPriority
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.Picture
 import com.gromi.app.ui.components.PictureState
@@ -252,7 +252,7 @@ private fun Modifier.viewerGestures(box: ZoomBox, density: Float, close: () -> U
 /** `.dxf-image-controls`: out, the zoom as a reset, in, close; kept clear of the cut-out. */
 @Composable
 private fun ZoomControls(zoom: Zoom, modifier: Modifier, onZoom: (Zoom) -> Unit, onClose: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     val insets = WindowInsets.safeDrawing
@@ -286,7 +286,7 @@ private fun ZoomControls(zoom: Zoom, modifier: Modifier, onZoom: (Zoom) -> Unit,
 
 @Composable
 private fun ControlIcon(icon: ImageVector) {
-    Icon(icon, contentDescription = null, tint = Ember.colors.textMuted, modifier = Modifier.size(16.dp))
+    Icon(icon, contentDescription = null, tint = Gromi.colors.textMuted, modifier = Modifier.size(16.dp))
 }
 
 @Composable
@@ -307,7 +307,7 @@ private fun ControlButton(label: String, enabled: Boolean, onClick: () -> Unit, 
 /** `.dxf-image-status`: the original on its way, or not coming, with a retry. */
 @Composable
 private fun LoadStatus(status: ViewerLoad, modifier: Modifier, onRetry: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val density = LocalDensity.current
     val bottom = with(density) { max(16.dp.roundToPx(), WindowInsets.safeDrawing.getBottom(this)).toDp() }
     Row(

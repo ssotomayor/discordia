@@ -40,7 +40,7 @@ import com.gromi.app.i18n.t
 import com.gromi.app.model.Member
 import com.gromi.app.model.Role as GuildRole
 import com.gromi.app.model.levelProgress
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.DxTextField
 import com.gromi.app.ui.components.PopupButton
 import com.gromi.app.ui.components.PopupButtons
@@ -63,7 +63,7 @@ class MemberMenuActions(
 /** `MemberMenuPopover`: the name, then the roles and actions, a confirm, or the XP form. */
 @Composable
 fun MemberMenu(member: Member, at: Offset, mode: Overlay.MemberMenu.Mode, roles: List<GuildRole>, actions: MemberMenuActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     PopupMenu(at, onDismiss = actions.onClose) {
         Text(
             member.name,
@@ -92,7 +92,7 @@ fun MemberMenu(member: Member, at: Offset, mode: Overlay.MemberMenu.Mode, roles:
 
 @Composable
 private fun MenuItems(member: Member, roles: List<GuildRole>, actions: MemberMenuActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     for (item in memberMenuItems(member, roles.isNotEmpty())) {
         when (item) {
             MemberMenuItem.Roles -> RoleTicks(member, roles, actions.onRole)
@@ -107,7 +107,7 @@ private fun MenuItems(member: Member, roles: List<GuildRole>, actions: MemberMen
 /** Each tick sends its own assign or unassign at once, as the checkbox's `onchange` does. */
 @Composable
 private fun RoleTicks(member: Member, roles: List<GuildRole>, onRole: (String, Boolean) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Text(
         t("Roles").uppercase(),
         color = colors.textDim,
@@ -145,7 +145,7 @@ private fun RoleTicks(member: Member, roles: List<GuildRole>, onRole: (String, B
 
 @Composable
 private fun Confirm(verb: String, rest: String, onYes: () -> Unit, onNo: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     PopupNote("$verb $rest")
     PopupButtons {
         PopupButton(verb, colors.danger, bordered = true, onClick = onYes)
@@ -156,7 +156,7 @@ private fun Confirm(verb: String, rest: String, onYes: () -> Unit, onNo: () -> U
 /** `XpAdjust`: Add a whole number, negative to take away, or Set a total; Enter adds. */
 @Composable
 private fun XpAdjust(member: Member, actions: MemberMenuActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     var amount by rememberSaveable(member.pubkey) { mutableStateOf("") }
     val entry = xpEntry(amount)
     val focus = remember { FocusRequester() }

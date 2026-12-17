@@ -64,7 +64,7 @@ import com.gromi.app.model.AttachmentDraft
 import com.gromi.app.model.Gif
 import com.gromi.app.model.Sticker
 import com.gromi.app.model.StickerShelf
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.PrimaryButton
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.DxTextField
@@ -85,7 +85,7 @@ private sealed interface GifResults {
 /** `GifPicker`: trending until something is typed, two columns of renditions, Powered by GIPHY. */
 @Composable
 fun GifPicker(search: suspend (String) -> Result<List<Gif>>, onPick: (Gif) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val screen = LocalConfiguration.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -160,7 +160,7 @@ private fun GifColumns(gifs: List<Gif>, onPick: (Gif) -> Unit) {
 
 @Composable
 private fun GifCell(gif: Gif, onPick: (Gif) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val source = remember(gif.preview) { PictureSource.of(gif.preview) }
     val ratio = if (gif.width > 0 && gif.height > 0) gif.width.toFloat() / gif.height else 1f
     Box(
@@ -196,7 +196,7 @@ data class StickerCrop(val path: String, val bytes: Long, val limit: Long)
  */
 @Composable
 fun StickerPicker(shelf: StickerShelf, draft: StickerDraft, actions: StickerActions, onClose: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val screen = LocalConfiguration.current
     Column(
@@ -247,7 +247,7 @@ private fun StickerGrid(shelf: StickerShelf, actions: StickerActions) {
 
 @Composable
 private fun StickerCell(sticker: Sticker, canManage: Boolean, actions: StickerActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val source = remember(sticker.media) { PictureSource.of(sticker.media) }
     var shown by remember(source) { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
@@ -294,7 +294,7 @@ private fun StickerCell(sticker: Sticker, canManage: Boolean, actions: StickerAc
 
 @Composable
 private fun NewSticker(draft: StickerDraft, actions: StickerActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(
         Modifier
             .fillMaxWidth()
@@ -339,7 +339,7 @@ private const val MAX_STICKER_NAME = 32
 /** The attach button's menu, above it: Image, and File where the server takes files. */
 @Composable
 fun AttachMenu(files: Boolean, poll: Boolean, onImage: () -> Unit, onFile: () -> Unit, onPoll: () -> Unit, modifier: Modifier = Modifier, onDirectFile: (() -> Unit)? = null) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column(modifier.width(144.dp).popoverFrame(colors.panelSolid, colors.border).padding(4.dp)) {
         AttachItem(DxIcons.Image, t("Image"), onImage)
         if (files) AttachItem(DxIcons.Paperclip, t("File"), onFile)
@@ -350,7 +350,7 @@ fun AttachMenu(files: Boolean, poll: Boolean, onImage: () -> Unit, onFile: () ->
 
 @Composable
 private fun AttachItem(icon: ImageVector, label: String, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(
         Modifier
             .fillMaxWidth()
@@ -375,7 +375,7 @@ private fun SquareButton(icon: ImageVector, label: String, onClick: () -> Unit) 
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = Ember.colors.textMuted, modifier = Modifier.size(16.dp))
+        Icon(icon, contentDescription = null, tint = Gromi.colors.textMuted, modifier = Modifier.size(16.dp))
     }
 }
 
@@ -385,7 +385,7 @@ private fun SquareButton(icon: ImageVector, label: String, onClick: () -> Unit) 
  */
 @Composable
 fun PendingAttachment(state: AttachState, isDm: Boolean, onRemove: (String) -> Unit, onViewOnce: () -> Unit, onEnlarge: (AttachmentDraft) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val sending = state.sending
     when {
@@ -412,7 +412,7 @@ fun PendingAttachment(state: AttachState, isDm: Boolean, onRemove: (String) -> U
 
 @Composable
 private fun PictureTile(draft: AttachmentDraft, removable: Boolean, onRemove: (String) -> Unit, onEnlarge: (AttachmentDraft) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val enlarge = t("Enlarge image preview")
     val shape = RoundedCornerShape(4.dp)
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -433,7 +433,7 @@ private fun PictureTile(draft: AttachmentDraft, removable: Boolean, onRemove: (S
 
 @Composable
 private fun FileTile(draft: AttachmentDraft, removable: Boolean, onRemove: (String) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(4.dp)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Row(
@@ -465,7 +465,7 @@ private fun FileTile(draft: AttachmentDraft, removable: Boolean, onRemove: (Stri
 /** The ✕ beside one attachment, a whole touch target. */
 @Composable
 private fun RemoveAction(enabled: Boolean, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val label = t("Remove")
     Box(
         Modifier
@@ -480,7 +480,7 @@ private fun RemoveAction(enabled: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun Busy(text: String) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(
         Modifier.padding(bottom = 8.dp).semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
@@ -494,7 +494,7 @@ private fun Busy(text: String) {
 /** `.dxf-view-once-toggle`: they can open it one time, then it is deleted for both. */
 @Composable
 private fun ViewOnceToggle(on: Boolean, onToggle: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(999.dp)
     val hint = t("They can open it one time, then it is deleted for both of you")
     Box(Modifier.heightIn(min = TouchTarget), contentAlignment = Alignment.Center) {

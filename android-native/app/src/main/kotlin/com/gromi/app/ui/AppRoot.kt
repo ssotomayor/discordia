@@ -30,7 +30,7 @@ import com.gromi.app.i18n.Catalog
 import com.gromi.app.i18n.I18n
 import com.gromi.app.i18n.LocalI18n
 import com.gromi.app.theme.GromiTheme
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.ShellColors
 import com.gromi.app.theme.UiSizes
 import com.gromi.app.ui.agents.AgentsSheet
@@ -87,7 +87,7 @@ fun AppRoot(vm: AppViewModel, setup: IdentitySetupViewModel, catalog: Catalog?) 
         textPercent = appearance.textSizePercent,
         sizes = UiSizes(appearance.emojiSizePercent, appearance.reactionSizePercent),
     ) {
-        val root = Ember.colors
+        val root = Gromi.colors
         Box(Modifier.fillMaxSize().background(root.bg)) {
             AppBackground(appearance, root)
             if (i18n != null) {

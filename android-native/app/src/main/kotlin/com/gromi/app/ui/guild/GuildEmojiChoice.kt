@@ -31,7 +31,7 @@ import com.gromi.app.media.PictureSource
 import com.gromi.app.model.CustomEmoji
 import com.gromi.app.model.GuildEmojiRow
 import com.gromi.app.model.GuildSettings
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.chat.EmojiPicker
 import com.gromi.app.ui.chat.EmojiSaving
 import com.gromi.app.ui.chat.recentKey
@@ -63,7 +63,7 @@ internal fun EmojiChoice(vm: GuildSettingsViewModel, settings: GuildSettings, cl
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         ) {
-            if (clearable) OutlineButton(t("No emoji"), onClick = { onPick(null) }, color = Ember.colors.textMuted)
+            if (clearable) OutlineButton(t("No emoji"), onClick = { onPick(null) }, color = Gromi.colors.textMuted)
             EmojiPicker(
                 custom = custom,
                 recent = recent,
@@ -92,7 +92,7 @@ internal fun EmojiGlyph(text: String, emojis: List<GuildEmojiRow>, size: Dp = 18
 /** `SoundEmojiButton`: the emoji chosen, or the smile that offers one. */
 @Composable
 internal fun EmojiButton(emoji: String?, emojis: List<GuildEmojiRow>, label: String, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(8.dp)
     Box(
         Modifier

@@ -46,7 +46,7 @@ import com.gromi.app.model.ServerSettingsForm
 import com.gromi.app.model.ServerSettingsSnapshot
 import com.gromi.app.nav.BackEntry
 import com.gromi.app.nav.BackPriority
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.PrimaryButton
 import com.gromi.app.ui.components.DxTextField
@@ -98,7 +98,7 @@ fun ServerSettingsSheet(vm: ServerSettingsViewModel) {
 
 @Composable
 private fun Sections(current: ServerSection, onSelect: (ServerSection) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val labels = listOf(
         ServerSection.Identity to t("Identity"),
         ServerSection.Storage to t("Storage and limits"),
@@ -212,12 +212,12 @@ private fun StorageSection(vm: ServerSettingsViewModel, snapshot: ServerSettings
 
 @Composable
 private fun Caption(text: String) {
-    Text(text, color = Ember.colors.textDim, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(text, color = Gromi.colors.textDim, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
 private fun GuildsSection(vm: ServerSettingsViewModel, snapshot: ServerSettingsSnapshot, form: ServerSettingsForm) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Field(t("Who may create guilds")) {
         Radio(t("Anyone on this server"), !form.operatorsOnly) { vm.edit { it.copy(operatorsOnly = false) } }
         Radio(t("Only operators"), form.operatorsOnly) { vm.edit { it.copy(operatorsOnly = true) } }
@@ -254,7 +254,7 @@ private fun GuildsSection(vm: ServerSettingsViewModel, snapshot: ServerSettingsS
 
 @Composable
 private fun Radio(label: String, selected: Boolean, onSelect: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(
         Modifier.fillMaxWidth().heightIn(min = TouchTarget).selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
         verticalAlignment = Alignment.CenterVertically,
@@ -268,7 +268,7 @@ private fun Radio(label: String, selected: Boolean, onSelect: () -> Unit) {
 /** The confirm step for a shorter history, then Save; the error is the core's, translated. */
 @Composable
 private fun Footer(vm: ServerSettingsViewModel) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     vm.confirm?.let { days ->
         val shape = RoundedCornerShape(4.dp)
@@ -292,7 +292,7 @@ private fun Footer(vm: ServerSettingsViewModel) {
 /** `ServerAppsPanel`: who may install apps, the operator's lists, and every guild's installs. */
 @Composable
 private fun AppsSection(vm: ServerSettingsViewModel, snapshot: ServerSettingsSnapshot) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val apps = snapshot.apps
     if (apps == null) {
         Hint(t("Loading…"))
@@ -335,7 +335,7 @@ private fun AppsSection(vm: ServerSettingsViewModel, snapshot: ServerSettingsSna
 @Composable
 private fun KeyRow(key: String, action: String, color: Color, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget), verticalAlignment = Alignment.CenterVertically) {
-        Text(key, color = Ember.colors.text, fontSize = 10.sp, fontFamily = MonoFamily, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(key, color = Gromi.colors.text, fontSize = 10.sp, fontFamily = MonoFamily, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         SmallAction(action, color, bordered = false, onClick = onClick)
     }
 }

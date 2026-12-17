@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gromi.app.i18n.t
 import com.gromi.app.model.MessageRow
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.TouchTarget
 import kotlin.math.roundToInt
 
@@ -123,7 +123,7 @@ fun MessageMenu(
     onReact: (String) -> Unit,
     onAction: (MenuAction) -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(8.dp)
     val react = t("Add reaction")
     Anchored(menu.at) {
@@ -193,7 +193,7 @@ private fun label(action: MenuAction, row: MessageRow): String = when (action) {
 
 @Composable
 private fun MenuItem(label: String, danger: Boolean, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Box(
         Modifier
             .fillMaxWidth()
@@ -210,7 +210,7 @@ private fun MenuItem(label: String, danger: Boolean, onClick: () -> Unit) {
 /** The bar's "Delete?" above the row's top-right corner, where `confirm_delete` opens it. */
 @Composable
 fun DeleteConfirm(confirm: RowOverlay.ConfirmDelete, onYes: () -> Unit, onNo: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val density = LocalDensity.current
     val shape = RoundedCornerShape(6.dp)
     val corner = with(density) { Offset(confirm.rowBounds.right - 12.dp.toPx(), confirm.rowBounds.top - 12.dp.toPx()) }

@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gromi.app.i18n.t
 import com.gromi.app.model.RelayCount
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.BottomSheet
 import com.gromi.app.ui.components.GroupedList
@@ -40,9 +40,9 @@ import com.gromi.app.ui.home.relayHost
 
 @Composable
 fun relayColor(relays: RelayCount): Color = when (relayHealth(relays)) {
-    RelayHealth.None -> Ember.colors.danger
-    RelayHealth.Some -> Ember.colors.warn
-    RelayHealth.All -> Ember.colors.up
+    RelayHealth.None -> Gromi.colors.danger
+    RelayHealth.Some -> Gromi.colors.warn
+    RelayHealth.All -> Gromi.colors.up
 }
 
 @Composable
@@ -55,7 +55,7 @@ fun relaySummary(relays: RelayCount): String = if (relays.up == 0) {
 /** How many of the relays that carry DMs are up; a tap says which. */
 @Composable
 fun RelayPill(relays: RelayCount, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(12.dp)
     val description = relaySummary(relays)
     Box(
@@ -85,7 +85,7 @@ fun RelayPill(relays: RelayCount, onClick: () -> Unit, modifier: Modifier = Modi
 /** Which relay is down is the part the count leaves out. */
 @Composable
 fun RelaySheet(relays: RelayCount, onClose: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     BottomSheet(onDismiss = onClose, title = t("Nostr relays")) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(

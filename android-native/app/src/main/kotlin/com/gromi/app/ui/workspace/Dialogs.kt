@@ -30,7 +30,7 @@ import com.gromi.app.i18n.LocalI18n
 import com.gromi.app.i18n.t
 import com.gromi.app.model.RulesPrompt
 import com.gromi.app.model.SwitchPrompt
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.IconAction
 import com.gromi.app.ui.components.ModalButton
@@ -42,7 +42,7 @@ import kotlinx.coroutines.delay
 /** `RulesPromptDialog`: declining sends nothing, since the server re-challenges and answering would loop. */
 @Composable
 fun RulesPromptDialog(prompt: RulesPrompt, onAccept: () -> Unit, onDecline: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     ModalCard(onDismiss = onDecline, maxWidth = 416.dp) {
         ModalHeading(prompt.guildName?.let { t("Rules for {0}", it) } ?: t("Rules for this server"))
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -67,7 +67,7 @@ fun RulesPromptDialog(prompt: RulesPrompt, onAccept: () -> Unit, onDecline: () -
 /** `SwitchHost`'s confirm: what leaving here would end, said before it does. */
 @Composable
 fun SwitchConfirmDialog(prompt: SwitchPrompt, onSwitch: () -> Unit, onStay: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     ModalCard(onDismiss = onStay, maxWidth = 416.dp) {
         ModalHeading(t("Switch to {0}?", prompt.label), color = colors.warn)
         Column(
@@ -100,13 +100,13 @@ fun SwitchConfirmDialog(prompt: SwitchPrompt, onSwitch: () -> Unit, onStay: () -
 
 @Composable
 private fun Body(text: String) {
-    Text(text, color = Ember.colors.textMuted, fontSize = 14.sp, lineHeight = 20.sp)
+    Text(text, color = Gromi.colors.textMuted, fontSize = 14.sp, lineHeight = 20.sp)
 }
 
 /** `ErrorToast`: above the bottom bar for six seconds, or until closed. */
 @Composable
 fun ErrorToast(message: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(8.dp)
     LaunchedEffect(message) {
         delay(6_000)

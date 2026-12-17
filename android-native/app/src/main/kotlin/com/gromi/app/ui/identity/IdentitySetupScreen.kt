@@ -12,11 +12,11 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gromi.app.i18n.Language
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 
 @Composable
 fun IdentitySetupScreen(vm: IdentitySetupViewModel, language: Language, onLanguage: (Language) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val step by vm.step.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     Box(

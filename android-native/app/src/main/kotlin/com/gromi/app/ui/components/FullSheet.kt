@@ -30,12 +30,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gromi.app.i18n.t
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 
 /** `.dxf-sheet` on a phone: the whole screen inside the safe area, its heading 48 dp with the close. */
 @Composable
 fun FullSheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     CoversChrome()
     Box(Modifier.fillMaxSize()) {
         Backdrop(dim = true, onDismiss = onClose)

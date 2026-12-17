@@ -36,7 +36,7 @@ import com.gromi.app.model.AgentLight
 import com.gromi.app.model.ServerAgentEditor
 import com.gromi.app.nav.BackEntry
 import com.gromi.app.nav.BackPriority
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.DxTextField
 import com.gromi.app.ui.components.FullSheet
@@ -56,7 +56,7 @@ fun AgentsSheet(vm: AgentsViewModel) {
     LaunchedEffect(Unit) { vm.attach() }
     BackEntry(BackPriority.SETTINGS, onBack = vm::close)
     BackEntry(BackPriority.SETTINGS, enabled = vm.crop != null, onBack = vm::closeCrop)
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Box(Modifier.fillMaxSize()) {
         FullSheet(t("Agents"), vm::close) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -98,7 +98,7 @@ fun AgentsSheet(vm: AgentsViewModel) {
 
 @Composable
 private fun AgentList(vm: AgentsViewModel, modifier: Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val panel = vm.panel
     Column(modifier.fillMaxWidth()) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -123,7 +123,7 @@ private fun AgentList(vm: AgentsViewModel, modifier: Modifier) {
 
 @Composable
 private fun ListRow(name: String, model: String, light: AgentLight, chosen: Boolean, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(
         Modifier
             .fillMaxWidth()
@@ -156,7 +156,7 @@ private fun Intro(operator: Boolean) {
 /** `AgentEditor`: one of mine. A stored key is never shown, only that one is set. */
 @Composable
 private fun MineEditor(vm: AgentsViewModel, pick: AgentPick.Mine, editor: AgentEditor, form: AgentForm) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val isNew = pick.pubkey == null
     val row = vm.panel.mine.firstOrNull { it.pubkey == pick.pubkey }
     AgentFields(vm, form, vm.panel.presets, editor.keyPlaceholder)
@@ -214,7 +214,7 @@ private fun MineEditor(vm: AgentsViewModel, pick: AgentPick.Mine, editor: AgentE
 /** `ServerAgentEditor`: the operator's, run inside the server; its key goes up once and never comes back. */
 @Composable
 private fun ServerEditor(vm: AgentsViewModel, pick: AgentPick.OnServer, editor: ServerAgentEditor, form: AgentForm) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val isNew = pick.pubkey == null
     Hint(t("Runs inside this server, so it stays online when your app is closed. The server keeps its key and never sends it back."))
     editor.status?.let { status ->
@@ -247,7 +247,7 @@ private fun ServerEditor(vm: AgentsViewModel, pick: AgentPick.OnServer, editor: 
 
 @Composable
 private fun DeleteButton(vm: AgentsViewModel) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     if (vm.confirmDelete) {
         SmallAction(t("Delete for good"), colors.danger, bordered = true, onClick = vm::delete)
     } else {

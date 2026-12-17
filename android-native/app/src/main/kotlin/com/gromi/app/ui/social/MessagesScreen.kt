@@ -64,7 +64,7 @@ import com.gromi.app.model.DmRow
 import com.gromi.app.model.RelayCount
 import com.gromi.app.nav.BackEntry
 import com.gromi.app.nav.BackPriority
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.theme.colorMix
 import com.gromi.app.ui.AppViewModel
@@ -171,7 +171,7 @@ private fun MessagesList(
     onOpen: () -> Unit,
     onMenu: (DmMenuAt) -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     var filter by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -236,7 +236,7 @@ private fun MessagesList(
 
 @Composable
 private fun RequestsRow(count: Int, open: Boolean, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Row(
         Modifier
             .fillMaxWidth()
@@ -258,7 +258,7 @@ private fun RequestsRow(count: Int, open: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun CountBadge(count: Int) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Box(
         Modifier.sizeIn(minWidth = 22.dp, minHeight = 22.dp).clip(CircleShape).background(colors.accent).padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
@@ -269,7 +269,7 @@ private fun CountBadge(count: Int) {
 
 @Composable
 private fun EmptyNote(text: String) {
-    Text(text, color = Ember.colors.textDim, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp))
+    Text(text, color = Gromi.colors.textDim, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp))
 }
 
 @Composable
@@ -301,7 +301,7 @@ private fun ContactRow(contact: Contact, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Avatar(contact.avatar, contact.name, size = 46.dp, fontSize = 18f, corner = 14.dp)
-        Text(contact.name, color = Ember.colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(contact.name, color = Gromi.colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
 }
 
@@ -333,7 +333,7 @@ private fun Chats(core: Core, filter: String, selected: String?, onOpen: () -> U
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ConversationRow(row: DmRow, active: Boolean, zone: ZoneId, onOpen: () -> Unit, onMenu: (Offset) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val press = remember { PressPoint() }
     val muted = t("Muted")

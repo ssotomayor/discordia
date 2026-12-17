@@ -61,7 +61,7 @@ import com.gromi.app.i18n.t
 import com.gromi.app.model.DiscordImport
 import com.gromi.app.model.DiscordImportPlan
 import com.gromi.app.model.DiscordImportStep
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.TouchTarget
 import kotlinx.coroutines.Dispatchers
@@ -84,7 +84,7 @@ class DiscordActions(
  */
 @Composable
 internal fun DiscordImportPanel(panel: DiscordImport, actions: DiscordActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     Text(t("Bring your guild from Discord"), color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     panel.error?.let { message ->
@@ -151,7 +151,7 @@ internal fun DiscordImportPanel(panel: DiscordImport, actions: DiscordActions) {
 
 @Composable
 private fun TokenStep(panel: DiscordImport, actions: DiscordActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     var token by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
@@ -178,7 +178,7 @@ private fun TokenStep(panel: DiscordImport, actions: DiscordActions) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Preview(plan: DiscordImportPlan, actions: DiscordActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
         plan.icon?.let { DataPicture(it, Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, colors.border, RoundedCornerShape(12.dp))) }
@@ -256,32 +256,32 @@ private fun DataPicture(url: String, modifier: Modifier, scale: ContentScale = C
 
 @Composable
 private fun Label(text: String) {
-    Text(text.uppercase(), color = Ember.colors.textMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.05.em)
+    Text(text.uppercase(), color = Gromi.colors.textMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.05.em)
 }
 
 @Composable
 private fun Step(number: Int, text: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("$number.", color = Ember.colors.textMuted, fontSize = 12.sp, lineHeight = 19.sp)
-        Text(text, color = Ember.colors.textMuted, fontSize = 12.sp, lineHeight = 19.sp)
+        Text("$number.", color = Gromi.colors.textMuted, fontSize = 12.sp, lineHeight = 19.sp)
+        Text(text, color = Gromi.colors.textMuted, fontSize = 12.sp, lineHeight = 19.sp)
     }
 }
 
 @Composable
 private fun Centred(text: String) {
-    Text(text, color = Ember.colors.textMuted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp))
+    Text(text, color = Gromi.colors.textMuted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp))
 }
 
 @Composable
 private fun Quiet(text: String, onClick: () -> Unit) {
     Box(Modifier.heightIn(min = TouchTarget).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-        Text(text.uppercase(), color = Ember.colors.textDim, fontSize = 10.sp, letterSpacing = 0.05.em)
+        Text(text.uppercase(), color = Gromi.colors.textDim, fontSize = 10.sp, letterSpacing = 0.05.em)
     }
 }
 
 @Composable
 private fun Bordered(text: String, enabled: Boolean, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(4.dp)
     Box(
         Modifier
@@ -302,7 +302,7 @@ private fun Bordered(text: String, enabled: Boolean, onClick: () -> Unit) {
 /** `type=password`, no autocomplete or spellcheck: the token is never shown or remembered by the keyboard. */
 @Composable
 private fun TokenField(value: String, label: String, onGo: () -> Unit, onValueChange: (String) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(4.dp)

@@ -41,7 +41,7 @@ import com.gromi.app.model.Guild
 import com.gromi.app.model.Member
 import com.gromi.app.theme.DisplayFamily
 import com.gromi.app.theme.DisplayTracking
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.BottomSheet
 import com.gromi.app.ui.components.ButtonTone
@@ -106,7 +106,7 @@ fun GuildSheet(
 
 @Composable
 private fun Header(guild: Guild) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(14.dp)
     Row(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
@@ -147,7 +147,7 @@ private fun Header(guild: Guild) {
 
 @Composable
 private fun Items(guild: Guild, actions: GuildSheetActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val items = guildMenuItems(guild)
     val newChannel = guild.can.manageChannels
     if (GuildMenuItem.Invite in items || newChannel) {
@@ -226,12 +226,12 @@ private fun Items(guild: Guild, actions: GuildSheetActions) {
 
 @Composable
 private fun Rule() {
-    Box(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(Ember.colors.edge))
+    Box(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(Gromi.colors.edge))
 }
 
 @Composable
 private fun Confirm(question: String, confirm: String, onConfirm: () -> Unit, onCancel: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(question, color = colors.text, fontSize = 14.5.sp, lineHeight = 21.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -244,7 +244,7 @@ private fun Confirm(question: String, confirm: String, onConfirm: () -> Unit, on
 /** `TransferPicker`: the guild's people but me and the bots; the crown moves only on the confirm. */
 @Composable
 private fun TransferPicker(guildId: String, candidates: suspend () -> List<Member>, actions: GuildSheetActions) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val people = rememberSaveableList(guildId) { candidates().filter { !it.bot && !it.isSelf } }
     var chosen by rememberSaveable(guildId) { mutableStateOf<String?>(null) }
     Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

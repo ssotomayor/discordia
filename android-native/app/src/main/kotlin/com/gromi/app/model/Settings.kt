@@ -27,7 +27,7 @@ data class AppSettings(
 /** The appearance half of `ClientSettings`; [background] is a picture this device keeps, drawn as a file. */
 @Immutable
 data class Appearance(
-    val theme: String = "ember",
+    val theme: String = "burrow",
     val accent: String? = null,
     val keepMyAccent: Boolean = false,
     val pattern: String = "dots",

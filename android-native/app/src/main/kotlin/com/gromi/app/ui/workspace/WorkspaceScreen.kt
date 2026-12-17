@@ -57,7 +57,7 @@ import com.gromi.app.model.Session
 import com.gromi.app.model.VideoKind
 import com.gromi.app.nav.BackEntry
 import com.gromi.app.nav.BackPriority
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.GuildAccent
 import com.gromi.app.ui.AppViewModel
 import com.gromi.app.ui.chat.ChatNav
@@ -111,7 +111,7 @@ fun WorkspaceScreen(
     chatAsked: Boolean,
     onChatOpened: () -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val chat: ChatViewModel = viewModel(factory = AppViewModel.Factory)
     val workspace: WorkspaceViewModel = viewModel(factory = AppViewModel.Factory)
     val core = workspace.core

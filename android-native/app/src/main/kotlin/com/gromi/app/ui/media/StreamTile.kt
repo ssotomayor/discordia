@@ -42,7 +42,7 @@ import com.gromi.app.i18n.t
 import com.gromi.app.model.BroadcasterRates
 import com.gromi.app.model.VideoKind
 import com.gromi.app.model.VideoTile
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.OverVideo
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.IconAction
@@ -96,7 +96,7 @@ fun StreamTile(vm: VoiceViewModel, tile: VideoTile, multiple: Boolean, fullscree
         VideoSurface(tile.pubkey, VideoKind.Screen, surface, width = tile.width, height = tile.height)
         if (!sized || !tile.hasTrack || tile.stalled) {
             Box(Modifier.fillMaxSize().background(Color.Black).padding(16.dp), contentAlignment = Alignment.Center) {
-                Text(t("Connecting to stream…"), color = Ember.colors.textDim, fontSize = 14.sp, textAlign = TextAlign.Center)
+                Text(t("Connecting to stream…"), color = Gromi.colors.textDim, fontSize = 14.sp, textAlign = TextAlign.Center)
             }
         }
         if (shown) {
@@ -158,7 +158,7 @@ private fun Toolbar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(Ember.colors.danger))
+        Box(Modifier.size(10.dp).clip(CircleShape).background(Gromi.colors.danger))
         Text(
             name,
             color = OverlayText,
@@ -171,7 +171,7 @@ private fun Toolbar(
         StreamViewers(tile.viewers, OverlayDim)
         if (multiple) {
             val label = if (focused) t("Return to mosaic") else t("Focus stream")
-            IconAction(DxIcons.Layout, label, onFocus, tint = if (focused) Ember.colors.accent else OverlayDim, iconSize = 16.dp)
+            IconAction(DxIcons.Layout, label, onFocus, tint = if (focused) Gromi.colors.accent else OverlayDim, iconSize = 16.dp)
         }
         IconAction(
             if (fullscreen) DxIcons.Contract else DxIcons.Expand,
@@ -212,7 +212,7 @@ private fun Footer(tile: VideoTile, health: String, volume: Int, muted: Boolean,
                             if (muted) DxIcons.SpeakerOff else DxIcons.Speaker,
                             muteLabel,
                             onMute,
-                            tint = if (muted) Ember.colors.danger else OverlayDim,
+                            tint = if (muted) Gromi.colors.danger else OverlayDim,
                             iconSize = 16.dp,
                         )
                     } else {
@@ -237,7 +237,7 @@ private fun Footer(tile: VideoTile, health: String, volume: Int, muted: Boolean,
 /** `StreamQualityNotice`: the quality line, then the health problem with its code to report. */
 @Composable
 fun StreamQualityNotice(quality: String, health: String, broadcaster: BroadcasterRates?) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     qualityMessage(quality)?.let { Text(t(it), color = colors.accent, fontSize = 10.sp) }
     val message = healthMessage(health) ?: return
     val code = healthCode(health)

@@ -44,7 +44,7 @@ import com.gromi.app.core.Core
 import com.gromi.app.i18n.LocalI18n
 import com.gromi.app.i18n.t
 import com.gromi.app.model.BlobServers
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.CodeField
 import com.gromi.app.ui.components.DxIcons
@@ -91,7 +91,7 @@ private fun ServerChoice(current: String?, options: List<Pair<String?, String>>,
         RadioList(options.map { RadioOption(it.first, it.second) }, selected = current, onSelect = onPick)
         return
     }
-    val colors = Ember.colors
+    val colors = Gromi.colors
     var open by remember { mutableStateOf(false) }
     val shown = options.firstOrNull { it.first == current }?.second ?: options.last().second
     Box {
@@ -128,7 +128,7 @@ private fun ServerChoice(current: String?, options: List<Pair<String?, String>>,
 /** `BlobServerField`: where saved emoji pictures go so a DM can link them. */
 @Composable
 private fun EmojiServer(servers: BlobServers, onPick: (String?) -> Unit, onAdd: suspend (String) -> Result<Unit>, onRemove: (String) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     var draft by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf<String?>(null) }
@@ -172,7 +172,7 @@ private fun EmojiServer(servers: BlobServers, onPick: (String?) -> Unit, onAdd: 
 /** `FileServerField`: the Blossom server encrypted DM pictures upload to. */
 @Composable
 private fun DmFileServer(servers: BlobServers, onPick: (String?) -> Unit, onAdd: suspend (String) -> Result<Unit>) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     var custom by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }

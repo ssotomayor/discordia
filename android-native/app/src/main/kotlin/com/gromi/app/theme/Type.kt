@@ -43,7 +43,7 @@ val DisplayTracking = (-0.015).em
 private val body = TextStyle(fontFamily = BodyFamily)
 private val display = TextStyle(fontFamily = DisplayFamily, letterSpacing = DisplayTracking)
 
-val EmberTypography = Typography(
+val GromiTypography = Typography(
     displaySmall = display.copy(fontWeight = FontWeight.ExtraBold, fontSize = 36.sp),
     headlineSmall = display.copy(fontWeight = FontWeight.Bold, fontSize = 24.sp),
     titleLarge = display.copy(fontWeight = FontWeight.Bold, fontSize = 22.sp),

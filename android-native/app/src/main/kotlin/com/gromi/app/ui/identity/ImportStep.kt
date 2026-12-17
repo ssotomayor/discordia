@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gromi.app.i18n.LocalI18n
 import com.gromi.app.i18n.t
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.DxTextField
 import com.gromi.app.ui.components.PrimaryButton
@@ -21,7 +21,7 @@ import com.gromi.app.ui.components.SectionLabel
 /** A key brought from another app as its own text, which has no phrase behind it. */
 @Composable
 internal fun ImportStep(vm: IdentitySetupViewModel, error: String?) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val busy by vm.busy.collectAsStateWithLifecycle()
     StepPage(
         t("Import a private key"),

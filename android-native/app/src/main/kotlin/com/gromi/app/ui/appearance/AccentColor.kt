@@ -52,7 +52,7 @@ data class Hsv(val hue: Double, val saturation: Double, val value: Double) {
         }
 
         /** The palette's starting colour when nothing is chosen. */
-        val Default: Hsv = of(224, 160, 106)
+        val Default: Hsv = of(196, 23, 78)
     }
 }
 

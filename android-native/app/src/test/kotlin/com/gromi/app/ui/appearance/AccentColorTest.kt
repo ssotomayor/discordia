@@ -49,15 +49,16 @@ class AccentColorTest {
         val unset = AccentDraft.start(null)
         assertNull(unset.draft)
         assertFalse(unset.canApply(null))
-        assertEquals("#e0a06a", unset.hex)
+        assertEquals("#c4174e", unset.hex)
         val cleared = AccentDraft.start("#224466").themeDefault()
         assertTrue(cleared.canApply("#224466"))
     }
 
     @Test
-    fun anUnknownThemeIsEmber() {
-        assertEquals("ember", themeOf("solarized").id)
+    fun anUnknownThemeIsBurrow() {
+        assertEquals("burrow", themeOf("solarized").id)
         assertEquals(10, THEMES.size)
-        assertTrue(THEMES.single { it.id == "daylight" }.light)
+        assertTrue(THEMES.single { it.id == "meadow" }.light)
+        assertFalse(THEMES.single { it.id == "burrow" }.light)
     }
 }

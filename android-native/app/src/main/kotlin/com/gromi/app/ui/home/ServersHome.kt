@@ -57,7 +57,7 @@ import com.gromi.app.i18n.t
 import com.gromi.app.model.LastSession
 import com.gromi.app.theme.DisplayFamily
 import com.gromi.app.theme.DisplayTracking
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.theme.colorMix
 import com.gromi.app.ui.components.BottomSheet
@@ -85,7 +85,7 @@ import com.gromi.app.ui.components.TouchTarget
  */
 @Composable
 fun ServersHome(vm: HomeViewModel, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val core = vm.core
     val last by core.lastSession.collectAsStateWithLifecycle()
     val sessionError by core.connectError.collectAsStateWithLifecycle()
@@ -148,7 +148,7 @@ fun ServersHome(vm: HomeViewModel, modifier: Modifier = Modifier) {
 
 @Composable
 private fun JoinWithCode(vm: HomeViewModel, rendezvous: List<String>, last: LastSession?, failed: Boolean) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val ready = !vm.lookingUp && joinBy("", vm.code, rendezvous) == JoinBy.Code
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionLabel(t("Join with a code"))
@@ -183,7 +183,7 @@ private fun JoinWithCode(vm: HomeViewModel, rendezvous: List<String>, last: Last
 
 @Composable
 private fun LastSessionCard(session: LastSession, onReconnect: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(18.dp)
     Row(
         Modifier
@@ -213,7 +213,7 @@ private fun LastSessionCard(session: LastSession, onReconnect: () -> Unit) {
 /** `ConnectionErrorPanel`: the explanation, the diagnostics folded under it, and a way to copy both. */
 @Composable
 fun ConnectionErrorPanel(message: String, onCopy: (String) -> Boolean) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val (explanation, details) = remember(message) { splitDiagnostics(message) }
     var copied by remember(message) { mutableStateOf<Boolean?>(null) }
     var open by rememberSaveable(message) { mutableStateOf(false) }
@@ -277,7 +277,7 @@ fun ConnectionErrorPanel(message: String, onCopy: (String) -> Boolean) {
 /** Where codes are looked up, and the way straight to a gateway: what most people never open. */
 @Composable
 private fun AdvancedSheet(vm: HomeViewModel, rendezvous: List<String>, onConnect: () -> Unit, onClose: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val core = vm.core
     BottomSheet(onDismiss = onClose) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -321,7 +321,7 @@ private fun AdvancedSheet(vm: HomeViewModel, rendezvous: List<String>, onConnect
 /** `RendezvousList`: where codes are looked up and the public list comes from. */
 @Composable
 private fun RendezvousList(servers: List<String>, onAdd: (String) -> Unit, onRemove: (String) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     var adding by rememberSaveable { mutableStateOf(false) }
     val removable = servers.size > 1
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -373,7 +373,7 @@ private fun RendezvousList(servers: List<String>, onAdd: (String) -> Unit, onRem
 
 @Composable
 private fun AddRendezvous(servers: List<String>, onAdd: (String) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     var host by rememberSaveable { mutableStateOf("") }
     var port by rememberSaveable { mutableStateOf(RENDEZVOUS_PORT.toString()) }
     var secure by rememberSaveable { mutableStateOf(false) }
@@ -450,7 +450,7 @@ private fun AddRendezvous(servers: List<String>, onAdd: (String) -> Unit) {
 
 /** A text button in accent, 48 dp tall to touch. */
 @Composable
-fun LinkButton(label: String, color: Color = Ember.colors.accent, onClick: () -> Unit) {
+fun LinkButton(label: String, color: Color = Gromi.colors.accent, onClick: () -> Unit) {
     Box(
         Modifier
             .sizeIn(minHeight = TouchTarget, minWidth = TouchTarget)

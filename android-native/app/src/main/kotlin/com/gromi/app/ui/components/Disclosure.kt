@@ -17,7 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 
 /** `<details>`: [summary] toggles [content]; open or not survives recreation. */
 @Composable
@@ -37,7 +37,7 @@ fun Disclosure(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(if (open) "▾" else "▸", color = Ember.colors.textDim, fontSize = 9.sp)
+            Text(if (open) "▾" else "▸", color = Gromi.colors.textDim, fontSize = 9.sp)
             summary()
         }
         if (open) content()

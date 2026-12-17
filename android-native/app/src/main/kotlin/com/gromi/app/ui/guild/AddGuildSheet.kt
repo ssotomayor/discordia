@@ -61,7 +61,7 @@ import com.gromi.app.model.CatalogEntry
 import com.gromi.app.model.GuildHub
 import com.gromi.app.nav.BackEntry
 import com.gromi.app.nav.BackPriority
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.Backdrop
 import com.gromi.app.ui.components.DxTextField
 import com.gromi.app.ui.components.TouchTarget
@@ -140,7 +140,7 @@ fun AddGuildSheet(core: Core, onClose: () -> Unit) {
 /** `.guild-hub`: 520 dp at most, 14 dp corners, never taller than the screen. */
 @Composable
 private fun HubFrame(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(14.dp)
     Box(Modifier.fillMaxSize()) {
         Backdrop(dim = true, onDismiss = onDismiss)
@@ -166,7 +166,7 @@ private fun HubFrame(onDismiss: () -> Unit, content: @Composable ColumnScope.() 
 
 @Composable
 private fun Header(locked: Boolean, onClose: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val label = t("Close")
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, end = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
@@ -193,7 +193,7 @@ private fun Header(locked: Boolean, onClose: () -> Unit) {
 
 @Composable
 private fun Tabs(current: HubTab, locked: Boolean, onSelect: (HubTab) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (choice in HubTab.entries) {
@@ -217,7 +217,7 @@ private fun Tabs(current: HubTab, locked: Boolean, onSelect: (HubTab) -> Unit) {
 
 @Composable
 private fun ErrorBox(message: String) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(7.dp)
     Text(
         LocalI18n.current.message(message),
@@ -258,7 +258,7 @@ private fun CreatePanel(core: Core, hub: GuildHub, locked: Boolean, scope: Corou
 
 @Composable
 private fun ExplorePanel(core: Core, hub: GuildHub, locked: Boolean, filter: String, onFilter: (String) -> Unit, scope: CoroutineScope) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val idle = !locked && !hub.catalogLoading && hub.ready
     PanelHeading(t("Find your next guild"))
@@ -315,7 +315,7 @@ private fun InviteForm(core: Core, hub: GuildHub, locked: Boolean, scope: Corout
 /** `.guild-hub-guild`: the icon text or the name's first letter, the name, the members, Join. */
 @Composable
 private fun CatalogRow(entry: CatalogEntry, members: String, enabled: Boolean, onJoin: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(9.dp)
     Row(
         Modifier.fillMaxWidth().border(1.dp, colors.border, shape).padding(10.dp),
@@ -336,17 +336,17 @@ private fun CatalogRow(entry: CatalogEntry, members: String, enabled: Boolean, o
 
 @Composable
 private fun PanelHeading(text: String) {
-    Text(text, color = Ember.colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
+    Text(text, color = Gromi.colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
 }
 
 @Composable
 private fun Description(text: String, modifier: Modifier = Modifier) {
-    Text(text, color = Ember.colors.textMuted, fontSize = 12.sp, lineHeight = 19.sp, modifier = modifier)
+    Text(text, color = Gromi.colors.textMuted, fontSize = 12.sp, lineHeight = 19.sp, modifier = modifier)
 }
 
 @Composable
 private fun FieldLabel(text: String) {
-    Text(text, color = Ember.colors.textMuted, fontSize = 12.sp)
+    Text(text, color = Gromi.colors.textMuted, fontSize = 12.sp)
 }
 
 /** `.guild-hub button`: bordered and quiet, or [primary] in the accent; 44 dp on a phone. */
@@ -359,7 +359,7 @@ private fun HubButton(
     role: Role = Role.Button,
     onClick: () -> Unit,
 ) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(7.dp)
     Box(
         modifier

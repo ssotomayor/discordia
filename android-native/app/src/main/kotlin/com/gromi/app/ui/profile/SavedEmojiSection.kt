@@ -16,7 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gromi.app.core.Core
 import com.gromi.app.i18n.t
 import com.gromi.app.media.PictureSource
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.LocalUiSizes
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.GroupedList
@@ -28,7 +28,7 @@ import com.gromi.app.ui.components.SectionLabel
 /** `SavedEmojiSection`: my saved emoji with the guild each came from; removing one is immediate. */
 @Composable
 fun SavedEmojiSection(core: Core, modifier: Modifier = Modifier) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val saved by core.savedEmoji.collectAsStateWithLifecycle()
     val size = (22 * LocalUiSizes.current.emojiScale).coerceIn(18f, 40f).dp
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {

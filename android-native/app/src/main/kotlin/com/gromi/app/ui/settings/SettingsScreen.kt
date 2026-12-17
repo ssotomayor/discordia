@@ -49,7 +49,7 @@ import com.gromi.app.i18n.Language
 import com.gromi.app.i18n.t
 import com.gromi.app.nav.BackEntry
 import com.gromi.app.nav.BackPriority
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.colorMix
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.IconAction
@@ -78,7 +78,7 @@ private class ScrollMarks {
 /** `settings_dialog.rs` on a phone: the dialog fills the screen, its tabs at the bottom. */
 @Composable
 fun SettingsScreen(vm: SettingsViewModel, language: Language, onLanguage: (Language) -> Unit, commands: UpdateCommands, onClose: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val tab = vm.tab
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -156,7 +156,7 @@ fun SettingsScreen(vm: SettingsViewModel, language: Language, onLanguage: (Langu
 /** Four tabs at the foot of the dialog. */
 @Composable
 private fun SettingsNav(current: SettingsTab, onSelect: (SettingsTab) -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     Column(Modifier.fillMaxWidth().background(colors.panel2)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
         Row(
@@ -173,7 +173,7 @@ private fun SettingsNav(current: SettingsTab, onSelect: (SettingsTab) -> Unit) {
 
 @Composable
 private fun RowScope.NavTab(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val tint = if (active) colors.accent else colors.textMuted
     Column(
         Modifier

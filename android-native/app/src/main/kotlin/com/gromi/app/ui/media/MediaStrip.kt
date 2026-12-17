@@ -44,7 +44,7 @@ import com.gromi.app.model.MyShare
 import com.gromi.app.model.MyVoice
 import com.gromi.app.model.VideoKind
 import com.gromi.app.model.VideoTile
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.components.IconAction
 import com.gromi.app.ui.voice.VoiceViewModel
@@ -84,7 +84,7 @@ fun MediaStrip(vm: VoiceViewModel, myPubkey: String?, visible: Boolean) {
 /** `dxf-media-self`'s frame: a 44 dp heading over a black body, rounded 8. */
 @Composable
 private fun MediaPanel(height: Dp, heading: @Composable RowScope.() -> Unit, body: @Composable ColumnScope.() -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(8.dp)
     Column(
         Modifier
@@ -114,14 +114,14 @@ private fun StopButton(onClick: () -> Unit) {
         Modifier.size(48.dp).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(t("Stop").uppercase(), color = Ember.colors.danger, fontSize = 9.sp, letterSpacing = 0.1.em, fontWeight = FontWeight.SemiBold)
+        Text(t("Stop").uppercase(), color = Gromi.colors.danger, fontSize = 9.sp, letterSpacing = 0.1.em, fontWeight = FontWeight.SemiBold)
     }
 }
 
 /** `ScreenSelfPreview` on Android: what I send, how it measures, and any problem with it. */
 @Composable
 private fun SelfShare(vm: VoiceViewModel, myPubkey: String, tile: VideoTile?, share: MyShare?, height: Dp) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     MediaPanel(
         height,
         heading = {
@@ -170,7 +170,7 @@ private fun SelfShare(vm: VoiceViewModel, myPubkey: String, tile: VideoTile?, sh
 /** `CameraSelfPreview`: my camera as I send it, or starting. */
 @Composable
 private fun SelfCamera(vm: VoiceViewModel, myPubkey: String, voice: MyVoice, height: Dp) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     MediaPanel(
         height,
         heading = {
@@ -193,7 +193,7 @@ private fun SelfCamera(vm: VoiceViewModel, myPubkey: String, voice: MyVoice, hei
 /** `CameraGridWindow`: the cameras I watch, a square-ish grid; ✕ stops watching them all. */
 @Composable
 private fun CameraGrid(vm: VoiceViewModel, tiles: List<VideoTile>, height: Dp) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val (cols, rows) = cameraGrid(tiles.size)
     MediaPanel(
         height,
@@ -228,7 +228,7 @@ private fun CameraTile(tile: VideoTile, modifier: Modifier) {
         if (tile.hasTrack && !tile.stalled) {
             VideoSurface(tile.pubkey, VideoKind.Camera, Modifier.fillMaxSize(), width = tile.width, height = tile.height)
         } else {
-            Text(t("Connecting…"), color = Ember.colors.textDim, fontSize = 10.sp, modifier = Modifier.align(Alignment.Center))
+            Text(t("Connecting…"), color = Gromi.colors.textDim, fontSize = 10.sp, modifier = Modifier.align(Alignment.Center))
         }
         Text(
             tile.name,
@@ -251,7 +251,7 @@ private fun CameraTile(tile: VideoTile, modifier: Modifier) {
 private fun Streams(vm: VoiceViewModel, tiles: List<VideoTile>, maxHeight: Dp) {
     val selected = vm.streamView.selected()
     val shown = if (selected != null) tiles.filter { it.pubkey == selected } else tiles
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(12.dp)
     BoxWithConstraints(
         Modifier

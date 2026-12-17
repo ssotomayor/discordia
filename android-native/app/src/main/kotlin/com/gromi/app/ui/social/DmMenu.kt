@@ -9,7 +9,7 @@ import com.gromi.app.core.Core
 import com.gromi.app.i18n.t
 import com.gromi.app.nav.BackEntry
 import com.gromi.app.nav.BackPriority
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.PopupItem
 import com.gromi.app.ui.components.PopupMenu
 import com.gromi.app.ui.components.PopupNote
@@ -26,7 +26,7 @@ fun DmMenu(core: Core, channelId: String, at: Offset, onClose: () -> Unit) {
     }
     BackEntry(BackPriority.OVERLAY) { onClose() }
     PopupMenu(at, onDismiss = onClose) {
-        PopupNote(dm.name, color = Ember.colors.textMuted)
+        PopupNote(dm.name, color = Gromi.colors.textMuted)
         PopupSeparator()
         PopupItem(if (dm.muted) t("Unmute this conversation") else t("Mute this conversation")) {
             core.setDmMuted(channelId, !dm.muted)

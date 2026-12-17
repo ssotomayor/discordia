@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.sp
 import com.gromi.app.i18n.t
 import com.gromi.app.model.MessageRow
 import com.gromi.app.model.VoiceInviteCard
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.ui.components.DxIcons
 import com.gromi.app.ui.voice.VoiceViewModel
 
@@ -42,7 +42,7 @@ fun VoiceInviteRowCard(vm: VoiceViewModel, row: MessageRow) {
 /** `VoiceInviteCardRow` under an invite's text: Connected while my call is up in that channel. */
 @Composable
 fun VoiceInviteCardRow(invite: VoiceInviteCard, onJoin: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val shape = RoundedCornerShape(12.dp)
     Row(
         Modifier

@@ -59,7 +59,7 @@ import com.gromi.app.ui.components.GroupedRow
 import com.gromi.app.ui.components.IconAction
 import com.gromi.app.ui.components.RowChevron
 import com.gromi.app.ui.components.SectionLabel
-import com.gromi.app.theme.Ember
+import com.gromi.app.theme.Gromi
 import com.gromi.app.theme.MonoFamily
 import com.gromi.app.ui.components.DxTextField
 import com.gromi.app.ui.workspace.truncatePubkey
@@ -67,7 +67,7 @@ import com.gromi.app.ui.workspace.truncatePubkey
 /** Overview: the name, the description, the icon and the banner. */
 @Composable
 internal fun OverviewPage(vm: GuildSettingsViewModel, settings: GuildSettings, draft: GuildSettingsDraft, info: TabInfo, onBack: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val limits = settings.limits
     SectionPage(info.title, onBack, subtitle = info.blurb, bottom = { DraftSaveBar(vm) }) {
         GuildPreview(draft)
@@ -114,7 +114,7 @@ internal fun OverviewPage(vm: GuildSettingsViewModel, settings: GuildSettings, d
 /** Access: Explore's visibility, the standing code, and what new members must do. */
 @Composable
 internal fun AccessPage(vm: GuildSettingsViewModel, settings: GuildSettings, draft: GuildSettingsDraft, info: TabInfo, onBack: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     var copied by rememberSaveable(settings.invite) { mutableStateOf(false) }
     SectionPage(info.title, onBack, subtitle = info.blurb, bottom = { DraftSaveBar(vm) }) {
         GroupedList {
@@ -179,7 +179,7 @@ internal fun AccessPage(vm: GuildSettingsViewModel, settings: GuildSettings, dra
 /** Moderation: the bans for whoever may lift them, and the newest of the audit log as sentences. */
 @Composable
 internal fun ModerationPage(vm: GuildSettingsViewModel, settings: GuildSettings, info: TabInfo, onBack: () -> Unit) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val channels by vm.core.channels.collectAsStateWithLifecycle()
     // Names are resolved when drawn (trap 8): the roster as it is now, then the ban list for those who left.
     var names by remember { mutableStateOf(emptyMap<String, String>()) }
@@ -228,7 +228,7 @@ internal fun ModerationPage(vm: GuildSettingsViewModel, settings: GuildSettings,
 /** One entry: an icon for what happened, who did what to whom, and the particulars in mono under it. */
 @Composable
 private fun AuditItem(entry: AuditRow, settings: GuildSettings, names: Map<String, String>, channels: List<Channel>) {
-    val colors = Ember.colors
+    val colors = Gromi.colors
     val i18n = LocalI18n.current
     val kind = auditKind(entry.action, entry.detail, i18n::label)
     val target = when (kind?.target) {
