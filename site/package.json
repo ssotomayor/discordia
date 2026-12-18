@@ -6,7 +6,8 @@
     "dev": "NEXT_TELEMETRY_DISABLED=1 next dev -p 3100",
     "build": "NEXT_TELEMETRY_DISABLED=1 next build",
     "preview": "python3 -m http.server 8787 --directory out",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "og": "node scripts/og.mjs"
   },
   "dependencies": {
     "@phosphor-icons/react": "2.1.10",
@@ -16,10 +17,12 @@
     "three": "0.186.1"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/three": "0.186.0",
+    "fontkit": "^3.1.1",
     "typescript": "^5.9"
   }
 }

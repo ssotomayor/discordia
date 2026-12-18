@@ -42,7 +42,7 @@ Work top to bottom, in `site/`. Run `npm run build` and `npm run typecheck` befo
 - [x] Contrast: text 4.5:1 on its background, including the gradient headline words (check the lightest stop on the darkest background).
 
 ## 5. Finish
-- [ ] Open Graph image (README open question 3), page title and meta description: "Gromi · chat you actually own".
+- [x] Open Graph image (README open question 3), page title and meta description: "Gromi · chat you actually own".
 - [ ] Remove components the page no longer uses, only if nothing imports them.
 - [ ] `npm run build` produces `out/`. Open it with `npm run preview` and go through the page at a desktop and a phone width.
 - [ ] Note anything left undone or changed from the design at the bottom of this file.
@@ -69,3 +69,5 @@ Mobile and tablet: every row of README › Mobile is built in `site/app/globals.
 Contrast, worst case per colour (WCAG ratio against the darkest ground each sits on: the sky's top `#0f0a1c`, the page, the chat, panels, the download panel): the gradient's weakest stop `#F2809A` 6.2:1 on `#2C1E31`; dim `#A48FA2` 5.3:1; muted 7.0:1; `#6FAE5E` 5.9:1; `#FFF2DD` on the wine button 5.3:1. Nothing is under 4.5:1.
 
 Motion: `components/InView.tsx` marks the hero, every section and the footer with `.in-view` while on screen, and `[data-inview]:not(.in-view)` pauses every animation inside. The FAQ's + turns into × with a transition rather than a loop.
+
+Open Graph image (open question 3): `site/scripts/og.mjs` draws `public/og.png` from the hero (the mark, the headline, the night forest read from the built `out/index.html`, and a corner of the replica's #general). Text is glyph paths from the bundled fonts through `fontkit`, rasterised by `@resvg/resvg-js`, both dev dependencies. Regenerate with `npm run build && npm run og`; it is not part of `npm run build`.
