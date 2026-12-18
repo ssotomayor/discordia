@@ -149,10 +149,13 @@ class MappingTest {
         assertNull(waiting.error)
         assertTrue(waiting.accepted && !waiting.mine)
         assertEquals(20, waiting.height)
-        val refused = messageRow(row(dmImage = picture.copy(status = FfiDmImageStatus.UPLOAD_FAILED, mine = true, uploading = true, failed = "Too big"))).dmImage!!
+        val refused = messageRow(row(dmImage = picture.copy(status = FfiDmImageStatus.UPLOAD_FAILED, mine = true, uploading = false, failed = "Too big"))).dmImage!!
         assertEquals(DmImageStatus.UploadFailed, refused.status)
         assertEquals("Too big", refused.error)
         assertTrue(refused.mine && refused.upload)
+        val file = dmImage(picture.copy(status = FfiDmImageStatus.UPLOAD_FAILED, uploading = false, fileBytes = 42uL))
+        assertTrue(file.upload)
+        assertFalse(dmImage(picture.copy(status = FfiDmImageStatus.FAILED, uploading = false)).upload)
         val missed = messageRow(row(call = FfiCallRecord(FfiCallOutcome.MISSED, false))).call
         assertEquals(CallRecord(CallOutcome.Missed, outgoing = false), missed)
         assertFalse(messageRow(row()).voiceInvite)

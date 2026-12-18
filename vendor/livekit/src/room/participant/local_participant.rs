@@ -663,7 +663,14 @@ impl LocalParticipant {
     pub async fn unpublish_track(
         &self,
         sid: &TrackSid,
-        // _stop_on_unpublish: bool,
+    ) -> RoomResult<LocalTrackPublication> {
+        self.remove_local_track(sid, true)
+    }
+
+    pub(crate) fn remove_local_track(
+        &self,
+        sid: &TrackSid,
+        renegotiate: bool,
     ) -> RoomResult<LocalTrackPublication> {
         let publication = self.remove_publication(sid);
         if let Some(TrackPublication::Local(publication)) = publication {
@@ -685,7 +692,7 @@ impl LocalParticipant {
             }
 
             publication.set_track(None);
-            if remove_result.is_ok() {
+            if renegotiate && remove_result.is_ok() {
                 self.inner.rtc_engine.publisher_negotiation_needed();
             }
 

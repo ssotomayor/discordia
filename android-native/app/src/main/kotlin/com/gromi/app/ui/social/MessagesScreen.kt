@@ -341,7 +341,14 @@ private fun ConversationRow(row: DmRow, active: Boolean, zone: ZoneId, onOpen: (
         when (val p = previewOf(last)) {
             is DmPreview.Call -> i18n.t(p.label)
             is DmPreview.Image -> if (p.mine) t("You: {0}", t("📎 image")) else t("📎 image")
-            is DmPreview.Text -> if (p.mine) t("You: {0}", p.body) else p.body
+            is DmPreview.Text -> {
+                val body = when (p.body) {
+                    "[Encrypted file]" -> t("File")
+                    "[Encrypted image]" -> t("📎 image")
+                    else -> p.body
+                }
+                if (p.mine) t("You: {0}", body) else body
+            }
         }
     }
     Row(

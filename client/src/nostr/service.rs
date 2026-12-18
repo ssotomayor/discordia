@@ -646,7 +646,7 @@ pub fn spawn_nostr(
                         if change.effect != Effect::Resubmit {
                             request_names(&pool, &state, &our_pubkey, &mut Vec::new());
                         } else if let Some(key) = images.key(message_id) {
-                            images.failed.remove(&key);
+                            images.retry(&key, settings.peek().dm_blob_server.as_deref());
                             if let Some(image) = state.write().dm_images.get_mut(&message_id) { image.retry_upload(); }
                         } else if let Some((key, draft)) = outbox.held(message_id).map(|(key, draft)| (key.to_owned(), draft.clone())) {
                             send_draft(draft, Some(key), &secret, &our_pubkey, &routes, &mut outbox, &mut state).await;

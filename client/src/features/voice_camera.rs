@@ -104,10 +104,13 @@ impl CameraPublisher {
         })
     }
 
-    pub async fn shutdown(self) {
+    pub async fn shutdown(self, keep_room: bool) {
         self.fatal_task.cancel();
         self.network_task.cancel();
         self.capture.stop().await;
+        if !keep_room {
+            return;
+        }
         if let Err(e) = self
             .room
             .local_participant()

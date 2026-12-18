@@ -5,9 +5,36 @@ use std::sync::Arc as Shared;
 
 use super::*;
 
-/// Data URLs a picker read, by the path it read them from, until sent or replaced.
-#[derive(Default)]
-pub(super) struct Drafts(RefCell<HashMap<String, (Option<String>, String)>>);
+// Android keeps a private copy until acknowledgement. Retaining every encoded
+// pick as well would pin even discarded batches for the entire session.
+impl Core {
+    async fn read_attachment(
+        &self,
+        channel_id: &str,
+        path: &str,
+        name: Option<String>,
+        image: bool,
+    ) -> Answer<(Option<String>, String)> {
+        let channel = id(channel_id)?;
+        let limit = self
+            .read(0, move |s, _| crate::compose::upload_limit(s, channel))
+            .await?;
+        let file = path.to_owned();
+        let read = self
+            .blocking(move || {
+                let at = std::path::Path::new(&file);
+                Ok(if image {
+                    crate::chat_image::attach_file(at, limit).map(|data| (None, data))?
+                } else {
+                    crate::compose::read_file(at, limit).map(|(name, data)| (Some(name), data))?
+                })
+            })
+            .await?;
+        let (read_name, data) = read;
+        let name = name.or(read_name);
+        Ok((name, data))
+    }
+}
 
 const STICKER_TOO_LARGE: &str =
     "That sticker is over this community's {0} KB limit. Zoom in or choose a smaller image.";
@@ -218,34 +245,15 @@ impl Core {
         name: Option<String>,
         image: bool,
     ) -> Answer<AttachmentDraft> {
-        let channel = id(&channel_id)?;
-        let limit = self
-            .read(0, move |s, _| crate::compose::upload_limit(s, channel))
+        let (name, data) = self
+            .read_attachment(&channel_id, &path, name, image)
             .await?;
-        let file = path.clone();
-        let read = self
-            .blocking(move || {
-                let at = std::path::Path::new(&file);
-                Ok(if image {
-                    crate::chat_image::attach_file(at, limit).map(|data| (None, data))?
-                } else {
-                    crate::compose::read_file(at, limit).map(|(name, data)| (Some(name), data))?
-                })
-            })
-            .await?;
-        let (read_name, data) = read;
-        let name = name.or(read_name);
-        let draft = AttachmentDraft {
-            path: path.clone(),
-            name: name.clone(),
+        Ok(AttachmentDraft {
+            path,
+            name,
             bytes: crate::chat_image::data_url_len(&data) as u64,
             image,
-        };
-        self.run(move |inner| async move {
-            inner.attachments.0.borrow_mut().insert(path, (name, data));
-            Ok(draft)
         })
-        .await
     }
 
     /// Sends `text` with a prepared attachment. A guild picture's preview is made
@@ -260,34 +268,14 @@ impl Core {
     ) -> Answer<()> {
         let channel = id(&channel_id)?;
         let reply_to = reply_to.as_deref().map(id).transpose()?;
-        let held = self
-            .run({
-                let path = attachment.path.clone();
-                move |inner| async move { Ok(inner.attachments.0.borrow_mut().remove(&path)) }
-            })
+        let (name, data) = self
+            .read_attachment(
+                &channel_id,
+                &attachment.path,
+                attachment.name,
+                attachment.image,
+            )
             .await?;
-        let (name, data) = match held {
-            Some(held) => held,
-            None => {
-                let draft = self
-                    .prepare_attachment(
-                        channel_id.clone(),
-                        attachment.path.clone(),
-                        attachment.name.clone(),
-                        attachment.image,
-                    )
-                    .await?;
-                self.run(move |inner| async move {
-                    inner
-                        .attachments
-                        .0
-                        .borrow_mut()
-                        .remove(&draft.path)
-                        .ok_or_else(|| CoreError::from(NOT_HERE))
-                })
-                .await?
-            }
-        };
         let content = text.trim().to_string();
         let image = attachment.image;
         self.run(move |inner| async move {

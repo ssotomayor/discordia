@@ -4,7 +4,6 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.app.Person
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -30,7 +29,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class CallService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var wakeLock: PowerManager.WakeLock? = null
-    private var activeTypes = 0
+    @Volatile private var activeTypes = 0
     private var callAudio: CallAudio? = null
     private val renewWakeLock = object : Runnable {
         override fun run() {
@@ -49,6 +48,7 @@ class CallService : Service() {
 
     private fun actionIntent(token: String, code: Int): PendingIntent {
         val intent = Intent(this, CallService::class.java)
+            .putExtra(EXTRA_PROCESS, processToken)
             .setAction(ACTION_CONTROL)
             .setData(Uri.Builder().scheme("gromi-call").authority("control").appendPath(token).appendPath(code.toString()).build())
             .putExtra(EXTRA_TOKEN, token).putExtra(EXTRA_CODE, code)
@@ -101,11 +101,8 @@ class CallService : Service() {
                 ).build(),
             )
             val hangup = actionIntent(token, 5)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                builder.setStyle(Notification.CallStyle.forOngoingCall(Person.Builder().setName(getString(R.string.app_name)).build(), hangup))
-            } else {
-                builder.addAction(Notification.Action.Builder(R.drawable.ic_call_end, label(controls?.hangup, "End call"), hangup).build())
-            }
+            // CallStyle rejects updates racing the system's removal of foreground status.
+            builder.addAction(Notification.Action.Builder(R.drawable.ic_call_end, label(controls?.hangup, "End call"), hangup).build())
         }
         return builder.build()
     }
@@ -122,7 +119,12 @@ class CallService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_CONTROL) {
+        // Android may redeliver a pending start after a crash, without the owning call.
+        if (intent == null || intent.getStringExtra(EXTRA_PROCESS) != processToken) {
+            stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
+        if (intent.action == ACTION_CONTROL) {
             if (activeTypes == 0) {
                 stopSelf()
                 return START_NOT_STICKY
@@ -138,7 +140,7 @@ class CallService : Service() {
             }
             return START_NOT_STICKY
         }
-        val request = intent?.getLongExtra(EXTRA_REQUEST, 0L) ?: 0L
+        val request = intent.getLongExtra(EXTRA_REQUEST, 0L)
         val types = foregroundTypes(intent)
         if (types == 0) {
             report(request, false)
@@ -202,6 +204,8 @@ class CallService : Service() {
         const val CHANNEL = "gromi-call-media"
         private const val NOTIFICATION_ID = 41
         private const val ACTION_CONTROL = "com.gromi.app.CALL_CONTROL"
+        private val processToken = java.util.UUID.randomUUID().toString()
+        private const val EXTRA_PROCESS = "process"
         private const val EXTRA_TOKEN = "token"
         private const val EXTRA_CODE = "code"
         private const val EXTRA_REQUEST = "request"
@@ -216,11 +220,26 @@ class CallService : Service() {
         private val requests = AtomicLong()
         private val main = Handler(Looper.getMainLooper())
 
+        private val handoff = CallHandoff()
+
+        // A route change replaces its microphone hold after dropping the failed route.
+        // Stopping the service in that gap makes a background restart illegal.
+        private fun release(context: Context) {
+            val ticket = handoff.pendingStop()
+            main.postDelayed({
+                handoff.stopIfIdle(ticket) {
+                    current?.get()?.activeTypes = 0
+                    context.stopService(Intent(context, CallService::class.java))
+                }
+            }, 1_000L)
+        }
+
         private fun report(request: Long, started: Boolean) {
             starts[request]?.complete(started)
         }
 
         private fun intent(context: Context, media: Set<CallMedia>, request: Long) = Intent(context, CallService::class.java)
+            .putExtra(EXTRA_PROCESS, processToken)
             .putExtra(EXTRA_MICROPHONE, CallMedia.Microphone in media)
             .putExtra(EXTRA_CAMERA, CallMedia.Camera in media)
             .putExtra(EXTRA_PROJECTION, CallMedia.MediaProjection in media)
@@ -229,9 +248,14 @@ class CallService : Service() {
         /** Runs the service for exactly [media], an empty set stopping it; true once Android accepted the types. */
         suspend fun hold(context: Context, media: Set<CallMedia>): Boolean {
             if (media.isEmpty()) {
-                context.stopService(Intent(context, CallService::class.java))
+                release(context)
                 return true
             }
+            val reuse = handoff.resume {
+                media == setOf(CallMedia.Microphone) &&
+                    current?.get()?.activeTypes == ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            }
+            if (reuse) return true
             val request = requests.incrementAndGet()
             val ready = CompletableDeferred<Boolean>()
             starts[request] = ready
@@ -252,9 +276,9 @@ class CallService : Service() {
         fun narrow(context: Context, media: Set<CallMedia>) {
             try {
                 if (media.isEmpty()) {
-                    context.stopService(Intent(context, CallService::class.java))
+                    release(context)
                 } else {
-                    context.startForegroundService(intent(context, media, 0L))
+                    handoff.resume { context.startForegroundService(intent(context, media, 0L)) }
                 }
             } catch (error: Exception) {
                 Log.w(TAG, "Could not update the call foreground service", error)

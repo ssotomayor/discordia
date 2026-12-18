@@ -123,7 +123,7 @@ fun UpdatesPanel(state: UpdateState, commands: UpdateCommands) {
             }
         }
         Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            VersionChip(t("Installed version: {0}", state.installedVersion))
+            VersionChip(t("Installed version: {0}", com.gromi.app.BuildConfig.VERSION_NAME))
             state.availableVersion?.let { VersionChip(t("Available version: {0}", it)) }
         }
         if (state.phase == UpdatePhase.Downloading) Progress(state)

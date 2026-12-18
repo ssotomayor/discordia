@@ -87,7 +87,7 @@ fun dmImage(image: FfiDmImage) = DmImage(
     status = dmImageStatus(image.status),
     mine = image.mine,
     accepted = image.accepted,
-    upload = image.uploading,
+    upload = image.status == FfiDmImageStatus.UPLOADING || image.status == FfiDmImageStatus.UPLOAD_FAILED,
     error = image.failed,
     width = image.width?.toInt(),
     height = image.height?.toInt(),

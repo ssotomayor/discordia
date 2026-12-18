@@ -99,6 +99,7 @@ class AttachActions(
 /** `Composer` on a phone: reply bar, format bar on a selection, then attach, field, emoji, GIF, sticker and send. */
 @Composable
 fun Composer(
+    reconnecting: Boolean,
     window: ChatWindow,
     draft: TextFieldValue,
     reply: ReplyDraft?,
@@ -118,7 +119,7 @@ fun Composer(
     attachActions: AttachActions,
 ) {
     if (!window.canSend) {
-        ReadOnly()
+        ReadOnly(reconnecting)
         return
     }
     val colors = Gromi.colors
@@ -248,7 +249,7 @@ private class ImagePasteToolbar(
 }
 
 @Composable
-private fun ReadOnly() {
+private fun ReadOnly(reconnecting: Boolean) {
     val colors = Gromi.colors
     val shape = RoundedCornerShape(8.dp)
     Row(
@@ -261,8 +262,8 @@ private fun ReadOnly() {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("🔒", fontSize = 12.sp)
-        Text(t("This channel is read-only."), color = colors.textDim, fontSize = 12.sp)
+        if (!reconnecting) Text("🔒", fontSize = 12.sp)
+        Text(if (reconnecting) t("Reconnecting…") else t("This channel is read-only."), color = colors.textDim, fontSize = 12.sp)
     }
 }
 

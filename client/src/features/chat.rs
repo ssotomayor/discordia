@@ -1454,6 +1454,42 @@ fn PersonRow(message: Message, grouped: bool, on_jump: Option<EventHandler<()>>)
         .zip(bookmark_key.as_ref())
         .is_some_and(|(store, key)| store.contains(key, message_id));
     let bookmark_message = message.clone();
+    let save_image = {
+        use super::image_view::Original;
+        let s = state.read();
+        if let Some(image) = s.dm_images.get(&message_id) {
+            let d = &image.descriptor;
+            if !d.view_once
+                && !d.is_file()
+                && !image.is_upload()
+                && crate::dm_image_view::allowed(&s, channel_id)
+            {
+                try_consume_context::<crate::identity::Identity>().map(|id| {
+                    (
+                        Original::Dm {
+                            owner: id.pubkey.clone(),
+                            descriptor: Box::new(d.clone()),
+                        },
+                        d.name.clone(),
+                    )
+                })
+            } else {
+                None
+            }
+        } else {
+            let meta = message.image_metadata.as_ref();
+            message
+                .image
+                .as_ref()
+                .filter(|_| !meta.is_some_and(|m| m.sticker || m.upload_pending))
+                .map(|address| {
+                    (
+                        Original::Community(address.clone()),
+                        meta.and_then(|m| m.name.clone()),
+                    )
+                })
+        }
+    };
     let mut editing = use_signal(|| None::<String>);
     let has_media = message.image.is_some()
         || message.attachment.is_some()
@@ -1777,6 +1813,9 @@ fn PersonRow(message: Message, grouped: bool, on_jump: Option<EventHandler<()>>)
                             }
                         },
                         "↩"
+                    }
+                    if let Some((target, name)) = save_image {
+                        super::chat_tools::SaveImage { target, name }
                     }
                     if can_edit {
                         button {

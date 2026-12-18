@@ -26,14 +26,14 @@ pub(super) fn EncryptedFile(channel_id: Id, message_id: Id) -> Element {
         .name
         .clone()
         .unwrap_or_else(|| "attachment".into());
-    let size = descriptor.size.saturating_sub(16).div_ceil(1024);
+    let size = super::chat_tools::attachment_size(descriptor.size.saturating_sub(16) as u64);
     let retry = nostr.clone();
     let can_save = allowed && !uploading && !descriptor.url.is_empty();
     rsx! {
         div { class: "dxf-file-card",
             div { class: "dxf-file-info",
                 div { class: "dxf-file-name", "{name}" }
-                div { class: "dxf-file-meta", "{size} KiB" }
+                div { class: "dxf-file-meta", "{size}" }
             }
             if can_save {
                 button { r#type: "button", disabled: busy(), title: crate::i18n::text("Save a copy to your computer", &[]),

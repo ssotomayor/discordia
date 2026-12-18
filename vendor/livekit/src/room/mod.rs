@@ -1296,9 +1296,9 @@ impl RoomSession {
             Err(RoomError::AlreadyClosed)?
         };
 
-        // remove published tracks
+        // A new offer would race the transport close below.
         for (sid, _) in self.local_participant.track_publications().iter() {
-            let _ = self.local_participant.unpublish_track(sid).await;
+            let _ = self.local_participant.remove_local_track(sid, false);
         }
 
         self.rtc_engine.close(reason).await;

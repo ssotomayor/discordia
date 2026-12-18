@@ -1486,7 +1486,7 @@ impl ActiveVoice {
             if let Some(room) = self.screen_video.as_mut()
                 && let Some(screen) = room.screen.take()
             {
-                screen.shutdown().await;
+                screen.shutdown(!room.is_empty()).await;
             }
             self.close_unused_video_room().await;
             return Ok(());
@@ -1517,12 +1517,12 @@ impl ActiveVoice {
                 return Ok(());
             }
             if let Some(screen) = room.screen.take() {
-                screen.shutdown().await;
+                screen.shutdown(true).await;
             }
             match ScreenVideoRoom::connect(room.room.clone(), target, settings, state).await {
                 Ok(screen) => {
                     if !guard.current(&state.peek()) {
-                        screen.shutdown().await;
+                        screen.shutdown(true).await;
                         return Err("call changed while starting capture".into());
                     }
                     room.screen = Some(screen);
@@ -1556,7 +1556,7 @@ impl ActiveVoice {
             if let Some(room) = self.screen_video.as_mut()
                 && let Some(camera) = room.camera.take()
             {
-                camera.shutdown().await;
+                camera.shutdown(!room.is_empty()).await;
             }
             self.close_unused_video_room().await;
             return Ok(());
@@ -1580,7 +1580,7 @@ impl ActiveVoice {
             return Ok(());
         }
         if let Some(camera) = room.camera.take() {
-            camera.shutdown().await;
+            camera.shutdown(true).await;
         }
         room.camera_starting = true;
         let result =
@@ -1588,7 +1588,7 @@ impl ActiveVoice {
         room.camera_starting = false;
         if !guard.current(&state.peek()) {
             if let Ok(camera) = result {
-                camera.shutdown().await;
+                camera.shutdown(true).await;
             }
             return Err("call changed while starting the camera".into());
         }
@@ -2011,11 +2011,11 @@ impl NativeVideoRoom {
         self.event_task.abort();
         let _ = self.event_task.await;
         if let Some(screen) = self.screen {
-            screen.shutdown().await;
+            screen.shutdown(false).await;
         }
         #[cfg(any(target_os = "android", target_os = "windows"))]
         if let Some(camera) = self.camera {
-            camera.shutdown().await;
+            camera.shutdown(false).await;
         }
         match tokio::time::timeout(ROOM_CLOSE_TIMEOUT, self.room.close()).await {
             Ok(Ok(())) => {}
@@ -2730,7 +2730,7 @@ impl ScreenVideoRoom {
         })
     }
 
-    async fn shutdown(self) {
+    async fn shutdown(self, keep_room: bool) {
         #[cfg(any(target_os = "android", target_os = "macos", target_os = "windows"))]
         {
             self.stats_task.cancel();
@@ -2744,6 +2744,10 @@ impl ScreenVideoRoom {
             }
             #[cfg(any(target_os = "android", target_os = "macos"))]
             drop(self._capture);
+            // Unpublishing schedules an SDP offer which would race the room close.
+            if !keep_room {
+                return;
+            }
             if let Err(e) = self
                 .room
                 .local_participant()
@@ -2754,7 +2758,7 @@ impl ScreenVideoRoom {
             }
         }
         #[cfg(not(any(target_os = "android", target_os = "macos", target_os = "windows")))]
-        let _ = self.room;
+        let _ = (self.room, keep_room);
     }
 }
 
@@ -3439,6 +3443,15 @@ fn spawn_meter_task(mut state: Store<AppState>, meter: Arc<MicMeter>) -> Task {
             let level_pre = meter.peak_pre.swap(0, Ordering::Relaxed).clamp(0, 1000) as u32;
             let speaking = meter.open.load(Ordering::Relaxed);
             let gate_level = meter.gate_peak.swap(0, Ordering::Relaxed).clamp(0, 1000) as u32;
+            // On Android only the open mic panel reads these peaks. Publishing
+            // every sample wakes all subscribed UI slices across the FFI.
+            // Keep draining the peaks and reporting speech even when hidden.
+            let (gate_level, level, level_pre) =
+                if cfg!(target_os = "android") && !state.peek().audio_settings {
+                    (0, 0, 0)
+                } else {
+                    (gate_level, level, level_pre)
+                };
             if gate_level != last_gate_level {
                 last_gate_level = gate_level;
                 state.write().mic_gate_level = gate_level;
@@ -3584,6 +3597,11 @@ fn publish_audio_devices(
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static NO_TEST_MIC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 impl MicCapture {
     fn start(
         frame_tx: crate::audio_queue::AudioSender<f32>,
@@ -3594,6 +3612,10 @@ impl MicCapture {
     ) -> Result<Self, String> {
         #[cfg(target_os = "android")]
         crate::android::check_microphone_permission()?;
+        #[cfg(test)]
+        if NO_TEST_MIC.get() {
+            return Err("No microphone available.".into());
+        }
         let raw_peak = Arc::new(AtomicI32::new(0));
         let frames_pushed = Arc::new(AtomicU64::new(0));
         let selected = state.read().selected_input_device.clone();

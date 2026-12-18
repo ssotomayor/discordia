@@ -167,7 +167,7 @@ return (async function () {
     }
     if (text) item('copy', 'C');
     if (message) item('message');
-    for (const button of actions.filter(button => ['bookmark', 'pin', 'edit'].includes(button.dataset.contextAction))) messageAction(button);
+    for (const button of actions.filter(button => ['save-image', 'bookmark', 'pin', 'edit'].includes(button.dataset.contextAction))) messageAction(button);
     const remove = actions.find(button => button.dataset.contextAction === 'delete');
     if (remove) { separator(); messageAction(remove); }
     // Only the chat composer wraps a selection in marks; any other field is plain text.

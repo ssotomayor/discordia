@@ -80,7 +80,7 @@ fun MembersPane(vm: WorkspaceViewModel, guild: Guild?, onBackToChat: () -> Unit,
     }
     Column(modifier.fillMaxSize().background(colors.bg)) {
         PageHeader(t("Members"), onBackToChat, backLabel = t("Back to chat")) {
-            val online = i18n.t("{0} online", sections.onlineCount.toString())
+            val online = if (sections.onlineCount == 1) t("1 online") else i18n.t("{0} online", sections.onlineCount.toString())
             Row(
                 Modifier.padding(end = 12.dp).semantics(mergeDescendants = true) { contentDescription = "$online · ${members.size}" },
                 verticalAlignment = Alignment.CenterVertically,

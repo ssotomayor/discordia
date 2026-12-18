@@ -36,7 +36,7 @@ object Vault {
         checkMarker(marker)
         val mac = key.hmac(mayCreate = !stored)
         try {
-            writePrivate(marker, MARKER)
+            if (!marker.exists()) writePrivate(marker, MARKER)
             hex(mac)
         } finally {
             mac.fill(0)

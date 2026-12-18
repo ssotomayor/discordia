@@ -169,6 +169,10 @@ LogSink::~LogSink() {
 
 void LogSink::OnLogMessage(const std::string& message,
                            webrtc::LoggingSeverity severity) {
+  if (message.find("raw_key") != std::string::npos ||
+      message.find("derived_key") != std::string::npos) {
+    return;
+  }
   fnc_(rust::String::lossy(message), static_cast<LoggingSeverity>(severity));
 }
 

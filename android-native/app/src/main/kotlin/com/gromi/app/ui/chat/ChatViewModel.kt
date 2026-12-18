@@ -145,6 +145,7 @@ class ChatViewModel(
 
     // One send at a time: a second tap while the core answers would send the draft twice.
     fun submit(channelId: String) {
+        if (attach.reading) return
         val text = draft.text.trim()
         if (attach.drafts.isNotEmpty()) {
             sendAttachments(channelId, text, attach.drafts)
@@ -346,21 +347,24 @@ class ChatViewModel(
     private fun pickAttachment(channelId: String, image: Boolean) {
         showPanel(null)
         if (!attach.canRead) return
+        val reading = attach.startReading()
+        storeAttach(reading)
         viewModelScope.launch {
             val picks = runCatching { platform.pickDocuments(if (image) IMAGE_EXTENSIONS else emptyList(), attach.room) }
                 .getOrElse { error ->
                     if (error is CancellationException) throw error
-                    storeAttach(attach.copy(error = error.message))
+                    if (reading.generation == attach.generation) storeAttach(attach.copy(reading = false, error = error.message))
                     return@launch
                 }
-            if (picks.paths.isEmpty()) return@launch
-            read(channelId, picks.paths.map { it to File(it).name }, image, picks.leftOut)
+            read(reading, channelId, picks.paths.map { it to File(it).name }, image, picks.leftOut, picks.refusal)
         }
     }
 
     /** `PASTE_JS` → `load_attachment(None)`: a clipboard picture, bounded at 2 MiB by the platform. */
     fun pasteImage(channelId: String) {
         if (!attach.canRead) return
+        val reading = attach.startReading()
+        storeAttach(reading)
         viewModelScope.launch {
             val path = runCatching {
                 withContext(Dispatchers.IO) {
@@ -370,23 +374,31 @@ class ChatViewModel(
                 }
             }.getOrElse { error ->
                 if (error is CancellationException) throw error
-                storeAttach(attach.copy(error = error.message))
+                if (reading.generation == attach.generation) storeAttach(attach.copy(reading = false, error = error.message))
                 return@launch
             }
-            read(channelId, listOf(path to null), image = true)
+            read(reading, channelId, listOf(path to null), image = true)
         }
     }
 
-    private suspend fun read(channelId: String, picks: List<Pair<String, String?>>, image: Boolean, leftOut: Boolean = false) {
-        val reading = attach.startReading()
-        storeAttach(reading)
-        val results = picks.map { (path, name) ->
-            core.prepareAttachment(channelId, path, name, image).also { if (it.isFailure) discardCopy(path) }
+    private suspend fun read(
+        reading: AttachState,
+        channelId: String,
+        picks: List<Pair<String, String?>>,
+        image: Boolean,
+        leftOut: Boolean = false,
+        refusal: String? = null,
+    ) {
+        val results = mutableListOf<Result<AttachmentDraft>>()
+        if (refusal != null) results += Result.failure<AttachmentDraft>(IllegalArgumentException(refusal))
+        for ((path, name) in picks) {
+            if (reading.generation != attach.generation) break
+            results += core.prepareAttachment(channelId, path, name, image)
         }
-        // Read but past the limit: never held, so nothing else would delete its copy.
-        val kept = results.mapNotNull { it.getOrNull() }.take(attach.room).map { it.path }.toSet()
-        results.mapNotNull { it.getOrNull() }.filter { it.path !in kept }.forEach { discardCopy(it.path) }
-        storeAttach(attach.read(reading.generation, results, leftOut))
+        val next = attach.read(reading.generation, results, leftOut)
+        val kept = next.drafts.mapTo(HashSet()) { it.path }
+        picks.filter { it.first !in kept }.forEach { discardCopy(it.first) }
+        if (reading.generation == attach.generation) storeAttach(next)
     }
 
     fun removeAttachment(path: String) {

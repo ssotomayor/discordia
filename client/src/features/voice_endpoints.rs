@@ -170,7 +170,13 @@ where
             }
             Err(error) => {
                 tracing::warn!(%url, %error, elapsed_ms = started.elapsed().as_millis() as u64, "voice route: endpoint failed");
-                failures.push(format!("{url}: {error}"));
+                if error.contains("initial signaling budget exhausted") {
+                    failures.push(format!(
+                        "{url}: the voice server is not answering ({error})"
+                    ));
+                } else {
+                    failures.push(format!("{url}: {error}"));
+                }
             }
         }
     }

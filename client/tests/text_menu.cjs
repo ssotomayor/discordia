@@ -172,6 +172,17 @@ test('keyboard navigation, escape and teardown release the menu', () => {
   f.window.__dxfTextMenuOff(); assert.equal(f.event('contextmenu', input).defaultPrevented, undefined);
 });
 
+test('right click on a picture without a caption offers the original download once', () => {
+  const f = fixture(), row = new f.Element('article', { 'data-context-message': '' });
+  const picture = new f.Element('img'), action = new f.Element('button');
+  action.dataset.contextAction = 'save-image'; action.title = 'Guardar imagen como…';
+  let saved = 0; action.addEventListener('click', () => saved++);
+  row.append(picture, action); f.document.body.append(row);
+  f.event('contextmenu', picture); assert.deepEqual(f.labels(), [action.title]);
+  f.choose(action.title); assert.equal(saved, 1);
+  action.disabled = true; f.event('contextmenu', picture); assert.equal(f.menu(), undefined);
+});
+
 test('saved messages expose the personal bookmark action even without text', () => {
   const f = fixture(), row = new f.Element('article', { 'data-context-message': '' });
   const action = new f.Element('button'); action.dataset.contextAction = 'bookmark'; action.title = 'Remove bookmark';
