@@ -187,8 +187,7 @@ The last row is also what dedups against the live in-process path: both end in
 
 ## Phases
 
-One branch and PR per phase, branched from `origin/master` (every master push publishes
-a pre-release). CI is the Android build (job `android-native`); the devcontainer cannot produce an APK.
+One branch and PR per phase, branched from `origin/master`. CI is the Android build (job `android-native`); the devcontainer cannot produce an APK.
 
 ### 0 — Spike: Rust from a service with no Activity
 

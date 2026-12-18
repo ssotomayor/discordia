@@ -119,19 +119,24 @@ security find-identity -v -p codesigning   # lists candidates
 
 ## Publishing builds
 
-Pushes to `master` or `main` publish the affected downloads and container
-images. The **Select release targets** job lists them in the CI summary.
-Each download has its own latest signed version. Match its signature to the
-same release. The Linux installer uses `jq` to find the latest signed server.
+A pre-release is published by hand: **Actions → CI → Run workflow** on
+`master` (or `main`).
 
-For a **full release**, open **Actions → CI → Run workflow**, select
-`master` (or `main` where applicable) and run it. This publishes all seven
-downloads with their signatures and all three container images. The separate
-Windows build workflow only bundles the Windows client.
+| Scope | Publishes |
+|---|---|
+| `changed` (default) | the downloads affected since the last pre-release |
+| `all` | all seven downloads and all three container images |
 
-The selection rules live in `scripts/release-plan.cjs`. The planner compares
-against the last published pre-release and tracks Docker changes since the
-last successful CI push. Android-only changes produce an APK. Desktop builds
+A push to `master` publishes no download; it only rebuilds the container
+images its changes affect. The **Select release targets** job lists what a run
+publishes in the CI summary. Each download has its own latest signed version.
+Match its signature to the same release. The Linux installer uses `jq` to find
+the latest signed server. The separate Windows build workflow only bundles the
+Windows client.
+
+The selection rules live in `scripts/release-plan.cjs`. A `changed` run
+compares against the last published pre-release; a push tracks Docker changes
+since the last successful CI push. Android-only changes produce an APK. Desktop builds
 embed the server, so server library changes also rebuild both desktop clients.
 Protocol, workspace and unclassified build changes trigger a full release.
 Documentation and website changes alone need no application release.

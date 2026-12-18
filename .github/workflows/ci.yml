@@ -4,8 +4,15 @@ on:
   push:
     branches: [main, master]
   pull_request:
-  # Run workflow on master/main to rebuild all seven downloads and all images.
+  # A pre-release is published only from here (Run workflow on master); a push
+  # refreshes the container images and nothing else.
   workflow_dispatch:
+    inputs:
+      scope:
+        description: "changed: what changed since the last pre-release. all: all seven downloads and all images."
+        type: choice
+        options: [changed, all]
+        default: changed
 
 # Cancelling an active publisher can strand its reserved tag before its
 # signed assets are uploaded.
@@ -53,6 +60,7 @@ jobs:
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_SCOPE: ${{ inputs.scope }}
         run: node scripts/release-plan.cjs
 
   bridge-mutations:

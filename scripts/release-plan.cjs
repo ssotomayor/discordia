@@ -61,19 +61,33 @@ function changes(base, sha) {
   return run('git', ['diff', '--no-renames', '--name-only', '-z', commit, sha, '--']).split('\0').filter(Boolean);
 }
 
-function publication(env) {
-  if (!/^refs\/heads\/(master|main)$/.test(env.GITHUB_REF)) throw new Error('Publish only from main/master');
-  if (env.GITHUB_EVENT_NAME === 'workflow_dispatch') return plan(['Cargo.toml']);
-  if (env.GITHUB_EVENT_NAME !== 'push') throw new Error('Unexpected release event');
-  // A pending push may be superseded or a build may fail. Include everything
-  // since the last published tag, not only the most recent merge.
+function history(env) {
   const api = (endpoint, query) => run('gh', ['api', 'repos/' + env.GITHUB_REPOSITORY + '/' + endpoint, '--jq', query]);
-  const tag = api('releases?per_page=100',
-    '[.[] | select(.draft == false) | .tag_name | select(test("^v0[.]1[.]0-pre[.][0-9]+$"))] | max_by(split(".")[-1] | tonumber) // empty');
-  // Image-only changes do not create a release tag.
-  const previous = api('actions/workflows/ci.yml/runs?event=push&status=success&per_page=1&branch=' + env.GITHUB_REF_NAME,
-    '.workflow_runs[0].head_sha // empty');
-  return plan(changes(tag && 'refs/tags/' + tag, env.GITHUB_SHA), changes(previous, env.GITHUB_SHA));
+  return {
+    // Everything since the last published tag, so a failed run's changes still ship.
+    release() {
+      const tag = api('releases?per_page=100',
+        '[.[] | select(.draft == false) | .tag_name | select(test("^v0[.]1[.]0-pre[.][0-9]+$"))] | max_by(split(".")[-1] | tonumber) // empty');
+      return changes(tag && 'refs/tags/' + tag, env.GITHUB_SHA);
+    },
+    images() {
+      const previous = api('actions/workflows/ci.yml/runs?event=push&status=success&per_page=1&branch=' + env.GITHUB_REF_NAME,
+        '.workflow_runs[0].head_sha // empty');
+      return changes(previous, env.GITHUB_SHA);
+    },
+  };
+}
+
+function publication(env, since = history(env)) {
+  if (!/^refs\/heads\/(master|main)$/.test(env.GITHUB_REF)) throw new Error('Publish only from main/master');
+  if (env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
+    if (env.RELEASE_SCOPE === 'all') return plan(['Cargo.toml']);
+    if (env.RELEASE_SCOPE !== 'changed') throw new Error('Unexpected release scope');
+    // The push that brought these changes already built their images.
+    return plan(since.release(), []);
+  }
+  if (env.GITHUB_EVENT_NAME !== 'push') throw new Error('Unexpected release event');
+  return plan([], since.images());
 }
 
 function stage(expected, root = 'artifacts', destination = 'release') {
