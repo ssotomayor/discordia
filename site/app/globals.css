@@ -1,23 +1,35 @@
 /* Colours are the client's Burrow theme (client/src/themes.rs); scales and motion are .claude/skills/site-design. */
 :root {
-  --bg: #1C1220;
+  --bg: #140C16;
+  --bg-chat: #1C1220;
   --bg-deep: #120A14;
+  --bg-rail: #160E19;
+  --bg-foot: #0E0810;
   --panel: #241828;
   --panel2: #2C1E31;
-  --edge: #33243A;
+  --edge: #3A2A40;
   --edge-strong: #46334D;
   --border-strong: #55405C;
   --text: #FFF2DD;
+  --soft: #E3D3C6;
   --muted: #BBA8B8;
   --dim: #A48FA2;
   --accent: #C4174E;
   --accent-strong: #F2809A;
   --accent-soft: rgb(196 23 78 / 0.16);
+  --accent-faint: rgb(196 23 78 / 0.14);
   --amber: #F2C14E;
-  --violet: #C79BE8;
+  --amber-soft: rgb(242 193 78 / 0.14);
+  --peach: #FFBD97;
+  --violet: #C9A8F2;
+  --violet-soft: rgb(201 168 242 / 0.14);
   --up: #6FAE5E;
+  --up-soft: rgb(111 174 94 / 0.14);
   --slate: #2A1D2F;
   --on-accent: #FFF2DD;
+  --grad-words: linear-gradient(90deg, var(--amber), var(--peach) 45%, var(--accent-strong));
+  --grad-card: linear-gradient(180deg, var(--panel), var(--bg-chat));
+  --shadow-float: 0 30px 80px rgb(0 0 0 / 0.5);
 
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --t-fade: 300ms;
@@ -41,6 +53,8 @@
   --r-xl: 12px;
   --r-2xl: 16px;
   --r-3xl: 24px;
+  --r-card: 20px;
+  --r-4xl: 32px;
   --r-full: 9999px;
 
   --z-grain: 5;
@@ -225,7 +239,7 @@ pre,
 }
 
 .accent-text {
-  background-image: linear-gradient(90deg, var(--amber), var(--accent-strong) 70%);
+  background-image: var(--grad-words);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
