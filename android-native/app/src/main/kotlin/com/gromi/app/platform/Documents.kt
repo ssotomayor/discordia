@@ -3,6 +3,11 @@ package com.gromi.app.platform
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.media.ExifInterface
+import android.os.Build
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import com.gromi.app.core.DocumentPicks
@@ -24,8 +29,25 @@ object DocumentRules {
 
     fun safeName(displayName: String?): String {
         val name = (displayName ?: FALLBACK_NAME).substringAfterLast('/').substringAfterLast('\\')
-            .filter { it >= ' ' && it != '\u007f' }.take(200)
-        return name.takeUnless { it.isBlank() || it == "." || it == ".." } ?: FALLBACK_NAME
+            .filter { it >= ' ' && it != '\u007f' }
+        if (name.isBlank() || name == "." || name == "..") return FALLBACK_NAME
+        if (name.length <= 200 && name.toByteArray().size <= 255) return name
+        val suffix = name.lastIndexOf('.').takeIf { it > 0 && name.length - it <= 16 }
+            ?.let { name.substring(it) }.orEmpty()
+        var stem = name.removeSuffix(suffix).take(200 - suffix.length)
+        while (stem.lastOrNull()?.isHighSurrogate() == true || (stem + suffix).toByteArray().size > 255) {
+            stem = stem.dropLast(1)
+        }
+        return stem + suffix
+    }
+
+    // Keep the core's pixel bound. A sampled decode avoids allocating a full camera frame.
+    fun photoSample(width: Int, height: Int): Int {
+        if (width !in 1..16384 || height !in 1..16384) return 1
+        if (width <= 8192 && height <= 8192 && width.toLong() * height <= 16_000_000) return 1
+        var sample = 2
+        while (width.toLong() * height > 6_000_000L * sample * sample) sample *= 2
+        return sample
     }
 
     fun saveTitle(name: String): String = name.substringAfterLast('/').substringAfterLast('\\')
@@ -111,15 +133,24 @@ class Documents(private val context: Context, private val bridge: ActivityBridge
         val data = answer.data
         if (answer.resultCode != Activity.RESULT_OK || data == null) return@exclusive DocumentPicks(emptyList(), leftOut = false)
         val clip = data.clipData
-        val uris = if (clip != null) List(clip.itemCount) { clip.getItemAt(it).uri } else listOfNotNull(data.data)
+        val uris = (0 until (clip?.itemCount ?: 0)).mapNotNull { clip?.getItemAt(it)?.uri }
+            .ifEmpty { listOfNotNull(data.data) }
         val copies = mutableListOf<String>()
+        val selected = uris.take(max.coerceAtLeast(0))
+        var refusal: String? = null
         try {
-            for (uri in uris.take(max.coerceAtLeast(0))) copies += copy(uri)
+            for (uri in selected) {
+                try {
+                    copies += copy(uri, photo = extensions.isNotEmpty())
+                } catch (error: PlatformException) {
+                    if (refusal == null) refusal = error.message ?: "Document operation failed"
+                }
+            }
         } catch (error: Throwable) {
             copies.forEach { File(it).parentFile?.deleteRecursively() }
             throw error
         }
-        DocumentPicks(copies, leftOut = uris.size > copies.size)
+        DocumentPicks(copies, leftOut = uris.size > selected.size, refusal = refusal)
     }
 
     private fun openIntent(extensions: List<String>, many: Boolean): Intent {
@@ -131,14 +162,20 @@ class Documents(private val context: Context, private val bridge: ActivityBridge
     }
 
     /** A private copy in its own cache folder, which is gone again if the copy fails. */
-    private suspend fun copy(uri: android.net.Uri): String {
+    private suspend fun copy(uri: android.net.Uri, photo: Boolean = false): String {
         var directory: File? = null
         try {
             return withContext(Dispatchers.IO) {
                 require(uri.scheme == "content") { "Unsupported document provider" }
                 val resolver = context.contentResolver
-                val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-                    if (it.moveToFirst()) it.getString(0) else null
+                // Some providers can stream a document without exposing its metadata.
+                val displayName = try {
+                    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                        val column = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (column >= 0 && it.moveToFirst()) it.getString(column) else null
+                    }
+                } catch (_: IllegalArgumentException) {
+                    null
                 }
                 val folder = File(context.cacheDir, "document-${UUID.randomUUID()}").apply { check(mkdir()) }
                 directory = folder
@@ -146,11 +183,43 @@ class Documents(private val context: Context, private val bridge: ActivityBridge
                 resolver.openInputStream(uri)?.use { input ->
                     file.outputStream().use { output -> DocumentRules.copyBounded(input, output) }
                 } ?: error("Selected file unavailable")
+                if (photo) fitPhoto(file)
                 file.absolutePath
             }
         } catch (error: Throwable) {
             directory?.deleteRecursively()
             throw failure(error)
+        }
+    }
+
+    private fun fitPhoto(file: File) {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        if (bounds.outMimeType != "image/jpeg") return
+        val sample = DocumentRules.photoSample(bounds.outWidth, bounds.outHeight)
+        if (sample == 1) return
+        // ImageDecoder applies EXIF rotation, BitmapFactory on Android 8 leaves it to the viewer.
+        val orientation = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            ExifInterface(file.path).getAttribute(ExifInterface.TAG_ORIENTATION)
+        } else null
+        val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, _, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.setTargetSampleSize(sample)
+            }
+        } else {
+            BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return
+        }
+        try {
+            file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it)) }
+        } finally {
+            bitmap.recycle()
+        }
+        if (orientation != null) {
+            ExifInterface(file.path).apply {
+                setAttribute(ExifInterface.TAG_ORIENTATION, orientation)
+                saveAttributes()
+            }
         }
     }
 

@@ -12,6 +12,21 @@ fn file_error(error: std::io::Error) -> CoreError {
     error.to_string().into()
 }
 
+#[cfg(target_os = "android")]
+fn duplicate_document(descriptor: u32) -> std::io::Result<File> {
+    use std::os::fd::FromRawFd;
+    // SAF grants access through the open descriptor. Reopening its procfs
+    // link can fail even when the provider has granted read permission.
+    // SAFETY: fcntl checks the fd. Kotlin owns the original and keeps it
+    // open through this call. Only the newly allocated fd is adopted.
+    let fd = unsafe { libc::fcntl(descriptor as i32, libc::F_DUPFD_CLOEXEC, 0) };
+    if fd < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: the successful duplication above returned a fresh owned fd.
+    Ok(File::from_std(unsafe { std::fs::File::from_raw_fd(fd) }))
+}
+
 #[uniffi::export]
 impl Core {
     pub async fn send_direct_file(
@@ -21,6 +36,8 @@ impl Core {
         name: String,
     ) -> Answer<()> {
         let channel = id(&channel_id)?;
+        #[cfg(target_os = "android")]
+        let mut file = duplicate_document(descriptor).map_err(file_error)?;
         self.run_request(true, move |inner| async move {
             let state = inner.state()?;
             let peer = {
@@ -35,6 +52,7 @@ impl Core {
                     .clone()
             };
             let nostr = inner.account()?.nostr().clone();
+            #[cfg(not(target_os = "android"))]
             let mut file = File::open(format!("/proc/self/fd/{descriptor}"))
                 .await
                 .map_err(file_error)?;

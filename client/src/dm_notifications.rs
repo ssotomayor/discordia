@@ -171,6 +171,13 @@ pub(crate) fn settings_changed() {
     permission_changes().send_modify(|revision| *revision = revision.wrapping_add(1));
 }
 
+#[cfg(any(target_os = "android", test))]
+pub(crate) async fn wait_for_foreground(
+    mut events: tokio::sync::watch::Receiver<NativeState>,
+) -> bool {
+    events.wait_for(|state| state.resumed).await.is_ok()
+}
+
 /// The app came to the foreground or left it.
 #[cfg(target_os = "android")]
 pub(crate) fn visibility(resumed: bool) {
@@ -318,6 +325,18 @@ mod native {
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test(start_paused = true)]
+    async fn uploads_wait_for_visibility_not_just_an_event() {
+        let (tx, rx) = tokio::sync::watch::channel(super::NativeState::default());
+        let waiter = tokio::spawn(super::wait_for_foreground(rx.clone()));
+        tx.send_modify(|_| {});
+        tokio::task::yield_now().await;
+        assert!(!waiter.is_finished());
+        tx.send_modify(|s| s.resumed = true);
+        assert!(waiter.await.unwrap());
+        assert!(super::wait_for_foreground(rx).await);
+    }
+
     use super::*;
 
     #[test]

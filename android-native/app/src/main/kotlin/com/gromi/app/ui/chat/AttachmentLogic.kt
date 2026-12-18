@@ -48,7 +48,7 @@ data class AttachState(
      * else the limit when a pick held more than fit ([leftOut]: the picker already stopped at [room]).
      */
     fun read(generation: Long, results: List<Result<AttachmentDraft>>, leftOut: Boolean = false): AttachState {
-        if (generation != this.generation) return copy(reading = false)
+        if (generation != this.generation) return this
         val accepted = results.mapNotNull { it.getOrNull() }
         val fits = accepted.take(room)
         val refused = results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { it.message ?: it.toString() }

@@ -59,6 +59,13 @@ class I18n(private val catalog: Catalog, val language: Language) {
      * error is not rewritten: that needs the permission labels, which the core will supply.
      */
     fun message(source: String): String {
+        if (source == "Couldn't share your screen: Screen sharing was refused.") return t("Screen sharing was refused.")
+        if (source.startsWith("all voice endpoints failed") && source.contains("Android could not keep this call active")) {
+            return t("Open the app and tap the voice channel to reconnect.")
+        }
+        if (source.startsWith("all voice endpoints failed") && source.contains("the voice server is not answering")) {
+            return t("The voice server is not answering. Try again.")
+        }
         if (language == Language.English || source in catalog) return t(source)
         for (template in catalog.templates) {
             val prefix = template.substringBefore('{')

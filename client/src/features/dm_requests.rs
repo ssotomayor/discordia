@@ -3,6 +3,14 @@ use dioxus::prelude::*;
 use crate::nostr::service::{NostrCmd, NostrTx};
 use crate::state::{DmStanding, use_app_state};
 
+pub(super) fn attachment_label(content: &str) -> Option<String> {
+    match content {
+        crate::nostr::nip17::FILE_PLACEHOLDER => Some(crate::i18n::text("File", &[])),
+        crate::nostr::nip17::IMAGE_PLACEHOLDER => Some(crate::i18n::text("📎 image", &[])),
+        _ => None,
+    }
+}
+
 /// Conversations from keys we share nothing with (#311). Opening one marks it
 /// read but accepts nothing; replying, or Accept, does.
 #[component]
@@ -17,9 +25,11 @@ pub fn RequestList(#[props(default)] on_open: Option<EventHandler<()>>) -> Eleme
         .into_iter()
         .map(|dm| {
             let name = snapshot.display_name(&dm.other_pubkey);
-            let preview = snapshot
-                .dm_last_message(dm.channel_id)
-                .map(|m| crate::dm_transfer::Invitation::display_text(&m.content).to_owned());
+            let preview = snapshot.dm_last_message(dm.channel_id).map(|m| {
+                attachment_label(&m.content).unwrap_or_else(|| {
+                    crate::dm_transfer::Invitation::display_text(&m.content).to_owned()
+                })
+            });
             (dm, name, preview)
         })
         .collect();

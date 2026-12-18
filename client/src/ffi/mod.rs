@@ -213,6 +213,11 @@ impl Core {
                 crate::identity::see_process_dirs();
                 // Multi-thread, as under Dioxus desktop: services `tokio::spawn` onto its workers.
                 let mut runtime = tokio::runtime::Builder::new_multi_thread();
+                #[cfg(all(target_os = "android", not(test)))]
+                {
+                    crate::android::attach_worker();
+                    runtime.on_thread_start(crate::android::attach_worker);
+                }
                 #[cfg(test)]
                 runtime.on_thread_start(crate::identity::see_process_dirs);
                 let runtime = match runtime.enable_all().build() {
@@ -1037,7 +1042,6 @@ struct Inner {
     /// The rail's: each other server's probe, and a switch underway.
     probes: RefCell<HashMap<String, crate::rail::Probe>>,
     switch: RefCell<Option<crate::rail::Switch>>,
-    attachments: media::Drafts,
     /// Why the last session ended, as Home shows it until the next connect.
     connect_error: RefCell<Option<String>>,
     resume_tried: Cell<bool>,
@@ -1076,7 +1080,6 @@ impl Inner {
             notifier: RefCell::default(),
             probes: RefCell::default(),
             switch: RefCell::default(),
-            attachments: media::Drafts::default(),
             connect_error: RefCell::default(),
             resume_tried: Cell::new(false),
             dm_viewers: RefCell::default(),

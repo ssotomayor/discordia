@@ -449,7 +449,7 @@ private fun Body(row: MessageRow, customEmoji: Set<String>, zone: ZoneId, action
     val colors = Gromi.colors
     // A phone dims a DM still on its way instead of drawing the clock, and draws nothing once accepted.
     val dim = row.delivery == Delivery.Pending
-    val failed = row.delivery == Delivery.Failed
+    val failed = row.delivery == Delivery.Failed && row.dmImage?.upload != true
     val directFileName = row.directFileName
     if (directFileName != null) {
         Text(directFileName, color = colors.text, fontSize = 13.sp)

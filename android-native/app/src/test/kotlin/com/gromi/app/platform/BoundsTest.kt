@@ -12,6 +12,16 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 class BoundsTest {
+    @Test
+    fun cameraPhotosAreSampledOnlyAboveTheCoreLimit() {
+        assertEquals(1, DocumentRules.photoSample(4000, 4000))
+        assertEquals(2, DocumentRules.photoSample(5000, 4000))
+        assertEquals(4, DocumentRules.photoSample(8000, 6000))
+        assertEquals(2, DocumentRules.photoSample(9000, 500))
+        assertEquals(1, DocumentRules.photoSample(-1, 0))
+        assertEquals(1, DocumentRules.photoSample(50000, 50000))
+    }
+
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -53,6 +63,8 @@ class BoundsTest {
         assertEquals("attachment", DocumentRules.safeName(".."))
         assertEquals("attachment", DocumentRules.safeName("dir/"))
         assertEquals(200, DocumentRules.safeName("x".repeat(300)).length)
+        val longName = DocumentRules.safeName("📷".repeat(100) + ".jpg")
+        assertEquals("📷".repeat(62) + ".jpg", longName)
         assertEquals("report.pdf", DocumentRules.saveTitle("exports/report.pdf"))
     }
 

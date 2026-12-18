@@ -51,6 +51,7 @@ class AttachmentLogicTest {
         val late = cleared.read(reading.generation, listOf(Result.success(picture)))
         assertTrue(late.drafts.isEmpty())
         assertFalse(late.reading)
+        assertTrue(cleared.startReading().read(reading.generation, emptyList()).reading)
     }
 
     @Test

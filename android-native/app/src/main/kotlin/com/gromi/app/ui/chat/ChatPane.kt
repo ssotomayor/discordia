@@ -134,6 +134,7 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, nav: ChatNav, mo
     BackEntry(BackPriority.OVERLAY, enabled = vm.reacting != null) { vm.closeReactions() }
     val tools: ToolsViewModel = viewModel(factory = AppViewModel.Factory)
     val core = tools.core
+    val connection by core.connection.collectAsStateWithLifecycle()
     val selection by core.selection.collectAsStateWithLifecycle()
     val members by core.members.collectAsStateWithLifecycle()
     val guildId = selection.guildId.takeIf { !window.isDm }
@@ -272,6 +273,7 @@ private fun Conversation(window: ChatWindow, vm: ChatViewModel, nav: ChatNav, mo
                     }
                 }
                 Composer(
+                    reconnecting = connection != com.gromi.app.model.ConnectionStatus.Ready,
                     window = window,
                     draft = draft,
                     reply = vm.reply?.takeIf { it.channelId == window.channelId },

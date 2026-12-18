@@ -116,4 +116,4 @@ data class DmAlert(
 data class ClipboardContent(val text: String?, val image: Boolean)
 
 /** [leftOut]: more were picked than were copied. */
-data class DocumentPicks(val paths: List<String>, val leftOut: Boolean)
+data class DocumentPicks(val paths: List<String>, val leftOut: Boolean, val refusal: String? = null)

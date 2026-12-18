@@ -35,6 +35,9 @@ fn export_android_webrtc() -> std::io::Result<()> {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("android") {
         return Ok(());
     }
+    for function in ["__android_log_print", "__android_log_write"] {
+        println!("cargo::rustc-link-arg=-Wl,--wrap={function}");
+    }
     let path = std::env::var("DEP_WEBRTC_SYS_ANDROID_JNI_EXPORTS")
         .map_err(|error| std::io::Error::other(format!("WebRTC JNI metadata missing: {error}")))?;
     println!("cargo::rerun-if-changed={path}");

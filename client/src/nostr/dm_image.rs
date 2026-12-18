@@ -535,6 +535,21 @@ fn public_ip(ip: IpAddr) -> bool {
     }
 }
 
+const LOOKUP_TIMEOUT: &str = "File server lookup timed out.";
+const LOOKUP_FAILED: &str = "File server lookup failed.";
+const CONNECT_FAILED: &str =
+    "Could not reach the file server. Check your connection or choose another file server.";
+const UPLOAD_TIMEOUT: &str = "The file server took too long. Retry, or choose another file server.";
+const UPLOAD_INTERRUPTED: &str = "Encrypted image upload failed. Retry when connected.";
+
+#[cfg(any(target_os = "android", test))]
+fn network_interrupted(reason: &str) -> bool {
+    matches!(
+        reason,
+        LOOKUP_TIMEOUT | LOOKUP_FAILED | CONNECT_FAILED | UPLOAD_TIMEOUT | UPLOAD_INTERRUPTED
+    )
+}
+
 async fn client(url: &url::Url) -> Result<reqwest::Client, String> {
     let host = url
         .host_str()
@@ -545,8 +560,8 @@ async fn client(url: &url::Url) -> Result<reqwest::Client, String> {
         tokio::net::lookup_host((host, url.port_or_known_default().unwrap_or(443))),
     )
     .await
-    .map_err(|_| "File server lookup timed out.")?
-    .map_err(|_| "File server lookup failed.")?
+    .map_err(|_| LOOKUP_TIMEOUT)?
+    .map_err(|_| LOOKUP_FAILED)?
     .take(16)
     .collect();
     if addresses.is_empty() || addresses.iter().any(|address| !public_ip(address.ip())) {
@@ -574,27 +589,27 @@ pub async fn upload(
     let url = public_url(&format!("{}/upload", server.trim_end_matches('/')))?;
     let header = authorization(secret, &url, hash, "upload")?;
     let expected_size = bytes.len();
-    let response = client(&url)
+    let request = client(&url)
         .await?
         .put(url)
         .header("Authorization", header)
         .header("Content-Type", "application/octet-stream")
         .header("X-SHA-256", hash)
         .header("Content-Length", bytes.len())
-        .body(bytes)
-        .send()
-        .await
-        .map_err(|error| unsent(&error))?;
+        .body(bytes);
+    // A content-addressed PUT can repeat the same ciphertext without creating a second DM.
+    let retry = request.try_clone();
+    let mut response = request.send().await.map_err(|error| unsent(&error))?;
+    if transient_upload(response.status().as_u16())
+        && !response.headers().contains_key("retry-after")
+        && let Some(retry) = retry
+    {
+        drop(response);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        response = retry.send().await.map_err(|error| unsent(&error))?;
+    }
     if !response.status().is_success() {
-        return Err(match response.status().as_u16() {
-            413 => "The file server does not accept images of this size.",
-            415 => "This file server does not accept encrypted images. Choose another server.",
-            401 | 403 => "The file server refused access.",
-            402 => "This file server requires payment. Choose another server.",
-            429 => "The file server is busy. Retry later.",
-            _ => "Could not upload the image. Retry later.",
-        }
-        .into());
+        return Err(upload_error(response.status().as_u16()));
     }
     let body = bounded_body(response, 16 * 1024).await?;
     let raw = std::str::from_utf8(&body).map_err(|_| "Invalid upload response.")?;
@@ -608,6 +623,22 @@ pub async fn upload(
     Ok(url)
 }
 
+fn transient_upload(status: u16) -> bool {
+    matches!(status, 408 | 500 | 502 | 503 | 504)
+}
+
+fn upload_error(status: u16) -> String {
+    let reason = match status {
+        413 => "The file server does not accept attachments of this size.",
+        415 => "This server does not accept encrypted attachments. Choose another server.",
+        401 | 403 => "The file server refused access.",
+        402 => "This file server requires payment. Choose another server.",
+        429 => "The file server is busy. Retry later.",
+        _ => return format!("File server error (HTTP {status}). Retry or choose another server."),
+    };
+    reason.into()
+}
+
 fn unsent(error: &reqwest::Error) -> String {
     let mut reason = error.to_string();
     let mut cause = std::error::Error::source(error);
@@ -617,11 +648,11 @@ fn unsent(error: &reqwest::Error) -> String {
     }
     tracing::warn!(%reason, "encrypted image upload did not reach the file server");
     if error.is_connect() {
-        "Could not reach the file server. Check your connection or choose another file server."
+        CONNECT_FAILED
     } else if error.is_timeout() {
-        "The file server took too long. Retry, or choose another file server."
+        UPLOAD_TIMEOUT
     } else {
-        "Encrypted image upload failed. Retry when connected."
+        UPLOAD_INTERRUPTED
     }
     .into()
 }
@@ -1616,6 +1647,15 @@ impl Queue {
         Some(job)
     }
 
+    pub fn retry(&mut self, key: &str, preferred: Option<&str>) {
+        if self.failed.remove(key)
+            && let Some(server) = preferred
+            && let Some(job) = self.jobs.get_mut(key)
+        {
+            job.server = server.to_owned();
+        }
+    }
+
     pub fn complete(&mut self, key: &str) {
         self.tasks.remove(key);
     }
@@ -1650,6 +1690,25 @@ impl Queue {
                 key.clone(),
                 tokio::spawn(async move {
                     let uploaded = job.upload(&secret, &backups).await;
+                    // Android may suspend DNS or sockets on Home. Keep the same job cancellable
+                    // and retry only the encrypted upload, before any message reaches the relays.
+                    #[cfg(target_os = "android")]
+                    let uploaded = if uploaded.as_ref().is_err_and(|e| network_interrupted(e))
+                        && matches!(
+                            tokio::time::timeout(
+                                Duration::from_secs(120),
+                                crate::dm_notifications::wait_for_foreground(
+                                    crate::dm_notifications::events().subscribe()
+                                ),
+                            )
+                            .await,
+                            Ok(true)
+                        ) {
+                        tokio::time::sleep(Duration::from_secs(1)).await;
+                        job.upload(&secret, &backups).await
+                    } else {
+                        uploaded
+                    };
                     let _ = result.send((key, uploaded));
                 }),
             );
@@ -1682,6 +1741,19 @@ mod tests {
         );
         ciphertext[0] ^= 1;
         assert!(received.decrypt_raw(&ciphertext).is_err());
+    }
+
+    #[test]
+    fn only_transient_upload_failures_get_an_automatic_retry() {
+        assert!(network_interrupted(LOOKUP_FAILED));
+        assert!(network_interrupted(CONNECT_FAILED));
+        assert!(!network_interrupted(&upload_error(403)));
+        assert!(!network_interrupted(&upload_error(503)));
+        assert!(transient_upload(503));
+        assert!(upload_error(503).contains("HTTP 503"));
+        for code in [400, 401, 402, 403, 413, 415, 429] {
+            assert!(!transient_upload(code));
+        }
     }
 
     #[tokio::test]
@@ -2475,6 +2547,10 @@ mod tests {
             queue.tasks.contains_key("job3"),
             "job to different peer must also spawn"
         );
+        queue.retry("job1", Some("https://other.example"));
+        assert_eq!(queue.jobs["job1"].server, "https://other.example");
+        assert!(!queue.failed.contains("job1"));
+        assert_eq!(queue.jobs["job2"].server, "https://example.com");
     }
 
     #[tokio::test]

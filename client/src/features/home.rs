@@ -361,7 +361,10 @@ pub(super) fn SocialPanel(
                             &[],
                         );
                     }
-                    let body = if m.content.trim().is_empty() && m.image.is_some() {
+                    let body = if let Some(label) = super::dm_requests::attachment_label(&m.content)
+                    {
+                        label
+                    } else if m.content.trim().is_empty() && m.image.is_some() {
                         crate::i18n::text("📎 image", &[])
                     } else {
                         super::markup::plain(crate::dm_transfer::Invitation::display_text(

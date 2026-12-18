@@ -519,13 +519,7 @@ pub(super) fn FileAttachment(attachment: Attachment) -> Element {
         })
         .map(|(_, extension)| extension.to_ascii_uppercase())
         .unwrap_or_else(|| "FILE".into());
-    let size = if attachment.bytes < 1000 {
-        format!("{} B", attachment.bytes)
-    } else if attachment.bytes < 1_000_000 {
-        format!("{:.1} KB", attachment.bytes as f64 / 1000.0)
-    } else {
-        format!("{:.1} MB", attachment.bytes as f64 / 1_000_000.0)
-    };
+    let size = attachment_size(attachment.bytes);
     let expiry = attachment
         .expires_ms
         .and_then(chrono::DateTime::from_timestamp_millis)
@@ -599,6 +593,118 @@ pub(super) fn FileAttachment(attachment: Attachment) -> Element {
                 p { class: "dxf-file-error", role: "alert", {crate::i18n::message(&(error).to_string())} }
             }
         }
+    }
+}
+
+#[component]
+pub(super) fn SaveImage(target: super::image_view::Original, name: Option<String>) -> Element {
+    use super::image_view::Original;
+    let mut state = use_app_state();
+    let mut busy = use_signal(|| false);
+    let label = crate::i18n::text(
+        if busy() {
+            "Downloading…"
+        } else {
+            "Save image as…"
+        },
+        &[],
+    );
+    rsx! {
+        button {
+            r#type: "button",
+            class: "w-7 h-7 rounded-md border border-[var(--border)] bg-[var(--panel-solid)] text-[var(--text-muted)] hover:text-[var(--accent-strong)] hover:border-[var(--accent)] flex items-center justify-center transition-colors",
+            title: label.clone(), aria_label: label,
+            "data-context-action": "save-image",
+            disabled: busy(),
+            onclick: move |event| {
+                event.stop_propagation();
+                if busy() { return; }
+                busy.set(true);
+                let target = target.clone();
+                let name = name.clone();
+                spawn(async move {
+                    let result: Result<(), String> = async {
+                        let data = match target {
+                            Original::Dm { owner, descriptor } => {
+                                if descriptor.view_once { return Ok(()); }
+                                std::sync::Arc::new(crate::nostr::dm_image::load_original(&owner, &descriptor).await?)
+                            }
+                            Original::Community(address) => {
+                                let mut data = None;
+                                for _ in 0..100 {
+                                    data = state.read().media_src_shared(&address);
+                                    if data.is_some() { break; }
+                                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                                }
+                                data.ok_or("The file is unavailable or expired.")?
+                            }
+                        };
+                        let (title, bytes) = tokio::task::spawn_blocking(move || {
+                            let bytes = crate::chat_image::data_url_bytes(&data)?;
+                            let title = image_title(name.as_deref(), &bytes)?;
+                            Ok::<_, String>((title, bytes))
+                        }).await.map_err(|e| e.to_string())??;
+                        if let Some(path) = crate::file_dialog::save_file(&title).await? {
+                            tokio::task::spawn_blocking(move || save_download(&path, &bytes))
+                                .await.map_err(|e| e.to_string())??;
+                        }
+                        Ok(())
+                    }.await;
+                    if let Err(error) = result { state.write().error_toast = Some(error); }
+                    busy.set(false);
+                });
+            },
+            span { aria_hidden: "true", dangerous_inner_html: super::icons::DOWNLOAD }
+        }
+    }
+}
+
+// Suggest the actual image type even if the incoming filename claims another extension.
+fn image_title(name: Option<&str>, bytes: &[u8]) -> Result<String, String> {
+    let ext = match image::guess_format(bytes) {
+        Ok(image::ImageFormat::Png) => "png",
+        Ok(image::ImageFormat::Jpeg) => "jpg",
+        Ok(image::ImageFormat::Gif) => "gif",
+        Ok(image::ImageFormat::WebP) => "webp",
+        _ => return Err("Invalid image.".into()),
+    };
+    let base = name
+        .unwrap_or_default()
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or_default();
+    let stem = base.rsplit_once('.').map_or(base, |(s, _)| s);
+    let clean: String = stem
+        .chars()
+        .filter(|c| c.is_alphanumeric() || " -_.".contains(*c))
+        .take(56)
+        .collect();
+    let stem = clean.trim_matches([' ', '.']);
+    let reserved = stem
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_uppercase();
+    let stem = if stem.is_empty()
+        || matches!(reserved.as_str(), "AUX" | "CON" | "PRN" | "NUL")
+        || (reserved.len() == 4
+            && (reserved.starts_with("COM") || reserved.starts_with("LPT"))
+            && reserved.as_bytes()[3].is_ascii_digit())
+    {
+        "image"
+    } else {
+        stem
+    };
+    Ok(format!("{stem}.{ext}"))
+}
+
+pub(super) fn attachment_size(bytes: u64) -> String {
+    if bytes < 1000 {
+        format!("{bytes} B")
+    } else if bytes < 1_000_000 {
+        format!("{:.1} KB", bytes as f64 / 1000.0)
+    } else {
+        format!("{:.1} MB", bytes as f64 / 1_000_000.0)
     }
 }
 
@@ -680,6 +786,21 @@ pub(crate) fn open_folder(folder: &std::path::Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn small_attachments_keep_their_exact_size() {
+        assert_eq!(attachment_size(38), "38 B");
+        assert_eq!(attachment_size(1000), "1.0 KB");
+    }
+
+    #[test]
+    fn image_names_use_the_bytes_and_never_a_remote_path() {
+        let png = b"\x89PNG\r\n\x1a\n";
+        assert_eq!(image_title(Some("../foto.exe"), png).unwrap(), "foto.png");
+        assert_eq!(image_title(Some("NUL.png"), png).unwrap(), "image.png");
+        assert_eq!(image_title(None, png).unwrap(), "image.png");
+        assert!(image_title(Some("foto.jpg"), b"plain text").is_err());
+    }
 
     #[test]
     fn executable_downloads_only_reveal_their_parent_folder() {

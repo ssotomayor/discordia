@@ -99,7 +99,7 @@ fun SoundboardPopover(vm: VoiceViewModel, voice: MyVoice, anchor: Offset?, canMa
                 }
                 IconAction(
                     if (adjusting) DxIcons.Soundboard else DxIcons.Speaker,
-                    if (adjusting) t("Back to the sounds") else t("Volume — or right-click anywhere here"),
+                    if (adjusting) t("Back to the sounds") else t("Soundboard volume"),
                     onClick = { vm.setAdjusting(!adjusting) },
                     tint = colors.textDim,
                     iconSize = 16.dp,

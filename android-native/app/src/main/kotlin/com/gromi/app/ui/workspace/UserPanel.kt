@@ -114,7 +114,7 @@ fun UserPanel(vm: WorkspaceViewModel, voice: MyVoice) {
                 )
                 AudioButton(
                     DxIcons.Soundboard,
-                    t("Soundboard — right-click for its volume"),
+                    t("Soundboard"),
                     if (voice.soundboardOpen) Tone.Accent else Tone.Plain,
                     onLongClick = { calls.pressSoundboard(voice.soundboardOpen, volumePress = true, soundboardAnchor()) },
                     onPlaced = { soundboardBounds = it },
@@ -196,10 +196,12 @@ private fun CallStrip(voice: MyVoice, onLeave: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                Text(rate, color = colors.textDim, fontFamily = MonoFamily, fontSize = 10.5.sp, maxLines = 1)
+                if (voice.error == null) Text(rate, color = colors.textDim, fontFamily = MonoFamily, fontSize = 10.5.sp, maxLines = 1)
             }
             Text(
-                t("{0} · {1} connected", voice.guildName, voice.connected.toString()),
+                if (voice.error != null) phase
+                else if (voice.connected == 1) t("{0} · 1 connected", voice.guildName)
+                else t("{0} · {1} connected", voice.guildName, voice.connected.toString()),
                 color = colors.textDim,
                 fontSize = 11.sp,
                 maxLines = 1,

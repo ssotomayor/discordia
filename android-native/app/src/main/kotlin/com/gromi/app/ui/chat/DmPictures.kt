@@ -101,7 +101,7 @@ private fun EncryptedBox(row: MessageRow, image: DmImage, actions: RowActions) {
     val colors = Gromi.colors
     val look = encryptedLook(image)
     val shape = RoundedCornerShape(8.dp)
-    val ratio = ratioOf(image)
+    val ratio = ratioOf(image).takeIf { look.action == null && !look.cancel }
     FlowRow(
         Modifier
             .padding(top = 4.dp)
@@ -149,19 +149,20 @@ private fun TextButton(label: String, muted: Boolean = false, onClick: () -> Uni
 }
 
 /** `ViewOnce`: never loads into the cache; opening it shows it once and deletes the message. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ViewOnce(row: MessageRow, image: DmImage, actions: RowActions) {
     val colors = Gromi.colors
     val shape = RoundedCornerShape(8.dp)
     when (val look = viewOnceLook(image, actions.viewOnceOpening(row.id))) {
-        is ViewOnceLook.Mine -> Row(
+        is ViewOnceLook.Mine -> FlowRow(
             Modifier
                 .padding(top = 4.dp)
                 .clip(shape)
                 .background(colors.panel2)
                 .border(1.dp, colors.border, shape)
                 .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.Center,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(Modifier.heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {

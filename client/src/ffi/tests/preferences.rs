@@ -144,8 +144,12 @@ fn every_setting_is_read_back_and_saved_through_the_exported_core() {
         (idle.mode, idle.status),
         (MicTestMode::Idle, MicStatus::Idle)
     );
+    // CI has no microphone, but a developer's machine may have a live one.
+    front.call(front.core.run(|_| async move {
+        crate::features::voice::NO_TEST_MIC.set(true);
+        Ok(())
+    }));
     front.call(front.core.set_mic_test_mode(MicTestMode::Record, true));
-    // No audio device here: the loop reports it as the panel would, and goes back to Idle.
     let failed = front.until(
         "the adjustment to fail without a microphone",
         |core| async move { core.mic_test().await },

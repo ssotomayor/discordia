@@ -151,7 +151,7 @@ pub(crate) fn topology(s: &AppState) -> Topology {
         } else if relays.len() == 1 {
             relays[0].clone()
         } else {
-            format!("{} and {} more", relays[0], relays.len() - 1)
+            crate::i18n::text("{0} and {1} more", &[relays[0].clone(), (relays.len() - 1).to_string()])
         },
         seal: Seal::EndToEnd,
         note: "Nostr relays, never the gateway. Sealed to the recipient's key and wrapped again so the relay cannot see who sent it. The relay stores the ciphertext and cannot be made to forget it.".to_string(),

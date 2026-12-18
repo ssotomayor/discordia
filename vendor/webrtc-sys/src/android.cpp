@@ -17,6 +17,9 @@
 #include "livekit/android.h"
 
 #include <atomic>
+#include <android/log.h>
+#include <cstdarg>
+#include <cstring>
 #include <jni.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -40,6 +43,29 @@ FILE *stdout = fdopen(STDOUT_FILENO, "w");
 
 #undef stderr
 FILE *stderr = fdopen(STDERR_FILENO, "w");
+
+// The prebuilt Android logger can bypass the Rust sink and split a key over
+// several lines. Drop the entire FrameCryptor tag before formatting any line.
+static bool crypto_log(const char* tag) {
+  return tag && std::strstr(tag, "frame_crypto_transformer");
+}
+
+extern "C" int __wrap___android_log_print(int priority, const char* tag,
+                                          const char* format, ...) {
+  if (crypto_log(tag)) return 0;
+  va_list args;
+  va_start(args, format);
+  int result = __android_log_vprint(priority, tag, format, args);
+  va_end(args);
+  return result;
+}
+
+extern "C" int __real___android_log_write(int, const char*, const char*);
+extern "C" int __wrap___android_log_write(int priority, const char* tag,
+                                          const char* text) {
+  if (crypto_log(tag)) return 0;
+  return __real___android_log_write(priority, tag, text);
+}
 
 namespace livekit_ffi {
 

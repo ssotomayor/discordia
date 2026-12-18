@@ -25,3 +25,25 @@ class CallHolds {
     @Synchronized
     fun idle(): Boolean = slots.isEmpty()
 }
+
+// The check and the Android stop must be atomic with respect to reusing the service.
+internal class CallHandoff {
+    private var generation = 0L
+
+    @Synchronized
+    fun pendingStop(): Long = ++generation
+
+    @Synchronized
+    fun <T> resume(start: () -> T): T {
+        generation++
+        return start()
+    }
+
+    @Synchronized
+    fun stopIfIdle(ticket: Long, stop: () -> Unit) {
+        if (ticket == generation) {
+            generation++
+            stop()
+        }
+    }
+}

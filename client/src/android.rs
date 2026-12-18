@@ -143,6 +143,18 @@ fn initialize(env: &mut JNIEnv<'_>, context: &JObject<'_>) -> Result<(), String>
     }
 }
 
+// WebRTC caches JNIEnv in TLS. A temporary attachment by a callback must never
+// detach a worker that WebRTC will reuse on the next dial.
+pub(crate) fn attach_worker() {
+    let vm = ndk_context::android_context().vm();
+    // SAFETY: NativeRuntime supplied this process-wide VM before starting the core.
+    let attached = unsafe { jni::JavaVM::from_raw(vm.cast()) }
+        .and_then(|vm| vm.attach_current_thread_permanently().map(|_| ()));
+    if let Err(error) = attached {
+        tracing::error!(%error, "could not attach Android worker");
+    }
+}
+
 /// Android's folders never move, so the first core's stay valid after it stops.
 pub(crate) fn remember_dirs(config: PathBuf, cache: PathBuf) {
     let _ = DIRS.set((config, cache));
@@ -263,6 +275,7 @@ pub async fn prepare_voice() -> Result<(), String> {
 /// The call foreground service, held for the microphone while this lives.
 pub struct BackgroundCall {
     slot: u32,
+    active: bool,
 }
 
 static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -275,7 +288,10 @@ pub fn in_call() -> bool {
 impl BackgroundCall {
     pub async fn start() -> Result<Self, String> {
         let host = host().ok_or(NO_APP)?;
-        let guard = Self { slot: next_slot() };
+        let mut guard = Self {
+            slot: next_slot(),
+            active: false,
+        };
         let started =
             tokio::time::timeout(Duration::from_secs(10), host.start_call_service(guard.slot))
                 .await
@@ -283,6 +299,7 @@ impl BackgroundCall {
         if !started {
             return Err("Android could not keep this call active in the background. Open the app and try again.".into());
         }
+        guard.active = true;
         CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         crate::call_notifications::wake();
         Ok(guard)
@@ -291,8 +308,10 @@ impl BackgroundCall {
 
 impl Drop for BackgroundCall {
     fn drop(&mut self) {
-        CALLS.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
-        crate::call_notifications::wake();
+        if self.active {
+            CALLS.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+            crate::call_notifications::wake();
+        }
         let stopped = host()
             .ok_or_else(|| NO_APP.to_string())
             .and_then(|host| host.stop_call_service(self.slot));

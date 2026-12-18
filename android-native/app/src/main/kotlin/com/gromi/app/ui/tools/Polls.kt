@@ -202,7 +202,7 @@ fun PollDialog(
         }
         Unit
     }
-    val durationLabel = rules.durations.firstOrNull { it.index == duration }?.label ?: ""
+    val durationLabel = rules.durations.firstOrNull { it.index == duration }?.label?.let { i18n.label(it) } ?: ""
     ModalCard(onDismiss = onClose, maxWidth = 416.dp) {
         ModalHeading(t("Create a poll"), color = colors.text)
         Column(
@@ -262,7 +262,7 @@ fun PollDialog(
                 SelectField(
                     description = t("Ends after"),
                     current = durationLabel,
-                    options = rules.durations.map { it.index to it.label },
+                    options = rules.durations.map { it.index to i18n.label(it.label) },
                     onPick = { duration = it },
                     modifier = Modifier.weight(1f),
                 )

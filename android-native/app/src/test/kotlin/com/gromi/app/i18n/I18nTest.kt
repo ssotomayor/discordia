@@ -16,6 +16,17 @@ class I18nTest {
     private fun i18n(language: Language) = I18n(catalog, language)
 
     @Test
+    fun androidCallErrorsAndCountsInSpanish() {
+        val es = i18n(Language.Spanish)
+        assertEquals("1 conectado", es.t("1 online"))
+        assertEquals("Lobby · 1 conectado", es.t("{0} · 1 connected", "Lobby"))
+        assertEquals("1 día", es.label("1 day"))
+        assertEquals("Se rechazó compartir pantalla.", es.message("Couldn't share your screen: Screen sharing was refused."))
+        assertEquals("Abre la app y toca el canal de voz para reconectarte.",
+            es.message("all voice endpoints failed — local: Android could not keep this call active in the background."))
+    }
+
+    @Test
     fun regionalLanguagesAndUnsupportedLanguages() {
         for (tag in listOf("es-AR", "es_ES.UTF-8", "ES-mx")) assertEquals(tag, Language.Spanish, Language.fromTag(tag))
         for (tag in listOf("pt-BR", "pt_PT.UTF-8")) assertEquals(tag, Language.Portuguese, Language.fromTag(tag))
