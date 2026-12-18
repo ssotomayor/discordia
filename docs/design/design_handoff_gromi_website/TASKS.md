@@ -73,3 +73,22 @@ Motion: `components/InView.tsx` marks the hero, every section and the footer wit
 Open Graph image (open question 3): `site/scripts/og.mjs` draws `public/og.png` from the hero (the mark, the headline, the night forest read from the built `out/index.html`, and a corner of the replica's #general). Text is glyph paths from the bundled fonts through `fontkit`, rasterised by `@resvg/resvg-js`, both dev dependencies. Regenerate with `npm run build && npm run og`; it is not part of `npm run build`.
 
 Removed, as nothing imported them any more (open question 4): `Spotlight`, `Tagline`, `ChatPeek`, `Glade` with its generator `scripts/glade.mjs`, `lib/glade.ts` and `public/glade.svg`. `Reveals`, `Globe`, `GlobeLoader` and `lib/land.ts` stay in use.
+
+### Changed from the design
+
+- **Copy that the code contradicted** (table above): no "Answered by" line under agent replies, the agent card's note and point 4 say the agent's profile tells members where their words go, FAQ 05 and 06 follow, and the footer says "source on GitHub" instead of "open source".
+- **Sizes:** body text is never under 16px (the mock's 14.5–15.5px card, point and FAQ text is 16px), and every control outside running text is at least 44px tall (nav links, the release pill, the Download buttons, footer links, signature links). Inside the replica the app's own small sizes stay, since it is a picture.
+- **Nav:** fixed rather than sticky, so the night sky runs behind it from the top of the page; it switches to the ☰ sheet below 720px.
+- **Hero mark:** `public/gromi-mark-on-dark.svg`, the outlined mark the site already ships, rather than the mock's inline variant.
+- **Avatars:** cropped to head and shoulders as TASKS asks; the mock draws the whole gnome in the tile.
+- **Hosting globe:** the real three.js globe, with "Mossy Hollow · 7 online" pinned at its foot. The mock's lantern gnome and CSS dots belonged to its placeholder globe.
+- **Hosting steps on phones:** the dashed line turns vertical and the trotting courier is hidden (README allows either).
+- **Code strings:** the minisign command shows the whole public key and scrolls inside its box instead of ending in an ellipsis, so it can be copied.
+- **Footer:** "Docker image" links to the ops guide's "Setting up a box", which covers `--docker`; column titles are not headings, so the outline stays h1 then the section h2s.
+- **Replica scaling:** `components/Fit.tsx` measures the hero's width with a `ResizeObserver` to scale the window (layout only; no animation uses script).
+- **Sprites:** every frame is drawn once in a shared sheet in the layout and each sprite is two `<use>`s, which took the home page from 2.9 MB to 408 KB (60 KB gzipped).
+- **Made-up details kept as drawn:** Mossbot's `npub1m0ssb0t7…` has a "b", which real bech32 never contains; the limits panel's slider fills are illustrative, not proportional.
+
+### Left undone
+
+- The visual pass: this container has no browser, so the page has not been looked at against `Gromi Website.dc.html`, nor at 360, 390, 768, 1024, 1280 and 1440px. `npm run build` and `npm run typecheck` pass, and `npm run preview` serves `/`, `/privacy/`, `/terms/`, `/og.png` and `/install.sh`; the two open boxes above wait for that pass on a Mac.
