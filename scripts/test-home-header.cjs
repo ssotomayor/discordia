@@ -18,7 +18,7 @@ const longName = 'Nombre de usuario muy largo que no cabe';
 const html = mac => `<style>${css}
 #logo svg{width:100%;height:100%}</style><body style="margin:0"><div class="dxf-window" style="height:100vh;padding:8px">
 <div id="bar" class="${cls('dxf-titlebar')}" style="${mac ? macClear : ''}">
-<div id="logo" style="width:18px;height:18px;flex-shrink:0">${logo}</div>
+<span id="logo" class="dxf-mark ${cls('dxf-title-logo')}">${logo}</span>
 ${mac ? "" : `<span class="dxf-brand-name">Gromi</span>`}
 <div class="${cls("dxf-title-context")}">${longName}</div>
 <div class="dxf-grow"></div>
@@ -37,7 +37,9 @@ ${mac ? "" : `<div class="${cls("dxf-caption")}"><button></button><button></butt
     const page = await browser.newPage();
     await page.setViewportSize({ width: 1024, height: 600 });
     await page.setContent(html(false));
-    assert.equal(await page.locator('#logo').count(), 1);
+    const mark = await page.locator('#logo svg').boundingBox();
+    assert.equal(mark.height, 28);
+    assert.equal(mark.y + mark.height / 2, 21);
 
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'appearance');

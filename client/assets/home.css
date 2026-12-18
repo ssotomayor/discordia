@@ -202,6 +202,9 @@
 .dxf-titlebar { position: relative; min-height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 4px; }
 .dxf-titlebar:has(.dxf-caption) { padding: 0 0 0 12px; min-height: 42px; background: var(--window); }
 .dxf-window > .dxf-titlebar:has(.dxf-caption) { margin: -8px -8px 0; }
+.dxf-title-logo { width: 24px; height: 28px; }
+/* The hat fill covers the inner half of the SVG stroke. */
+.dxf-title-logo path[stroke] { stroke-width: 18; }
 .dxf-brand-name, .dxf-title-context { font-size: calc(13px * var(--ui-scale, 1)); font-weight: 600; color: var(--text-muted); }
 .dxf-title-context {
   position: absolute; left: 50%; transform: translateX(-50%); max-width: calc(100% - 800px);
