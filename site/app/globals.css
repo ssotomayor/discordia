@@ -585,6 +585,13 @@ pre,
   }
 }
 
+.sprite-sheet {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
 /* Pixel characters. A sprite is drawn at --px screen pixels per art pixel; frames swap with steps(). */
 .sprite {
   --px: 3px;

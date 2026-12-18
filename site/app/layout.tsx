@@ -5,6 +5,7 @@ import InView from "@/components/InView";
 import Reveals from "@/components/Reveals";
 import SiteFooter from "@/components/SiteFooter";
 import SiteNav from "@/components/SiteNav";
+import { SpriteSheet } from "@/components/Sprite";
 import "./globals.css";
 import "./showcase.css";
 
@@ -56,6 +57,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${display.variable} ${body.variable} ${mono.variable}`}>
       <body>
+        <SpriteSheet />
         <a className="skip button-sm" href="#main">
           Skip to content
         </a>
