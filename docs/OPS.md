@@ -445,7 +445,7 @@ Each asset keeps its minisign signature. Existing Linux installations remain usa
 
 ## Android release APK
 
-`ci.yml`'s `android-native` job builds the ARM64 APK on PRs (unsigned artifact) and on pushes to master (signed release asset). `publish-prerelease` waits for Android and publishes seven binaries plus their seven minisign signatures. The Android certificate is separate from minisign; its public SHA-256 is `android-native/release-signing.sha256`.
+`ci.yml`'s `android-native` job builds the ARM64 APK on PRs (unsigned artifact) and on a manual pre-release run that includes Android (signed release asset). `publish-prerelease` waits for Android and publishes seven binaries plus their seven minisign signatures. The Android certificate is separate from minisign; its public SHA-256 is `android-native/release-signing.sha256`.
 
 | Repository secret | Value |
 |---|---|

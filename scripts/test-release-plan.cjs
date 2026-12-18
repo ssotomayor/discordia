@@ -29,14 +29,26 @@ for (const [input, builds, images] of [
   });
 }
 
-test('manual releases and unknown dependencies build everything, never from PRs or topic branches', () => {
-  const env = { GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/master' };
+test('a full manual release and unknown dependencies build everything, never from PRs or topic branches', () => {
+  const env = { GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/master', RELEASE_SCOPE: 'all' };
   const full = publication(env);
   assert.equal(full.files.length, 7);
   assert.equal(full.images.length, 3);
   assert.deepEqual(plan(['unknown-input']), full);
   assert.throws(() => publication({ ...env, GITHUB_REF: 'refs/heads/topic' }));
   assert.throws(() => publication({ ...env, GITHUB_EVENT_NAME: 'pull_request' }));
+  assert.throws(() => publication({ ...env, RELEASE_SCOPE: '' }));
+});
+
+test('a push refreshes images and publishes no download; only a manual run does', () => {
+  const since = { release: () => ['client/nsis/a', 'Dockerfile'], images: () => ['client/nsis/a', 'Dockerfile'] };
+  const pushed = publication({ GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/master' }, since);
+  assert.deepEqual(pushed.files, []);
+  assert.equal(pushed.windows, false);
+  assert.deepEqual(pushed.images.map(i => i.crate), ['server']);
+  const manual = publication({ GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/master', RELEASE_SCOPE: 'changed' }, since);
+  assert.deepEqual(manual.files, ['Gromi-windows-portable.zip', 'Gromi-windows-setup.exe']);
+  assert.deepEqual(manual.images, []);
 });
 
 test('combine platform changes and track Docker deployments independently', () => {
