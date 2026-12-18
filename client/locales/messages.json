@@ -2804,5 +2804,12 @@
   "Editor classics": ["Clásicos de editor", "Clássicos de editor", "编辑器经典主题", "エディターの定番"],
   "{0} · {1} — click for server options": ["{0} · {1} — haz clic para ver las opciones del servidor", "{0} · {1} — clique para ver as opções do servidor", "{0} · {1} — 点击查看服务器选项", "{0} · {1} — クリックでサーバーのオプション"],
   "Coming from Discordia?": ["¿Vienes de Discordia?", "Vindo do Discordia?", "从 Discordia 过来？", "Discordia から移行しますか？"],
-  "Your key moves with you. Bring it back with your 12 words or a Drive backup.": ["Tu clave viene contigo. Recupérala con tus 12 palabras o con una copia de Drive.", "Sua chave vem com você. Recupere-a com suas 12 palavras ou com um backup do Drive.", "你的密钥会跟着你。用你的 12 个单词或云端硬盘备份把它找回来。", "キーはそのまま使えます。12 個の単語かドライブのバックアップで復元してください。"]
+  "Your key moves with you. Bring it back with your 12 words or a Drive backup.": ["Tu clave viene contigo. Recupérala con tus 12 palabras o con una copia de Drive.", "Sua chave vem com você. Recupere-a com suas 12 palavras ou com um backup do Drive.", "你的密钥会跟着你。用你的 12 个单词或云端硬盘备份把它找回来。", "キーはそのまま使えます。12 個の単語かドライブのバックアップで復元してください。"],
+  "Imported from a private key, so there is no recovery phrase. This key restores the identity on any device.": ["Importada desde una clave privada, así que no hay frase de recuperación. Esta clave restaura la identidad en cualquier dispositivo.", "Importada de uma chave privada, então não há frase de recuperação. Esta chave restaura a identidade em qualquer dispositivo.", "由私钥导入，因此没有恢复短语。此密钥可在任何设备上恢复该身份。", "秘密鍵からインポートしたため、リカバリーフレーズはありません。この鍵でどのデバイスでもこのアイデンティティを復元できます。"],
+  "Anyone who sees this key owns this identity. Make sure nobody is looking or recording.": ["Cualquiera que vea esta clave es dueño de esta identidad. Asegúrate de que nadie esté mirando ni grabando.", "Qualquer pessoa que veja esta chave passa a ser dona desta identidade. Certifique-se de que ninguém está olhando ou gravando.", "任何看到此密钥的人都拥有此身份。请确保没有人在看或录制。", "この鍵を見た人は誰でもこのアイデンティティを所有できます。誰も見ていない、録画していないことを確認してください。"],
+  "Show the key": ["Mostrar la clave", "Mostrar a chave", "显示密钥", "鍵を表示"],
+  "show your recovery phrase": ["mostrar tu frase de recuperación", "mostrar sua frase de recuperação", "显示你的恢复短语", "リカバリーフレーズを表示"],
+  "show your private key": ["mostrar tu clave privada", "mostrar sua chave privada", "显示你的私钥", "秘密鍵を表示"],
+  "Not confirmed, so it stays hidden.": ["No se confirmó, así que sigue oculta.", "Não confirmado, então continua oculto.", "未确认，因此保持隐藏。", "確認されなかったため、非表示のままです。"],
+  "Waiting for your computer to confirm it's you…": ["Esperando a que tu computadora confirme que eres tú…", "Aguardando o computador confirmar que é você…", "正在等待你的电脑确认是你本人…", "コンピューターが本人確認するのを待っています…"]
 }

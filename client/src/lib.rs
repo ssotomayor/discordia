@@ -121,6 +121,8 @@ mod mention_tap;
 mod native_sounds;
 mod net;
 mod nostr;
+#[cfg(feature = "ui")]
+mod owner_check;
 mod playback_limiter;
 mod poll_card;
 mod portmap;
