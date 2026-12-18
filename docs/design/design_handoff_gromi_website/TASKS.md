@@ -45,7 +45,7 @@ Work top to bottom, in `site/`. Run `npm run build` and `npm run typecheck` befo
 - [x] Open Graph image (README open question 3), page title and meta description: "Gromi · chat you actually own".
 - [x] Remove components the page no longer uses, only if nothing imports them.
 - [ ] `npm run build` produces `out/`. Open it with `npm run preview` and go through the page at a desktop and a phone width.
-- [ ] Note anything left undone or changed from the design at the bottom of this file.
+- [x] Note anything left undone or changed from the design at the bottom of this file.
 
 ## Notes
 
