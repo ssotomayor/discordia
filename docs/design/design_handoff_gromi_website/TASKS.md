@@ -43,7 +43,7 @@ Work top to bottom, in `site/`. Run `npm run build` and `npm run typecheck` befo
 
 ## 5. Finish
 - [x] Open Graph image (README open question 3), page title and meta description: "Gromi · chat you actually own".
-- [ ] Remove components the page no longer uses, only if nothing imports them.
+- [x] Remove components the page no longer uses, only if nothing imports them.
 - [ ] `npm run build` produces `out/`. Open it with `npm run preview` and go through the page at a desktop and a phone width.
 - [ ] Note anything left undone or changed from the design at the bottom of this file.
 
@@ -71,3 +71,5 @@ Contrast, worst case per colour (WCAG ratio against the darkest ground each sits
 Motion: `components/InView.tsx` marks the hero, every section and the footer with `.in-view` while on screen, and `[data-inview]:not(.in-view)` pauses every animation inside. The FAQ's + turns into × with a transition rather than a loop.
 
 Open Graph image (open question 3): `site/scripts/og.mjs` draws `public/og.png` from the hero (the mark, the headline, the night forest read from the built `out/index.html`, and a corner of the replica's #general). Text is glyph paths from the bundled fonts through `fontkit`, rasterised by `@resvg/resvg-js`, both dev dependencies. Regenerate with `npm run build && npm run og`; it is not part of `npm run build`.
+
+Removed, as nothing imported them any more (open question 4): `Spotlight`, `Tagline`, `ChatPeek`, `Glade` with its generator `scripts/glade.mjs`, `lib/glade.ts` and `public/glade.svg`. `Reveals`, `Globe`, `GlobeLoader` and `lib/land.ts` stay in use.
