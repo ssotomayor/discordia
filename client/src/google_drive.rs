@@ -1,5 +1,5 @@
 //! Google sign-in for one thing: the Drive folder only this app can see.
-//! The token is used for one action and dropped; nothing about the account is kept.
+//! The token serves the one sign-in it was asked for and is dropped; nothing about the account is kept.
 
 mod loopback;
 

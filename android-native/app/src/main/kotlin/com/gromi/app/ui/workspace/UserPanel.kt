@@ -290,7 +290,7 @@ private fun AccountRow(account: MyAccount, onEdit: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Avatar(account.avatar, account.name, size = 36.dp, fontSize = 15f, corner = 10.dp)
+        Avatar(account.avatar, account.name, size = 36.dp, key = account.pubkey, corner = 10.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(

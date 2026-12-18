@@ -108,7 +108,7 @@ private fun CallSummary(call: DmCall, voice: MyVoice) {
     val tone = toneColor(statusTone(call.phase))
     Column(Modifier.padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(call.peerAvatar, call.peerName, size = 40.dp, fontSize = 14f)
+            Avatar(call.peerAvatar, call.peerName, size = 40.dp, key = call.peer)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(DxIcons.Shield, contentDescription = null, tint = colors.textDim, modifier = Modifier.size(11.dp))

@@ -468,7 +468,7 @@ fun SuggestionList(
             ) {
                 Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
                     when (suggestion) {
-                        is Suggestion.Mention -> Avatar(suggestion.avatar, suggestion.name, size = 24.dp, fontSize = 10f)
+                        is Suggestion.Mention -> Avatar(suggestion.avatar, suggestion.name, size = 24.dp, key = suggestion.pubkey)
                         is Suggestion.Unicode -> Text(suggestion.glyph, fontSize = 16.sp, lineHeight = 16.sp)
                         is Suggestion.Custom -> EmojiGlyph(":${suggestion.code}:", customEmoji, size = 17f)
                     }

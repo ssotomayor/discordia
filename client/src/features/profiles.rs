@@ -299,7 +299,6 @@ pub fn Avatar(
 ) -> Element {
     let image = use_profile_image(&pubkey, false, account);
     let avatar = image();
-    let initial = name.chars().next().unwrap_or('?').to_ascii_uppercase();
 
     rsx! {
         div {
@@ -307,7 +306,7 @@ pub fn Avatar(
             if let Some(url) = avatar {
                 img { class: "w-full h-full object-cover", src: "{url}", alt: "{name}", draggable: false }
             } else {
-                "{initial}"
+                span { class: "dxf-gnome", dangerous_inner_html: crate::gnome_avatar::svg(&pubkey) }
             }
         }
     }

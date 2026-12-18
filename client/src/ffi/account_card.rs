@@ -200,6 +200,19 @@ impl Core {
         })
         .await
     }
+
+    /// For a Google account `google_backups` found empty: a new identity, backed
+    /// up there unprotected, saved on this device and signed in.
+    pub async fn create_with_google_backup(&self, access_token: String) -> Answer<()> {
+        let token = Zeroizing::new(access_token);
+        self.run(move |inner| async move {
+            let identity = crate::identity_flow::create_backed_up(&drive_session(token)?).await?;
+            inner.backups.borrow_mut().clear();
+            inner.sign_in(identity).await;
+            Ok(())
+        })
+        .await
+    }
 }
 
 fn drive_session(token: Zeroizing<String>) -> Answer<crate::drive::Session> {

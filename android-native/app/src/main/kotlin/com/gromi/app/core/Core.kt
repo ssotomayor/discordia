@@ -153,6 +153,9 @@ interface Core : SettingsCore, AppsCore {
     /** Opens one of [googleBackups] and signs in with it. */
     suspend fun restoreFromGoogle(pubkey: String, password: String?): Result<Unit>
 
+    /** For an account [googleBackups] found empty: a new identity, backed up there and signed in. */
+    suspend fun createWithGoogleBackup(): Result<Unit>
+
     val guilds: StateFlow<List<Guild>>
     val channels: StateFlow<List<Channel>>
     val members: StateFlow<List<Member>>

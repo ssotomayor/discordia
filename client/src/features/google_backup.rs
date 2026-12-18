@@ -208,16 +208,17 @@ pub fn GoogleBackup(identity: Identity) -> Element {
 #[derive(Clone)]
 enum Restore {
     Working,
-    Empty,
+    Creating,
     Choosing(Vec<Found>),
     Unlock(Found),
     Opening,
     Failed(String),
 }
 
-async fn fetch(done_page: String) -> Result<Vec<Found>, String> {
+async fn fetch(done_page: String) -> Result<(google_drive::Session, Vec<Found>), String> {
     let session = google_drive::sign_in(done_page).await?;
-    crate::drive::fetch(&session).await
+    let found = crate::drive::fetch(&session).await?;
+    Ok((session, found))
 }
 
 async fn choose(found: Found, mut phase: Signal<Restore>, on_done: EventHandler<Identity>) {
@@ -233,7 +234,8 @@ async fn choose(found: Found, mut phase: Signal<Restore>, on_done: EventHandler<
 }
 
 /// The setup screen's way back in. One backup opens straight away; it asks
-/// only when there is a choice to make or a password to type.
+/// only when there is a choice to make or a password to type. An account with
+/// none gets a new identity, saved to it, so the button is also a way to start.
 #[component]
 pub fn GoogleSignIn(on_done: EventHandler<Identity>) -> Element {
     let mut phase = use_signal(|| Restore::Working);
@@ -245,9 +247,17 @@ pub fn GoogleSignIn(on_done: EventHandler<Identity>) -> Element {
         let page = done_page();
         spawn(async move {
             match fetch(page).await {
-                Ok(found) if found.is_empty() => phase.set(Restore::Empty),
-                Ok(mut found) if found.len() == 1 => choose(found.remove(0), phase, on_done).await,
-                Ok(found) => phase.set(Restore::Choosing(found)),
+                Ok((session, found)) if found.is_empty() => {
+                    phase.set(Restore::Creating);
+                    match crate::identity_flow::create_backed_up(&session).await {
+                        Ok(identity) => on_done.call(identity),
+                        Err(e) => phase.set(Restore::Failed(e)),
+                    }
+                }
+                Ok((_, mut found)) if found.len() == 1 => {
+                    choose(found.remove(0), phase, on_done).await
+                }
+                Ok((_, found)) => phase.set(Restore::Choosing(found)),
                 Err(e) => phase.set(Restore::Failed(e)),
             }
         });
@@ -267,15 +277,9 @@ pub fn GoogleSignIn(on_done: EventHandler<Identity>) -> Element {
                         {crate::i18n::text("Opening your identity…", &[])}
                     }
                 },
-                Restore::Empty => rsx! {
+                Restore::Creating => rsx! {
                     p { class: "text-sm text-[var(--text-muted)]",
-                        {crate::i18n::text("No Gromi identities are backed up in that Google account.", &[])}
-                    }
-                    button {
-                        r#type: "button",
-                        class: PRIMARY_BUTTON,
-                        onclick: move |_| start(),
-                        {crate::i18n::text("Try another Google account", &[])}
+                        {crate::i18n::text("No identity is saved in that Google account yet. Creating one and saving it there…", &[])}
                     }
                 },
                 Restore::Choosing(found) => rsx! {

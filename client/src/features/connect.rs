@@ -271,7 +271,7 @@ pub fn IdentityCard(
     let signature = crate::identity::color_signature(&identity.pubkey, 16);
     let npub = identity.npub();
     let backup_identity = identity.clone();
-    let phrase = crate::account_card::recovery_phrase(&identity);
+    let secret_identity = identity.clone();
 
     rsx! {
         div { class: "rounded-2xl border border-[var(--edge)] bg-[var(--panel2)] p-4 space-y-3",
@@ -359,7 +359,7 @@ pub fn IdentityCard(
             div { class: "text-[11px] text-[var(--text-dim)]",
                 {crate::i18n::text("This color signature is derived from your public key. Nobody else has it.", &[])}
             }
-            RecoveryPhrase { phrase }
+            AccountSecret { identity: secret_identity }
             super::google_backup::GoogleBackup { identity: backup_identity }
             BlobServerField {}
             super::dm_images::FileServerField {}
@@ -379,25 +379,75 @@ pub fn IdentityCard(
 enum Reveal {
     Hidden,
     Confirming,
+    Checking,
     Shown,
 }
 
 const REVEAL_FOR: std::time::Duration = std::time::Duration::from_secs(60);
 
-/// Two clicks, not one, and it closes itself: the phrase is the whole account,
-/// and the card it sits in stays open as long as the window does.
+/// Either one is the whole account.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Secret {
+    Phrase,
+    Key,
+}
+
+impl Secret {
+    fn label(self) -> &'static str {
+        match self {
+            Secret::Phrase => "Recovery phrase",
+            Secret::Key => "Private key",
+        }
+    }
+    fn hint(self) -> &'static str {
+        match self {
+            Secret::Phrase => "Twelve words that restore this identity on any device.",
+            Secret::Key => {
+                "Imported from a private key, so there is no recovery phrase. This key restores the identity on any device."
+            }
+        }
+    }
+    fn warning(self) -> &'static str {
+        match self {
+            Secret::Phrase => {
+                "Anyone who sees these words owns this identity, and any wallet that shares the phrase. Make sure nobody is looking or recording."
+            }
+            Secret::Key => {
+                "Anyone who sees this key owns this identity. Make sure nobody is looking or recording."
+            }
+        }
+    }
+    fn show(self) -> &'static str {
+        match self {
+            Secret::Phrase => "Show the phrase",
+            Secret::Key => "Show the key",
+        }
+    }
+    /// What the system prompt says the app is trying to do.
+    fn reason(self) -> &'static str {
+        match self {
+            Secret::Phrase => "show your recovery phrase",
+            Secret::Key => "show your private key",
+        }
+    }
+}
+
 #[component]
-fn RecoveryPhrase(phrase: Option<String>) -> Element {
+fn AccountSecret(identity: Identity) -> Element {
+    match crate::account_card::recovery_phrase(&identity) {
+        Some(phrase) => rsx! { RevealSecret { kind: Secret::Phrase, value: phrase } },
+        None => rsx! { RevealSecret { kind: Secret::Key, value: identity.export_nsec() } },
+    }
+}
+
+/// Two clicks and the computer's own login check, and it closes itself: the
+/// card it sits in stays open as long as the window does.
+#[component]
+fn RevealSecret(kind: Secret, value: String) -> Element {
     let mut reveal = use_signal(|| Reveal::Hidden);
     let mut generation = use_signal(|| 0u32);
+    let mut refused = use_signal(|| false);
 
-    let Some(phrase) = phrase else {
-        return rsx! {
-            div { class: "text-[10px] text-[var(--text-dim)]",
-                {crate::i18n::text("Imported from a private key, so there is no recovery phrase. Keep the key string itself.", &[])}
-            }
-        };
-    };
     let mut show = move || {
         let current = generation() + 1;
         generation.set(current);
@@ -409,12 +459,31 @@ fn RecoveryPhrase(phrase: Option<String>) -> Element {
             }
         });
     };
+    // A system with no check of its own falls back to the two clicks alone.
+    let check = move |_| {
+        refused.set(false);
+        reveal.set(Reveal::Checking);
+        spawn(async move {
+            let reason = crate::i18n::text(kind.reason(), &[]);
+            let owner = crate::owner_check::confirm(&reason).await;
+            // Cancelled while the system prompt was open.
+            if reveal() != Reveal::Checking {
+                return;
+            }
+            if owner == crate::owner_check::Owner::Refused {
+                refused.set(true);
+                reveal.set(Reveal::Confirming);
+            } else {
+                show();
+            }
+        });
+    };
 
     rsx! {
         div { class: "space-y-1.5",
             div { class: "flex items-center gap-2",
                 span { class: "text-[10px] uppercase tracking-wider text-[var(--text-dim)]",
-                    {crate::i18n::text("Recovery phrase", &[])}
+                    {crate::i18n::text(kind.label(), &[])}
                 }
                 span { class: "flex-1" }
                 match reveal() {
@@ -422,11 +491,14 @@ fn RecoveryPhrase(phrase: Option<String>) -> Element {
                         button {
                             r#type: "button",
                             class: "text-[10px] text-[var(--accent-strong)] hover:text-[var(--accent-strong)] uppercase tracking-wider",
-                            onclick: move |_| reveal.set(Reveal::Confirming),
+                            onclick: move |_| {
+                                refused.set(false);
+                                reveal.set(Reveal::Confirming);
+                            },
                             {crate::i18n::text("Reveal", &[])}
                         }
                     },
-                    Reveal::Confirming => rsx! {
+                    Reveal::Confirming | Reveal::Checking => rsx! {
                         button {
                             r#type: "button",
                             class: "text-[10px] text-[var(--text-muted)] hover:text-[var(--text)] uppercase tracking-wider",
@@ -450,24 +522,34 @@ fn RecoveryPhrase(phrase: Option<String>) -> Element {
             match reveal() {
                 Reveal::Hidden => rsx! {
                     div { class: "text-[10px] text-[var(--text-dim)]",
-                        {crate::i18n::text("Twelve words that restore this identity on any device.", &[])}
+                        {crate::i18n::text(kind.hint(), &[])}
                     }
                 },
-                Reveal::Confirming => rsx! {
+                Reveal::Confirming | Reveal::Checking => rsx! {
                     p { class: "text-[10px] text-[var(--warn)]",
-                        {crate::i18n::text("Anyone who sees these words owns this identity, and any wallet that shares the phrase. Make sure nobody is looking or recording.", &[])}
+                        {crate::i18n::text(kind.warning(), &[])}
+                    }
+                    if refused() {
+                        p { class: "text-[10px] text-[var(--danger)]",
+                            {crate::i18n::text("Not confirmed, so it stays hidden.", &[])}
+                        }
                     }
                     button {
                         r#type: "button",
-                        class: "w-full text-[10px] text-[var(--warn)] hover:text-[var(--text)] uppercase tracking-wider border border-[var(--warn)] rounded-md px-2.5 py-1 transition-colors",
-                        onclick: move |_| show(),
-                        {crate::i18n::text("Show the phrase", &[])}
+                        class: "w-full text-[10px] text-[var(--warn)] hover:text-[var(--text)] uppercase tracking-wider border border-[var(--warn)] rounded-md px-2.5 py-1 transition-colors disabled:opacity-50",
+                        disabled: reveal() == Reveal::Checking,
+                        onclick: check,
+                        if reveal() == Reveal::Checking {
+                            {crate::i18n::text("Waiting for your computer to confirm it's you…", &[])}
+                        } else {
+                            {crate::i18n::text(kind.show(), &[])}
+                        }
                     }
                 },
                 Reveal::Shown => rsx! {
-                    div { class: "text-sm font-mono text-[var(--text)] border border-[var(--edge)] rounded-xl p-3 leading-relaxed select-all break-words",
+                    div { class: "text-sm font-mono text-[var(--text)] border border-[var(--edge)] rounded-xl p-3 leading-relaxed select-all break-all",
                         style: "background: var(--bg2);",
-                        "{phrase}"
+                        "{value}"
                     }
                     div { class: "text-[10px] text-[var(--text-dim)]",
                         {crate::i18n::text("Hides by itself after a minute.", &[])}

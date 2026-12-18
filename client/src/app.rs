@@ -759,6 +759,7 @@ button:active:not(:disabled) { transform: scale(0.985); }
   0%, 60%, 100% { transform: translateY(0); }
   30%           { transform: translateY(-4px); }
 }
+.dxf-gnome, .dxf-gnome svg { display: block; width: 100%; height: 100%; }
 .dxf-peek { position: relative; display: block; width: 120px; height: 104px; margin: 0 auto 14px; }
 .dxf-peek-mark { position: absolute; left: 24px; top: 0; width: 66px; height: 78px; }
 .dxf-peek-cap {
