@@ -392,6 +392,7 @@ pub fn WorkspaceView(
         crate::profile_editor::saved_fields(&state.read(), || None)
             .map_or_else(|| "online".to_string(), |d| d.status)
     });
+    let account = super::shell::use_account_dock(my_status);
     let set_status = {
         let nostr = use_context::<crate::nostr::service::NostrTx>();
         let gateway = gateway_tx.clone();
@@ -700,6 +701,7 @@ pub fn WorkspaceView(
                     super::shell::AccountButton {
                         identity: identity.clone(),
                         status: Some((my_status(), set_status)),
+                        dock: (!hide_channels).then_some(account),
                         on_edit_profile: move |_| {
                             let mut edit_profile = edit_profile;
                             edit_profile += 1;
@@ -805,7 +807,7 @@ pub fn WorkspaceView(
                             }
                             GridItem { id: "channels", x: 1, y: 0, w: 2, h: GRID_ROWS, min_w: 2, min_h: 10,
                                 class: if hide_channels { "dxf-panel-hidden" } else { "" },
-                                ChannelsColumn {}
+                                ChannelsColumn { account }
                             }
                             crate::features::screenshare::ScreenWatchWindow {}
                             GridItem { id: "chat", x: 3, y: 0, w: 7, h: GRID_ROWS, min_w: 3, min_h: 4,
