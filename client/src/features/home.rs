@@ -74,8 +74,7 @@ pub fn HomeView(
                 on_go: connect.clone(),
             }
             shell::TitleBar {
-                shell::AppearanceToggle { open: appearance }
-                shell::AccountButton { identity: identity.clone(), on_sign_out,
+                shell::AccountButton { appearance_open: appearance, identity: identity.clone(), on_sign_out,
                     div { class: "dxf-menu-group p-1",
                         crate::features::connect::IdentityCard {
                             identity: identity.clone(),

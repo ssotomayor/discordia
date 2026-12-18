@@ -310,9 +310,8 @@ pub fn AppearanceDialog(
     let current = settings.read().clone();
     let mut close = move |_: ()| {
         open.set(false);
-        document::eval("document.getElementById('dxf-appearance-toggle')?.focus()");
+        document::eval("document.querySelector('.dxf-account-trigger, .dxf-account-btn')?.focus()");
     };
-    // Opened from the title bar, so focus moves in; × hands it back to the toggle.
     use_hook(|| super::focus::focus_first("dxf-appearance"));
     let sizes = [SizeKind::Text, SizeKind::Emoji, SizeKind::Reaction]
         .map(|k| format!("{}%", k.get(&current)))
