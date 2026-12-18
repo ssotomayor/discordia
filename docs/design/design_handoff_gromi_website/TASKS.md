@@ -1,0 +1,65 @@
+# Tasks: Gromi website redesign
+
+Work top to bottom, in `site/`. Run `npm run build` and `npm run typecheck` before each commit. Commit after each task.
+
+## 0. Groundwork
+- [x] Read `README.md`. Open `Gromi Website.dc.html` and the current site (`npm run dev`, port 3100) side by side.
+- [x] Check every number in README › "Facts that must stay true" against the code. Note any that changed, and use the code's value.
+- [ ] Add `lib/showcase.ts` with all the made-up data: servers, guilds, channels, people (with their sprite and name colour), messages, Mossbot's commands, the agent settings, the emoji set and the limits panel values.
+- [ ] Add the brand tokens from the mock as CSS variables in `globals.css`, replacing the old ones where they differ: colours, radii, the gold → peach → pink gradient on headline words.
+
+## 1. Building blocks
+- [ ] `Avatar`: a sprite cropped to head and shoulders on a coloured squircle, with an optional status dot.
+- [ ] `AppWindow` with `Rail`, `ChannelList`, `ChatColumn`, `MemberList`, and a `compact` mode that renders only `ChatColumn` inside a phone frame (README › Mobile).
+- [ ] `BotCard` (Mossbot), `AgentSetupCard` (Pip), `AgentChat`, `EmojiPicker`, `LimitsPanel`.
+- [ ] `Fireflies`, `Peekers` (sprites standing on an element's top edge), and `Walkers` (footer).
+- [ ] An `InView` helper that adds `.in-view` when on screen, so animations only run while visible.
+
+## 2. Page sections (in this order, with these anchors)
+- [ ] **Nav** (sticky pill) with links to Features, Agents, Hosting, FAQ and GitHub, and a Download button. Nostr and Emoji stay as page sections with their anchors, but aren't in the nav. On phones, a ☰ sheet.
+- [ ] **Hero** (`#top`):
+  - the night-forest background (README › Hero background), with no grid
+  - floating logo, then the live release pill (`LatestRelease`)
+  - H1, lede, CTAs and trust items (including "In 5 languages")
+  - the app replica with peekers and fireflies, and its caption
+- [ ] **01 Features** (`#features`): 8 cards, "One binary, three ways", and "Speaks your language" (language chips, each with its own `lang` attribute, plus five gnomes saying hello in each language).
+- [ ] **02 Nostr** (`#nostr`): 4 points, plus the key card (colour signature, blurred recovery phrase) and the "same key works in" list.
+- [ ] **03 Bots & AI agents** (`#agents`): 5 points, the agent set-up card, the agent chat, and the bot card with command chips.
+- [ ] **04 Emoji, stickers & sounds** (`#emoji`): number tiles, the emoji picker with 2 points, and the limits panel with 2 points.
+- [ ] **05 Hosting** (`#hosting`): headline, the three.js `Globe`, 3 steps with the trotting courier, the code example and the ops-guide line.
+- [ ] **06 FAQ** (`#faq`): 11 questions as `<details>`, keyboard accessible.
+- [ ] **07 Download** (`#download`): reuse `Downloads.tsx` (platform detection, live sizes and signatures) in the new card. Add the gnome lineup and the "Check a download" block.
+- [ ] **Footer**: brand, 3 link columns (point them at the real anchors and pages: privacy, terms, `docs/OPS.md`, releases), and the grass strip with walking gnomes and mushrooms.
+
+## 3. Mobile and tablet
+- [ ] Build every row of the table in README › Mobile.
+- [ ] Check at 360, 390, 768, 1024, 1280 and 1440px wide: no horizontal page scroll, nothing cut off, tap targets at least 44px.
+- [ ] The phone hero shows the compact chat replica, and the tablet hero shows the scaled full replica without the members panel.
+
+## 4. Motion and accessibility
+- [ ] All animations from README › Motion: CSS only, paused off screen, and off under `prefers-reduced-motion`.
+- [ ] One `<h1>`, then the section `<h2>`s in order. Every image or replica has an `aria-label` or is `aria-hidden`. Focus is visible on every link and button.
+- [ ] Contrast: text 4.5:1 on its background, including the gradient headline words (check the lightest stop on the darkest background).
+
+## 5. Finish
+- [ ] Open Graph image (README open question 3), page title and meta description: "Gromi · chat you actually own".
+- [ ] Remove components the page no longer uses, only if nothing imports them.
+- [ ] `npm run build` produces `out/`. Open it with `npm run preview` and go through the page at a desktop and a phone width.
+- [ ] Note anything left undone or changed from the design at the bottom of this file.
+
+## Notes
+
+Facts checked against the code on 2026-12-18:
+
+| Claim | Code | Result |
+|---|---|---|
+| 100 emoji, 48 sounds, 5.5 s, 512 KB, 160 px, 10 MB, 1–365 days, 7 by default, 2 GB | `protocol/src/lib.rs` | Unchanged. The range's 1 is `validate`'s `1..=MAX_FILE_RETENTION_DAYS`. |
+| Open / Approved / Off | `AppsPolicy` | Unchanged. |
+| Anthropic or OpenAI-compatible (OpenAI, OpenRouter, Ollama, vLLM, LM Studio) | `agent/src/config.rs` `Provider` | Unchanged. |
+| 20 asks per member per hour, 200k tokens a day | `Limits::default` | Unchanged; the agent card shows these defaults. |
+| "every budget cap is on by default … and per guild" (FAQ 06) | `guild_daily_tokens: None` | **Changed**: the per-guild cap is off by default, so FAQ 06 says it is one setting away. |
+| "Every reply says which provider answered", "Answered by Ollama" under replies | no per-reply line; the profile, member list and integrations say "what it reads is sent to {provider} ({model})" | **Changed**: the copy says members are told on the agent's profile, and the replica's replies carry no "Answered by" line. |
+| Claude Code, Codex, Goose, a fresh empty folder per reply | `agent/src/acp.rs` | Unchanged. |
+| English, Spanish, Brazilian Portuguese, Simplified Chinese, Japanese | `messages.json` columns `es, pt, zh, ja`; README | Unchanged, 5. |
+| Signpost or rendezvous (open question 1) | `messages.json` has "Signpost" | The app shipped the rename, so the site says "signpost". |
+| "open source" (footer) | the repository has no LICENSE file | **Changed** to "source on GitHub". |
