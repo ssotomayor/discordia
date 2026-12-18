@@ -6,7 +6,8 @@ import { GITHUB } from "@/lib/site";
 
 const LINKS = [
   { href: "/#features", label: "Features", section: "features" },
-  { href: "/#self-host", label: "Hosting", section: "self-host" },
+  { href: "/#agents", label: "Agents", section: "agents" },
+  { href: "/#hosting", label: "Hosting", section: "hosting" },
   { href: "/#faq", label: "FAQ", section: "faq" },
   { href: GITHUB, label: "GitHub", section: null },
 ];
@@ -48,7 +49,7 @@ export default function SiteNav() {
         toggle.current?.focus();
       }
     };
-    const shrink = window.matchMedia("(min-width: 760px)");
+    const shrink = window.matchMedia("(min-width: 720px)");
     const onWide = () => shrink.matches && setOpen(false);
     document.addEventListener("keydown", close);
     shrink.addEventListener("change", onWide);
@@ -65,12 +66,12 @@ export default function SiteNav() {
 
   return (
     <header className="site-header">
-      <nav className="nav-pill" aria-label="Primary">
-        <a className="brand heading-6" href="/">
-          <img src="/icon.svg" alt="" width={24} height={24} />
+      <nav className="nav-pill" aria-label="Main">
+        <a className="brand" href="/">
+          <img src="/icon.svg" alt="" width={30} height={30} />
           Gromi
         </a>
-        <ul className="nav-links title-4">
+        <ul className="nav-links">
           {LINKS.map((l) => (
             <li key={l.label}>
               <a href={l.href} {...current(l.section)}>

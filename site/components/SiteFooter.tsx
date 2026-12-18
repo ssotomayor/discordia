@@ -1,29 +1,65 @@
-"use client";
-
-import { usePathname } from "next/navigation";
 import { GITHUB, RELEASES } from "@/lib/site";
+import Walkers from "./Walkers";
 
-const LINKS = [
-  { href: GITHUB, label: "Source" },
-  { href: RELEASES, label: "Releases" },
-  { href: `${GITHUB}/issues`, label: "Issues" },
-  { href: `${GITHUB}/blob/master/docs/OPS.md`, label: "Ops guide" },
-  { href: "/privacy/", label: "Privacy" },
-  { href: "/terms/", label: "Terms" },
+const OPS = `${GITHUB}/blob/master/docs/OPS.md`;
+
+const COLUMNS: { title: string; links: { href: string; label: string }[] }[] = [
+  {
+    title: "Product",
+    links: [
+      { href: "/#features", label: "Features" },
+      { href: "/#nostr", label: "Nostr" },
+      { href: "/#agents", label: "Agents" },
+      { href: "/#emoji", label: "Emoji" },
+      { href: "/#download", label: "Download" },
+    ],
+  },
+  {
+    title: "Run a server",
+    links: [
+      { href: "/#hosting", label: "Hosting" },
+      { href: OPS, label: "Ops guide" },
+      { href: `${OPS}#setting-up-a-box`, label: "Docker image" },
+      { href: "/install.sh", label: "Install script" },
+    ],
+  },
+  {
+    title: "Project",
+    links: [
+      { href: GITHUB, label: "GitHub" },
+      { href: RELEASES, label: "Releases" },
+      { href: "/privacy/", label: "Privacy" },
+      { href: "/terms/", label: "Terms" },
+    ],
+  },
 ];
 
 export default function SiteFooter() {
-  const path = usePathname();
   return (
-    <footer className="wrap footer caption-2">
-      <span>Gromi. A keypair is an account.</span>
-      <nav className="footer-links" aria-label="Footer">
-        {LINKS.map((l) => (
-          <a key={l.label} href={l.href} {...(path === l.href ? { "aria-current": "page" as const } : {})}>
-            {l.label}
+    <footer className="footer" data-inview>
+      <div className="wrap footer-grid">
+        <div className="footer-brand">
+          <a className="footer-logo" href="/">
+            <img src="/icon.svg" alt="" width={36} height={36} />
+            Gromi
           </a>
+          <p>Chat you actually own. Made in a burrow, source on GitHub, no telemetry.</p>
+          <span className="caption-2 dim">usegromi.xyz</span>
+        </div>
+        {COLUMNS.map((c) => (
+          <nav key={c.title} className="footer-col" aria-label={c.title}>
+            <p className="caption-3" aria-hidden="true">{c.title.toUpperCase()}</p>
+            <ul>
+              {c.links.map((l) => (
+                <li key={l.label}>
+                  <a href={l.href}>{l.label}</a>
+                </li>
+              ))}
+            </ul>
+          </nav>
         ))}
-      </nav>
+      </div>
+      <Walkers />
     </footer>
   );
 }

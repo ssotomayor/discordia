@@ -1,7 +1,7 @@
 "use client";
 
 import { DownloadSimple } from "@phosphor-icons/react/ssr";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { latestRelease, releaseDate, type Release } from "@/lib/release";
 import { RELEASES } from "@/lib/site";
 
@@ -35,7 +35,8 @@ function megabytes(n: number): string {
   return `${(n / 1_000_000).toFixed(0)} MB`;
 }
 
-export default function Downloads() {
+/** The download panel's live half: the detected platform's button, then every build with its signature. */
+export default function Downloads({ intro, lineup }: { intro: ReactNode; lineup: ReactNode }) {
   const [platform, setPlatform] = useState<Platform | null>(null);
   const [release, setRelease] = useState<Release | null>(null);
   const [failed, setFailed] = useState(false);
@@ -58,26 +59,32 @@ export default function Downloads() {
   const primaryAsset = primary ? assetFor(primary.asset) : undefined;
 
   return (
-    <div>
-      <div className="dl-primary">
-        <a className="btn btn-primary btn-lg button-md" href={primary ? hrefFor(primary) : RELEASES}>
-          <DownloadSimple size={20} weight="bold" aria-hidden="true" />
-          {primary ? `Download for ${primary.label}` : "Download Gromi"}
-        </a>
-        <p className="dl-version caption-2">
-          {primaryAsset ? (
-            <>
-              <span className="mono">{primaryAsset.tag_name}</span>, published {releaseDate(primaryAsset)}
-              {", "}{megabytes(primaryAsset.size)}. <a href={RELEASES}>All releases</a>
-            </>
-          ) : failed || release ? (
-            <>
-              Builds for macOS, Windows and Android. <a href={RELEASES}>All releases</a>
-            </>
-          ) : (
-            <span className="skeleton" role="status" aria-label="Looking up the latest release" />
-          )}
-        </p>
+    <>
+      <div className="dl-top">
+        <div className="dl-copy">
+          {intro}
+          <div className="dl-primary">
+            <a className="btn btn-primary btn-xl button-md" href={primary ? hrefFor(primary) : RELEASES}>
+              <DownloadSimple size={20} weight="bold" aria-hidden="true" />
+              {primary ? `Download for ${primary.label}` : "Download Gromi"}
+            </a>
+            <p className="dl-version caption-2">
+              {primaryAsset ? (
+                <>
+                  <span className="mono">{primaryAsset.tag_name}</span> · {releaseDate(primaryAsset)} ·{" "}
+                  <a href={RELEASES}>All releases</a>
+                </>
+              ) : failed || release ? (
+                <>
+                  Builds for macOS, Windows and Android. <a href={RELEASES}>All releases</a>
+                </>
+              ) : (
+                <span className="skeleton" role="status" aria-label="Looking up the latest release" />
+              )}
+            </p>
+          </div>
+        </div>
+        {lineup}
       </div>
 
       <ul className="dl-list">
@@ -92,21 +99,20 @@ export default function Downloads() {
               <span className="dl-note caption-2">
                 {t.note}
                 {asset ? `, ${megabytes(asset.size)} · ${asset.tag_name}` : ""}
-                {sig ? (
-                  <>
-                    {" · "}
-                    <a href={sig.browser_download_url}>signature</a>
-                  </>
-                ) : null}
               </span>
+              {sig ? (
+                <a className="dl-sig caption-2" href={sig.browser_download_url}>
+                  signature
+                </a>
+              ) : null}
             </li>
           );
         })}
       </ul>
       <p className="dl-paused caption-2">
-        Linux desktop builds are paused for now. The server still ships for Linux, macOS and Windows on the{" "}
+        Linux desktop builds are paused for now. The server ships for Linux, macOS and Windows on the{" "}
         <a href={RELEASES}>releases page</a>.
       </p>
-    </div>
+    </>
   );
 }

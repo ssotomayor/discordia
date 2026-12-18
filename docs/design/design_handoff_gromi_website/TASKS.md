@@ -16,20 +16,20 @@ Work top to bottom, in `site/`. Run `npm run build` and `npm run typecheck` befo
 - [x] An `InView` helper that adds `.in-view` when on screen, so animations only run while visible.
 
 ## 2. Page sections (in this order, with these anchors)
-- [ ] **Nav** (sticky pill) with links to Features, Agents, Hosting, FAQ and GitHub, and a Download button. Nostr and Emoji stay as page sections with their anchors, but aren't in the nav. On phones, a ☰ sheet.
-- [ ] **Hero** (`#top`):
+- [x] **Nav** (sticky pill) with links to Features, Agents, Hosting, FAQ and GitHub, and a Download button. Nostr and Emoji stay as page sections with their anchors, but aren't in the nav. On phones, a ☰ sheet.
+- [x] **Hero** (`#top`):
   - the night-forest background (README › Hero background), with no grid
   - floating logo, then the live release pill (`LatestRelease`)
   - H1, lede, CTAs and trust items (including "In 5 languages")
   - the app replica with peekers and fireflies, and its caption
-- [ ] **01 Features** (`#features`): 8 cards, "One binary, three ways", and "Speaks your language" (language chips, each with its own `lang` attribute, plus five gnomes saying hello in each language).
-- [ ] **02 Nostr** (`#nostr`): 4 points, plus the key card (colour signature, blurred recovery phrase) and the "same key works in" list.
-- [ ] **03 Bots & AI agents** (`#agents`): 5 points, the agent set-up card, the agent chat, and the bot card with command chips.
-- [ ] **04 Emoji, stickers & sounds** (`#emoji`): number tiles, the emoji picker with 2 points, and the limits panel with 2 points.
-- [ ] **05 Hosting** (`#hosting`): headline, the three.js `Globe`, 3 steps with the trotting courier, the code example and the ops-guide line.
-- [ ] **06 FAQ** (`#faq`): 11 questions as `<details>`, keyboard accessible.
-- [ ] **07 Download** (`#download`): reuse `Downloads.tsx` (platform detection, live sizes and signatures) in the new card. Add the gnome lineup and the "Check a download" block.
-- [ ] **Footer**: brand, 3 link columns (point them at the real anchors and pages: privacy, terms, `docs/OPS.md`, releases), and the grass strip with walking gnomes and mushrooms.
+- [x] **01 Features** (`#features`): 8 cards, "One binary, three ways", and "Speaks your language" (language chips, each with its own `lang` attribute, plus five gnomes saying hello in each language).
+- [x] **02 Nostr** (`#nostr`): 4 points, plus the key card (colour signature, blurred recovery phrase) and the "same key works in" list.
+- [x] **03 Bots & AI agents** (`#agents`): 5 points, the agent set-up card, the agent chat, and the bot card with command chips.
+- [x] **04 Emoji, stickers & sounds** (`#emoji`): number tiles, the emoji picker with 2 points, and the limits panel with 2 points.
+- [x] **05 Hosting** (`#hosting`): headline, the three.js `Globe`, 3 steps with the trotting courier, the code example and the ops-guide line.
+- [x] **06 FAQ** (`#faq`): 11 questions as `<details>`, keyboard accessible.
+- [x] **07 Download** (`#download`): reuse `Downloads.tsx` (platform detection, live sizes and signatures) in the new card. Add the gnome lineup and the "Check a download" block.
+- [x] **Footer**: brand, 3 link columns (point them at the real anchors and pages: privacy, terms, `docs/OPS.md`, releases), and the grass strip with walking gnomes and mushrooms.
 
 ## 3. Mobile and tablet
 - [ ] Build every row of the table in README › Mobile.
