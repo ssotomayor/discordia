@@ -369,7 +369,12 @@ impl WebviewInstance {
                 )),
             })
             .with_transparent(cfg.window.window.transparent)
-            .with_url("dioxus://index.html/")
+            // Wry maps this to http://dioxus.localhost, trusted by WebView2 even in blob workers.
+            .with_url(if cfg!(target_os = "windows") {
+                "dioxus://localhost/"
+            } else {
+                "dioxus://index.html/"
+            })
             .with_ipc_handler(ipc_handler)
             .with_navigation_handler(move |var| {
                 // Serve the index and assets.
