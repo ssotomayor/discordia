@@ -1849,7 +1849,7 @@ pre,
 .footer-col {
   display: flex;
   flex-direction: column;
-  gap: var(--s-50);
+  gap: var(--s-25);
 }
 
 .footer-col > p {
@@ -1860,7 +1860,7 @@ pre,
 .footer-col a {
   display: inline-flex;
   align-items: center;
-  min-height: 40px;
+  min-height: 44px;
   color: var(--muted);
   text-decoration: none;
 }

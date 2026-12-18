@@ -32,9 +32,9 @@ Work top to bottom, in `site/`. Run `npm run build` and `npm run typecheck` befo
 - [x] **Footer**: brand, 3 link columns (point them at the real anchors and pages: privacy, terms, `docs/OPS.md`, releases), and the grass strip with walking gnomes and mushrooms.
 
 ## 3. Mobile and tablet
-- [ ] Build every row of the table in README › Mobile.
+- [x] Build every row of the table in README › Mobile.
 - [ ] Check at 360, 390, 768, 1024, 1280 and 1440px wide: no horizontal page scroll, nothing cut off, tap targets at least 44px.
-- [ ] The phone hero shows the compact chat replica, and the tablet hero shows the scaled full replica without the members panel.
+- [x] The phone hero shows the compact chat replica, and the tablet hero shows the scaled full replica without the members panel.
 
 ## 4. Motion and accessibility
 - [ ] All animations from README › Motion: CSS only, paused off screen, and off under `prefers-reduced-motion`.
@@ -63,3 +63,5 @@ Facts checked against the code on 2026-12-18:
 | English, Spanish, Brazilian Portuguese, Simplified Chinese, Japanese | `messages.json` columns `es, pt, zh, ja`; README | Unchanged, 5. |
 | Signpost or rendezvous (open question 1) | `messages.json` has "Signpost" | The app shipped the rename, so the site says "signpost". |
 | "open source" (footer) | the repository has no LICENSE file | **Changed** to "source on GitHub". |
+
+Mobile and tablet: every row of README › Mobile is built in `site/app/globals.css` (tablet `max-width: 1099px`, phone `max-width: 719px`). This container has no browser, so the pass at 360, 390, 768, 1024, 1280 and 1440px is left for the Mac (`npm run preview`); the checklist box stays open until then. What was checked by reading the CSS: every fixed-width picture is `width: 100%` up to its cap, the two long code strings scroll inside their boxes on phones, the hero and footer clip their own overflow, and every tap target outside running text is at least 44px tall.
