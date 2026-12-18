@@ -37,9 +37,9 @@ Work top to bottom, in `site/`. Run `npm run build` and `npm run typecheck` befo
 - [x] The phone hero shows the compact chat replica, and the tablet hero shows the scaled full replica without the members panel.
 
 ## 4. Motion and accessibility
-- [ ] All animations from README › Motion: CSS only, paused off screen, and off under `prefers-reduced-motion`.
-- [ ] One `<h1>`, then the section `<h2>`s in order. Every image or replica has an `aria-label` or is `aria-hidden`. Focus is visible on every link and button.
-- [ ] Contrast: text 4.5:1 on its background, including the gradient headline words (check the lightest stop on the darkest background).
+- [x] All animations from README › Motion: CSS only, paused off screen, and off under `prefers-reduced-motion`.
+- [x] One `<h1>`, then the section `<h2>`s in order. Every image or replica has an `aria-label` or is `aria-hidden`. Focus is visible on every link and button.
+- [x] Contrast: text 4.5:1 on its background, including the gradient headline words (check the lightest stop on the darkest background).
 
 ## 5. Finish
 - [ ] Open Graph image (README open question 3), page title and meta description: "Gromi · chat you actually own".
@@ -65,3 +65,7 @@ Facts checked against the code on 2026-12-18:
 | "open source" (footer) | the repository has no LICENSE file | **Changed** to "source on GitHub". |
 
 Mobile and tablet: every row of README › Mobile is built in `site/app/globals.css` (tablet `max-width: 1099px`, phone `max-width: 719px`). This container has no browser, so the pass at 360, 390, 768, 1024, 1280 and 1440px is left for the Mac (`npm run preview`); the checklist box stays open until then. What was checked by reading the CSS: every fixed-width picture is `width: 100%` up to its cap, the two long code strings scroll inside their boxes on phones, the hero and footer clip their own overflow, and every tap target outside running text is at least 44px tall.
+
+Contrast, worst case per colour (WCAG ratio against the darkest ground each sits on: the sky's top `#0f0a1c`, the page, the chat, panels, the download panel): the gradient's weakest stop `#F2809A` 6.2:1 on `#2C1E31`; dim `#A48FA2` 5.3:1; muted 7.0:1; `#6FAE5E` 5.9:1; `#FFF2DD` on the wine button 5.3:1. Nothing is under 4.5:1.
+
+Motion: `components/InView.tsx` marks the hero, every section and the footer with `.in-view` while on screen, and `[data-inview]:not(.in-view)` pauses every animation inside. The FAQ's + turns into × with a transition rather than a loop.
