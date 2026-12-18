@@ -25,7 +25,8 @@ enum class SetupStep { Choose, Create, RestorePhrase, ImportKey, Google }
 /** `google_backup::Restore`: where bringing a backup back from Drive stands. */
 sealed interface GooglePhase {
     data object Working : GooglePhase
-    data object Empty : GooglePhase
+    /** The account held no backup: a new identity is being made and saved to it. */
+    data object Creating : GooglePhase
     data class Choosing(val found: List<BackupSummary>) : GooglePhase
     data class Unlock(val backup: BackupSummary) : GooglePhase
     data object Opening : GooglePhase
@@ -120,7 +121,12 @@ class IdentitySetupViewModel(private val core: Core, private val saved: SavedSta
 
     private suspend fun follow(next: RestoreNext) {
         when (next) {
-            RestoreNext.Empty -> google = GooglePhase.Empty
+            RestoreNext.Empty -> {
+                google = GooglePhase.Creating
+                core.createWithGoogleBackup()
+                    .onSuccess { leaveGoogle() }
+                    .onFailure { google = GooglePhase.Failed(it.message ?: it.toString()) }
+            }
             is RestoreNext.Choose -> google = GooglePhase.Choosing(next.found)
             is RestoreNext.Unlock -> google = GooglePhase.Unlock(next.backup)
             is RestoreNext.Open -> {

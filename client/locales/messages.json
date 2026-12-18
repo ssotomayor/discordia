@@ -2320,14 +2320,11 @@
   "Backed up to Google Drive.": ["Copia guardada en Google Drive.", "Backup salvo no Google Drive.", "已备份到 Google 云端硬盘。", "Googleドライブにバックアップしました。"],
   "Try again": ["Reintentar", "Tentar novamente", "重试", "再試行"],
   "Opening your identity…": ["Abriendo tu identidad…", "Abrindo sua identidade…", "正在打开你的身份…", "IDを開いています…"],
-  "No Gromi identities are backed up in that Google account.": ["No hay identidades de Gromi guardadas en esa cuenta de Google.", "Não há identidades do Gromi salvas nessa conta do Google.", "该 Google 帐号中没有备份的 Gromi 身份。", "そのGoogleアカウントにはGromiのIDがバックアップされていません。"],
-  "Try another Google account": ["Probar otra cuenta de Google", "Tentar outra conta do Google", "换一个 Google 帐号", "別のGoogleアカウントを試す"],
   "Choose the identity to sign in with.": ["Elige la identidad con la que iniciar sesión.", "Escolha a identidade para entrar.", "选择要登录的身份。", "ログインに使うIDを選んでください。"],
   "{0} is protected with a backup password.": ["{0} está protegida con una contraseña de copia.", "{0} está protegida por uma senha de backup.", "{0} 受备份密码保护。", "{0} はバックアップのパスワードで保護されています。"],
   "Unlock": ["Desbloquear", "Desbloquear", "解锁", "ロック解除"],
   "password": ["contraseña", "senha", "密码", "パスワード"],
   "Sign in with Google": ["Iniciar sesión con Google", "Entrar com o Google", "使用 Google 登录", "Googleでログイン"],
-  "Bring back an identity you backed up to your Google Drive.": ["Recupera una identidad que guardaste en tu Google Drive.", "Recupere uma identidade que você salvou no seu Google Drive.", "找回你备份到 Google 云端硬盘的身份。", "GoogleドライブにバックアップしたIDを復元します。"],
   "Google sign-in is not set up in this build.": ["El inicio de sesión con Google no está configurado en esta versión.", "O login com o Google não está configurado nesta versão.", "此版本未设置 Google 登录。", "このビルドではGoogleログインが設定されていません。"],
   "Couldn't start Google sign-in.": ["No se pudo iniciar el inicio de sesión con Google.", "Não foi possível iniciar o login com o Google.", "无法启动 Google 登录。", "Googleログインを開始できませんでした。"],
   "Google sign-in timed out. Try again.": ["El inicio de sesión con Google caducó. Inténtalo de nuevo.", "O login com o Google expirou. Tente novamente.", "Google 登录超时。请重试。", "Googleログインがタイムアウトしました。もう一度お試しください。"],
@@ -2507,7 +2504,6 @@
   "Create a new key": ["Crear una clave nueva", "Criar uma chave nova", "创建新密钥", "新しい鍵を作成"],
   "You'll get 12 words to write down. They are the only way back in.": ["Recibirás 12 palabras para anotar. Son la única forma de volver a entrar.", "Você receberá 12 palavras para anotar. Elas são o único jeito de voltar a entrar.", "你会得到 12 个需要抄下的单词。它们是找回账号的唯一方式。", "書き留めておく 12 個の単語が表示されます。アカウントに戻る唯一の手段です。"],
   "Already have one?": ["¿Ya tienes una?", "Já tem uma?", "已经有密钥了？", "すでにお持ちですか？"],
-  "Bring back a Drive backup": ["Recupera una copia de Drive", "Recupere um backup do Drive", "从云端硬盘备份恢复", "ドライブのバックアップから復元"],
   "Restore from 12 words": ["Restaurar con 12 palabras", "Restaurar com 12 palavras", "用 12 个单词恢复", "12 個の単語で復元"],
   "Works with the words from any Nostr wallet": ["Sirven las palabras de cualquier billetera Nostr", "Funciona com as palavras de qualquer carteira Nostr", "任何 Nostr 钱包的单词都可以", "どの Nostr ウォレットの単語でも使えます"],
   "Import a private key": ["Importar una clave privada", "Importar uma chave privada", "导入私钥", "秘密鍵をインポート"],
@@ -2811,5 +2807,8 @@
   "show your recovery phrase": ["mostrar tu frase de recuperación", "mostrar sua frase de recuperação", "显示你的恢复短语", "リカバリーフレーズを表示"],
   "show your private key": ["mostrar tu clave privada", "mostrar sua chave privada", "显示你的私钥", "秘密鍵を表示"],
   "Not confirmed, so it stays hidden.": ["No se confirmó, así que sigue oculta.", "Não confirmado, então continua oculto.", "未确认，因此保持隐藏。", "確認されなかったため、非表示のままです。"],
-  "Waiting for your computer to confirm it's you…": ["Esperando a que tu computadora confirme que eres tú…", "Aguardando o computador confirmar que é você…", "正在等待你的电脑确认是你本人…", "コンピューターが本人確認するのを待っています…"]
+  "Waiting for your computer to confirm it's you…": ["Esperando a que tu computadora confirme que eres tú…", "Aguardando o computador confirmar que é você…", "正在等待你的电脑确认是你本人…", "コンピューターが本人確認するのを待っています…"],
+  "No identity is saved in that Google account yet. Creating one and saving it there…": ["Esa cuenta de Google todavía no tiene ninguna identidad guardada. Creando una y guardándola allí…", "Essa conta do Google ainda não tem nenhuma identidade salva. Criando uma e salvando lá…", "该 Google 账号中还没有保存任何身份。正在创建一个并保存到那里…", "その Google アカウントにはまだアイデンティティが保存されていません。作成してそこに保存しています…"],
+  "Bring back an identity saved in your Google Drive, or start a new one there.": ["Recupera una identidad guardada en tu Google Drive, o empieza una nueva allí.", "Recupere uma identidade salva no seu Google Drive ou comece uma nova lá.", "找回保存在 Google 云端硬盘中的身份，或在那里新建一个。", "Google ドライブに保存したアイデンティティを復元するか、そこで新しく始めます。"],
+  "Bring back a Drive backup, or start one there": ["Recupera una copia de Drive, o empieza una allí", "Recupere um backup do Drive ou comece um lá", "找回 Drive 备份，或在那里新建一个", "Drive のバックアップを復元するか、そこで新しく始める"]
 }

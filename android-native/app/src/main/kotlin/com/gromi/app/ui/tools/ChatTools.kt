@@ -237,7 +237,7 @@ private fun ResultRow(row: MessageRow, customEmoji: Set<String>, labelPinned: Bo
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Avatar(row.authorAvatar, row.authorName, size = 28.dp, fontSize = 12f, corner = 8.dp)
+            Avatar(row.authorAvatar, row.authorName, size = 28.dp, key = row.authorPubkey, corner = 8.dp)
             Text(
                 row.authorName,
                 color = Color(row.nameColor),

@@ -37,7 +37,7 @@ internal fun GoogleStep(vm: IdentitySetupViewModel, error: String?) {
     val i18n = LocalI18n.current
     val phase = vm.google
     val bottom: (@Composable () -> Unit)? = when (phase) {
-        GooglePhase.Empty, is GooglePhase.Failed -> {
+        is GooglePhase.Failed -> {
             { PrimaryButton(t("Try again"), onClick = vm::fetchBackups) }
         }
         is GooglePhase.Unlock -> {
@@ -50,7 +50,7 @@ internal fun GoogleStep(vm: IdentitySetupViewModel, error: String?) {
         when (phase) {
             GooglePhase.Working -> Waiting(t("Finish signing in with Google…"))
             GooglePhase.Opening -> Waiting(t("Opening your identity…"))
-            GooglePhase.Empty -> Note(t("No Gromi identities are backed up in that Google account."))
+            GooglePhase.Creating -> Waiting(t("No identity is saved in that Google account yet. Creating one and saving it there…"))
             is GooglePhase.Choosing -> {
                 Note(t("Choose the identity to sign in with."))
                 GroupedList(dividerInset = 62.dp) {
@@ -103,7 +103,7 @@ private fun BackupRow(backup: BackupSummary, onClick: () -> Unit) {
         subtitle = "#" + Fingerprint.discriminator(backup.pubkey),
         minHeight = 60.dp,
         onClick = onClick,
-        leading = { Avatar(null, backup.displayName, size = 36.dp, fontSize = 15f, corner = 10.dp) },
+        leading = { Avatar(null, backup.displayName, size = 36.dp, key = backup.pubkey, corner = 10.dp) },
     ) {
         if (backup.protected) {
             Icon(DxIcons.Lock, contentDescription = null, tint = colors.textDim, modifier = Modifier.size(14.dp))

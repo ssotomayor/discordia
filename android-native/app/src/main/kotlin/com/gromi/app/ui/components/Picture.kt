@@ -1,5 +1,6 @@
 package com.gromi.app.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -97,14 +97,17 @@ private fun AsyncImagePainter.State.toPicture(): PictureState = when (this) {
     else -> PictureState.Loading
 }
 
-/** `profiles::Avatar`: the picture the core resolved, else (and until it draws) the name's first letter in accent. */
+/**
+ * `profiles::Avatar`: the picture the core resolved, else (and until it draws) the gnome whose hat
+ * [key] colours; [name] stands in for a key the model does not carry.
+ */
 @Composable
 fun Avatar(
     picture: String?,
     name: String,
     size: Dp,
     modifier: Modifier = Modifier,
-    fontSize: Float = 12f,
+    key: String? = null,
     description: String? = null,
     corner: Dp = 6.dp,
 ) {
@@ -119,7 +122,7 @@ fun Avatar(
             .border(1.dp, colors.border, shape),
         contentAlignment = Alignment.Center,
     ) {
-        if (!shown) Text(initialOf(name), color = colors.accentStrong, fontSize = fontSize.sp, fontWeight = FontWeight.Medium)
+        if (!shown) Image(GnomeAvatar.of(key ?: name), if (source == null) description else null, Modifier.fillMaxSize())
         Picture(source, description, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) { shown = it is PictureState.Ready }
     }
 }

@@ -175,7 +175,7 @@ private fun PersonRow(peer: InviteCandidate, onInvite: () -> Unit, onOpenDm: () 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Avatar(peer.avatar, peer.name, size = 32.dp, fontSize = 12f)
+        Avatar(peer.avatar, peer.name, size = 32.dp, key = peer.pubkey)
         Column(Modifier.weight(1f)) {
             Text(peer.name, color = colors.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("#" + peer.discriminator, color = colors.textDim, fontFamily = MonoFamily, fontSize = 10.sp)

@@ -99,7 +99,7 @@ pub fn IdentitySetupView(notice: Option<String>, on_done: EventHandler<Identity>
                             if crate::google_drive::available() {
                                 ChooseOption {
                                     title: crate::i18n::text("Sign in with Google", &[]),
-                                    blurb: crate::i18n::text("Bring back an identity you backed up to your Google Drive.", &[]),
+                                    blurb: crate::i18n::text("Bring back an identity saved in your Google Drive, or start a new one there.", &[]),
                                     onclick: move |_| {
                                         error.set(None);
                                         step.set(Step::Google);

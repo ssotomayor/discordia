@@ -549,6 +549,13 @@ class FakeCore private constructor(
         return save(pubkey, name, hasPhrase = false)
     }
 
+    override suspend fun createWithGoogleBackup(): Result<Unit> {
+        val draft = draftIdentity().getOrElse { return Result.failure(it) }
+        home.backUp(draft.pubkey, draft.suggestedName, null).onFailure { return Result.failure(it) }
+        phrases[draft.pubkey] = draft.phrase
+        return save(draft.pubkey, draft.suggestedName, hasPhrase = true)
+    }
+
     override fun disconnect() = leave()
 
     override fun onNetworkChanged() = Unit

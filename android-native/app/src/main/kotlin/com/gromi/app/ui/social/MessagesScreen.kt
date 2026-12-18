@@ -300,7 +300,7 @@ private fun ContactRow(contact: Contact, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Avatar(contact.avatar, contact.name, size = 46.dp, fontSize = 18f, corner = 14.dp)
+        Avatar(contact.avatar, contact.name, size = 46.dp, key = contact.pubkey, corner = 14.dp)
         Text(contact.name, color = Gromi.colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
 }
@@ -362,7 +362,7 @@ private fun ConversationRow(row: DmRow, active: Boolean, zone: ZoneId, onOpen: (
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Avatar(row.avatar, row.name, size = 46.dp, fontSize = 18f, corner = 14.dp)
+        Avatar(row.avatar, row.name, size = 46.dp, key = row.peerPubkey, corner = 14.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(

@@ -240,7 +240,7 @@ private fun AccountHeader(identity: Identity, connected: Boolean, onRename: (Str
     }
     Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Avatar(identity.avatar, identity.displayName, size = 60.dp, fontSize = 24f, corner = 16.dp)
+            Avatar(identity.avatar, identity.displayName, size = 60.dp, key = identity.pubkey, corner = 16.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (renaming) {
                     DxTextField(

@@ -231,7 +231,7 @@ private fun ReplyQuote(quote: ReplyPreview, onJump: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Avatar(quote.authorAvatar, quote.authorName, size = 16.dp, fontSize = 8f)
+            Avatar(quote.authorAvatar, quote.authorName, size = 16.dp, key = quote.authorPubkey)
             Text(
                 "@" + quote.authorName,
                 color = Color(quote.nameColor),
@@ -323,7 +323,7 @@ private fun MessageBody(
                     row.authorAvatar,
                     row.authorName,
                     size = 36.dp,
-                    fontSize = 14f,
+                    key = row.authorPubkey,
                     description = row.authorName,
                     corner = 10.dp,
                     modifier = Modifier

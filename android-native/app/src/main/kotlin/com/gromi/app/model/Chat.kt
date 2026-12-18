@@ -90,7 +90,7 @@ data class MessageRow(
     /** A bookmark store is loaded and idle for this conversation. */
     val canBookmark: Boolean,
     val bookmarked: Boolean,
-    /** The author's picture as `Avatar` resolves it; null draws the initial. */
+    /** The author's picture as `Avatar` resolves it; null draws the gnome. */
     val authorAvatar: String? = null,
     /** `giphy::embed_url` when the whole text is one GIPHY link (`message_gif`): drawn instead of the text. */
     val gif: String? = null,

@@ -83,6 +83,8 @@ pub use features::screenshare::SCREEN_JS;
 mod file_dialog;
 mod giphy;
 #[cfg(feature = "ui")]
+mod gnome_avatar;
+#[cfg(feature = "ui")]
 mod google_drive;
 mod guild_events;
 mod guild_hub_flow;
