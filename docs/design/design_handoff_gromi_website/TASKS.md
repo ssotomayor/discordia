@@ -5,7 +5,7 @@ Work top to bottom, in `site/`. Run `npm run build` and `npm run typecheck` befo
 ## 0. Groundwork
 - [x] Read `README.md`. Open `Gromi Website.dc.html` and the current site (`npm run dev`, port 3100) side by side.
 - [x] Check every number in README › "Facts that must stay true" against the code. Note any that changed, and use the code's value.
-- [ ] Add `lib/showcase.ts` with all the made-up data: servers, guilds, channels, people (with their sprite and name colour), messages, Mossbot's commands, the agent settings, the emoji set and the limits panel values.
+- [x] Add `lib/showcase.ts` with all the made-up data: servers, guilds, channels, people (with their sprite and name colour), messages, Mossbot's commands, the agent settings, the emoji set and the limits panel values.
 - [ ] Add the brand tokens from the mock as CSS variables in `globals.css`, replacing the old ones where they differ: colours, radii, the gold → peach → pink gradient on headline words.
 
 ## 1. Building blocks
