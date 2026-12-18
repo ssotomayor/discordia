@@ -3,6 +3,10 @@
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Owner {
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "windows")),
+        expect(dead_code, reason = "only macOS and Windows have a check to pass")
+    )]
     Confirmed,
     Refused,
     /// The system has no check to offer (Linux, or Windows without Hello).
