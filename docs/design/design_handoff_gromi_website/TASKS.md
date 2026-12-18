@@ -9,11 +9,11 @@ Work top to bottom, in `site/`. Run `npm run build` and `npm run typecheck` befo
 - [x] Add the brand tokens from the mock as CSS variables in `globals.css`, replacing the old ones where they differ: colours, radii, the gold → peach → pink gradient on headline words.
 
 ## 1. Building blocks
-- [ ] `Avatar`: a sprite cropped to head and shoulders on a coloured squircle, with an optional status dot.
-- [ ] `AppWindow` with `Rail`, `ChannelList`, `ChatColumn`, `MemberList`, and a `compact` mode that renders only `ChatColumn` inside a phone frame (README › Mobile).
-- [ ] `BotCard` (Mossbot), `AgentSetupCard` (Pip), `AgentChat`, `EmojiPicker`, `LimitsPanel`.
-- [ ] `Fireflies`, `Peekers` (sprites standing on an element's top edge), and `Walkers` (footer).
-- [ ] An `InView` helper that adds `.in-view` when on screen, so animations only run while visible.
+- [x] `Avatar`: a sprite cropped to head and shoulders on a coloured squircle, with an optional status dot.
+- [x] `AppWindow` with `Rail`, `ChannelList`, `ChatColumn`, `MemberList`, and a `compact` mode that renders only `ChatColumn` inside a phone frame (README › Mobile).
+- [x] `BotCard` (Mossbot), `AgentSetupCard` (Pip), `AgentChat`, `EmojiPicker`, `LimitsPanel`.
+- [x] `Fireflies`, `Peekers` (sprites standing on an element's top edge), and `Walkers` (footer).
+- [x] An `InView` helper that adds `.in-view` when on screen, so animations only run while visible.
 
 ## 2. Page sections (in this order, with these anchors)
 - [ ] **Nav** (sticky pill) with links to Features, Agents, Hosting, FAQ and GitHub, and a Download button. Nostr and Emoji stay as page sections with their anchors, but aren't in the nav. On phones, a ☰ sheet.

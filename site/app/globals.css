@@ -2001,3 +2001,198 @@ pre,
     right: var(--s-500);
   }
 }
+
+/* Ambient motion. Each loop runs only inside an on-screen `[data-inview]` region (components/InView.tsx). */
+[data-inview]:not(.in-view),
+[data-inview]:not(.in-view) * {
+  animation-play-state: paused !important;
+}
+
+.twinkle {
+  animation: glow 2.4s ease-in-out infinite alternate;
+}
+
+.lamp {
+  animation: glow 3s ease-in-out infinite alternate;
+}
+
+.smoke {
+  animation: smoke 6s ease-in-out infinite;
+}
+
+@keyframes glow {
+  from { opacity: 0.15; }
+  to { opacity: 1; }
+}
+
+@keyframes smoke {
+  0%, 100% { opacity: 0.15; transform: none; }
+  50% { opacity: 0.4; transform: translateY(-8px); }
+}
+
+.fireflies {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.fireflies span {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--size);
+  height: var(--size);
+  border-radius: var(--r-full);
+  background-color: var(--amber);
+  box-shadow: 0 0 10px 3px rgb(242 193 78 / 0.55);
+  animation:
+    firefly var(--drift) ease-in-out var(--delay) infinite alternate,
+    glow var(--glow) ease-in-out var(--delay) infinite alternate;
+}
+
+@keyframes firefly {
+  to { transform: translate(30px, -40px); }
+}
+
+@media (max-width: 719px) {
+  .fireflies span:nth-child(n + 9) {
+    display: none;
+  }
+}
+
+.peekers {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0;
+  pointer-events: none;
+}
+
+.peeker {
+  position: absolute;
+  bottom: 0;
+  line-height: 0;
+}
+
+.peeker.bob .sprite {
+  animation: bob-up 2.6s ease-in-out var(--delay) infinite;
+}
+
+/* Clipped at the edge, so the gnome rises from behind it rather than through it. */
+.peeker-peek {
+  overflow: hidden;
+}
+
+.peeker-peek .sprite {
+  translate: 0 45%;
+  animation: peek 5.2s var(--ease) var(--delay) infinite;
+}
+
+@keyframes bob-up {
+  0%, 100% { transform: none; }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes peek {
+  0%, 18%, 100% { transform: none; }
+  32%, 70% { transform: translateY(-40%); }
+}
+
+.grass {
+  position: absolute;
+  inset: auto 0 0;
+  height: 120px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.grass-strip {
+  position: absolute;
+  inset: auto 0 0;
+  height: 28px;
+  background-image: repeating-linear-gradient(90deg, #2f4a24 0 6px, #36552a 6px 12px);
+  box-shadow: 0 -4px 0 #24391c;
+}
+
+.grass-shroom {
+  position: absolute;
+  bottom: 20px;
+  line-height: 1;
+}
+
+.walkers {
+  position: absolute;
+  inset: auto 0 24px;
+  height: 60px;
+}
+
+.walker {
+  position: absolute;
+  bottom: 0;
+  left: -80px;
+  animation: walk-across var(--walk) linear var(--walk-delay) infinite;
+}
+
+@keyframes walk-across {
+  to { transform: translateX(calc(100vw + 160px)); }
+}
+
+.fit {
+  overflow-x: clip;
+}
+
+.fit-inner {
+  position: relative;
+  left: 50%;
+  width: max-content;
+  transform: translateX(-50%) scale(var(--fit, 1));
+  transform-origin: top center;
+}
+
+.night {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background-image: linear-gradient(180deg, #0f0a1c 0%, #1a1026 35%, #241430 60%, var(--bg) 100%);
+  pointer-events: none;
+}
+
+.night svg {
+  position: absolute;
+  left: 0;
+  width: 100%;
+}
+
+.night-sky {
+  top: 0;
+  height: 560px;
+}
+
+.night-forest {
+  bottom: 0;
+  height: 340px;
+}
+
+.night-glow {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(ellipse 55% 40% at 50% 8%, rgb(196 23 78 / 0.16), transparent 70%);
+}
+
+@media (max-width: 719px) {
+  .night-forest {
+    height: 220px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+  }
+
+  .peeker-peek .sprite {
+    translate: 0 15%;
+  }
+}

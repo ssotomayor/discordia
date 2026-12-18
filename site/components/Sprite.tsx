@@ -1,3 +1,4 @@
+import type React from "react";
 import { PALETTE, SPRITES, type SpriteName } from "@/lib/sprites";
 
 type Run = { x: number; y: number; w: number; fill: string };
@@ -33,12 +34,23 @@ export function SpriteFrames({ name }: { name: SpriteName }) {
   ));
 }
 
-export default function Sprite({ name, className }: { name: SpriteName; className?: string }) {
+type Props = {
+  name: SpriteName;
+  /** Screen pixels per art pixel. */
+  px?: number;
+  className?: string;
+};
+
+export default function Sprite({ name, px, className }: Props) {
   const frames = SPRITES[name];
   const w = frames[0][0].length;
   const h = frames[0].length;
   return (
-    <span className={`sprite sprite-${name}${className ? ` ${className}` : ""}`} aria-hidden="true">
+    <span
+      className={`sprite sprite-${name}${className ? ` ${className}` : ""}`}
+      style={px ? ({ "--px": `${px}px` } as React.CSSProperties) : undefined}
+      aria-hidden="true"
+    >
       <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} shapeRendering="crispEdges">
         <SpriteFrames name={name} />
       </svg>
