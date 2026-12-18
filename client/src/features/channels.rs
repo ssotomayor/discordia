@@ -69,7 +69,9 @@ const PANEL: &str = "panel-hover w-full h-full bg-[var(--panel)] border border-[
 const HEADER: &str = "h-12 px-3.5 flex items-center gap-2 border-b border-[var(--border)]";
 
 #[component]
-pub fn ChannelsColumn() -> Element {
+pub(super) fn ChannelsColumn(
+    #[props(default)] account: Option<super::shell::AccountDock>,
+) -> Element {
     let mut state = use_app_state();
     let gateway = use_gateway();
     let (voice_drag_root, voice_drag_mount) = super::voice_drag::use_drag(state, gateway.clone());
@@ -558,7 +560,7 @@ pub fn ChannelsColumn() -> Element {
                     crate::features::dm_call::CallPanel { embedded: true }
                 }
             }
-            UserPanel { self_voice: self_voice, self_username: self_user.map(|u| u.username) }
+            UserPanel { account }
             }
 
             if let Some(menu) = dm_menu() {
@@ -1848,7 +1850,9 @@ fn VoiceOccupant(
 }
 
 #[component]
-fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<String>) -> Element {
+pub(super) fn UserPanel(#[props(default)] account: Option<super::shell::AccountDock>) -> Element {
+    let status = account.map(|a| (a.status)());
+    let expanded = account.is_some_and(|a| (a.menu)().is_some());
     let gateway = use_gateway();
     let voice = use_voice_tx();
     let mut state = use_app_state();
@@ -1857,7 +1861,15 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
     let sharing = state.read().screen_share.is_live();
     let camera_on = state.read().camera.is_on();
     let camera_starting = state.read().camera.is_starting();
-    let name = self_username.clone().unwrap_or_else(|| "—".into());
+    let identity = use_context::<crate::identity::Identity>();
+    let self_voice = state.read().voice.clone();
+    let name = state
+        .read()
+        .self_user
+        .as_ref()
+        .map(|u| u.username.clone())
+        .unwrap_or_else(|| identity.display_name.clone());
+    let mut copied = use_signal(|| false);
     let (level, xp_pct) = {
         let s = state.read();
         let xp = match (s.selected_guild, self_pubkey.as_ref()) {
@@ -1880,7 +1892,7 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
     let screen_capture_available = state.read().screen_capture_available;
     let camera_capture_available = state.read().camera_capture_available;
     let voice_bitrate_kbps = state.read().voice_bitrate_kbps;
-    let self_npub = use_context::<crate::identity::Identity>().npub();
+    let self_npub = identity.npub();
     let self_npub_short = match self_npub.char_indices().nth(10).map(|(i, _)| i) {
         Some(cut) if self_npub.len() > 18 => {
             format!(
@@ -1938,8 +1950,6 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
     let g_for_camera = gateway.clone();
     let soundboard_open = state.read().soundboard_open;
 
-    // The trigger lives in the title bar; this panel only owns the device
-    // signals the popover needs, so the flag travels through AppState.
     let show_audio_settings = use_memo(move || state.read().audio_settings);
     {
         let v_audio = voice.clone();
@@ -1957,8 +1967,49 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
         });
     }
 
-    // Either one moves the level the threshold is then judged against, and the
-    // AGC moves it *up*, so the old `pre > post` test could never fire for it.
+    let card_class = "flex-1 min-w-0 h-11 px-1.5 flex items-center gap-2.5 rounded-lg text-left hover:bg-[var(--panel2)] transition-colors";
+    let card = rsx! {
+        span { class: "relative shrink-0",
+            crate::features::profiles::Avatar {
+                pubkey: self_pubkey.unwrap_or_else(|| identity.pubkey.clone()),
+                name: name.clone(),
+                size: "w-8 h-8",
+            }
+            if let Some(current) = &status {
+                span { class: "dxf-status-dot dxf-account-presence", style: "background-color: {crate::features::profiles::status_color(current)};" }
+            }
+        }
+        div { class: "flex-1 min-w-0",
+            div { class: "flex items-center gap-1.5",
+                span { class: "text-[12.5px] font-medium text-[var(--text)] truncate", "{name}" }
+                span { class: "dxf-account-rank text-[9px] font-semibold text-[var(--text-dim)] shrink-0 truncate", title: "{level}", "{level}" }
+            }
+            if account.is_some() {
+                button {
+                    r#type: "button",
+                    class: "dxf-account-copy font-mono text-[10px] text-[var(--text-dim)]",
+                    title: "{self_npub}",
+                    aria_label: if copied() { crate::i18n::text("Copied", &[]) } else { crate::i18n::text("Copy", &[]) },
+                    onclick: move |_| copied.set(crate::clipboard::copy_text(&self_npub)),
+                    onblur: move |_| copied.set(false),
+                    onmouseleave: move |_| copied.set(false),
+                    span { class: "truncate", "{self_npub_short}" }
+                    span { aria_hidden: "true", dangerous_inner_html: if copied() { crate::features::icons::CHECK } else { crate::features::icons::COPY } }
+                }
+            } else {
+                span { class: "block font-mono text-[10px] text-[var(--text-dim)] truncate",
+                    title: "{self_npub}",
+                    "{self_npub_short}"
+                }
+            }
+            div { class: "mt-1 h-0.5 rounded-full overflow-hidden", style: "background-color: var(--bg2);",
+                div {
+                    class: "h-full rounded-full",
+                    style: "width: {xp_pct}%; background-image: linear-gradient(90deg, #8fb0ff, var(--accent));",
+                }
+            }
+        }
+    };
 
     rsx! {
         div { class: "border-t border-[var(--border)]",
@@ -2076,31 +2127,25 @@ fn UserPanel(self_voice: crate::state::VoiceSession, self_username: Option<Strin
                 }
             }
             div { class: "dxf-channel-account h-14 px-2 flex items-center gap-1 border-t border-[var(--border)]",
-                crate::features::profiles::ProfileEditor {
-                    class: "flex-1 min-w-0 h-11 px-1.5 flex items-center gap-2.5 rounded-lg text-left hover:bg-[var(--panel2)] transition-colors",
-                    crate::features::profiles::Avatar {
-                        pubkey: self_pubkey.clone().unwrap_or_default(),
-                        name: name.clone(),
-                        size: "w-8 h-8",
-                    }
-                    div { class: "flex-1 min-w-0",
-                        div { class: "flex items-center gap-1.5",
-                            span { class: "text-[12.5px] font-medium text-[var(--text)] truncate", "{name}" }
-                            span { class: "text-[9px] font-semibold text-[var(--text-dim)] shrink-0", "{level}" }
-                        }
-                        // The key under the name: this is the account, and the
-                        // account is the key (trap 12).
-                        span { class: "block font-mono text-[10px] text-[var(--text-dim)] truncate",
-                            title: "{self_npub}",
-                            "{self_npub_short}"
-                        }
-                        div { class: "mt-1 h-0.5 rounded-full overflow-hidden", style: "background-color: var(--bg2);",
-                            div {
-                                class: "h-full rounded-full",
-                                style: "width: {xp_pct}%; background-image: linear-gradient(90deg, #8fb0ff, var(--accent));",
+                if let Some(dock) = account {
+                    div { class: "{card_class} dxf-account-info",
+                        button {
+                            r#type: "button",
+                            class: "dxf-account-trigger",
+                            aria_label: crate::i18n::text("Your account: {0}", std::slice::from_ref(&name)),
+                            title: crate::i18n::text("Your account", &[]),
+                            aria_haspopup: "menu",
+                            aria_expanded: expanded.to_string(),
+                            onclick: move |_| dock.toggle(),
+                            span {
+                                aria_hidden: "true",
+                                dangerous_inner_html: if expanded { crate::features::icons::CHEVRON_DOWN } else { crate::features::icons::CHEVRON_UP }
                             }
                         }
+                        {card}
                     }
+                } else {
+                    crate::features::profiles::ProfileEditor { class: card_class, {card} }
                 }
                 button {
                     r#type: "button",

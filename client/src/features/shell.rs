@@ -54,6 +54,7 @@ pub fn open_at(
 pub fn Menu(
     #[props(into)] id: String,
     at: At,
+    #[props(default)] docked: bool,
     #[props(into)] label: String,
     on_close: EventHandler<()>,
     children: Element,
@@ -68,13 +69,18 @@ pub fn Menu(
         let (x, y) = (at.x, at.y);
         document::eval(&format!(
             "requestAnimationFrame(()=>{{const m=document.getElementById({id_js});if(!m)return;\
+             const card={docked} && document.querySelector('.dxf-channel-account');\
              if(m.__dxfUnplace)m.__dxfUnplace();\
              const place=()=>{{if(!m.isConnected){{m.__dxfUnplace();return;}}\
-               const room=innerHeight-16;m.style.maxHeight=room+'px';\
+               const r=card && card.getBoundingClientRect();\
+               if(r){{m.style.width=r.width+'px';\
+                 m.previousElementSibling.style.clipPath='polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,'+\
+                   r.left+'px '+r.top+'px,'+r.right+'px '+r.top+'px,'+r.right+'px '+r.bottom+'px,'+r.left+'px '+r.bottom+'px,'+r.left+'px '+r.top+'px)';}}\
+               const room=r?r.top-8:innerHeight-16;m.style.maxHeight=room+'px';\
                const w=m.offsetWidth,h=Math.min(m.offsetHeight,room);\
-               m.style.left=Math.max(8,Math.min({x},innerWidth-8-w))+'px';\
-               m.style.top=Math.max(8,Math.min({y},innerHeight-8-h))+'px';}};\
-             const ro=new ResizeObserver(place);ro.observe(m);addEventListener('resize',place);\
+               m.style.left=Math.max(8,Math.min(r?r.left:{x},innerWidth-8-w))+'px';\
+               m.style.top=Math.max(8,Math.min(r?r.top-h:{y},innerHeight-8-h))+'px';}};\
+             const ro=new ResizeObserver(place);ro.observe(m);if(card)ro.observe(card);addEventListener('resize',place);\
              m.__dxfUnplace=()=>{{ro.disconnect();removeEventListener('resize',place);}};place();\
              const f=m.querySelector('.dxf-menu-item:not(:disabled),button:not(:disabled),input');if(f)f.focus();}});"
         ));
@@ -84,10 +90,10 @@ pub fn Menu(
         div { class: "dxf-menu-scrim", onclick: move |_| close(), oncontextmenu: move |e| { e.prevent_default(); close(); } }
         div {
             id: "{id}",
-            class: "dxf-menu dxf-modal-in",
+            class: if docked { "dxf-menu dxf-modal-in dxf-account-popup" } else { "dxf-menu dxf-modal-in" },
             role: "menu",
             aria_label: "{label}",
-            style: "left: {at.x}px; top: {at.y}px;",
+            style: if !docked { "left: {at.x}px; top: {at.y}px;" },
             onclick: move |e| e.stop_propagation(),
             onkeydown: move |e| {
                 if super::focus::menu_keys(&e, &trap_id) {
@@ -508,10 +514,36 @@ pub fn relay_status() -> (String, String, &'static str) {
     (label, lines.join("\n"), dot)
 }
 
-/// Your avatar and name in the title bar, and its menu: the relays, Agents,
-/// Settings, then whatever the shell adds (`children`).
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct AccountDock {
+    pub status: Memo<String>,
+    pub menu: Signal<Option<At>>,
+    confirm: Signal<bool>,
+}
+
+pub(super) fn use_account_dock(status: Memo<String>) -> AccountDock {
+    AccountDock {
+        status,
+        menu: use_signal(|| None),
+        confirm: use_signal(|| false),
+    }
+}
+
+impl AccountDock {
+    pub fn toggle(mut self) {
+        if self.menu.peek().is_some() {
+            self.menu.set(None);
+        } else {
+            super::focus::remember_opener();
+            self.confirm.set(false);
+            self.menu.set(Some(At { x: 0.0, y: 0.0 }));
+        }
+    }
+}
+
 #[component]
-pub fn AccountButton(
+pub(super) fn AccountButton(
+    #[props(default)] dock: Option<AccountDock>,
     identity: Identity,
     on_sign_out: EventHandler<()>,
     /// Your status and how to change it; only a session saves one.
@@ -522,9 +554,11 @@ pub fn AccountButton(
 ) -> Element {
     let mut state = use_app_state();
     let anchor = use_anchor();
-    let mut menu = use_signal(|| None::<At>);
+    let local_menu = use_signal(|| None::<At>);
+    let local_confirm = use_signal(|| false);
+    let mut menu = dock.map_or(local_menu, |d| d.menu);
+    let mut confirm_sign_out = dock.map_or(local_confirm, |d| d.confirm);
     let mut copied = use_signal(|| false);
-    let mut confirm_sign_out = use_signal(|| false);
     let (relay_label, relay_detail, relay_dot) = relay_status();
     let npub = identity.npub();
     let short = format!(
@@ -533,62 +567,68 @@ pub fn AccountButton(
         &npub[npub.len().saturating_sub(4)..]
     );
     rsx! {
-        button {
-            r#type: "button",
-            class: "dxf-pill-btn dxf-account-btn",
-            aria_label: crate::i18n::text("Your account: {0}", std::slice::from_ref(&identity.display_name)),
-            aria_haspopup: "menu",
-            aria_expanded: menu().is_some().to_string(),
-            onmounted: move |e| {
-                let mut anchor = anchor;
-                anchor.set(Some(e.data()));
-            },
-            onclick: move |_| {
-                copied.set(false);
-                confirm_sign_out.set(false);
-                open_at(anchor, menu, false)
-            },
-            crate::features::profiles::Avatar {
-                account: true,
-                pubkey: identity.pubkey.clone(),
-                name: identity.display_name.clone(),
-                size: "w-6 h-6",
-                text: "text-[10px]",
+        if dock.is_none() {
+            button {
+                r#type: "button",
+                class: "dxf-pill-btn dxf-account-btn",
+                aria_label: crate::i18n::text("Your account: {0}", std::slice::from_ref(&identity.display_name)),
+                aria_haspopup: "menu",
+                aria_expanded: menu().is_some().to_string(),
+                onmounted: move |e| {
+                    let mut anchor = anchor;
+                    anchor.set(Some(e.data()));
+                },
+                onclick: move |_| {
+                    copied.set(false);
+                    confirm_sign_out.set(false);
+                    open_at(anchor, menu, false)
+                },
+                crate::features::profiles::Avatar {
+                    account: true,
+                    pubkey: identity.pubkey.clone(),
+                    name: identity.display_name.clone(),
+                    size: "w-6 h-6",
+                    text: "text-[10px]",
+                }
+                span { class: "dxf-account-name", aria_hidden: "true", "{identity.display_name}" }
+                span { class: "dxf-status-dot", style: "background-color: {relay_dot};", aria_hidden: "true" }
             }
-            span { class: "dxf-account-name", aria_hidden: "true", "{identity.display_name}" }
-            span { class: "dxf-status-dot", style: "background-color: {relay_dot};", aria_hidden: "true" }
         }
         if let Some(at) = menu() {
             Menu {
                 id: "dxf-account-menu",
+                docked: dock.is_some(),
                 at,
                 label: crate::i18n::text("Your account", &[]),
                 on_close: move |_| menu.set(None),
                 div { class: "dxf-menu-group",
-                    div { class: "dxf-menu-head flex items-center gap-3",
-                        crate::features::profiles::Avatar {
-                            account: true,
-                            pubkey: identity.pubkey.clone(),
-                            name: identity.display_name.clone(),
-                            size: "w-9 h-9",
-                        }
-                        div { class: "dxf-grow min-w-0",
-                            div { class: "dxf-menu-title", "{identity.display_name}" }
-                            div { class: "dxf-menu-sub dxf-mono", title: "{npub}", "{short}" }
-                        }
-                        button {
-                            r#type: "button",
-                            class: "dxf-icon-btn",
-                            aria_label: if copied() { crate::i18n::text("Copied", &[]) } else { crate::i18n::text("Copy", &[]) },
-                            title: "{npub}",
-                            onclick: {
-                                let npub = npub.clone();
-                                move |_| copied.set(crate::clipboard::copy_text(&npub))
-                            },
-                            span { class: "dxf-ico dxf-ico-sm", dangerous_inner_html: if copied() { icons::CHECK } else { icons::COPY } }
+                    if dock.is_none() {
+                        div { class: "dxf-menu-head flex items-center gap-3",
+                            crate::features::profiles::Avatar {
+                                account: true,
+                                pubkey: identity.pubkey.clone(),
+                                name: identity.display_name.clone(),
+                                size: "w-9 h-9",
+                            }
+                            div { class: "dxf-grow min-w-0",
+                                div { class: "dxf-menu-title", "{identity.display_name}" }
+                                div { class: "dxf-menu-sub dxf-mono", title: "{npub}", "{short}" }
+                            }
+                            button {
+                                r#type: "button",
+                                class: "dxf-icon-btn",
+                                aria_label: if copied() { crate::i18n::text("Copied", &[]) } else { crate::i18n::text("Copy", &[]) },
+                                title: "{npub}",
+                                onclick: {
+                                    let npub = npub.clone();
+                                    move |_| copied.set(crate::clipboard::copy_text(&npub))
+                                },
+                                span { class: "dxf-ico dxf-ico-sm", dangerous_inner_html: if copied() { icons::CHECK } else { icons::COPY } }
+                            }
                         }
                     }
                     if let Some((current, on_status)) = status.clone() {
+                        div { class: "dxf-menu-title px-2.5 py-1.5", {crate::i18n::text("Status", &[])} }
                         div { class: "dxf-status-pick", role: "group", aria_label: crate::i18n::text("Status", &[]),
                             for (id, label) in crate::profile_editor::STATUSES {
                                 button {
@@ -668,4 +708,73 @@ pub fn AccountButton(
             }
         }
     }
+}
+
+#[test]
+fn docked_account_keeps_audio_controls_live_while_open() {
+    use crate::render_check::Checked;
+    use dioxus::core::{AttributeValue, Mutation};
+    dioxus::html::set_event_converter(Box::new(dioxus::html::SerializedHtmlEventConverter));
+    let mut dom = VirtualDom::new(|| {
+        let identity = use_context_provider(|| {
+            Identity::restore_from_private_key("01".repeat(32), "Owner").unwrap()
+        });
+        provide_context(use_signal(crate::state::AppState::empty));
+        provide_context(use_signal(crate::settings::ClientSettings::default));
+        provide_context(crate::state::GatewayTx(
+            tokio::sync::mpsc::unbounded_channel().0,
+        ));
+        provide_context(super::voice::VoiceTx(
+            tokio::sync::mpsc::unbounded_channel().0,
+        ));
+        provide_context(crate::nostr::service::NostrTx::test_channel());
+        let status = use_callback(|_: &'static str| {});
+        let dock = use_account_dock(use_memo(|| "online".to_string()));
+        rsx! {
+            AccountButton { identity, dock, status: Some(("online".into(), status)), on_sign_out: |_| {} }
+            super::channels::UserPanel { account: dock }
+        }
+    });
+    let initial = dom.rebuild_to_vec();
+    let button = |label: &str| {
+        initial
+            .edits
+            .iter()
+            .find_map(|edit| match edit {
+                Mutation::SetAttribute {
+                    name: "aria-label",
+                    value: AttributeValue::Text(value),
+                    id,
+                    ..
+                } if *value == crate::i18n::text(label, &[]) => Some(*id),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("Missing {label}"))
+    };
+    let click = |dom: &VirtualDom, id| {
+        let data: Rc<dyn std::any::Any> = Rc::new(dioxus::html::PlatformEventData::new(Box::new(
+            dioxus::html::SerializedMouseData::default(),
+        )));
+        dom.runtime()
+            .handle_event("click", Event::new(data, true), id);
+    };
+    let toggle = button(&crate::i18n::text("Your account: {0}", &["Owner".into()]));
+    click(&dom, toggle);
+    let opened = dom.render_checked();
+    assert!(opened.edits.iter().any(|edit| matches!(edit,
+        Mutation::SetAttribute { name: "id", value: AttributeValue::Text(value), .. } if value == "dxf-account-menu"
+    )));
+    for label in ["Mute mic", "deafen"] {
+        let id = button(label);
+        click(&dom, id);
+        assert!(dom.render_checked().edits.iter().any(|edit| matches!(edit,
+            Mutation::SetAttribute { name: "aria-pressed", value: AttributeValue::Text(value), id: changed, .. }
+            if *changed == id && value == "true"
+        )));
+    }
+    click(&dom, toggle);
+    assert!(dom.render_checked().edits.iter().any(|edit| matches!(edit,
+        Mutation::SetAttribute { name: "aria-expanded", value: AttributeValue::Text(value), id, .. }
+        if *id == toggle && value == "false"
+    )));
 }

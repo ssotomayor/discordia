@@ -2,7 +2,7 @@
    the server and guild menus, and the docked Appearance panel. Sizes multiply
    by --ui-scale so the text-size setting reaches them (ui_size.rs). */
 
-:is(.dxf-dialog, .dxf-shell-rail, .dxf-menu, .dxf-find, .dxf-appearance, .dxf-titlebar, .dxf-chat-more)
+:is(.dxf-dialog, .dxf-shell-rail, .dxf-menu, .dxf-find, .dxf-appearance, .dxf-titlebar, .dxf-chat-more, .dxf-channel-account)
   :is(button, a, input, select, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--accent-strong); outline-offset: 2px;
 }
@@ -37,7 +37,7 @@
 .dxf-icon-btn.dxf-icon-btn-sm { width: 28px; height: 28px; border-radius: 9px; }
 .dxf-icon-btn.dxf-icon-btn-quiet { border-color: transparent; background-color: transparent; }
 .dxf-icon-btn.dxf-danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
-.dxf-icon-btn svg { width: 17px; height: 17px; }
+.dxf-icon-btn svg, .dxf-account-trigger svg { width: 17px; height: 17px; }
 .dxf-status-pick { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 10px 8px; }
 .dxf-status-chip {
   display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 8px;
@@ -225,6 +225,58 @@
 .dxf-pill-btn:hover { color: var(--text); border-color: var(--border-strong); }
 .dxf-pill-btn[aria-pressed='true'], .dxf-pill-btn[aria-expanded='true'] { color: var(--accent-strong); border-color: var(--accent); background-color: var(--accent-soft); }
 .dxf-account-btn { padding-left: 4px; gap: 7px; }
+.dxf-account-rank { max-width: 55%; }
+.dxf-channel-account .dxf-account-info { position: relative; gap: 8px; padding-right: 34px; }
+.dxf-account-trigger {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 8px;
+  border-radius: inherit;
+  color: var(--text-muted);
+  background-color: transparent;
+}
+.dxf-account-trigger svg { display: block; }
+.dxf-account-trigger:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  color: var(--accent-strong);
+}
+.dxf-channel-account:has(.dxf-account-trigger) { container-type: inline-size; }
+.dxf-channel-account:has([aria-expanded="true"]) {
+  background-color: var(--panel-solid);
+  border-color: var(--border-strong);
+}
+.dxf-menu.dxf-account-popup {
+  transform-origin: bottom left;
+  border-radius: 14px 14px 0 0;
+  max-width: calc(100vw - 16px);
+}
+.dxf-account-popup .dxf-menu-item { padding-block: 10px; }
+.dxf-account-popup .dxf-menu-title { font-size: calc(15px * var(--ui-scale, 1)); }
+.dxf-account-presence {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  box-shadow: 0 0 0 2px var(--panel-solid);
+}
+.dxf-account-copy {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+.dxf-account-copy svg { width: 12px; height: 12px; opacity: 0; }
+.dxf-account-copy:is(:hover, :focus-visible) { color: var(--text); }
+.dxf-account-copy:is(:hover, :focus-visible) svg { opacity: 1; }
+@container (max-width: 265px) {
+  .dxf-account-info .dxf-account-rank { display: none; }
+  .dxf-account-info .dxf-avatar { width: 26px; height: 26px; }
+  .dxf-channel-account .dxf-icon-btn { width: 29px; height: 30px; }
+}
 .dxf-pill-btn.dxf-palette { width: 32px; padding: 0; justify-content: center; }
 .dxf-titlebar .dxf-account-name { max-width: min(16ch, 140px); }
 .dxf-account-name { min-width: 0; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
