@@ -7,7 +7,7 @@ import Meter from "./Meter";
 export default function AgentSetupCard() {
   return (
     <div
-      className="card-float agent-card"
+      className="card-float"
       role="img"
       aria-label={`Setting up ${AGENT.name}, an AI agent: ${AGENT.chosen} at ${AGENT.endpoint} running ${AGENT.model}, with a budget of ${AGENT.budget.map((b) => `${b.value} ${b.label.toLowerCase()}`).join(", ")}.`}
     >

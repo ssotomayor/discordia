@@ -90,7 +90,7 @@ export default function NightForest() {
         {Array.from({ length: 39 }, (_, i) => (
           <path key={i} d={`M${10 + i * 37} 262 l3 -10 l3 10`} fill="#2c3f22" />
         ))}
-        <g className="night-house">
+        <g>
           <rect x={32} y={184} width={68} height={78} rx={14} fill="#E9D7BE" />
           <path d="M52 262 V232 a14 14 0 0 1 28 0 V262 Z" fill="#6b3f2a" />
           <circle cx={74} cy={247} r={2} fill="#F2C14E" />

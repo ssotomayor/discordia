@@ -5,7 +5,7 @@ import { FACTS, GUILD, PICKER } from "@/lib/showcase";
 export default function EmojiPicker() {
   return (
     <div
-      className="card-float picker"
+      className="card-float"
       role="img"
       aria-label={`The emoji picker: recently used emoji, ${PICKER.guild.length} of ${GUILD.name}'s ${FACTS.emojiPerGuild} custom emoji, and its stickers.`}
     >

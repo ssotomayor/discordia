@@ -378,7 +378,7 @@ export default function Home() {
               </li>
             ))}
           </ul>
-          <div className="wide-card ways" data-reveal>
+          <div className="wide-card" data-reveal>
             <div className="wide-copy">
               <span className="icon-tile icon-tile-lg">
                 <Package size={22} aria-hidden="true" />
@@ -479,7 +479,7 @@ export default function Home() {
               <AgentChat />
             </div>
           </div>
-          <div className="split split-flip bot-split">
+          <div className="split bot-split">
             <div className="split-visual" data-reveal>
               <BotCard />
             </div>
