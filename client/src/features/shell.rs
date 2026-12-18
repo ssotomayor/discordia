@@ -242,22 +242,6 @@ fn request_window_close() {
     }
 }
 
-#[component]
-pub fn AppearanceToggle(open: Signal<bool>) -> Element {
-    rsx! {
-        button {
-            r#type: "button",
-            id: "dxf-appearance-toggle",
-            class: "dxf-pill-btn dxf-palette",
-            aria_label: crate::i18n::text("Appearance", &[]),
-            aria_pressed: open().to_string(),
-            title: crate::i18n::text("Theme, accent, background and layout", &[]),
-            onclick: move |_| open.toggle(),
-            span { class: "dxf-ico dxf-ico-sm", dangerous_inner_html: icons::PALETTE }
-        }
-    }
-}
-
 /// A rail tile, labelled under it unless `label` is empty. `label` is also its accessible name unless `name` says more.
 #[component]
 pub fn RailTile(
@@ -543,6 +527,7 @@ impl AccountDock {
 
 #[component]
 pub(super) fn AccountButton(
+    mut appearance_open: Signal<bool>,
     #[props(default)] dock: Option<AccountDock>,
     identity: Identity,
     on_sign_out: EventHandler<()>,
@@ -668,6 +653,14 @@ pub(super) fn AccountButton(
                         },
                     }
                     MenuItem {
+                        label: crate::i18n::text("Appearance", &[]),
+                        icon: icons::PALETTE,
+                        onclick: move |_| {
+                            menu.set(None);
+                            appearance_open.set(true);
+                        },
+                    }
+                    MenuItem {
                         label: crate::i18n::text("Settings", &[]),
                         icon: icons::GEAR,
                         onclick: move |_| {
@@ -729,15 +722,19 @@ fn docked_account_keeps_audio_controls_live_while_open() {
         ));
         provide_context(crate::nostr::service::NostrTx::test_channel());
         let status = use_callback(|_: &'static str| {});
+        let appearance_open = use_signal(|| false);
         let dock = use_account_dock(use_memo(|| "online".to_string()));
         rsx! {
-            AccountButton { identity, dock, status: Some(("online".into(), status)), on_sign_out: |_| {} }
+            AccountButton { identity, dock, appearance_open, status: Some(("online".into(), status)), on_sign_out: |_| {} }
             super::channels::UserPanel { account: dock }
+            if appearance_open() {
+                super::appearance::AppearanceDialog { open: appearance_open }
+            }
         }
     });
     let initial = dom.rebuild_to_vec();
-    let button = |label: &str| {
-        initial
+    let button = |render: &dioxus::core::Mutations, label: &str| {
+        render
             .edits
             .iter()
             .find_map(|edit| match edit {
@@ -758,23 +755,61 @@ fn docked_account_keeps_audio_controls_live_while_open() {
         dom.runtime()
             .handle_event("click", Event::new(data, true), id);
     };
-    let toggle = button(&crate::i18n::text("Your account: {0}", &["Owner".into()]));
+    let toggle = button(
+        &initial,
+        &crate::i18n::text("Your account: {0}", &["Owner".into()]),
+    );
     click(&dom, toggle);
     let opened = dom.render_checked();
     assert!(opened.edits.iter().any(|edit| matches!(edit,
         Mutation::SetAttribute { name: "id", value: AttributeValue::Text(value), .. } if value == "dxf-account-menu"
     )));
+    // Dioxus fills sibling slots in a template from right to left.
+    let labels: Vec<_> = opened
+        .edits
+        .iter()
+        .rev()
+        .filter_map(|edit| match edit {
+            Mutation::SetText { value, .. } | Mutation::CreateTextNode { value, .. } => {
+                Some(value.as_str())
+            }
+            _ => None,
+        })
+        .collect();
+    let appearance = crate::i18n::text("Appearance", &[]);
+    let settings = crate::i18n::text("Settings", &[]);
+    assert!(
+        labels
+            .windows(2)
+            .any(|pair| pair == [appearance.as_str(), settings.as_str()]),
+        "Expected {appearance} immediately before {settings} in {labels:?}"
+    );
     for label in ["Mute mic", "deafen"] {
-        let id = button(label);
+        let id = button(&initial, label);
         click(&dom, id);
         assert!(dom.render_checked().edits.iter().any(|edit| matches!(edit,
             Mutation::SetAttribute { name: "aria-pressed", value: AttributeValue::Text(value), id: changed, .. }
             if *changed == id && value == "true"
         )));
     }
-    click(&dom, toggle);
-    assert!(dom.render_checked().edits.iter().any(|edit| matches!(edit,
+    let appearance_id = opened.edits.iter().take_while(|edit| !matches!(edit,
+        Mutation::SetText { value, .. } | Mutation::CreateTextNode { value, .. } if *value == appearance
+    )).filter_map(|edit| match edit {
+        Mutation::NewEventListener { name, id } if name == "click" => Some(*id),
+        _ => None,
+    }).last().unwrap();
+    click(&dom, appearance_id);
+    let dialog = dom.render_checked();
+    assert!(dialog.edits.iter().any(|edit| matches!(edit,
         Mutation::SetAttribute { name: "aria-expanded", value: AttributeValue::Text(value), id, .. }
         if *id == toggle && value == "false"
     )));
+    let close = button(&dialog, "Close appearance");
+    click(&dom, close);
+    assert!(
+        dom.render_checked()
+            .edits
+            .iter()
+            .any(|edit| matches!(edit, Mutation::ReplaceWith { .. } | Mutation::Remove { .. }))
+    );
 }

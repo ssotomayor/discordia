@@ -697,8 +697,8 @@ pub fn WorkspaceView(
 
             if !is_mobile() {
                 super::shell::TitleBar { workspace: true,
-                    super::shell::AppearanceToggle { open: appearance_open }
                     super::shell::AccountButton {
+                        appearance_open,
                         identity: identity.clone(),
                         status: Some((my_status(), set_status)),
                         dock: (!hide_channels).then_some(account),

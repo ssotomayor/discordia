@@ -280,7 +280,6 @@
   .dxf-account-info .dxf-avatar { width: 26px; height: 26px; }
   .dxf-channel-account .dxf-icon-btn { width: 29px; height: 30px; }
 }
-.dxf-pill-btn.dxf-palette { width: 32px; padding: 0; justify-content: center; }
 .dxf-titlebar .dxf-account-name { max-width: min(16ch, 140px); }
 .dxf-account-name { min-width: 0; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
 .dxf-card-panel { background-color: var(--panel); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
