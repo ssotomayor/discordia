@@ -210,25 +210,27 @@ The single source of truth for this skill. Edit this section to adapt it to your
 
 **Fonts:** Fredoka for headings (`--display`), Figtree for text (`--sans`), JetBrains Mono for code, keys, tags and section labels. The client ships the same three. No italics; never above 700.
 
-**Surfaces (Burrow):** `#1C1220` page · `#120A14` deep · `#241828` panel · `#2C1E31` raised · `#33243A` edge · `#46334D` strong edge · `#55405C` border.
+**Surfaces (Burrow):** `#140C16` page · `#1C1220` chat and inset cards · `#120A14` deep · `#160E19` the replica's rail · `#0E0810` footer foot · `#241828` panel · `#2C1E31` raised · `#3A2A40` edge · `#46334D` strong edge · `#55405C` border.
 
-**Text:** `#FFF2DD`, muted `#BBA8B8`, dim `#A48FA2`.
+**Text:** `#FFF2DD`, soft `#E3D3C6` (message text), muted `#BBA8B8`, dim `#A48FA2`.
 
-**Accent:** wine `#C4174E` for fills, with `#FFF2DD` text on it; text and icons in the accent use `#F2809A` (`--accent-strong`), since wine on these grounds is under 4.5:1. `#F2C14E` amber starts accent text gradients and is the focus ring. `#C79BE8` violet appears only as a faint second glow. `#6FAE5E` means live or in voice. The full mark (`public/gromi-mark-on-dark.svg`) heads the hero.
+**Accent:** wine `#C4174E` for fills, with `#FFF2DD` text on it; text and icons in the accent use `#F2809A` (`--accent-strong`), since wine on these grounds is under 4.5:1. `#F2C14E` amber starts accent text gradients and is the focus ring; the gradient runs amber → `#FFBD97` peach (45%) → `#F2809A` (`--grad-words`). `#C9A8F2` violet marks an AI agent and the faint second glow. `#6FAE5E` means live or in voice. The full mark (`public/gromi-mark-on-dark.svg`) heads the hero.
 
-**Depth:** radial accent glows behind the hero, the tagline and the download panel; a 64px grid masked behind the globe; SVG grain over the page at 7% overlay. Accent words in headings use the amber to accent-strong text gradient.
+**Depth:** the hero's night forest (below), radial accent glows behind the hero and the download panel, SVG grain over the page at 7% overlay. No grid anywhere. Accent words in headings use `--grad-words`.
 
 **Spacing:** 0, 2, 4, 8, 12, 16, 24, 32, 40, 48, 64, 80, 96px. Main buttons 8px vertical, 12px horizontal; large buttons 12 and 24. Sections 96px from 900px up, 64px below.
 
-**Radius:** Tailwind values only: 8 buttons and inner shapes, 12 code blocks, cards inside panels and icon tiles, 16 tiles, cards and the nav, 24 the download panel, full for pills and dots. Nested shapes under a 32px gap use `inner = outer − gap`, applied only when the result exceeds 2.
+**Radius:** 8 buttons and inner shapes, 12 code blocks, cards inside panels and icon tiles, 16 tiles, the nav and the app window, 20 feature cards and floating cards (`--r-card`), 24 sheets, 32 the download panel (`--r-4xl`), full for pills and dots. 20 and 32 come from the website handoff (`docs/design/design_handoff_gromi_website`). Nested shapes under a 32px gap use `inner = outer − gap`, applied only when the result exceeds 2.
 
 **Characters:** original pixel gnomes in `site/lib/sprites.ts` (waver, talker, keeper, courier, smith, lantern, plus Botto in a hat and the campfire flame), drawn by `components/Sprite.tsx` as crisp SVG with two frames, wine hats over the eyes like the mark. Decorative and `aria-hidden`; each one stands for a feature it sits beside. New ones are our own designs, never a copy of an existing game's characters.
 
-**The glade:** the hero's pixel scene. `scripts/glade.mjs` (seeded) writes the static backdrop to `public/glade.svg` and the moving parts' positions to `lib/glade.ts`; `components/Glade.tsx` draws the gnomes, fire, twinkling stars and fireflies over it on the same 192 × 112 grid. Edit the script and rerun it, never the generated files.
+**The night forest:** the hero's backdrop, inline SVG in `components/NightForest.tsx`: a plum sky with 90 seeded stars (a third twinkle) and a moon, three hills of pines anchored to the bottom (`xMidYMax slice`, so the sides crop on narrow screens), toadstools on the nearest, and a mushroom house with a lit window and smoke on the left.
+
+**The app replica:** a picture of the app built from components in `components/showcase/`, fed only by `lib/showcase.ts`, whose people, guilds and messages are made up. Each replica is one `role="img"` with an `aria-label` and has no controls. `FACTS` there is the one place the site states limits from the code; check it against `protocol/src/lib.rs` and `agent/src/config.rs` when they change.
 
 **Icons:** Phosphor (`@phosphor-icons/react/ssr`), regular weight; bold inside buttons; fill for proof checks and the speaker.
 
-**Motion:** base curve `cubic-bezier(0.22,1,0.36,1)`, 500ms for movement, 300ms for color and opacity. Scroll reveals 700ms via `IntersectionObserver` (`components/Reveals.tsx`, `data-reveal`). Menu links 60ms apart. Ambient loops (float, ping, equaliser, the steps line) stop under `prefers-reduced-motion`, as does every reveal movement.
+**Motion:** base curve `cubic-bezier(0.22,1,0.36,1)`, 500ms for movement, 300ms for color and opacity. Scroll reveals 700ms via `IntersectionObserver` (`components/Reveals.tsx`, `data-reveal`). Menu links 60ms apart. Ambient loops are CSS only and run only while their `[data-inview]` region is on screen (`components/InView.tsx` adds `.in-view`); all of them stop under `prefers-reduced-motion`, where sprites hold their first frame, as does every reveal movement. Phones draw at most 8 fireflies.
 
 **Text styles:** built from the Tailwind type scale. Headings are `--display`, the rest `--sans`.
 

@@ -1,69 +1,93 @@
 import {
   ArrowRight,
-  CheckCircle,
+  Check,
+  Code,
   DownloadSimple,
   EnvelopeSimple,
   Export,
+  Fingerprint,
+  Gauge,
   Hash,
+  Key,
+  LockSimple,
   Package,
+  Plus,
   Robot,
   Screencast,
-  SpeakerHigh,
+  SlidersHorizontal,
+  Smiley,
   SquaresFour,
+  Sticker,
+  Terminal,
+  Translate,
+  UserSwitch,
   Waveform,
   WifiSlash,
+  Eye,
+  Cpu,
+  Scales,
 } from "@phosphor-icons/react/ssr";
 import type { Icon } from "@phosphor-icons/react";
-import ChatPeek from "@/components/ChatPeek";
+import type { ReactNode } from "react";
 import Downloads from "@/components/Downloads";
-import Glade from "@/components/Glade";
+import Fireflies from "@/components/Fireflies";
+import Fit from "@/components/Fit";
 import GlobeLoader from "@/components/GlobeLoader";
 import LatestRelease from "@/components/LatestRelease";
-import Spotlight from "@/components/Spotlight";
+import NightForest from "@/components/NightForest";
+import Peekers from "@/components/Peekers";
 import Sprite from "@/components/Sprite";
-import Tagline from "@/components/Tagline";
+import AgentChat from "@/components/showcase/AgentChat";
+import AgentSetupCard from "@/components/showcase/AgentSetupCard";
+import AppWindow from "@/components/showcase/AppWindow";
+import BotCard from "@/components/showcase/BotCard";
+import EmojiPicker from "@/components/showcase/EmojiPicker";
+import { KeyCard, SameKey } from "@/components/showcase/KeyCard";
+import LimitsPanel from "@/components/showcase/LimitsPanel";
+import { BOT, FACTS, HERO_CAPTION, LANGUAGES, LANGUAGE_LIST, SERVER, SHARE } from "@/lib/showcase";
 import { GITHUB } from "@/lib/site";
 
-type Size = "big" | "wide" | undefined;
+const TRUST = [
+  "Free, no account to sign up for",
+  `In ${LANGUAGES.length} languages`,
+  "No analytics, no telemetry",
+  "Signed builds from public CI",
+];
 
-const FEATURES: { title: string; body: string; icon: Icon; size?: Size; art?: "channels" | "cipher" | "ways" }[] = [
+const FEATURES: { title: string; body: string; icon: Icon }[] = [
   {
     title: "Text and voice channels",
-    body: "Guilds with roles, moderation, custom emoji, a soundboard, and levels each guild defines for itself.",
+    body: "Guilds with roles, moderation, custom emoji, a soundboard and levels that each guild defines for itself.",
     icon: Hash,
-    size: "big",
-    art: "channels",
-  },
-  {
-    title: "Screen share with the sound",
-    body: "Share a window or a whole screen with its system audio, turn on a camera, or pop a stream out into its own window.",
-    icon: Screencast,
   },
   {
     title: "DMs no server can read",
-    body: "Direct messages are encrypted Nostr gift wraps (NIP‑17, NIP‑44) carried by relays. They never touch the gateway and follow you into any Nostr client.",
+    body: "Encrypted Nostr gift wraps (NIP‑17, NIP‑44) carried by relays. They never touch a Gromi server.",
     icon: EnvelopeSimple,
-    size: "big",
-    art: "cipher",
+  },
+  {
+    title: "Screen share with the sound",
+    body: "Share a window or the whole screen with its audio, turn on a camera, or pop a stream into its own window.",
+    icon: Screencast,
   },
   {
     title: "Encrypted calls",
-    body: "Voice and screen share are encrypted end to end between the people in the call. The media relay only ever forwards ciphertext.",
+    body: "Voice and screen share are encrypted end to end. The media relay only ever forwards ciphertext.",
     icon: Waveform,
   },
   {
-    title: "Bots",
-    body: "A Rust bot SDK speaks the same wire protocol as the app. The server’s own integration tests drive it.",
+    title: "Bots and AI agents",
+    body: "Bots built with the Rust SDK, and agents that answer with the model you choose. More below.",
     icon: Robot,
   },
   {
     title: "A room you rearrange",
-    body: "Panels drag, resize and snap to presets like furniture. Your layout is yours and comes back next time.",
+    body: "Panels drag, resize and snap to presets like furniture. Your layout comes back next time.",
     icon: SquaresFour,
   },
   {
     title: "Take your guild with you",
-    body: "Export writes a guild out with its members’ keys intact. Import brings it up under another operator with the same people in it.",
+    body: "Export a guild with every member's key intact, and bring it up under another operator.",
     icon: Export,
   },
   {
@@ -71,331 +95,502 @@ const FEATURES: { title: string; body: string; icon: Icon; size?: Size; art?: "c
     body: "Home and your DMs need no server at all. A guild appears when you connect to one.",
     icon: WifiSlash,
   },
+];
+
+const WAYS = [
+  { name: "Gromi app", note: "server inside" },
+  { name: "gromi-server", note: "one binary" },
+  { name: "ghcr.io/…/gromi-server", note: "Docker" },
+];
+
+type Point = { title: string; body: ReactNode; icon: Icon };
+
+const NOSTR: Point[] = [
   {
-    title: "One binary, three ways",
-    body: "The desktop app embeds the server. The same server ships alone for a box of your own, and as a Docker image.",
-    icon: Package,
-    size: "wide",
-    art: "ways",
+    title: "A keypair, made on your device",
+    body: "Your public key (an npub) is how people find you. Your secret key (an nsec) proves it's you, and never leaves your device.",
+    icon: Fingerprint,
+  },
+  {
+    title: "Twelve words to get it back",
+    body: "Save a recovery phrase when you create it, or back it up to a hidden folder in your Google Drive. Nobody else holds a copy.",
+    icon: Key,
+  },
+  {
+    title: "DMs that follow you",
+    body: "Direct messages are encrypted for the people in them and travel through Nostr relays, never through a Gromi server. They show up in other Nostr apps too.",
+    icon: LockSimple,
+  },
+  {
+    title: "Already on Nostr? Bring your key",
+    body: "Import your nsec and the same identity works on every Gromi server, and in Damus, Amethyst or Primal.",
+    icon: UserSwitch,
+  },
+];
+
+const AGENTS: Point[] = [
+  {
+    title: "Any model, even one on your own machine",
+    body: "Use Anthropic, or anything that speaks the OpenAI API: OpenAI, OpenRouter, or Ollama, vLLM and LM Studio running locally, so nothing leaves the house.",
+    icon: Cpu,
+  },
+  {
+    title: "Or a coding agent",
+    body: "Plug in Claude Code, Codex or Goose over the Agent Client Protocol. Each reply starts fresh in its own empty folder, so one person's request never leaks into another's.",
+    icon: Terminal,
+  },
+  {
+    title: "A budget you set",
+    body: "Cap asks per member per hour, tokens per day, and how much any one guild may use. When the budget runs out, the agent says so and waits for tomorrow.",
+    icon: Gauge,
+  },
+  {
+    title: "Honest about where words go",
+    body: "An agent's profile tells members which provider reads what it reads. The server operator decides whether guilds can install apps freely, only approved ones, or none.",
+    icon: Eye,
+  },
+  {
+    title: "Bots with real commands",
+    body: "The Rust bot SDK speaks the same protocol as the app. Commands show up on the bot's card with descriptions and options, and run in the channel you have open.",
+    icon: Code,
+  },
+];
+
+const TILES = [
+  { value: String(FACTS.emojiPerGuild), label: "custom emoji per guild" },
+  { value: String(FACTS.soundsPerGuild), label: `sounds on the soundboard, ${FACTS.soundSeconds} s each` },
+  { value: `${FACTS.uploadMb} MB`, label: "the most any upload can be" },
+  { value: `${FACTS.minFileDays}–${FACTS.maxFileDays}`, label: "days a server keeps files" },
+];
+
+const EMOJI: Point[] = [
+  {
+    title: "Each guild, its own set",
+    body: `Up to ${FACTS.emojiPerGuild} custom emoji, plus stickers and a soundboard of up to ${FACTS.soundsPerGuild} short sounds. Members with “Manage emojis & stickers” look after them.`,
+    icon: Smiley,
+  },
+  {
+    title: "Take favourites to your DMs",
+    body: "Save a guild's emoji to your own set, and use it in direct messages anywhere.",
+    icon: Sticker,
+  },
+];
+
+const LIMIT_POINTS: Point[] = [
+  {
+    title: "The operator sets the limits",
+    body: `Largest upload, sticker and avatar size (up to ${FACTS.uploadMb} MB each), how long files are kept (${FACTS.minFileDays} to ${FACTS.maxFileDays} days, ${FACTS.defaultFileDays} by default), and how much storage the whole server may use.`,
+    icon: SlidersHorizontal,
+  },
+  {
+    title: "Guilds can only be stricter",
+    body: "A guild may keep its message history for less time than the server allows, never more. Everyone sees the limits of the server they're on.",
+    icon: Scales,
+  },
+];
+
+const STEPS = [
+  {
+    title: "Create a server",
+    body: "Open Gromi, choose Host your own, and give it a name. Put it on the globe, or keep it code-only.",
+  },
+  {
+    title: "Launch",
+    body: "The server and voice start inside the app. Your data lives in your own folder, and you're the operator.",
+  },
+  {
+    title: "Share the code",
+    body: "Friends type it into their app. The signpost at usegromi.xyz introduces them without showing your address.",
   },
 ];
 
 const FAQ: { q: string; a: string }[] = [
   {
+    q: "What is Nostr, and do I need to know about it?",
+    a: "No. It's an open standard for identity and messages. In Gromi it means your account is a key you hold, not a row in someone's database, and your DMs work in other Nostr apps too.",
+  },
+  {
     q: "Do I need an email or a phone number?",
-    a: "No. Your account is a Nostr keypair made on your device. There is no Gromi account to sign up for and nothing to verify.",
+    a: "No. Your account is a key made on your device. There's no Gromi account to sign up for and nothing to verify.",
   },
   {
     q: "Who can read my messages?",
-    a: "Guild channels are stored by whoever runs that server, so its operator can read them. Direct messages are encrypted for the people in them and travel through Nostr relays, never through a server. Voice and screen share are encrypted end to end.",
+    a: "Guild channels are stored by whoever runs that server, so its operator can read them. DMs are encrypted for the people in them and travel through Nostr relays. Voice and screen share are encrypted end to end.",
   },
   {
     q: "What if I lose my key?",
-    a: "Restore it from the twelve word recovery phrase you saved when you made it. You can also back it up to a hidden folder in your Google Drive, with an extra password if you like. Nobody else holds a copy, so nobody else can restore it for you.",
+    a: "Restore it from the twelve-word recovery phrase, or from the optional backup in a hidden Google Drive folder. Nobody else holds a copy, so nobody else can restore it for you.",
+  },
+  {
+    q: "Can I run an AI agent with my own model?",
+    a: "Yes. Point it at Ollama, vLLM or LM Studio on your own machine, or any OpenAI-compatible endpoint, or use Anthropic. You set its budget, and its profile tells members which provider their words go to.",
+  },
+  {
+    q: "Who pays for an agent?",
+    a: "Whoever set it up, with their own API key, which is why the hourly cap per member and the daily token cap are on by default. A cap on what any one guild may use is one setting away.",
+  },
+  {
+    q: "Who decides how big uploads can be?",
+    a: `The server's operator: largest upload, sticker and avatar (up to ${FACTS.uploadMb} MB), how long files are kept, and total storage. Guilds can choose shorter message history, never longer.`,
   },
   {
     q: "What happens if the server I use shuts down?",
-    a: "Your identity and your DMs are unaffected, because neither lives on the server. The guild’s channels do, which is why export and import exist: an operator can move a guild to someone else with every member’s key intact.",
+    a: "Your identity and DMs are unaffected, because neither lives on the server. Guilds can be exported with every member's key intact and brought up by someone else.",
   },
   {
-    q: "Do I need to open ports to host a server?",
-    a: "No. The rendezvous at usegromi.xyz introduces your friends to your machine without showing them your address, punches through your NAT where it can, and relays encrypted traffic where it cannot.",
+    q: "Do I need to open ports to host?",
+    a: "No. The signpost at usegromi.xyz introduces friends to your machine without showing your address, connects directly where it can, and relays encrypted traffic where it can't.",
+  },
+  {
+    q: "Which languages does it speak?",
+    a: `${LANGUAGE_LIST}. It follows your system language by default. Change it on the first screen, in Appearance, or in Settings › Language.`,
   },
   {
     q: "Which platforms does it run on?",
-    a: "The app ships for macOS on Apple silicon, Windows and Android. Linux desktop builds are paused for now. The standalone server runs on Linux, macOS and Windows, and as a Docker image.",
-  },
-  {
-    q: "Does the app collect data about me?",
-    a: "No. There is no analytics and no telemetry. The only outside services it talks to are ones you choose: GIF search, and the optional Google Drive backup.",
-  },
-  {
-    q: "Can I use the Nostr key I already have?",
-    a: "Yes. Import it as an nsec and the same identity works on every Gromi server and in any other Nostr client.",
-  },
-  {
-    q: "Is Gromi finished?",
-    a: "Not yet. Every change to the main branch publishes a new prerelease, and the open issues on GitHub are the honest list of what is missing.",
+    a: "The app ships for macOS on Apple silicon, Windows and Android. Linux desktop builds are paused for now. The server runs on Linux, macOS and Windows, and as a Docker image.",
   },
 ];
 
-const FAQ_SCHEMA = JSON.stringify({
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  mainEntity: FAQ.map(({ q, a }) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
-}).replace(/</g, "\\u003c");
+const SIGNING_KEY = "RWRC4u05WSE3oLs4o2ZKddADDC0QrOba58PqVBVYxog366q5Hk3wrTdM";
 
-const RANK = { big: 0, undefined: 1, wide: 2 } as const;
-const TILES = [...FEATURES].sort((a, b) => RANK[a.size ?? "undefined"] - RANK[b.size ?? "undefined"]);
-
-function Art({ kind }: { kind: "channels" | "cipher" | "ways" }) {
-  if (kind === "channels")
-    return (
-      <ul className="chan tile-art caption-2" aria-hidden="true">
-        <li>
-          <Hash size={14} weight="bold" />
-          announcements
-        </li>
-        <li data-on>
-          <Hash size={14} weight="bold" />
-          general
-          <span className="mono">3</span>
-        </li>
-        <li>
-          <Hash size={14} weight="bold" />
-          clips
-        </li>
-        <li>
-          <SpeakerHigh size={14} weight="fill" />
-          Lounge
-        </li>
-      </ul>
-    );
-  if (kind === "cipher")
-    return (
-      <p className="cipher tile-art" aria-hidden="true">
-        <b>kind 1059</b> AqH3nVZ0x9Lw2kPq7JdR4mS8tYbE1cFgU6oXiN5vKzB3hQeWlT0aMpC9rDsGjY2uO7nVf4kL8ZwHxEiQ1bR6tSy0cJ3mPq9gA5dUoXnK2vWl7hF4sB8eZiTr1jCyN6
-      </p>
-    );
-  return (
-    <ul className="ways" aria-hidden="true">
-      <li>
-        <code className="caption-2">Gromi app</code>
-        <span className="caption-2">server inside</span>
-      </li>
-      <li>
-        <code className="caption-2">gromi-server</code>
-        <span className="caption-2">one binary</span>
-      </li>
-      <li>
-        <code className="caption-2">ghcr.io/…/gromi-server</code>
-        <span className="caption-2">Docker</span>
-      </li>
-    </ul>
-  );
-}
-
-function Eyebrow({ n, children }: { n: string; children: string }) {
+function Eyebrow({ n, children }: { n: number; children: ReactNode }) {
   return (
     <p className="eyebrow caption-3">
-      {n} / {children}
+      <span aria-hidden="true" />
+      {String(n).padStart(2, "0")} / {children}
     </p>
   );
 }
 
-export default function Page() {
+function Points({ items, tone }: { items: Point[]; tone?: "amber" }) {
+  return (
+    <ul className="points">
+      {items.map(({ title, body, icon: I }) => (
+        <li key={title}>
+          <span className={`icon-tile${tone ? ` icon-tile-${tone}` : ""}`}>
+            <I size={20} aria-hidden="true" />
+          </span>
+          <div>
+            <h3 className="heading-6">{title}</h3>
+            <p>{body}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default function Home() {
   return (
     <main id="main">
-      <section className="hero">
-        <div className="hero-bg" aria-hidden="true" />
-        <div className="wrap hero-grid">
-          <div className="hero-copy">
-            <img className="hero-mark" src="/gromi-mark-on-dark.svg" alt="" width={111} height={120} />
-            <a className="chip caption-2" href="#download">
-              <span className="live-dot" aria-hidden="true" />
-              <LatestRelease />
+      <section id="top" className="hero" data-inview>
+        <NightForest />
+        <Fireflies count={18} seed={3} />
+        <div className="wrap hero-inner">
+          <img className="hero-mark" src="/gromi-mark-on-dark.svg" alt="" width={150} height={162} />
+          <a className="release-pill" href="#download">
+            <span className="live-dot" aria-hidden="true" />
+            <LatestRelease />
+          </a>
+          <h1 className="hero-title">
+            Chat you
+            <br />
+            <span className="accent-text">actually own.</span>
+          </h1>
+          <p className="hero-lede">
+            Gromi is a cozy Discord alternative you host yourself. Text and voice, screen sharing, bots and AI agents, and
+            DMs no server can read. Your account is a Nostr key only you hold, and friends join your server with a code.
+          </p>
+          <div className="hero-actions">
+            <a className="btn btn-primary btn-xl button-md" href="#download">
+              <DownloadSimple size={20} weight="bold" aria-hidden="true" />
+              Download Gromi
             </a>
-            <h1 className="hero-title heading-2 lg-display-1">
-              Chat you
-              <br />
-              <span className="accent-text">actually own.</span>
-            </h1>
-            <p className="hero-lede body-7 lg-body-8">
-              Gromi is a Discord alternative you host yourself, and your keypair is your account. Text and voice,
-              screen sharing, bots, roles, and DMs no server can read. Run it from your own machine and friends join
-              with a code.
-            </p>
-            <div className="hero-actions">
-              <a className="btn btn-primary btn-lg button-md" href="#download">
-                <DownloadSimple size={20} weight="bold" aria-hidden="true" />
-                Download Gromi
-              </a>
-              <a className="link-arrow button-md" href="#self-host">
-                Or host a server for friends
-                <ArrowRight size={18} weight="bold" aria-hidden="true" />
-              </a>
+            <a className="link-arrow button-md" href="#hosting">
+              Or host a server for friends
+              <ArrowRight size={18} weight="bold" aria-hidden="true" />
+            </a>
+          </div>
+          <ul className="trust caption-2">
+            {TRUST.map((t) => (
+              <li key={t}>
+                <span aria-hidden="true">
+                  <Check size={13} weight="bold" />
+                </span>
+                {t}
+              </li>
+            ))}
+          </ul>
+
+          <Fit className="hero-window">
+            <div className="stage">
+              <Peekers
+                items={[
+                  { sprite: "waver", left: "120px" },
+                  { sprite: "talker", left: "470px", delay: 0.6 },
+                  { sprite: "lantern", right: "300px", delay: 1.1 },
+                  { sprite: "botto", right: "120px", delay: 0.3 },
+                ]}
+              />
+              <AppWindow />
+              <span className="stage-shroom stage-shroom-left" aria-hidden="true">
+                🍄
+              </span>
+              <span className="stage-shroom stage-shroom-right" aria-hidden="true">
+                🍄
+              </span>
             </div>
-            <ul className="proof caption-2">
-              <li>
-                <CheckCircle size={16} weight="fill" aria-hidden="true" />
-                Free, no account to sign up for
-              </li>
-              <li>
-                <CheckCircle size={16} weight="fill" aria-hidden="true" />
-                Signed builds from public CI
-              </li>
-              <li>
-                <CheckCircle size={16} weight="fill" aria-hidden="true" />
-                No analytics, no telemetry
-              </li>
-            </ul>
+          </Fit>
+          <div className="hero-phone">
+            <Peekers
+              items={[
+                { sprite: "waver", left: "18%", peek: true },
+                { sprite: "keeper", right: "18%", peek: true, delay: 2.4 },
+              ]}
+            />
+            <AppWindow compact />
           </div>
-          <div className="hero-visual">
-            <Glade />
-            <ChatPeek />
-          </div>
+          <p className="hero-caption caption-2">{HERO_CAPTION}</p>
         </div>
       </section>
 
-      <section className="section" id="identity">
-        <div className="wrap two-col" data-reveal>
-          <div className="section-head flush">
-            <Eyebrow n="01">Identity</Eyebrow>
-            <h2 className="heading-4 lg-heading-2">
-              Your keys are <span className="accent-text">your account.</span>
-            </h2>
-            <p className="body-7">
-              No email, no phone number, no company in the middle. Your identity is a Nostr keypair you hold. Create
-              one and save a twelve word recovery phrase, or import the key you already use in another Nostr app. The
-              same identity works on every Gromi server and in any Nostr client, and no operator can take it from
-              you.
+      <section id="features" className="section" data-inview>
+        <div className="wrap">
+          <div className="section-head" data-reveal>
+            <Eyebrow n={1}>Features</Eyebrow>
+            <h2 className="section-title">Everything a guild needs, in a native app.</h2>
+            <p className="section-lede">
+              Written in Rust, not a web page in a frame. Voice, video and the mixer run natively, and nothing in it phones
+              home.
             </p>
           </div>
-          <div className="idcard" aria-label="Example account card">
-            <Sprite name="keeper" className="blinks" />
-            <div className="idcard-avatar heading-6" aria-hidden="true">
-              A
-            </div>
-            <div className="idcard-body">
-              <div className="idcard-name title-2">
-                Ada <span className="idcard-tag caption-2">#7f2c</span>
-              </div>
-              <div className="idcard-npub caption-2">npub1qy3m8kx…v7f2c</div>
-              <div className="sig" aria-hidden="true">
-                {Array.from({ length: 12 }, (_, i) => (
-                  <span key={i} />
-                ))}
-              </div>
-              <p className="idcard-note caption-2">
-                This colour signature is derived from the public key. Nobody else has it.
+          <span className="features-smith bob" aria-hidden="true">
+            <Sprite name="smith" px={4} />
+          </span>
+          <ul className="feature-grid">
+            {FEATURES.map(({ title, body, icon: I }) => (
+              <li key={title} className="card feature" data-reveal>
+                <span className="icon-tile icon-tile-lg">
+                  <I size={22} aria-hidden="true" />
+                </span>
+                <h3 className="heading-6">{title}</h3>
+                <p>{body}</p>
+              </li>
+            ))}
+          </ul>
+          <div className="wide-card" data-reveal>
+            <div className="wide-copy">
+              <span className="icon-tile icon-tile-lg">
+                <Package size={22} aria-hidden="true" />
+              </span>
+              <h3 className="heading-5">One binary, three ways</h3>
+              <p>
+                The desktop app has the server built in. The same server ships on its own for a box of your own, and as a
+                Docker image.
               </p>
             </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="section" id="yours">
-        <div className="wrap" data-reveal>
-          <div className="section-head">
-            <Eyebrow n="02">Ownership</Eyebrow>
-            <h2 className="heading-4 lg-heading-2">What is actually yours</h2>
-            <p className="body-7">
-              Hosting it yourself is not the same as decentralised, and Gromi is deliberate about that. The
-              decentralisation is portable identity plus independent servers. A community&apos;s data lives with its
-              operator, on purpose.
-            </p>
-          </div>
-          <table className="own">
-            <tbody>
-              <tr>
-                <th scope="row" className="heading-6">
-                  Identity
-                </th>
-                <td className="who body-5">You</td>
-                <td className="how">A keypair. Importable as an nsec, revocable by nobody.</td>
-              </tr>
-              <tr>
-                <th scope="row" className="heading-6">
-                  Direct messages
-                </th>
-                <td className="who body-5">Your key</td>
-                <td className="how">
-                  Encrypted on Nostr relays, never through a gateway. They follow you to another server or to any Nostr
-                  client.
-                </td>
-              </tr>
-              <tr>
-                <th scope="row" className="heading-6">
-                  Guild data
-                </th>
-                <td className="who body-5">Whoever runs the server</td>
-                <td className="how">Export and import move it between operators with everyone&apos;s keys intact.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className="section" id="features">
-        <div className="wrap" data-reveal>
-          <div className="section-head">
-            <Eyebrow n="03">Features</Eyebrow>
-            <h2 className="heading-4 lg-heading-2">Everything a server needs, in a native app.</h2>
-            <p className="body-7">
-              Written in Rust, not a web page in a frame. Voice, video and the mixer run natively, and nothing in it
-              phones home.
-            </p>
-          </div>
-          <div className="bento-wrap">
-            <Sprite name="botto" className="blinks bob" />
-            <ul className="bento" id="bento">
-              {TILES.map(({ title, body, icon: Mark, size, art }) => (
-                <li key={title} className={size ? `tile tile-${size}` : "tile"}>
-                  <div>
-                    <span className="tile-icon">
-                      <Mark size={24} aria-hidden="true" />
-                    </span>
-                    <h3 className="heading-6">{title}</h3>
-                    <p>{body}</p>
-                  </div>
-                  {art ? <Art kind={art} /> : null}
+            <ul className="ways-list">
+              {WAYS.map((w) => (
+                <li key={w.name}>
+                  <code>{w.name}</code>
+                  <span>{w.note}</span>
                 </li>
               ))}
             </ul>
           </div>
-          <Spotlight target="#bento" />
+          <div className="wide-card langs" data-reveal>
+            <div className="wide-copy">
+              <span className="icon-tile icon-tile-lg">
+                <Translate size={22} aria-hidden="true" />
+              </span>
+              <h3 className="heading-5">Speaks your language</h3>
+              <p>
+                The whole app comes in {LANGUAGE_LIST}. It follows your system language, and you can switch any time, even
+                on the very first screen.
+              </p>
+              <ul className="lang-chips">
+                {LANGUAGES.map((l) => (
+                  <li key={l.lang} lang={l.lang}>
+                    {l.name}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <ul className="hellos" aria-label="Hello in each language">
+              {LANGUAGES.map((l, i) => (
+                <li key={l.lang}>
+                  <span lang={l.lang} className="hello bob" style={{ animationDelay: `${i * 0.4}s` }}>
+                    {l.hello}
+                  </span>
+                  <Sprite name={l.sprite} />
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       </section>
 
-      <Tagline>
-        <Sprite name="courier" />
-      </Tagline>
-
-      <section className="section" id="self-host">
-        <div className="wrap" data-reveal>
-          <div className="host-head">
-            <div className="section-head flush">
-              <Eyebrow n="04">Hosting</Eyebrow>
-              <h2 className="heading-4 lg-heading-2">Run it from the app.</h2>
-              <p className="body-7">
-                Hosting is a button, not a weekend. The desktop app starts a gateway and a bundled voice server inside
-                itself, and the rendezvous at usegromi.xyz introduces your friends to it without showing them your
-                address.
+      <section id="nostr" className="section section-tint" data-inview>
+        <div className="wrap split">
+          <div className="split-copy">
+            <div className="section-head" data-reveal>
+              <Eyebrow n={2}>Nostr</Eyebrow>
+              <h2 className="section-title">
+                Your key is <span className="accent-text">your account.</span>
+              </h2>
+              <p className="section-lede">
+                No email, no phone number, no company in the middle. Gromi accounts are Nostr keys: an open standard that
+                many apps already understand.
               </p>
             </div>
-            <div className="host-globe">
-              <GlobeLoader />
+            <Points items={NOSTR} />
+          </div>
+          <div className="split-visual" data-reveal>
+            <div className="perch">
+              <Peekers items={[{ sprite: "keeper", right: "20px", px: 3.2 }]} />
+              <KeyCard />
+            </div>
+            <SameKey />
+          </div>
+        </div>
+      </section>
+
+      <section id="agents" className="section" data-inview>
+        <div className="wrap">
+          <div className="section-head section-head-wide" data-reveal>
+            <Eyebrow n={3}>Bots &amp; AI agents</Eyebrow>
+            <h2 className="section-title">
+              Invite a gnome <span className="accent-text">that thinks.</span>
+            </h2>
+            <p className="section-lede">
+              Bots run your commands. Agents answer like a guild member when someone mentions them, with the model you pick,
+              on a budget you set.
+            </p>
+          </div>
+          <div className="split split-top agents-split">
+            <div className="split-copy">
+              <Points items={AGENTS} />
+            </div>
+            <div className="split-visual" data-reveal>
+              <div className="perch">
+                <Peekers items={[{ sprite: "talker", left: "-8px", px: 3.2, delay: 0.4 }]} />
+                <AgentSetupCard />
+              </div>
+              <AgentChat />
             </div>
           </div>
-          <ol className="steps">
-            <li>
-              <h3 className="heading-6">Create a server</h3>
-              <p>Open Gromi, choose Create a server, and give it a name. Pick a spot on the globe or leave it off.</p>
-            </li>
-            <li>
-              <h3 className="heading-6">Launch</h3>
-              <p>
-                The gateway and the voice server start inside the app. Your data lands in your own config directory,
-                and you are the operator.
+          <div className="split bot-split">
+            <div className="split-visual" data-reveal>
+              <BotCard />
+            </div>
+            <div className="split-copy bot-copy" data-reveal>
+              <h3 className="heading-4">Every bot shows what it can do.</h3>
+              <p className="section-lede">
+                Open a bot&apos;s card and its commands are listed with what they do. ▶ runs a command straight away, ›
+                opens its options right in the card. Its key is verified like anyone else&apos;s, so you know it&apos;s
+                the real {BOT.name}.
               </p>
-            </li>
-            <li>
-              <h3 className="heading-6">Share the code</h3>
-              <p>
-                Friends type it into their app. The connection is QUIC keyed to your host, punched through your NAT or
-                carried by the relay as ciphertext when it cannot be.
+              <ul className="chips" aria-label={`${BOT.name}'s commands`}>
+                {BOT.chips.map((c) => (
+                  <li key={c}>
+                    <code>{c}</code>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="emoji" className="section section-tint" data-inview>
+        <div className="wrap">
+          <div className="section-head section-head-wide" data-reveal>
+            <Eyebrow n={4}>Emoji, stickers &amp; sounds</Eyebrow>
+            <h2 className="section-title">
+              Your guild’s inside jokes, <span className="accent-text">on your terms.</span>
+            </h2>
+            <p className="section-lede">
+              Every guild brings its own emoji, stickers and soundboard. The person who runs the server decides how big
+              files can be and how long they&apos;re kept, because it&apos;s their disk.
+            </p>
+          </div>
+          <ul className="tiles">
+            {TILES.map((t) => (
+              <li key={t.label} className="tile" data-reveal>
+                <strong className="accent-text">{t.value}</strong>
+                <span>{t.label}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="pair">
+            <div className="pair-col" data-reveal>
+              <EmojiPicker />
+              <Points items={EMOJI} />
+            </div>
+            <div className="pair-col" data-reveal>
+              <div className="perch">
+                <Peekers items={[{ sprite: "courier", right: "16px", px: 3.2, delay: 0.9 }]} />
+                <LimitsPanel />
+              </div>
+              <Points items={LIMIT_POINTS} tone="amber" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="hosting" className="section" data-inview>
+        <div className="wrap">
+          <div className="split hosting-split">
+            <div className="section-head" data-reveal>
+              <Eyebrow n={5}>Hosting</Eyebrow>
+              <h2 className="section-title">
+                A key only you hold.
+                <br />
+                A server you run.
+                <br />
+                <span className="accent-text">Friends join with a code.</span>
+              </h2>
+              <p className="section-lede">
+                Hosting is a button, not a weekend. The desktop app runs the server and voice inside itself. No ports to
+                open: where a direct connection can&apos;t be made, traffic is relayed, still encrypted.
               </p>
-            </li>
-          </ol>
-          <div className="share">
-            <p className="caption-2">What a share string looks like, with the host&apos;s key in it:</p>
-            <div className="perch">
-              <Sprite name="smith" />
-              <code className="codeblock">
-                <b>quic://</b>c0ffee…9a2b<b>@</b>203.0.113.7:9001,192.168.1.20:9001
+            </div>
+            <div className="hosting-globe" data-reveal>
+              <GlobeLoader />
+              <span className="globe-label caption-2">
+                <span className="live-dot" aria-hidden="true" />
+                {SERVER.name} · {SERVER.online} online
+              </span>
+            </div>
+          </div>
+          <div className="steps-wrap">
+            <span className="steps-courier" aria-hidden="true">
+              <span className="trot">
+                <Sprite name="courier" px={2.6} />
+              </span>
+            </span>
+            <ol className="steps">
+            {STEPS.map((s, i) => (
+              <li key={s.title} className="step" data-reveal>
+                <span className="step-n" aria-hidden="true">
+                  {i + 1}
+                </span>
+                <h3 className="heading-5">{s.title}</h3>
+                <p>{s.body}</p>
+              </li>
+            ))}
+            </ol>
+          </div>
+          <div className="share" data-reveal>
+            <p className="caption-2 muted">What a code looks like, and the address it stands for:</p>
+            <div className="share-row">
+              <code className="share-code">{SHARE.code}</code>
+              <code className="share-addr" tabIndex={0} aria-label={`The address: ${SHARE.scheme}${SHARE.address}`}>
+                <span>{SHARE.scheme}</span>
+                {SHARE.address}
               </code>
             </div>
-            <p className="caption-2">
+            <p className="caption-2 dim">
               Prefer a box of your own? The same server ships as a standalone binary and a Docker image. The{" "}
               <a href={`${GITHUB}/blob/master/docs/OPS.md`}>ops guide</a> covers public hosts, reachability and TLS.
             </p>
@@ -403,55 +598,70 @@ export default function Page() {
         </div>
       </section>
 
-      <section className="section" id="faq">
-        <div className="wrap faq-wrap" data-reveal>
-          <Sprite name="lantern" className="bob" />
-          <div className="section-head">
-            <Eyebrow n="05">Questions</Eyebrow>
-            <h2 className="heading-4 lg-heading-2">Questions people ask first</h2>
+      <section id="faq" className="section" data-inview>
+        <div className="wrap faq">
+          <div className="faq-head" data-reveal>
+            <Eyebrow n={6}>Questions</Eyebrow>
+            <h2 className="section-title">Questions people ask first</h2>
+            <span className="faq-lantern bob" aria-hidden="true">
+              <Sprite name="lantern" px={4} />
+            </span>
           </div>
-          <dl className="faq">
-            {FAQ.map(({ q, a }) => (
-              <div key={q}>
-                <dt className="heading-6">{q}</dt>
-                <dd>{a}</dd>
-              </div>
+          <div className="faq-list">
+            {FAQ.map((f, i) => (
+              <details key={f.q}>
+                <summary>
+                  <span className="faq-n" aria-hidden="true">
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <span className="faq-q">{f.q}</span>
+                  <Plus className="faq-plus" size={20} aria-hidden="true" />
+                </summary>
+                <p>{f.a}</p>
+              </details>
             ))}
-          </dl>
-          <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: FAQ_SCHEMA }} />
+          </div>
         </div>
       </section>
 
-      <section className="section" id="download">
-        <div className="wrap" data-reveal>
-          <div className="cta">
-            <div className="party">
-              <Sprite name="waver" className="hop" />
-              <Sprite name="talker" />
-              <Sprite name="keeper" className="blinks" />
-              <Sprite name="botto" className="blinks bob" />
-            </div>
-            <div className="section-head">
-              <Eyebrow n="06">Download</Eyebrow>
-              <h2 className="heading-4 lg-heading-1">
-                Get Gromi <span className="accent-text">tonight.</span>
-              </h2>
-              <p className="body-7">
-                Every build comes from a public GitHub Actions run and is signed. Nothing in the app reports back to
-                anyone.
-              </p>
-            </div>
-            <Downloads />
+      <section id="download" className="section section-download" data-inview>
+        <div className="wrap">
+          <div className="dl-panel">
+            <Fireflies count={10} seed={11} />
+            <Downloads
+              intro={
+                <>
+                  <Eyebrow n={7}>Download</Eyebrow>
+                  <h2 className="dl-title">
+                    Get Gromi <span className="accent-text">tonight.</span>
+                  </h2>
+                  <p className="section-lede">
+                    Every build comes from a public GitHub Actions run and is signed. Nothing in the app reports back to
+                    anyone.
+                  </p>
+                </>
+              }
+              lineup={
+                <div className="lineup" aria-hidden="true">
+                  {(["waver", "talker", "smith", "keeper", "botto"] as const).map((s, i) => (
+                    <span key={s} className="bob" style={{ animationDelay: `${i * 0.3}s` }}>
+                      <Sprite name={s} px={3.4} />
+                    </span>
+                  ))}
+                </div>
+              }
+            />
           </div>
-          <div className="verify">
-            <h3 className="heading-6">Verify a download</h3>
-            <p>
-              Releases are signed with minisign. The public key lives in the repository as{" "}
-              <code>release-signing.pub</code>, and every file has a <code>.minisig</code> beside it.
+          <div className="verify" data-reveal>
+            <h3 className="heading-5">Check a download</h3>
+            <p className="muted">
+              Releases are signed with minisign. The public key is in the repository as <code>release-signing.pub</code>,
+              and every file has a <code>.minisig</code> beside it.
             </p>
-            <pre className="codeblock">
-              <b>minisign -Vm</b> Gromi-macos-arm64.dmg <b>-P</b>{" "}
-              RWRC4u05WSE3oLs4o2ZKddADDC0QrOba58PqVBVYxog366q5Hk3wrTdM
+            <pre className="verify-cmd" tabIndex={0} aria-label="The command that checks a download">
+              <code>
+                <span>minisign -Vm</span> Gromi-macos-arm64.dmg <span>-P</span> {SIGNING_KEY}
+              </code>
             </pre>
           </div>
         </div>

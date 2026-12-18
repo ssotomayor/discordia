@@ -1,3 +1,4 @@
+import type React from "react";
 import { PALETTE, SPRITES, type SpriteName } from "@/lib/sprites";
 
 type Run = { x: number; y: number; w: number; fill: string };
@@ -18,29 +19,54 @@ function runs(frame: string[]): Run[] {
   return out;
 }
 
-const CACHE = new Map<SpriteName, Run[][]>();
-
-/** A sprite's frames as groups of art pixels, for drawing inside another SVG at its scale. */
-export function SpriteFrames({ name }: { name: SpriteName }) {
-  let drawn = CACHE.get(name);
-  if (!drawn) CACHE.set(name, (drawn = SPRITES[name].map(runs)));
-  return drawn.map((frame, i) => (
-    <g key={i} className={`f f${i + 1}`}>
-      {frame.map((r) => (
-        <rect key={`${r.x},${r.y}`} x={r.x} y={r.y} width={r.w} height={1} fill={r.fill} />
-      ))}
-    </g>
-  ));
+function byColour(frame: Run[]): Map<string, string> {
+  const paths = new Map<string, string>();
+  for (const r of frame) paths.set(r.fill, `${paths.get(r.fill) ?? ""}M${r.x} ${r.y}h${r.w}v1h-${r.w}z`);
+  return paths;
 }
 
-export default function Sprite({ name, className }: { name: SpriteName; className?: string }) {
+const NAMES = Object.keys(SPRITES) as SpriteName[];
+
+/** Every frame once, in the layout; each sprite on the page is two `<use>`s of it, or the page runs to megabytes. */
+export function SpriteSheet() {
+  return (
+    <svg className="sprite-sheet" width="0" height="0" aria-hidden="true" focusable="false">
+      <defs>
+        {NAMES.flatMap((name) =>
+          SPRITES[name].map((frame, i) => (
+            <g key={`${name}-${i}`} id={`spr-${name}-${i + 1}`}>
+              {[...byColour(runs(frame))].map(([fill, d]) => (
+                <path key={fill} d={d} fill={fill} />
+              ))}
+            </g>
+          )),
+        )}
+      </defs>
+    </svg>
+  );
+}
+
+type Props = {
+  name: SpriteName;
+  /** Screen pixels per art pixel. */
+  px?: number;
+  className?: string;
+};
+
+export default function Sprite({ name, px, className }: Props) {
   const frames = SPRITES[name];
   const w = frames[0][0].length;
   const h = frames[0].length;
   return (
-    <span className={`sprite sprite-${name}${className ? ` ${className}` : ""}`} aria-hidden="true">
+    <span
+      className={`sprite sprite-${name}${className ? ` ${className}` : ""}`}
+      style={px ? ({ "--px": `${px}px` } as React.CSSProperties) : undefined}
+      aria-hidden="true"
+    >
       <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} shapeRendering="crispEdges">
-        <SpriteFrames name={name} />
+        {frames.map((_, i) => (
+          <use key={i} className={`f f${i + 1}`} href={`#spr-${name}-${i + 1}`} />
+        ))}
       </svg>
     </span>
   );

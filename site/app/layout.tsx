@@ -1,10 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
+import InView from "@/components/InView";
 import Reveals from "@/components/Reveals";
 import SiteFooter from "@/components/SiteFooter";
 import SiteNav from "@/components/SiteNav";
+import { SpriteSheet } from "@/components/Sprite";
 import "./globals.css";
+import "./showcase.css";
 
 const display = localFont({
   src: "./fonts/fredoka.woff2",
@@ -25,22 +28,23 @@ const mono = localFont({
   display: "swap",
 });
 
+const title = "Gromi · chat you actually own";
 const description =
-  "A Discord alternative you host yourself, where your keypair is your account. Text and voice, screen sharing, bots, roles, and DMs no server can read.";
+  "A cozy Discord alternative you host yourself. Text and voice, screen sharing, bots and AI agents, and DMs no server can read. Your account is a Nostr key only you hold.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://usegromi.xyz"),
-  title: "Gromi",
+  title,
   description,
   openGraph: {
-    title: "Gromi",
+    title,
     description,
     url: "https://usegromi.xyz",
     siteName: "Gromi",
     type: "website",
-    images: [{ url: "/og.png", width: 1200, height: 630, alt: "Gromi" }],
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "Gromi: chat you actually own. A corner of the app, with gnomes chatting in #general." }],
   },
-  twitter: { card: "summary_large_image", title: "Gromi", description, images: ["/og.png"] },
+  twitter: { card: "summary_large_image", title, description, images: ["/og.png"] },
   icons: { icon: "/icon.svg", apple: "/apple-touch-icon.png" },
 };
 
@@ -53,6 +57,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${display.variable} ${body.variable} ${mono.variable}`}>
       <body>
+        <SpriteSheet />
         <a className="skip button-sm" href="#main">
           Skip to content
         </a>
@@ -60,6 +65,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         {children}
         <SiteFooter />
         <Reveals />
+        <InView />
       </body>
     </html>
   );

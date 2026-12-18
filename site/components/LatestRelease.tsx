@@ -22,7 +22,8 @@ export default function LatestRelease() {
   if (!release) return <span className="skeleton" role="status" aria-label="Looking up the latest release" />;
   return (
     <>
-      New build <span className="mono">{release.tag_name}</span> · {releaseDate(release)}
+      New build <span className="mono release-tag">{release.tag_name}</span>
+      <span className="release-date">· {releaseDate(release)}</span>
     </>
   );
 }
