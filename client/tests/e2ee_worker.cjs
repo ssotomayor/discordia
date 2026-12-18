@@ -34,6 +34,7 @@ function worker(source) {
   const pending = [];
   const messages = [];
   const context = {
+    onmessage: null,
     crypto: webcrypto, CryptoKey, TextEncoder, TextDecoder,
     Uint8Array, Uint32Array, ArrayBuffer, DataView,
     ReadableStream, WritableStream, TransformStream,

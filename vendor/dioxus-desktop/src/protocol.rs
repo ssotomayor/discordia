@@ -16,7 +16,7 @@ use wry::{
 const BASE_URI: &str = "https://dioxus.index.html/";
 
 #[cfg(target_os = "windows")]
-const BASE_URI: &str = "http://dioxus.index.html/";
+const BASE_URI: &str = "http://dioxus.localhost/";
 
 #[cfg(not(any(target_os = "android", target_os = "windows")))]
 const BASE_URI: &str = "dioxus://index.html/";

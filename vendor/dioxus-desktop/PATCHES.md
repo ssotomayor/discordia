@@ -6,6 +6,7 @@ Local changes are listed below; bundled JS remains upstream.
 
 | File | Local change |
 |---|---|
+| `src/webview.rs`, `src/protocol.rs` | Windows uses `dioxus://localhost/` so Wry serves both the page and interpreter requests at `http://dioxus.localhost/`. The LiveKit blob worker needs a trustworthy origin for Web Crypto. |
 | `Cargo.toml` | Disable default image formats; retain PNG and ICO for icons. The application supplies JPEG/GIF/WebP; arboard supplies BMP on Windows. |
 | `Cargo.toml` | Defaults retain Tokio and transparent windows; developer tools remain available through the client's `devtools` feature. |
 | `Cargo.toml` | Tungstenite 0.29 shares the version used by LiveKit. |
