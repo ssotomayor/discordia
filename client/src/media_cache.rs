@@ -227,6 +227,11 @@ impl MediaCache {
         !work.queued.is_empty() || !work.loaded.is_empty()
     }
 
+    pub(crate) fn forget_in_flight(&self) {
+        let mut work = self.updates.work.lock();
+        work.demanded = work.queued.clone();
+    }
+
     pub(crate) fn take_work(&self) -> (Vec<(String, String)>, Vec<String>) {
         let mut work = self.updates.work.lock();
         work.loaded_bytes = 0;
@@ -411,6 +416,25 @@ mod tests {
         assert!(!cache.contains_key("b"));
         assert!(cache.contains_key("a"));
         assert_eq!(cache.bytes, 8);
+    }
+
+    #[test]
+    fn reconnect_allows_visible_misses_to_queue_again_without_replaying_old_requests() {
+        let mut cache = MediaCache::with_budget(8);
+        cache.insert("older".into(), "data".into());
+        cache.get("recent");
+        cache.get("offscreen");
+        assert_eq!(cache.take_work().1.len(), 2);
+        cache.get("recent");
+        assert!(!cache.has_work());
+        cache.get("queued");
+        cache.forget_in_flight();
+        assert_eq!(cache.take_work().1, ["queued"]);
+        cache.get("queued");
+        cache.get("recent");
+        cache.get("recent");
+        assert_eq!(cache.get("older").unwrap(), "data");
+        assert_eq!(cache.take_work().1, ["recent"]);
     }
 
     #[test]

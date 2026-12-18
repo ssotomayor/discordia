@@ -289,16 +289,25 @@ pub(crate) fn chat_picture(
     address: &str,
     inline_preview: Option<&str>,
 ) -> Option<std::sync::Arc<String>> {
-    if let Some(preview) = inline_preview {
-        s.media_src_shared(preview)
-    } else if s.server_image_previews {
-        match address.strip_prefix("media:") {
-            Some(name) => s.emoji_images.get_shared(&format!("preview-v2:{name}")),
-            None => s.media_src_shared(address),
+    if let Some(preview) = inline_preview.filter(|p| !p.is_empty()) {
+        let Some(name) = preview.strip_prefix("media:") else {
+            return s.media_src_shared(preview);
+        };
+        // A miss queues a fetch. Only an empty reply confirms the thumbnail is gone.
+        let data = s.emoji_images.get_shared(name)?;
+        if !data.is_empty() {
+            return Some(data);
         }
-    } else {
-        s.media_src_shared(address)
     }
+    if s.server_image_previews
+        && let Some(name) = address.strip_prefix("media:")
+    {
+        let data = s.emoji_images.get_shared(&format!("preview-v2:{name}"))?;
+        if !data.is_empty() {
+            return Some(data);
+        }
+    }
+    s.media_src_shared(address)
 }
 
 /// A jump to a message not yet held fetches this many older at a time.
@@ -353,6 +362,24 @@ pub(crate) fn jump_fetch(channel_id: Id, before_ms: i64) -> ClientMessage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_thumbnail_falls_back_only_after_a_negative_reply() {
+        let mut s = AppState::empty();
+        s.server_image_previews = true;
+        let picture = |s: &AppState| chat_picture(s, "media:full.png", Some("media:small.png"));
+        assert!(picture(&s).is_none());
+        assert_eq!(s.emoji_images.take_work().1, ["small.png"]);
+        s.emoji_images.insert("small.png".into(), String::new());
+        assert!(picture(&s).is_none());
+        assert_eq!(s.emoji_images.take_work().1, ["preview-v2:full.png"]);
+        s.emoji_images
+            .insert("preview-v2:full.png".into(), "preview".into());
+        assert_eq!(picture(&s).unwrap().as_str(), "preview");
+        s.server_image_previews = false;
+        s.emoji_images.insert("full.png".into(), "original".into());
+        assert_eq!(picture(&s).unwrap().as_str(), "original");
+    }
 
     #[test]
     fn a_dm_never_tells_the_gateway_it_is_typed_in() {

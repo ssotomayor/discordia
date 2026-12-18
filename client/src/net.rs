@@ -1702,9 +1702,9 @@ fn apply_ready(
     let dm_channels: std::collections::HashSet<_> = s.dms.iter().map(|dm| dm.channel_id).collect();
     s.messages.retain(|id, _| dm_channels.contains(id));
     s.history_loaded.clear();
-    // A request the last session never got an answer to would
-    // otherwise stay "in flight" forever.
+    // The cache also suppresses duplicate reads, even after the old session's retries stop.
     s.emoji_requested.clear();
+    s.emoji_images.forget_in_flight();
     resolve_media(s, tx);
     let mut shares = std::collections::HashMap::<Id, Vec<String>>::new();
     for vs in &s.voice_states {
