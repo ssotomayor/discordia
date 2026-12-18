@@ -152,7 +152,7 @@ private fun ComingFromDiscordia(vm: IdentitySetupViewModel) {
                 GroupedRow(
                     t("Sign in with Google"),
                     icon = DxIcons.Cloud,
-                    subtitle = t("Bring back a Drive backup"),
+                    subtitle = t("Bring back a Drive backup, or start one there"),
                     minHeight = 60.dp,
                     onClick = vm::startGoogle,
                 ) { RowChevron() }
@@ -226,7 +226,7 @@ private fun FoundKeyCard(identity: FoundIdentity, vm: IdentitySetupViewModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Avatar(null, identity.displayName, size = 52.dp, fontSize = 20f, corner = 14.dp)
+            Avatar(null, identity.displayName, size = 52.dp, key = identity.pubkey, corner = 14.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(

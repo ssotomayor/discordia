@@ -571,7 +571,7 @@ private fun RowScope.DmTitle(window: ChatWindow, nav: ChatNav) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Avatar(nav.peerAvatar, window.name, size = 36.dp, fontSize = 14f, corner = 10.dp)
+        Avatar(nav.peerAvatar, window.name, size = 36.dp, key = window.dmPeer, corner = 10.dp)
         Column(Modifier.weight(1f)) {
             Text(
                 window.name,

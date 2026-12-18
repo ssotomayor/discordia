@@ -261,7 +261,7 @@ private fun PresenceAvatar(member: Member) {
     val tint = presenceColor(member.presence)
     val onMobile = member.online && member.mobile && member.presence == Presence.Online
     Box {
-        Avatar(member.avatar, member.name, size = 38.dp, fontSize = 15f, corner = 11.dp, modifier = Modifier.alpha(if (member.online) 1f else 0.6f))
+        Avatar(member.avatar, member.name, size = 38.dp, key = member.pubkey, corner = 11.dp, modifier = Modifier.alpha(if (member.online) 1f else 0.6f))
         if (onMobile) {
             val label = t("Online on mobile")
             Box(

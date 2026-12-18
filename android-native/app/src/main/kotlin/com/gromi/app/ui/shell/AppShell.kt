@@ -307,7 +307,7 @@ private fun ShellTabs(
                 if (unread > 0) CountBadge(unread, Modifier.align(Alignment.TopEnd).padding(end = 6.dp))
             }
             TabItem(t("You"), t("You"), tab == ShellTab.You, { onSelect(ShellTab.You) }) {
-                Avatar(identity.avatar, identity.displayName, size = 26.dp, modifier = Modifier.clearAndSetSemantics { })
+                Avatar(identity.avatar, identity.displayName, size = 26.dp, modifier = Modifier.clearAndSetSemantics { }, key = identity.pubkey)
             }
         }
     }

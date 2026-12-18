@@ -527,6 +527,9 @@ class RealCore(private val scope: CoroutineScope, ffiPlatform: FfiPlatform, priv
     override suspend fun restoreFromGoogle(pubkey: String, password: String?): Result<Unit> =
         driveToken().mapCatching { token -> call { it.restoreFromGoogle(token, pubkey, password) }.getOrThrow() }
 
+    override suspend fun createWithGoogleBackup(): Result<Unit> =
+        driveToken().mapCatching { token -> call { it.createWithGoogleBackup(token) }.getOrThrow() }
+
     /** Drive's token is the platform's to get (`Platform.driveAccessToken`); its refusal is its English. */
     private suspend fun driveToken(): Result<String> = try {
         Result.success(platform.driveAccessToken())

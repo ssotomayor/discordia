@@ -31,6 +31,16 @@ pub(crate) fn confirm(mut draft: Identity, name: String) -> Result<Identity, Str
     saved(draft)
 }
 
+/// For a Google account with no backup: the identity it would have restored.
+/// Drive before disk, so a key that is saved here is always one Drive holds.
+pub(crate) async fn create_backed_up(session: &crate::drive::Session) -> Result<Identity, String> {
+    let fresh = draft()?;
+    let (name, content) = crate::drive::sealed(fresh.clone(), None).await?;
+    session.put(&name, &content).await?;
+    let display_name = fresh.display_name.clone();
+    confirm(fresh, display_name)
+}
+
 pub(crate) fn restore_from_phrase(phrase: &str, name: &str) -> Result<Identity, String> {
     saved(Identity::restore_from_phrase(phrase.trim(), name.trim())?)
 }

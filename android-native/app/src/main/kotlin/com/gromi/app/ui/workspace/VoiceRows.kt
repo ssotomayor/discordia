@@ -156,7 +156,7 @@ private fun VoiceOccupantRow(occupant: VoiceOccupant, inThisCall: Boolean, actio
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        TalkingAvatar(occupant.avatar, occupant.name, occupant.speaking)
+        TalkingAvatar(occupant.avatar, occupant.name, occupant.pubkey, occupant.speaking)
         Text(
             if (occupant.isSelf) occupant.name + i18n.t(" (you)") else occupant.name,
             color = colors.textMuted,
@@ -212,7 +212,7 @@ private fun occupantState(occupant: VoiceOccupant, i18n: I18n): String = when {
 
 /** `talk_ring`: a 2 dp success ring while they speak in my call. */
 @Composable
-private fun TalkingAvatar(picture: String?, name: String, speaking: Boolean) {
+private fun TalkingAvatar(picture: String?, name: String, pubkey: String, speaking: Boolean) {
     val shape = RoundedCornerShape(7.dp)
     Box(
         Modifier
@@ -220,7 +220,7 @@ private fun TalkingAvatar(picture: String?, name: String, speaking: Boolean) {
             .border(2.dp, if (speaking) Gromi.colors.success else Color.Transparent, shape),
         contentAlignment = Alignment.Center,
     ) {
-        Avatar(picture, name, size = 20.dp, fontSize = 9f)
+        Avatar(picture, name, size = 20.dp, key = pubkey)
     }
 }
 

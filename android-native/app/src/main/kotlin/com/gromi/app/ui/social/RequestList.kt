@@ -89,7 +89,7 @@ private fun RequestRow(row: DmRow, active: Boolean, onOpen: () -> Unit, onAccept
                 .semantics { selected = active },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Avatar(row.avatar, row.name, size = 46.dp, fontSize = 18f, corner = 14.dp)
+            Avatar(row.avatar, row.name, size = 46.dp, key = row.peerPubkey, corner = 14.dp)
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(row.name, color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 row.last?.let {
