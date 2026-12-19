@@ -61,6 +61,9 @@ impl Core {
         let held = self
             .blocking(move || {
                 let root = crate::identity::config_dir();
+                if let Some(peer) = sentinel.strip_prefix("cached-avatar:") {
+                    return Ok(crate::avatar_cache::load(&root, peer, None));
+                }
                 Ok(crate::rail::cached_icon(&root, &sentinel))
             })
             .await

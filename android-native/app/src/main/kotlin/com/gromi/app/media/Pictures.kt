@@ -67,7 +67,11 @@ class Pictures(context: Context, core: Core) {
 val LocalPictures = staticCompositionLocalOf<ImageLoader?> { null }
 
 private class MediaKeyer : Keyer<MediaRequest> {
-    override fun key(data: MediaRequest, options: Options): String = "${data.sentinel}#${data.variant}#${data.still}"
+    override fun key(data: MediaRequest, options: Options): String? {
+        // A peer key can point to a different image after the next server session.
+        if (data.sentinel.startsWith("cached-avatar:")) return null
+        return "${data.sentinel}#${data.variant}#${data.still}"
+    }
 }
 
 private class MediaFetcher(private val request: MediaRequest, private val options: Options, private val core: Core) : Fetcher {

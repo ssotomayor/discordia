@@ -277,7 +277,7 @@ pub(crate) fn contacts(s: &AppState) -> Vec<Contact> {
         .filter(|c| Some(c.pubkey.as_str()) != me)
         .map(|c| Contact {
             name: s.display_name(&c.pubkey),
-            avatar: project::picture(s, &c.pubkey, false, false),
+            avatar: project::dm_avatar(s, &c.pubkey),
             pubkey: c.pubkey.clone(),
         })
         .collect()
