@@ -29,6 +29,11 @@ sealed interface PictureSource {
     }
 
     companion object {
+        fun avatar(raw: String?, owner: String?): PictureSource? {
+            if (owner != null && raw != null && raw == "cached-avatar:$owner") return Media(raw)
+            return of(raw)
+        }
+
         /** Anything else draws nothing: a model field is a sentinel, a GIPHY rendition or an embedded picture. */
         fun of(raw: String?): PictureSource? {
             if (raw == null) return null

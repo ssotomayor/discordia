@@ -9,6 +9,15 @@ import org.junit.Test
 class PictureSourceTest {
     private val hash = "0123456789abcdef".repeat(4)
 
+    @Test
+    fun offlineAvatarLookupIsLimitedToItsOwnerAndNeverParsedAsChatMedia() {
+        val cached = "cached-avatar:$hash"
+        assertEquals(PictureSource.Media(cached), PictureSource.avatar(cached, hash))
+        assertNull(PictureSource.avatar(cached, "ab".repeat(32)))
+        assertNull(PictureSource.of(cached))
+        assertEquals(PictureSource.Media("media:$hash.png"), PictureSource.avatar("media:$hash.png", hash))
+    }
+
     // `media::sanitize`: exactly the names the store writes.
     @Test
     fun aSentinelIsSixtyFourLowercaseHexAndAStoredExtension() {

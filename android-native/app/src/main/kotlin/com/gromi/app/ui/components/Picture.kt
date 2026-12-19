@@ -113,7 +113,7 @@ fun Avatar(
 ) {
     val colors = Gromi.colors
     val shape = RoundedCornerShape(corner)
-    val source = remember(picture) { PictureSource.of(picture) }
+    val source = remember(picture, key) { PictureSource.avatar(picture, key) }
     var shown by remember(source) { mutableStateOf(false) }
     Box(
         modifier = modifier
@@ -123,7 +123,8 @@ fun Avatar(
         contentAlignment = Alignment.Center,
     ) {
         if (!shown) Image(GnomeAvatar.of(key ?: name), if (source == null) description else null, Modifier.fillMaxSize())
-        Picture(source, description, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) { shown = it is PictureState.Ready }
+        val variant = if (picture?.startsWith("cached-avatar:") == true) MediaVariant.Cached else MediaVariant.Preview
+        Picture(source, description, Modifier.fillMaxSize(), variant, ContentScale.Crop) { shown = it is PictureState.Ready }
     }
 }
 

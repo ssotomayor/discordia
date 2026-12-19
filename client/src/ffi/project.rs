@@ -1241,6 +1241,18 @@ fn standing(st: crate::dm_standing::DmStanding) -> DmStanding {
     }
 }
 
+pub(super) fn dm_avatar(s: &AppState, peer: &str) -> Option<String> {
+    picture(s, peer, false, false).or_else(|| {
+        // A profile with no avatar is a deletion, not a reason to restore an old picture.
+        (!s.profiles.contains_key(peer)
+            && s.account_pictures
+                .as_ref()
+                .is_none_or(|(owner, _)| owner != peer)
+            && crate::protocol::is_canonical_pubkey(peer))
+        .then(|| format!("cached-avatar:{peer}"))
+    })
+}
+
 /// `dms_by_recency` for one standing: the Inbox is the DM list, Request the requests.
 pub(crate) fn dms(s: &AppState, of: crate::dm_standing::DmStanding, now: i64) -> Vec<DmRow> {
     s.dms_by_recency(of)
@@ -1256,7 +1268,7 @@ pub(crate) fn dms(s: &AppState, of: crate::dm_standing::DmStanding, now: i64) ->
                 last_at_millis: last.map(|m| m.created_at.timestamp_millis()),
                 standing: standing(s.dm_standing(&dm.other_pubkey)),
                 is_contact: s.contacts.contains(&dm.other_pubkey),
-                avatar: picture(s, &dm.other_pubkey, false, false),
+                avatar: dm_avatar(s, &dm.other_pubkey),
                 last: super::social::dm_last(s, dm.channel_id, now),
                 peer_pubkey: dm.other_pubkey,
             }
@@ -2589,6 +2601,30 @@ mod tests {
             other_pubkey: peer.into(),
         });
         (s, channel)
+    }
+
+    #[test]
+    fn dm_avatar_uses_disk_only_until_the_peer_profile_is_known() {
+        let peer = "ab".repeat(32);
+        let (mut s, _) = with_dm(&peer);
+        s.accept_dm(&peer);
+        let avatar = |s: &AppState| {
+            dms(s, crate::dm_standing::DmStanding::Inbox, 0)[0]
+                .avatar
+                .clone()
+        };
+        assert_eq!(avatar(&s), Some(format!("cached-avatar:{peer}")));
+        s.profiles.insert(
+            peer.clone(),
+            crate::protocol::Profile {
+                pubkey: peer.clone(),
+                avatar: Some("media:current.png".into()),
+                ..Default::default()
+            },
+        );
+        assert_eq!(avatar(&s).as_deref(), Some("media:current.png"));
+        s.profiles.get_mut(&peer).unwrap().avatar = None;
+        assert_eq!(avatar(&s), None);
     }
 
     #[test]
