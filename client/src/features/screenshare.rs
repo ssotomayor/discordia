@@ -1119,7 +1119,10 @@ window.dxScreen = window.dxScreen || (function () {
     const dropRate = frames !== null && dropped !== null && frames + dropped > 0 ? dropped / (frames + dropped) : null;
     const sameLayer = status && sample.frameHeight >= status.primaryHeight * 0.9 && sample.frameWidth >= status.primaryWidth * 0.9;
     const lowFps = sameLayer && status.primaryFps > 10 && Number.isFinite(sample.framesPerSecond) && sample.framesPerSecond < status.primaryFps * 0.75;
-    const interrupted = freezes > 0 || frozen / seconds > 0.15 || (frames === 0 && packets >= 100);
+    const stalled = frames === 0 && packets >= 100;
+    const prolonged = frozen / seconds > 0.15;
+    const interrupted = freezes > 0 || prolonged || stalled;
+    const unmeasured = freezes > 0 && !frozen && (rendered ?? frames) < 24 * seconds;
     const struggling = interrupted || lowFps || dropRate >= 0.05;
     let reason = '';
     if (loss >= 0.03 && struggling) reason = 'receiver-network';
@@ -1135,7 +1138,7 @@ window.dxScreen = window.dxScreen || (function () {
         decode / frames >= 0.8 / Math.max(10, sameLayer && status.primaryFps || sample.framesPerSecond || frames / seconds)) reason = 'receiver-device';
     else if (loss !== null && loss < 0.01 && frames >= 5 * seconds && renderDropRate >= 0.05) reason = 'receiver-device';
     else if (lowFps && sample.framesPerSecond <= 5 && frames !== null && frames <= 5 * seconds && packets >= 100) reason = 'receiver-output';
-    else if (interrupted) reason = 'unstable';
+    else if (prolonged || stalled || unmeasured) reason = 'unstable';
     else if (status && status.lowBitrate === true) reason = 'sender-bitrate';
     state.sample = sample;
     return healthNotice(state, reason, now);
