@@ -390,10 +390,29 @@ test('low bitrate remains measurable without masking receiver playback failures'
   assert.equal(result, 'sender-bitrate');
 });
 
+test('brief gaps during smooth 1440p playback do not raise a warning', () => {
+  const tick = healthSequence();
+  for (let i = 1; i <= 8; i++) {
+    assert.equal(tick({ framesPerSecond: 36, framesDecoded: i * 36,
+      freezeCount: i, totalFreezesDuration: i * 0.08 }), '');
+  }
+});
+
+test('without duration use presented frames then decoded frames', () => {
+  const tick = healthSequence();
+  let result;
+  for (let i = 1; i <= 12; i++) {
+    result = tick({ freezeCount: i, framesDecoded: i * 36, totalFreezesDuration: undefined,
+      renderFrames: i > 5 ? i * 8 : undefined });
+    if (i <= 5) assert.equal(result, '');
+  }
+  assert.equal(result, 'unstable');
+});
+
 test('repeated freezes without attribution get a generic warning; static content does not', () => {
   const tick = healthSequence();
   let result;
-  for (let i = 1; i <= 5; i++) result = tick({ freezeCount: i });
+  for (let i = 1; i <= 5; i++) result = tick({ freezeCount: i, totalFreezesDuration: i * 0.25 });
   assert.equal(result, 'unstable');
   const still = healthSequence();
   for (let i = 1; i <= 6; i++) assert.equal(still({ framesPerSecond: 1, framesDecoded: i, packetsReceived: i * 2 }), '');
@@ -497,10 +516,12 @@ test('failed stats preserve startup warnings without inventing an empty sample',
 
 test('track replacement, counter reset and a hidden interval cannot inherit a playback warning', () => {
   const tick = healthSequence();
-  for (let i = 1; i <= 5; i++) tick({ freezeCount: i });
+  for (let i = 1; i <= 4; i++) tick({ freezeCount: i, totalFreezesDuration: i * 0.25 });
+  assert.equal(tick({ freezeCount: 5, totalFreezesDuration: 1.25 }), 'unstable');
   assert.equal(tick({ id: 'replacement', timestamp: 0, freezeCount: 0 }), '');
   const reset = healthSequence();
-  for (let i = 1; i <= 5; i++) reset({ freezeCount: i });
+  for (let i = 1; i <= 4; i++) reset({ freezeCount: i, totalFreezesDuration: i * 0.25 });
+  assert.equal(reset({ freezeCount: 5, totalFreezesDuration: 1.25 }), 'unstable');
   assert.equal(reset({ framesDecoded: 0, freezeCount: 0 }), '', 'counter rollback begins a fresh observation');
   const key = {};
   context.inboundHealth(key, { id: 'track', timestamp: 1000 }, full, 1000);

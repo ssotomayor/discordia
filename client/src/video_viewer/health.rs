@@ -205,9 +205,12 @@ pub(crate) fn inbound_health(
             && sample.frames_per_second.is_finite()
             && sample.frames_per_second < s.primary_fps * 0.75
     });
-    let interrupted = n(freezes) > 0.0
-        || n(frozen) / seconds > 0.15
-        || (frames == Some(0.0) && n(packets) >= 100.0);
+    let stalled = frames == Some(0.0) && n(packets) >= 100.0;
+    let prolonged = n(frozen) / seconds > 0.15;
+    let interrupted = n(freezes) > 0.0 || prolonged || stalled;
+    // Some receivers count brief gaps but provide no duration.
+    let unmeasured =
+        n(freezes) > 0.0 && n(frozen) == 0.0 && n(rendered.or(frames)) < 24.0 * seconds;
     let struggling = interrupted || low_fps || n(drop_rate) >= 0.05;
     let is = |flag: Option<bool>| flag == Some(true);
     let decode_budget = {
@@ -251,7 +254,7 @@ pub(crate) fn inbound_health(
         && n(packets) >= 100.0
     {
         "receiver-output"
-    } else if interrupted {
+    } else if prolonged || stalled || unmeasured {
         "unstable"
     } else if status.is_some_and(|s| is(s.low_bitrate)) {
         "sender-bitrate"
@@ -486,11 +489,47 @@ mod tests {
     }
 
     #[test]
+    fn brief_gaps_during_smooth_playback_do_not_raise_a_warning() {
+        let mut seq = Sequence::new(full());
+        for i in 1..=8 {
+            let reason = seq.tick(|s| {
+                s.frames_per_second = 36.0;
+                s.frames_decoded = f64::from(i * 36);
+                s.freeze_count = f64::from(i);
+                s.total_freezes_duration = f64::from(i) * 0.08;
+            });
+            assert_eq!(reason, "");
+        }
+    }
+
+    #[test]
+    fn without_duration_use_presented_frames_then_decoded_frames() {
+        let mut seq = Sequence::new(full());
+        let mut result = "";
+        for i in 1..=12 {
+            result = seq.tick(|s| {
+                s.freeze_count = f64::from(i);
+                s.frames_decoded = f64::from(i * 36);
+                if i > 5 {
+                    s.render_frames = f64::from(i * 8);
+                }
+            });
+            if i <= 5 {
+                assert_eq!(result, "");
+            }
+        }
+        assert_eq!(result, "unstable");
+    }
+
+    #[test]
     fn repeated_freezes_get_a_generic_warning_and_static_content_does_not() {
         let mut seq = Sequence::new(full());
         let mut result = "";
         for i in 1..=5 {
-            result = seq.tick(|s| s.freeze_count = f64::from(i));
+            result = seq.tick(|s| {
+                s.freeze_count = f64::from(i);
+                s.total_freezes_duration = f64::from(i) * 0.25;
+            });
         }
         assert_eq!(result, "unstable");
         let mut still = Sequence::new(full());
@@ -591,8 +630,12 @@ mod tests {
     fn replacement_reset_or_a_gap_cannot_inherit_a_warning() {
         let mut seq = Sequence::new(full());
         for i in 1..=5 {
-            seq.tick(|s| s.freeze_count = f64::from(i));
+            seq.tick(|s| {
+                s.freeze_count = f64::from(i);
+                s.total_freezes_duration = f64::from(i) * 0.25;
+            });
         }
+        assert_eq!(seq.slot.as_ref().map(|s| s.shown), Some("unstable"));
         assert_eq!(
             seq.tick(|s| {
                 s.id = "replacement".into();
@@ -603,8 +646,12 @@ mod tests {
         );
         let mut reset = Sequence::new(full());
         for i in 1..=5 {
-            reset.tick(|s| s.freeze_count = f64::from(i));
+            reset.tick(|s| {
+                s.freeze_count = f64::from(i);
+                s.total_freezes_duration = f64::from(i) * 0.25;
+            });
         }
+        assert_eq!(reset.slot.as_ref().map(|s| s.shown), Some("unstable"));
         assert_eq!(
             reset.tick(|s| {
                 s.frames_decoded = 0.0;
